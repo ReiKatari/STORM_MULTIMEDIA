@@ -212,8 +212,8 @@ body.tv-mode .storm-tab-btn:focus,
 body.tv-mode .storm-tab-btn.tv-focused {
   outline: 2.5px solid var(--accent) !important;
   outline-offset: 2px !important;
-  box-shadow: 0 0 18px var(--accent-glow) !important;
-  transform: translateY(-1px) !important;
+  box-shadow: none !important;
+  transform: translate3d(0, -1px, 0) !important;
   z-index: 50 !important;
 }
 
@@ -284,25 +284,25 @@ body.tv-mode .media-card {
   border-radius: 8px !important;
   overflow: hidden;
   border: 1px solid var(--hyp-border) !important;
-  transition: transform 0.2s cubic-bezier(0.2, 0.9, 0.3, 1.1), box-shadow 0.2s ease, outline 0.18s ease;
+  transition: transform 0.14s ease !important;
 }
 
 body.tv-mode .media-detailed-card {
   border-radius: 8px !important;
-  transition: transform 0.2s ease, box-shadow 0.2s ease, outline 0.18s ease;
+  transition: transform 0.14s ease !important;
 }
 
 body.tv-mode .media-detailed-card:focus,
 body.tv-mode .media-detailed-card.tv-focused {
   outline: 2.5px solid var(--accent) !important;
   outline-offset: 2px !important;
-  box-shadow: 0 0 18px var(--accent-glow), 0 8px 22px rgba(0, 0, 0, 0.65) !important;
-  transform: translateY(-2px) !important;
+  box-shadow: none !important;
+  transform: translate3d(0, -3px, 0) !important;
   z-index: 100 !important;
 }
 
 body.tv-mode .media-table-table tbody tr {
-  transition: transform 0.15s ease, background 0.15s ease, outline 0.15s ease;
+  transition: background 0.12s ease;
 }
 
 body.tv-mode .media-table-table tbody tr:focus,
@@ -310,7 +310,8 @@ body.tv-mode .media-table-table tbody tr.tv-focused {
   outline: 2.5px solid var(--accent) !important;
   outline-offset: -2px !important;
   background: rgba(var(--accent-rgb, 139, 92, 246), 0.18) !important;
-  box-shadow: 0 0 16px var(--accent-glow) !important;
+  box-shadow: none !important;
+  transform: none !important;
   z-index: 100 !important;
 }
 
@@ -359,8 +360,8 @@ body.tv-mode select:focus-visible,
 body.tv-mode input:focus-visible {
   outline: 2.5px solid var(--accent) !important;
   outline-offset: 2px !important;
-  box-shadow: 0 0 18px var(--accent-glow), 0 8px 22px rgba(0, 0, 0, 0.65) !important;
-  transform: translateY(-1px) !important;
+  box-shadow: none !important;
+  transform: translate3d(0, -3px, 0) !important;
   z-index: 200 !important;
   position: relative;
 }
@@ -416,16 +417,15 @@ body.tv-mode .cinema-player-wrapper {
   left: 50%;
   transform: translateX(-50%);
   z-index: 999999;
-  background: color-mix(in srgb, var(--hyp-surf, #14122e) 94%, transparent) !important;
-  backdrop-filter: blur(20px) saturate(165%);
-  -webkit-backdrop-filter: blur(20px) saturate(165%);
+  background: var(--hyp-surf, #14122e) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border: 1px solid var(--hyp-border-hi) !important;
   border-radius: 8px !important;
   padding: 7px 18px !important;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72), 0 0 20px rgba(var(--accent-rgb, 139, 92, 246), 0.24);
-  animation: stormFadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.52);
   pointer-events: auto;
-  transition: opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1), transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.3s ease;
+  transition: opacity 0.25s ease, transform 0.25s ease;
 }
 
 .storm-tv-hud-bar.is-dimmed {
@@ -585,7 +585,7 @@ body.tv-mode .profile-tab-link {
   background: var(--hyp-surf-2, var(--bg-tertiary)) !important;
   border: 1px solid var(--hyp-border) !important;
   color: var(--hyp-fg, var(--text-secondary)) !important;
-  transition: all 0.18s ease !important;
+  transition: transform 0.14s ease !important;
   box-shadow: none !important;
 }
 
@@ -595,8 +595,8 @@ body.tv-mode .profile-tab-link.tv-focused {
   background: color-mix(in srgb, var(--accent, #8b5cf6) 20%, var(--hyp-surf, var(--surface))) !important;
   color: var(--hyp-fg, #ffffff) !important;
   border: 1.5px solid var(--accent, #8b5cf6) !important;
-  box-shadow: 0 0 16px var(--accent-glow) !important;
-  transform: translateY(-1px) !important;
+  box-shadow: none !important;
+  transform: translate3d(0, -1px, 0) !important;
   outline: 2.5px solid var(--accent) !important;
   outline-offset: 2px !important;
 }
@@ -667,7 +667,7 @@ body.tv-mode select.storm-select.tv-focused {
   outline: 2.5px solid var(--accent) !important;
   outline-offset: 2px !important;
   border-color: var(--accent) !important;
-  box-shadow: 0 0 18px var(--accent-glow) !important;
+  box-shadow: none !important;
 }
 
 body.tv-mode .profile-avatar-presets {
@@ -696,15 +696,15 @@ body.tv-mode .filter-chip {
   font-weight: 700 !important;
   border-radius: 6px !important;
   margin: 4px !important;
-  transition: all 0.18s ease !important;
+  transition: transform 0.14s ease !important;
 }
 
 body.tv-mode .filter-chip:focus,
 body.tv-mode .filter-chip.tv-focused {
   outline: 2.5px solid var(--accent) !important;
   outline-offset: 2px !important;
-  box-shadow: 0 0 18px var(--accent-glow) !important;
-  transform: translateY(-1px) !important;
+  box-shadow: none !important;
+  transform: translate3d(0, -1px, 0) !important;
   z-index: 100 !important;
 }
 
@@ -785,7 +785,7 @@ body.tv-mode .storm-input.tv-focused {
   outline: 2.5px solid var(--accent) !important;
   outline-offset: 2px !important;
   border-color: var(--accent) !important;
-  box-shadow: 0 0 18px var(--accent-glow) !important;
+  box-shadow: none !important;
 }
 
 /* 5. Органы управления плеера (#cinema-modal) в ТВ-режиме */
@@ -804,14 +804,14 @@ body.tv-mode .player-dropdown-trigger:focus,
 body.tv-mode .player-dropdown-trigger.tv-focused {
   outline: 2.5px solid var(--accent) !important;
   outline-offset: 2px !important;
-  box-shadow: 0 0 18px var(--accent-glow) !important;
-  transform: translateY(-1px) !important;
+  box-shadow: none !important;
+  transform: translate3d(0, -1px, 0) !important;
 }
 
 body.tv-mode .player-dropdown-menu {
   border-radius: 8px !important;
   max-height: 360px !important;
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.85) !important;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.72) !important;
 }
 
 body.tv-mode .player-dropdown-item {
@@ -826,8 +826,9 @@ body.tv-mode .player-dropdown-item.tv-focused {
   background: color-mix(in srgb, var(--accent, #8b5cf6) 22%, var(--hyp-surf, var(--surface))) !important;
   color: var(--hyp-fg, #ffffff) !important;
   border: 1.5px solid var(--accent, #8b5cf6) !important;
-  outline: none !important;
-  box-shadow: 0 0 14px var(--accent-glow) !important;
+  outline: 2.5px solid var(--accent) !important;
+  outline-offset: 1px !important;
+  box-shadow: none !important;
 }
 
 body.tv-mode .series-season-tab {
@@ -919,8 +920,8 @@ body.tv-mode .hero-slider-nav:focus,
 body.tv-mode .hero-slider-nav.tv-focused {
   outline: 2.5px solid var(--accent) !important;
   outline-offset: 2px !important;
-  box-shadow: 0 0 18px var(--accent-glow), 0 8px 22px rgba(0, 0, 0, 0.65) !important;
-  transform: translateY(-1px) !important;
+  box-shadow: none !important;
+  transform: translate3d(0, -3px, 0) !important;
   z-index: 100 !important;
 }
 
@@ -988,7 +989,7 @@ body.tv-mode .rail-item .media-card {
   border-radius: 8px !important;
   outline-offset: 2px !important;
   transform-origin: center center !important;
-  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, outline 0.18s ease !important;
+  transition: transform 0.14s ease !important;
 }
 
 body.tv-mode .media-card-poster {
@@ -1031,13 +1032,15 @@ body.tv-mode .media-card-menu-btn {
   pointer-events: none !important;
 }
 
-/* Плавный ТВ-фокус карточки STORM HYPERION 2026 без обрезки краев */
+/* Плавный ТВ-фокус карточки STORM HYPERION 2026 (P1-201: Mali-G31 MP2 60fps outline-only) */
 body.tv-mode .media-card:focus,
 body.tv-mode .media-card.tv-focused {
   outline: 2.5px solid var(--accent) !important;
   outline-offset: 2px !important;
-  box-shadow: 0 0 22px var(--accent-glow), 0 10px 26px rgba(0, 0, 0, 0.72) !important;
-  transform: translateY(-3px) !important;
+  box-shadow: none !important;
+  transform: translate3d(0, -3px, 0) !important;
+  will-change: transform;
+  content-visibility: visible;
   z-index: 100 !important;
   position: relative !important;
 }
@@ -1117,8 +1120,8 @@ body.tv-mode .cinema-actor-chip.tv-focused {
   outline: 2.5px solid var(--accent) !important;
   outline-offset: 2px !important;
   border-color: var(--accent) !important;
-  box-shadow: 0 0 18px var(--accent-glow) !important;
-  transform: translateY(-1px) !important;
+  box-shadow: none !important;
+  transform: translate3d(0, -1px, 0) !important;
 }
 
 body.tv-mode .cinema-actor-photo {
@@ -1180,4 +1183,47 @@ body.tv-mode .cinema-actor-role {
   body.tv-mode .rail-carousel:has(.rail-item-wide)[style*="--rail-cols"] {
     grid-template-columns: repeat(var(--rail-cols), minmax(0, 1fr)) !important;
   }
+}
+
+/* ==========================================================================
+   P1-201 + P1-212 + P2-206: MALI-G31 MP2 ZERO-BLUR & KEYBOARD HINT HYGIENE
+   ========================================================================== */
+body.tv-mode *,
+body.tv-mode *::before,
+body.tv-mode *::after,
+body.tv-mode .storm-tv-hud-bar,
+body.tv-mode .hyp-glass,
+body.tv-mode #player-resume-prompt-banner,
+body.tv-mode .player-resume-prompt-banner,
+body.tv-mode .player-xray-panel,
+body.tv-mode .storm-toast,
+body.tv-mode .achievement-toast,
+body.tv-mode .achievement-unlock-toast,
+body.tv-mode #storm-voice-live-hud,
+body.tv-mode #torrent-loader-overlay {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body.tv-mode .hyp-glass,
+body.tv-mode #player-resume-prompt-banner,
+body.tv-mode .player-resume-prompt-banner,
+body.tv-mode .player-xray-panel,
+body.tv-mode .storm-toast,
+body.tv-mode #storm-voice-live-hud,
+body.tv-mode #torrent-loader-overlay {
+  background: var(--hyp-surf, #14122e) !important;
+  border-color: var(--hyp-border-hi, rgba(255, 255, 255, 0.28)) !important;
+}
+
+body.tv-mode #storm-voice-live-hud {
+  border-radius: 8px !important;
+}
+
+body.tv-mode .hyp-kbd-hint,
+body.tv-mode #search-shortcut-hint,
+body.tv-mode .search-shortcut-hint,
+body.tv-mode .hyp-tb-btn .hyp-kbd,
+body.tv-mode .hyp-sidebar-cmd-btn .hyp-kbd {
+  display: none !important;
 }

@@ -1005,18 +1005,254 @@ export async function extractLiftStreamData(liftId, { season = '', episode = '',
   }
 }
 
+const CODEC_ALIAS_MAP = {
+  av1: 'av1',
+  av01: 'av1',
+  hevc: 'hevc',
+  h265: 'hevc',
+  'h.265': 'hevc',
+  x265: 'hevc',
+  hev1: 'hevc',
+  hvc1: 'hevc',
+  vp9: 'vp9',
+  vp09: 'vp9',
+  avc: 'avc',
+  avc1: 'avc',
+  avc3: 'avc',
+  h264: 'avc',
+  'h.264': 'avc',
+  x264: 'avc'
+};
+
+export function resolveClientCodecCapabilities({
+  userAgent = '',
+  preferCodecs = '',
+  noDv,
+  maxAvcFps
+} = {}) {
+  const ua = String(userAgent || '');
+  const isAndroidTv = /AndroidTV|Android\s*TV|AFT[A-Z0-9]|Kickpi|KP1|S905Y4|Amlogic|GoogleTV|BRAVIA/i.test(ua);
+
+  const rawList = Array.isArray(preferCodecs)
+    ? preferCodecs
+    : String(preferCodecs || '').split(',');
+  const normalizedCodecs = [];
+  for (const item of rawList) {
+    const key = CODEC_ALIAS_MAP[String(item || '').trim().toLowerCase()];
+    if (key && !normalizedCodecs.includes(key)) {
+      normalizedCodecs.push(key);
+    }
+  }
+  const effectivePreferCodecs = normalizedCodecs.length > 0
+    ? normalizedCodecs
+    : (isAndroidTv ? ['av1', 'hevc', 'vp9', 'avc'] : ['av1', 'hevc', 'vp9', 'avc']);
+
+  let effectiveNoDv = isAndroidTv;
+  if (noDv === true || noDv === 1 || String(noDv || '').toLowerCase() === '1' || String(noDv || '').toLowerCase() === 'true') {
+    effectiveNoDv = true;
+  } else if (noDv === false || noDv === 0 || String(noDv || '').toLowerCase() === '0' || String(noDv || '').toLowerCase() === 'false') {
+    effectiveNoDv = false;
+  }
+
+  const parsedAvcFps = Number(maxAvcFps);
+  const effectiveMaxAvcFps = (Number.isFinite(parsedAvcFps) && parsedAvcFps > 0)
+    ? parsedAvcFps
+    : (isAndroidTv ? 30 : 0);
+
+  return {
+    isAndroidTv,
+    preferCodecs: effectivePreferCodecs,
+    noDv: effectiveNoDv,
+    maxAvcFps: effectiveMaxAvcFps
+  };
+}
+
+function parseManifestFrameRate(raw) {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  const frac = s.match(/^(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)$/);
+  if (frac) {
+    const num = Number(frac[1]);
+    const den = Number(frac[2]);
+    if (Number.isFinite(num) && Number.isFinite(den) && den > 0) {
+      return Math.round((num / den) * 1000) / 1000;
+    }
+  }
+  const val = Number(s);
+  if (Number.isFinite(val) && val > 0 && val <= 240) {
+    return Math.round(val * 1000) / 1000;
+  }
+  return null;
+}
+
+export function classifyManifestCodec(rawCodecs = '', protocol = 'hls', rawHint = '', rawFrameRate = '') {
+  const codecText = String(rawCodecs || '');
+  const hintText = String(rawHint || '');
+  const combined = `${codecText} ${hintText}`;
+
+  const isDolbyVision = /\b(dvhe|dvh1|dva1|dvav|dav1)\b|dolby[\s._-]*vision|(?:^|[\s._\-\[\(/])(?:dovi|dv)(?:$|[\s._\-\]\)/&])/i.test(combined);
+
+  let videoCodec = null;
+  let codecKey = 'avc';
+  if (/\b(av01|av1|dav1)\b/i.test(combined)) {
+    videoCodec = 'AV1';
+    codecKey = 'av1';
+  } else if (/\b(hvc1|hev1|hevc|h\.?265|x265|dvhe|dvh1)\b/i.test(combined)) {
+    videoCodec = 'HEVC';
+    codecKey = 'hevc';
+  } else if (/\b(vp09|vp9)\b/i.test(combined)) {
+    videoCodec = 'VP9';
+    codecKey = 'vp9';
+  } else if (/\b(avc1|avc3|h\.?264|x264|dva1|dvav)\b/i.test(combined)) {
+    videoCodec = 'H.264';
+    codecKey = 'avc';
+  } else if (protocol === 'dasha') {
+    videoCodec = 'AV1';
+    codecKey = 'av1';
+  } else if (protocol === 'dash') {
+    videoCodec = 'VP9';
+    codecKey = 'vp9';
+  } else {
+    videoCodec = 'H.264';
+    codecKey = 'avc';
+  }
+
+  let hdrFormat = 'SDR';
+  if (/hdr\s*10\s*(?:\+|plus)|smpte2094/i.test(combined)) {
+    hdrFormat = isDolbyVision ? 'Dolby Vision + HDR10+' : 'HDR10+';
+  } else if (/video-range=pq|smpte2084|\bhdr\s*10\b/i.test(combined)) {
+    hdrFormat = isDolbyVision ? 'Dolby Vision + HDR10' : 'HDR10';
+  } else if (/video-range=hlg|arib-std-b67|\bhlg\b/i.test(combined)) {
+    hdrFormat = isDolbyVision ? 'Dolby Vision + HLG' : 'HLG';
+  } else if (isDolbyVision) {
+    hdrFormat = 'Dolby Vision';
+  }
+
+  let audioCodec = null;
+  if (/ec-3[^\s,"]*joc|dolby[\s._-]*atmos|\batmos\b/i.test(combined)) {
+    audioCodec = 'Dolby Atmos';
+  } else if (/\b(ec-3|eac3|e-ac-3|dd\+)\b/i.test(combined)) {
+    audioCodec = 'E-AC-3';
+  } else if (/\b(ac-3|ac3|dd5\.?1)\b/i.test(combined)) {
+    audioCodec = 'AC-3';
+  } else if (/\b(dtsc|dtse|dtsh|dtsl|dts)\b/i.test(combined)) {
+    audioCodec = 'DTS';
+  } else if (/\bopus\b/i.test(combined)) {
+    audioCodec = 'Opus';
+  } else if (/\bmp4a\b|\baac\b/i.test(combined)) {
+    audioCodec = 'AAC';
+  }
+
+  const fps = parseManifestFrameRate(rawFrameRate);
+
+  return {
+    codecKey,
+    codec_meta: {
+      videoCodec,
+      hdrFormat,
+      isDolbyVision,
+      audioCodec,
+      fps
+    }
+  };
+}
+
+function scoreStreamCandidate(cand, caps) {
+  const preferList = Array.isArray(caps?.preferCodecs) && caps.preferCodecs.length > 0
+    ? caps.preferCodecs
+    : ['av1', 'hevc', 'vp9', 'avc'];
+  const codecKey = cand.codecKey || 'avc';
+  const height = Number(cand.height || 0);
+  const fps = Number(cand.codec_meta?.fps || 0);
+  const isDv = Boolean(cand.codec_meta?.isDolbyVision);
+  const isDvOnly = Boolean(cand.isDolbyVisionOnly || (isDv && cand.codec_meta?.hdrFormat === 'Dolby Vision'));
+
+  let score = 0;
+  const prefIdx = preferList.indexOf(codecKey);
+  if (prefIdx !== -1) {
+    score += (preferList.length - prefIdx) * 120;
+  }
+
+  // Kickpi KP1 / Android TV 4K@60 preference: AV1 / HEVC / VP9 ahead of H.264
+  if (height >= 2160) {
+    if (codecKey === 'av1') score += 160;
+    else if (codecKey === 'hevc') score += 140;
+    else if (codecKey === 'vp9') score += 120;
+    else if (codecKey === 'avc') score -= 180;
+  }
+  if (fps >= 50) {
+    if (codecKey === 'av1' || codecKey === 'hevc' || codecKey === 'vp9') {
+      score += 90;
+    }
+  }
+  if (caps?.maxAvcFps > 0 && codecKey === 'avc' && height >= 2160) {
+    if (fps > caps.maxAvcFps || fps === 0) {
+      score -= 400;
+    }
+  }
+  if (caps?.noDv && isDvOnly) {
+    score -= 10000;
+  } else if (caps?.noDv && isDv) {
+    score -= 250;
+  }
+  if (cand.isFastEdge) score += 25;
+  return score;
+}
+
+export function orderLiftManifests(manifestEntries = [], capabilities = {}) {
+  const caps = capabilities && capabilities.preferCodecs
+    ? capabilities
+    : resolveClientCodecCapabilities(capabilities);
+  const filtered = (Array.isArray(manifestEntries) ? manifestEntries : []).filter((entry) => {
+    if (!entry || !entry.url) return false;
+    if (caps.noDv && entry.isDolbyVisionOnly) return false;
+    return true;
+  });
+
+  return filtered
+    .map((entry) => ({
+      ...entry,
+      _score: scoreStreamCandidate(entry, caps)
+    }))
+    .sort((a, b) => b._score - a._score)
+    .map(({ _score, ...rest }) => rest);
+}
+
 /**
  * Парсинг реальных видео-качеств (360p..4K) и аудиодорожек из HLS (master.m3u8) и DASH (.mpd)
  * для модального окна выбора качества и озвучки перед скачиванием или просмотром
  */
-export async function getLiftDownloadAndStreamOptions(liftId, { season = '', episode = '', userAgent = '' } = {}) {
-  const data = await extractLiftStreamData(liftId, { season, episode, userAgent });
+export async function getLiftDownloadAndStreamOptions(liftId, opts = {}) {
+  let effectiveLiftId = liftId;
+  let effectiveOpts = opts || {};
+  if (liftId && typeof liftId === 'object') {
+    effectiveOpts = liftId;
+    effectiveLiftId = liftId.liftId || liftId.lift_id || '';
+  }
+
+  const {
+    season = '',
+    episode = '',
+    userAgent = '',
+    preferCodecs = '',
+    noDv,
+    maxAvcFps
+  } = effectiveOpts;
+
+  const caps = resolveClientCodecCapabilities({
+    userAgent,
+    preferCodecs,
+    noDv,
+    maxAvcFps
+  });
+
+  const data = await extractLiftStreamData(effectiveLiftId, { season, episode, userAgent });
   if (!data || !data.source) return null;
 
   const src = data.source;
   const audioNames = (src.audio && Array.isArray(src.audio.names)) ? src.audio.names : ['Русская озвучка'];
 
-  const qualitiesMap = new Map();
+  const candidatesByHeight = new Map();
   const audioTracks = audioNames.map((name, idx) => ({
     id: idx + 1,
     track: idx,
@@ -1028,11 +1264,101 @@ export async function getLiftDownloadAndStreamOptions(liftId, { season = '', epi
   }));
 
   const cipheredHls = src.hls ? buildLiftCdnCipherUrl(src.hls, data.unixTime) : '';
-  const cipheredDash = (src.dash || src.dasha) ? buildLiftCdnCipherUrl(src.dash || src.dasha, data.unixTime) : '';
+  const cipheredDash = src.dash ? buildLiftCdnCipherUrl(src.dash, data.unixTime) : '';
   const cipheredDasha = src.dasha ? buildLiftCdnCipherUrl(src.dasha, data.unixTime) : '';
   const cdnHeaders = userAgent ? { 'User-Agent': userAgent } : {};
 
-  // Парсим HLS master.m3u8 и DASH .mpd параллельно через шифрованный /x-en-x/ шлюз CDN
+  const pushCandidate = (stdHeight, candidate) => {
+    if (caps.noDv && candidate.isDolbyVisionOnly) return;
+    if (!candidatesByHeight.has(stdHeight)) {
+      candidatesByHeight.set(stdHeight, []);
+    }
+    candidatesByHeight.get(stdHeight).push(candidate);
+  };
+
+  const manifestStats = {
+    hls: { found: false, nonDvCount: 0, dvOnlyCount: 0, maxHeight: 0, maxFps: 0, sampleMeta: null, codecKey: 'avc' },
+    dash: { found: false, nonDvCount: 0, dvOnlyCount: 0, maxHeight: 0, maxFps: 0, sampleMeta: null, codecKey: 'vp9' },
+    dasha: { found: false, nonDvCount: 0, dvOnlyCount: 0, maxHeight: 0, maxFps: 0, sampleMeta: null, codecKey: 'av1' }
+  };
+
+  const parseDashManifest = async (manifestUrl, kind) => {
+    if (!manifestUrl) return;
+    try {
+      const mpdRes = await liftRequestRaw(manifestUrl, {
+        origin: 'https://embed.liftw.ws',
+        referer: 'https://embed.liftw.ws/',
+        headers: cdnHeaders,
+        timeout: 4500
+      });
+      if (!mpdRes.ok) return;
+      const mpd = mpdRes.text();
+      if (!mpd.includes('<Representation')) return;
+
+      const stat = manifestStats[kind];
+      stat.found = true;
+      const mpdHdrHint = [
+        /smpte2094|hdr10\+/i.test(mpd) ? 'HDR10+' : '',
+        /smpte2084|transfercharacteristics[^>]*value="16"/i.test(mpd) ? 'HDR10' : '',
+        /arib-std-b67|transfercharacteristics[^>]*value="18"/i.test(mpd) ? 'HLG' : '',
+        /dolby[\s._-]*vision|dvhe|dvh1|dav1/i.test(mpd) ? 'Dolby Vision' : ''
+      ].filter(Boolean).join(' ');
+
+      const repRegex = /<Representation[^>]+>/g;
+      let m;
+      while ((m = repRegex.exec(mpd)) !== null) {
+        const tag = m[0];
+        const wMatch = tag.match(/\bwidth="(\d+)"/);
+        const hMatch = tag.match(/\bheight="(\d+)"/);
+        const bwMatch = tag.match(/\bbandwidth="(\d+)"/);
+        const codecMatch = tag.match(/codecs="([^"]+)"/);
+        const fpsMatch = tag.match(/frameRate="([^"]+)"/);
+        if (wMatch && hMatch) {
+          const width = Number(wMatch[1]);
+          const height = Number(hMatch[1]);
+          const stdHeight = normalizeStandardHeight(width, height);
+          const classified = classifyManifestCodec(
+            codecMatch ? codecMatch[1] : '',
+            kind,
+            `${manifestUrl} ${mpdHdrHint}`,
+            fpsMatch ? fpsMatch[1] : ''
+          );
+          const isDvOnly = classified.codec_meta.isDolbyVision && classified.codec_meta.hdrFormat === 'Dolby Vision';
+          if (isDvOnly) stat.dvOnlyCount++;
+          else stat.nonDvCount++;
+
+          if (stdHeight >= stat.maxHeight) {
+            stat.maxHeight = stdHeight;
+            stat.maxFps = Math.max(stat.maxFps, Number(classified.codec_meta.fps || 0));
+            stat.sampleMeta = classified.codec_meta;
+            stat.codecKey = classified.codecKey;
+          }
+
+          pushCandidate(stdHeight, {
+            height: stdHeight,
+            resolution: `${width}x${height}`,
+            rawResolution: `${width}x${height}`,
+            label: qualityTitleByHeight(stdHeight),
+            codec: `${classified.codec_meta.videoCodec} (${kind === 'dasha' ? 'DASH AV1' : 'DASH'})`,
+            codecKey: classified.codecKey,
+            codec_meta: classified.codec_meta,
+            isDolbyVisionOnly: isDvOnly,
+            bandwidth: bwMatch ? Number(bwMatch[1]) : 0,
+            protocol: 'dash',
+            manifestKind: kind,
+            is_4k: stdHeight >= 2160,
+            isFastEdge: manifestUrl.includes('x-bc.interkh.com'),
+            url: manifestUrl,
+            hlsUrl: cipheredHls || '',
+            dashUrl: cipheredDash || manifestUrl,
+            dashaUrl: cipheredDasha || ''
+          });
+        }
+      }
+    } catch (_) {}
+  };
+
+  // Парсим HLS master.m3u8, DASH (.mpd) и DASH AV1 (dasha .mpd) параллельно через шифрованный /x-en-x/ шлюз CDN
   await Promise.all([
     (async () => {
       if (!cipheredHls) return;
@@ -1046,6 +1372,8 @@ export async function getLiftDownloadAndStreamOptions(liftId, { season = '', epi
         if (hlsRes.ok) {
           const m3u8 = hlsRes.text();
           if (m3u8.includes('#EXTM3U')) {
+            const stat = manifestStats.hls;
+            stat.found = true;
             const lines = m3u8.split(/\r?\n/);
 
             // Предпочитаем стабильный узел x-bc.interkh.com (failover-audio-0) для прямого воспроизведения в VLC / IINA / PotPlayer
@@ -1073,6 +1401,9 @@ export async function getLiftDownloadAndStreamOptions(liftId, { season = '', epi
               if (line.startsWith('#EXT-X-STREAM-INF:')) {
                 const resMatch = line.match(/RESOLUTION=(\d+)x(\d+)/);
                 const bwMatch = line.match(/BANDWIDTH=(\d+)/);
+                const codecsMatch = line.match(/CODECS="([^"]+)"/);
+                const fpsMatch = line.match(/FRAME-RATE=([\d.]+)/);
+                const videoRangeMatch = line.match(/VIDEO-RANGE=([A-Z0-9_-]+)/i);
                 const rawNext = (lines[i + 1] || '').trim();
                 const streamUrl = rawNext.startsWith('http') ? rawNext : (rawNext ? new URL(rawNext, cipheredHls).toString() : '');
                 if (resMatch && streamUrl) {
@@ -1080,27 +1411,43 @@ export async function getLiftDownloadAndStreamOptions(liftId, { season = '', epi
                   const height = Number(resMatch[2]);
                   const stdHeight = normalizeStandardHeight(width, height);
                   const isFastEdge = streamUrl.includes('x-bc.interkh.com');
-                  if (!qualitiesMap.has(stdHeight)) {
-                    qualitiesMap.set(stdHeight, {
-                      height: stdHeight,
-                      resolution: `${width}x${height}`,
-                      rawResolution: `${width}x${height}`,
-                      label: qualityTitleByHeight(stdHeight),
-                      codec: 'H.264 (HLS)',
-                      bandwidth: bwMatch ? Number(bwMatch[1]) : 0,
-                      protocol: 'hls',
-                      is_4k: stdHeight >= 2160,
-                      url: streamUrl,
-                      hlsUrl: streamUrl,
-                      dashUrl: cipheredDash || ''
-                    });
-                  } else if (isFastEdge) {
-                    const existing = qualitiesMap.get(stdHeight);
-                    existing.hlsUrl = streamUrl;
-                    if (existing.protocol === 'hls') {
-                      existing.url = streamUrl;
-                    }
+                  const rangeHint = videoRangeMatch ? `VIDEO-RANGE=${videoRangeMatch[1]}` : '';
+                  const classified = classifyManifestCodec(
+                    codecsMatch ? codecsMatch[1] : '',
+                    'hls',
+                    `${streamUrl} ${rangeHint}`,
+                    fpsMatch ? fpsMatch[1] : ''
+                  );
+                  const isDvOnly = classified.codec_meta.isDolbyVision && classified.codec_meta.hdrFormat === 'Dolby Vision';
+                  if (isDvOnly) stat.dvOnlyCount++;
+                  else stat.nonDvCount++;
+
+                  if (stdHeight >= stat.maxHeight) {
+                    stat.maxHeight = stdHeight;
+                    stat.maxFps = Math.max(stat.maxFps, Number(classified.codec_meta.fps || 0));
+                    stat.sampleMeta = classified.codec_meta;
+                    stat.codecKey = classified.codecKey;
                   }
+
+                  pushCandidate(stdHeight, {
+                    height: stdHeight,
+                    resolution: `${width}x${height}`,
+                    rawResolution: `${width}x${height}`,
+                    label: qualityTitleByHeight(stdHeight),
+                    codec: `${classified.codec_meta.videoCodec} (HLS)`,
+                    codecKey: classified.codecKey,
+                    codec_meta: classified.codec_meta,
+                    isDolbyVisionOnly: isDvOnly,
+                    bandwidth: bwMatch ? Number(bwMatch[1]) : 0,
+                    protocol: 'hls',
+                    manifestKind: 'hls',
+                    is_4k: stdHeight >= 2160,
+                    isFastEdge,
+                    url: streamUrl,
+                    hlsUrl: streamUrl,
+                    dashUrl: cipheredDash || cipheredDasha || '',
+                    dashaUrl: cipheredDasha || ''
+                  });
                 }
               }
             }
@@ -1108,75 +1455,123 @@ export async function getLiftDownloadAndStreamOptions(liftId, { season = '', epi
         }
       } catch (_) {}
     })(),
-    (async () => {
-      if (!cipheredDash) return;
-      try {
-        const mpdRes = await liftRequestRaw(cipheredDash, {
-          origin: 'https://embed.liftw.ws',
-          referer: 'https://embed.liftw.ws/',
-          headers: cdnHeaders,
-          timeout: 4500
-        });
-        if (mpdRes.ok) {
-          const mpd = mpdRes.text();
-          if (mpd.includes('<Representation')) {
-            const repRegex = /<Representation[^>]+>/g;
-            let m;
-            while ((m = repRegex.exec(mpd)) !== null) {
-              const tag = m[0];
-              const wMatch = tag.match(/\bwidth="(\d+)"/);
-              const hMatch = tag.match(/\bheight="(\d+)"/);
-              const bwMatch = tag.match(/\bbandwidth="(\d+)"/);
-              const codecMatch = tag.match(/codecs="([^"]+)"/);
-              if (wMatch && hMatch) {
-                const width = Number(wMatch[1]);
-                const height = Number(hMatch[1]);
-                const stdHeight = normalizeStandardHeight(width, height);
-                const isAv1 = codecMatch && codecMatch[1].startsWith('av01');
-                if (!qualitiesMap.has(stdHeight)) {
-                  qualitiesMap.set(stdHeight, {
-                    height: stdHeight,
-                    resolution: `${width}x${height}`,
-                    rawResolution: `${width}x${height}`,
-                    label: qualityTitleByHeight(stdHeight),
-                    codec: isAv1 ? 'AV1 (DASH)' : 'VP9 (DASH)',
-                    bandwidth: bwMatch ? Number(bwMatch[1]) : 0,
-                    protocol: 'dash',
-                    is_4k: stdHeight >= 2160,
-                    url: cipheredDash,
-                    hlsUrl: cipheredHls || '',
-                    dashUrl: cipheredDash
-                  });
-                } else {
-                  const existing = qualitiesMap.get(stdHeight);
-                  existing.codec = `H.264 (HLS) + ${isAv1 ? 'AV1' : 'VP9'} (DASH)`;
-                  existing.dashUrl = cipheredDash;
-                  if (bwMatch && Number(bwMatch[1]) > (existing.bandwidth || 0)) {
-                    existing.bandwidth = Number(bwMatch[1]);
-                  }
-                }
-              }
-            }
-          }
-        }
-      } catch (_) {}
-    })()
+    parseDashManifest(cipheredDash, 'dash'),
+    cipheredDasha && cipheredDasha !== cipheredDash
+      ? parseDashManifest(cipheredDasha, 'dasha')
+      : Promise.resolve()
   ]);
 
-  if (qualitiesMap.size === 0 && (cipheredHls || cipheredDash)) {
-    const baseStream = cipheredHls || cipheredDash;
+  const qualitiesMap = new Map();
+  for (const [stdHeight, list] of candidatesByHeight.entries()) {
+    const sorted = [...list].sort((a, b) => scoreStreamCandidate(b, caps) - scoreStreamCandidate(a, caps));
+    const best = sorted[0];
+    if (!best) continue;
+    const bestHls = sorted.find(c => c.protocol === 'hls');
+    const bestDash = sorted.find(c => c.manifestKind === 'dash');
+    const bestDasha = sorted.find(c => c.manifestKind === 'dasha');
+    const codecBadges = Array.from(new Set(sorted.map(c => c.codec).filter(Boolean)));
+    const maxBandwidth = sorted.reduce((acc, c) => Math.max(acc, Number(c.bandwidth || 0)), 0);
+
+    qualitiesMap.set(stdHeight, {
+      height: best.height,
+      resolution: best.resolution,
+      rawResolution: best.rawResolution,
+      label: best.label,
+      codec: codecBadges.length > 1 ? codecBadges.join(' + ') : best.codec,
+      primaryCodec: best.codec_meta?.videoCodec || 'H.264',
+      codec_meta: best.codec_meta,
+      bandwidth: maxBandwidth,
+      protocol: best.protocol,
+      manifestKind: best.manifestKind,
+      is_4k: best.is_4k,
+      url: best.url,
+      hlsUrl: bestHls?.hlsUrl || cipheredHls || '',
+      dashUrl: bestDash?.url || cipheredDash || bestDasha?.url || cipheredDasha || '',
+      dashaUrl: bestDasha?.url || cipheredDasha || ''
+    });
+  }
+
+  const rawManifests = [];
+  if (cipheredDasha || src.dasha) {
+    const dashaUrl = cipheredDasha || src.dasha;
+    const st = manifestStats.dasha;
+    const fallbackClass = classifyManifestCodec('', 'dasha', dashaUrl);
+    const meta = st.sampleMeta || fallbackClass.codec_meta;
+    const isDvOnly = (st.dvOnlyCount > 0 && st.nonDvCount === 0) || (meta.isDolbyVision && meta.hdrFormat === 'Dolby Vision');
+    rawManifests.push({
+      kind: 'dasha',
+      protocol: 'dash',
+      codec: meta.videoCodec || 'AV1',
+      codecKey: st.codecKey || 'av1',
+      height: st.maxHeight || 2160,
+      url: dashaUrl,
+      isDolbyVisionOnly: isDvOnly,
+      codec_meta: meta
+    });
+  }
+  if (cipheredDash || src.dash) {
+    const dashUrlVal = cipheredDash || src.dash;
+    const st = manifestStats.dash;
+    const fallbackClass = classifyManifestCodec('', 'dash', dashUrlVal);
+    const meta = st.sampleMeta || fallbackClass.codec_meta;
+    const isDvOnly = (st.dvOnlyCount > 0 && st.nonDvCount === 0) || (meta.isDolbyVision && meta.hdrFormat === 'Dolby Vision');
+    rawManifests.push({
+      kind: 'dash',
+      protocol: 'dash',
+      codec: meta.videoCodec || 'VP9',
+      codecKey: st.codecKey || 'vp9',
+      height: st.maxHeight || 2160,
+      url: dashUrlVal,
+      isDolbyVisionOnly: isDvOnly,
+      codec_meta: meta
+    });
+  }
+  if (cipheredHls || src.hls) {
+    const hlsUrlVal = cipheredHls || src.hls;
+    const st = manifestStats.hls;
+    const fallbackClass = classifyManifestCodec('', 'hls', hlsUrlVal);
+    const meta = st.sampleMeta || fallbackClass.codec_meta;
+    const isDvOnly = (st.dvOnlyCount > 0 && st.nonDvCount === 0) || (meta.isDolbyVision && meta.hdrFormat === 'Dolby Vision');
+    rawManifests.push({
+      kind: 'hls',
+      protocol: 'hls',
+      codec: meta.videoCodec || 'H.264',
+      codecKey: st.codecKey || 'avc',
+      height: st.maxHeight || 1080,
+      url: hlsUrlVal,
+      isDolbyVisionOnly: isDvOnly,
+      codec_meta: meta
+    });
+  }
+
+  const orderedManifests = orderLiftManifests(rawManifests, caps);
+  const preferredManifest = orderedManifests[0] || null;
+
+  if (qualitiesMap.size === 0 && (preferredManifest?.url || cipheredHls || cipheredDash || cipheredDasha)) {
+    const baseStream = preferredManifest?.url || cipheredDasha || cipheredDash || cipheredHls;
+    const baseProto = preferredManifest?.protocol || (cipheredDasha || cipheredDash ? 'dash' : 'hls');
+    const baseMeta = preferredManifest?.codec_meta || {
+      videoCodec: baseProto === 'dash' ? 'AV1' : 'H.264',
+      hdrFormat: 'SDR',
+      isDolbyVision: false,
+      audioCodec: null,
+      fps: null
+    };
     qualitiesMap.set(1080, {
       height: 1080,
       resolution: '1920x1080',
       rawResolution: '1920x1080',
       label: 'Full HD (1080p)',
-      codec: 'H.264 / AV1',
+      codec: `${baseMeta.videoCodec || 'H.264'} (${baseProto.toUpperCase()})`,
+      primaryCodec: baseMeta.videoCodec || 'H.264',
+      codec_meta: baseMeta,
       bandwidth: 6800000,
-      protocol: 'hls',
+      protocol: baseProto,
       is_4k: false,
       url: baseStream,
       hlsUrl: cipheredHls || baseStream,
-      dashUrl: cipheredDash || ''
+      dashUrl: cipheredDash || cipheredDasha || '',
+      dashaUrl: cipheredDasha || ''
     });
     qualitiesMap.set(720, {
       height: 720,
@@ -1184,12 +1579,15 @@ export async function getLiftDownloadAndStreamOptions(liftId, { season = '', epi
       rawResolution: '1280x720',
       label: 'HD (720p)',
       codec: 'H.264 (HLS)',
+      primaryCodec: 'H.264',
+      codec_meta: { videoCodec: 'H.264', hdrFormat: 'SDR', isDolbyVision: false, audioCodec: null, fps: null },
       bandwidth: 3400000,
       protocol: 'hls',
       is_4k: false,
-      url: baseStream,
+      url: cipheredHls || baseStream,
       hlsUrl: cipheredHls || baseStream,
-      dashUrl: cipheredDash || ''
+      dashUrl: cipheredDash || cipheredDasha || '',
+      dashaUrl: cipheredDasha || ''
     });
   }
 
@@ -1214,17 +1612,25 @@ export async function getLiftDownloadAndStreamOptions(liftId, { season = '', epi
     };
   }).filter(s => Boolean(s.url));
 
+  const effectiveDashUrl = orderedManifests.find(m => m.kind === 'dasha')?.url ||
+    orderedManifests.find(m => m.kind === 'dash')?.url ||
+    cipheredDash || cipheredDasha || src.dash || src.dasha;
+  const effectiveHlsUrl = orderedManifests.find(m => m.kind === 'hls')?.url || cipheredHls || src.hls;
+
   return {
     ok: true,
     lift_id: data.lift_id,
     kind: data.kind,
     activeSeason: data.activeSeason || null,
     activeEpisode: data.activeEpisode || null,
-    hlsUrl: cipheredHls || src.hls,
-    dashUrl: cipheredDash || src.dash || src.dasha,
-    hlsMasterUrl: cipheredHls || src.hls,
-    dashManifestUrl: cipheredDash || src.dash,
-    dashaManifestUrl: cipheredDasha || src.dasha,
+    hlsUrl: effectiveHlsUrl,
+    dashUrl: effectiveDashUrl,
+    hlsMasterUrl: effectiveHlsUrl,
+    dashManifestUrl: orderedManifests.find(m => m.kind === 'dash')?.url || cipheredDash || src.dash,
+    dashaManifestUrl: orderedManifests.find(m => m.kind === 'dasha')?.url || cipheredDasha || src.dasha,
+    manifests: orderedManifests,
+    preferredManifest,
+    clientCapabilities: caps,
     qualities: videoQualities,
     videoQualities,
     voiceovers: audioTracks,

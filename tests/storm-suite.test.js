@@ -36,7 +36,7 @@ import {
   db
 } from '../db.js';
 
-describe('STORM MULTIMEDIA 1.9.2 - Automated Quality & Security Suite', () => {
+describe('STORM MULTIMEDIA 1.9.3 - Automated Quality & Security Suite', () => {
   after(async () => {
     try { flushWatchProgressBatch(); } catch (_) {}
     try { await closeMariaDbPool(); } catch (_) {}
@@ -577,7 +577,7 @@ describe('Test 13: STORM HYPER VELVET 2.0.0 Design Parity, 16-Lang RTL & Rule #2
 });
 
 describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Remote Parity', () => {
-  it('enforces STORM HYPERION 2026 assets, Law 72/75 UI invariants, native AniXart REST, CSP hardening, and version 1.9.2 sync', async () => {
+  it('enforces STORM HYPERION 2026 assets, Law 72/75 UI invariants, native AniXart REST, CSP hardening, and version 1.9.3 sync', async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
     const root = process.cwd();
@@ -633,9 +633,9 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     assert.equal(/\.storm-toggle-switch\s+\.slider\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide .storm-toggle-switch .slider');
     assert.equal(/input\[type="checkbox"\]:checked::after\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide checkbox ::after checkmark');
 
-    // 3. Version 1.9.2 parity & PWA precache
-    assert.ok(appJs.includes("STORM_ASSET_VER = '1.9.2'") || appJs.includes('STORM_ASSET_VER = "1.9.2"'), 'app.js STORM_ASSET_VER must be 1.9.2');
-    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '1.9.2'") || updaterJs.includes('CURRENT_APP_VERSION = "1.9.2"'), 'updater.js CURRENT_APP_VERSION must be 1.9.2');
+    // 3. Version 1.9.3 parity & PWA precache
+    assert.ok(appJs.includes("STORM_ASSET_VER = '1.9.3'") || appJs.includes('STORM_ASSET_VER = "1.9.3"'), 'app.js STORM_ASSET_VER must be 1.9.3');
+    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '1.9.3'") || updaterJs.includes('CURRENT_APP_VERSION = "1.9.3"'), 'updater.js CURRENT_APP_VERSION must be 1.9.3');
     assert.ok(swJs.includes('storm-hyperion-2026.css') && swJs.includes('storm-hyperion-2026.js'), 'sw.js must precache STORM HYPERION 2026 modules');
 
     // 4. GPL-2.0 anixapi removed; native REST exports preserved
@@ -790,5 +790,75 @@ describe('Test 16: 1.9.2 Dynamic PC Rails, Smart Source Priority, SWR/SSE Calend
       assert.equal(forbidden.test(fs.readFileSync(path.join(root, rel), 'utf8')), false, `Forbidden Unicode middot/dash found in ${rel}`);
     }
     assert.equal(fs.readFileSync(path.join(root, 'services', 'catalog-fallback.js'), 'utf8').includes('Аркейн (2 сезон)'), false, 'catalog-fallback.js must not put season in title');
+  });
+});
+
+describe('Test 17: 1.9.3 Kickpi KP1 Hardware TV Optimization & STORM MINERVA v1.1.33 Best Practices (Rule #6)', () => {
+  it('enforces Kickpi KP1 AFR, HDMI/S/PDIF passthrough, codec/HDR guard, 2GB RAM stability, Mali-G31 perf, and STORM MINERVA UI/UX parity', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const root = process.cwd();
+
+    const mainKt = fs.readFileSync(path.join(root, 'android_build', 'app', 'src', 'main', 'java', 'com', 'reikatari', 'stormmultimedia', 'MainActivity.kt'), 'utf8');
+    const manifestXml = fs.readFileSync(path.join(root, 'android_build', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
+    const netSecXml = fs.readFileSync(path.join(root, 'android_build', 'app', 'src', 'main', 'res', 'xml', 'network_security_config.xml'), 'utf8');
+    const bannerPng = path.join(root, 'android_build', 'app', 'src', 'main', 'res', 'drawable-xhdpi', 'tv_banner.png');
+    const indexHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
+    const appJs = fs.readFileSync(path.join(root, 'public', 'js', 'app.js'), 'utf8');
+    const playerJs = fs.readFileSync(path.join(root, 'public', 'js', 'player.js'), 'utf8');
+    const proJs = fs.readFileSync(path.join(root, 'public', 'js', 'pro-media-engine.js'), 'utf8');
+    const subsJs = fs.readFileSync(path.join(root, 'public', 'js', 'subtitles-manager.js'), 'utf8');
+    const gpJs = fs.readFileSync(path.join(root, 'public', 'js', 'gamepad-tv.js'), 'utf8');
+    const voiceJs = fs.readFileSync(path.join(root, 'public', 'js', 'voice-assistant.js'), 'utf8');
+    const ffJs = fs.readFileSync(path.join(root, 'public', 'js', 'form-factor.js'), 'utf8');
+    const offlineJs = fs.readFileSync(path.join(root, 'public', 'js', 'offline-storage.js'), 'utf8');
+    const hypJs = fs.readFileSync(path.join(root, 'public', 'js', 'storm-hyperion-2026.js'), 'utf8');
+    const swJs = fs.readFileSync(path.join(root, 'public', 'sw.js'), 'utf8');
+    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-hyperion-2026.css'), 'utf8');
+    const tvCss = fs.readFileSync(path.join(root, 'public', 'styles', 'tv-mode.css'), 'utf8');
+    const compCss = fs.readFileSync(path.join(root, 'public', 'styles', 'components.css'), 'utf8');
+    const mainCss = fs.readFileSync(path.join(root, 'public', 'styles', 'main.css'), 'utf8');
+    const serverJs = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+    const liftJs = fs.readFileSync(path.join(root, 'services', 'lift-service.js'), 'utf8');
+
+    // 1. P0-201: Passthrough preservation (AudioManager bridge + lazy WebAudio DSP)
+    assert.ok(mainKt.includes('fun getAudioCapabilities') && mainKt.includes('ENCODING_E_AC3_JOC') && mainKt.includes('ENCODING_DTS'), 'MainActivity must expose HDMI/S/PDIF audio capabilities');
+    assert.ok(proJs.includes('isAudioPassthroughEnabled') && proJs.includes('hasActiveProAudioDsp'), 'pro-media-engine.js must keep WebAudio DSP lazy to preserve passthrough');
+    assert.ok(serverJs.includes('isAudioPassthroughEnabled') && serverJs.includes('canAttachWebAudioDsp'), 'server.js iframe proxy must guard createMediaElementSource for passthrough');
+
+    // 2. P0-202: Fractional AFR bridge & removal of blind max-Hz lock
+    assert.equal(mainKt.includes('maxByOrNull { it.refreshRate }'), false, 'MainActivity must not hard-lock max refresh rate');
+    assert.ok(mainKt.includes('fun setPlaybackFrameRate') && mainKt.includes('fun resetDisplayFrameRate'), 'MainActivity must expose native AFR bridge');
+    assert.ok(playerJs.includes('applyNativeAutoFrameRate') && playerJs.includes('resetNativeAutoFrameRate'), 'player.js must drive fractional AFR and restore on close');
+
+    // 3. P0-203 & P2-204: Codec/HDR guard (AV1/VP9/HEVC 4K60, H.264 4K30, NO Dolby Vision) & codec_meta
+    assert.ok(mainKt.includes('fun getVideoCapabilities') && mainKt.includes('video/av01') && mainKt.includes('dolbyVision'), 'MainActivity must expose MediaCodecList & HDR capabilities');
+    assert.ok(playerJs.includes('dvh1') && playerJs.includes('avcMax4kFps'), 'player.js HLS manifest parser must filter Dolby Vision and >30fps 4K H.264');
+    assert.ok(liftJs.includes('orderLiftManifests') && liftJs.includes('resolveClientCodecCapabilities'), 'lift-service.js must support codec-aware manifest ordering');
+    assert.ok(serverJs.includes('extractStreamCodecMeta') && serverJs.includes('isDolbyVision'), 'server.js must emit structured codec_meta');
+
+    // 4. P0-204 & P1-203/204/206: 2GB DDR4 RAM safety, onRenderProcessGone, downscaled posters, manifest hardening
+    assert.equal(manifestXml.includes('android:largeHeap="true"'), false, 'AndroidManifest must not force largeHeap on 2GB RAM boxes');
+    assert.ok(manifestXml.includes('android.hardware.microphone') && manifestXml.includes('android.hardware.wifi'), 'AndroidManifest must declare optional microphone/wifi features for TV');
+    assert.ok(mainKt.includes('onRenderProcessGone') && mainKt.includes('onTrimMemory') && mainKt.includes('downscaleToWebp'), 'MainActivity must handle WebView renderer recovery, trim memory, and WebP poster downscaling');
+    assert.ok(netSecXml.includes('cleartextTrafficPermitted="true"'), 'network_security_config.xml must permit LAN TorrServer/NAS hosts');
+    assert.ok(appJs.includes('fmt=${targetFmt}') && appJs.includes("'webp'") && playerJs.includes('36 * 1024 * 1024'), 'Frontend must request resized WebP posters and 36MB HLS buffer on 2GB TV');
+
+    // 5. P0-205, P1-201, P1-202, P2-201..203: Mali-G31 GPU, Cortex-A35 CPU, BT Voice Remote, Banner & MediaSession
+    assert.ok(proJs.includes('isLowPowerGpuDevice') && tvCss.includes('outline: 2.5px solid var(--accent)'), 'GPU low-power path must bypass heavy filters and box-shadow focus spreads');
+    assert.ok(mainKt.includes('fun isTvDevice') && mainKt.includes('fun startVoiceSearch') && mainKt.includes('MediaSession'), 'MainActivity must expose TV detection, BT voice search, and MediaSession');
+    assert.ok(ffJs.includes('isTvDevice') && voiceJs.includes('startVoiceSearch') && offlineJs.includes('navigator.storage'), 'JS runtime must integrate native TV detection, voice search, and storage estimate');
+    assert.ok(gpJs.includes('gamepadconnected') && gpJs.includes('storm_tv_ui_sounds'), 'gamepad-tv.js must stop idle rAF polling and silence AVR-clicking UI sounds by default');
+    assert.ok(subsJs.includes('timeupdate'), 'subtitles-manager.js must use event-driven cue updates instead of idle 60fps rAF');
+    assert.ok(fs.existsSync(bannerPng) && fs.statSync(bannerPng).size > 4000, '320x180 raster Android TV banner PNG must exist');
+
+    // 6. P1-207..P1-212 & P2-205..P2-206: STORM MINERVA v1.1.33 ports
+    assert.ok(indexHtml.includes('id="storm-color-scheme-meta"') && indexHtml.includes('colorScheme'), 'index.html must include synchronous pre-paint color-scheme bootstrap');
+    assert.ok(appJs.includes('enforceScrollableViewportBudget') && hypCss.includes('data-sticky-unpinned="true"'), 'DEF-017 mobile scrollable viewport budget guard must be active');
+    assert.equal(/\.storm-checkbox-box::after\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide .storm-checkbox-box::after checkmark');
+    assert.ok(serverJs.includes('storm.ecosystem.profile/2') && serverJs.includes('non_user_appearance_write') && hypJs.includes('storm_appearance_rev'), 'DEF-013 ecosystem profile v3.0.0 monotonic guard must be enforced');
+    assert.ok(appJs.includes('__STORM_ESCAPE_STACK__') && appJs.includes('registerEscapeHandler'), 'Centralized LIFO Escape stack must be present');
+    assert.ok(hypCss.includes('content-visibility: auto') && mainCss.includes('overflow-anchor: none'), 'List rendering optimizations must be active');
+    assert.ok(swJs.includes('ignoreSearch: true') && swJs.includes('trimCache'), 'Service Worker must use ignoreSearch offline fallback and bounded LRU trimCache');
   });
 });

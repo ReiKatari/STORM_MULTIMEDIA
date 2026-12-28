@@ -242,33 +242,43 @@
 }
 
 .storm-checkbox-box {
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
+  min-height: 16px;
   border-radius: 4px;
-  background: var(--bg-input);
-  border: 1px solid var(--border-subtle);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4), 0 2px 4px var(--shadow-color);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  background: var(--hyp-surf-2, var(--bg-tertiary));
+  border: 1.5px solid var(--hyp-border-hi, var(--border-color));
+  display: inline-grid;
+  place-items: center;
   flex-shrink: 0;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: background-color 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
 
 .storm-checkbox-label:hover .storm-checkbox-box {
-  border-color: var(--border-color);
-  box-shadow: 0 0 8px var(--accent-glow);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb, 139, 92, 246), 0.22);
 }
 
-/* Активное состояние: 100% сплошной неоновый квадрат */
+.storm-checkbox-label input[type="checkbox"]:focus-visible + .storm-checkbox-box {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Law 72 + P1-209: Accent fill with crisp white checkmark */
 .storm-checkbox-label input[type="checkbox"]:checked + .storm-checkbox-box {
   background: var(--accent) !important;
   border-color: var(--accent) !important;
-  box-shadow: 0 0 14px var(--accent-glow), inset 0 0 4px rgba(255, 255, 255, 0.4) !important;
+  box-shadow: 0 0 8px -2px rgba(var(--accent-rgb, 139, 92, 246), 0.55) !important;
 }
 
-.storm-checkbox-box::after {
-  display: none !important;
+.storm-checkbox-label input[type="checkbox"]:checked + .storm-checkbox-box::after {
+  content: "";
+  width: 8px;
+  height: 4.5px;
+  border-left: 2px solid #ffffff;
+  border-bottom: 2px solid #ffffff;
+  transform: rotate(-45deg) translate(0.5px, -0.5px);
 }
 
 /* -------------------------------------------------------------
@@ -514,7 +524,7 @@
 }
 
 .storm-status-svg.storm-status-anim {
-  will-change: transform, filter;
+  transform-origin: center;
 }
 
 /* Пульсация радара для "Смотрю" */
@@ -2569,18 +2579,38 @@ button:active .storm-status-svg {
 }
 
 /* ==========================================================================
-   СКЕЛЕТОНЫ И ПЛАВНАЯ АНИМАЦИЯ КАРТОЧЕК (SKELETON CARDS AND ENTRANCE)
+   СКЕЛЕТОНЫ И ПЛАВНАЯ АНИМАЦИЯ КАРТОЧЕК (P1-212: COLD-LOAD OPACITY 1 PAINT)
    ========================================================================== */
 .media-card,
 .storm-card,
 .media-detailed-card {
-  animation: stormCardEntrance 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+  opacity: 1;
+  transform: none;
+  animation: stormCardEntrance 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes stormCardEntrance {
   from {
-    opacity: 0;
-    transform: translateY(6px);
+    opacity: 0.92;
+    transform: translateY(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.storm-stagger-item {
+  opacity: 1;
+  transform: none;
+  animation: stormStaggerIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(min(var(--stagger-i, 0), 6) * 16ms);
+}
+
+@keyframes stormStaggerIn {
+  from {
+    opacity: 0.92;
+    transform: translateY(3px);
   }
   to {
     opacity: 1;
@@ -2594,19 +2624,46 @@ button:active .storm-status-svg {
   border-radius: 8px;
   overflow: hidden;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
-  animation: stormSkeletonFade 0.25s cubic-bezier(0.16, 1, 0.3, 1) both;
+  opacity: 1;
+  animation: stormSkeletonFade 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
   position: relative;
 }
 
 @keyframes stormSkeletonFade {
   from {
-    opacity: 0;
-    transform: translateY(4px);
+    opacity: 0.92;
+    transform: translateY(2px);
   }
   to {
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+@media (max-width: 820px), (prefers-reduced-motion: reduce) {
+  .storm-stagger-item,
+  .media-card,
+  .storm-card,
+  .media-detailed-card,
+  .storm-skeleton-card {
+    opacity: 1 !important;
+    transform: none !important;
+    animation: none !important;
+  }
+}
+
+body.tv-mode .storm-stagger-item,
+body.tv-mode .media-card,
+body.tv-mode .storm-card,
+body.tv-mode .media-detailed-card,
+body.tv-mode .storm-skeleton-card {
+  opacity: 1 !important;
+  animation: none !important;
+}
+
+body.tv-mode .storm-stagger-item,
+body.tv-mode .storm-skeleton-card {
+  transform: none !important;
 }
 
 .storm-skeleton-poster {
@@ -4912,8 +4969,8 @@ button:active .storm-status-svg {
   background: linear-gradient(to top, rgba(10, 11, 16, 0.98) 0%, rgba(10, 11, 16, 0.92) 85%, transparent 100%);
   backdrop-filter: blur(16px);
   padding: 20px 24px 16px;
-  border-bottom-left-radius: 12px;
-  border-bottom-right-radius: 12px;
+  border-bottom-left-radius: 8px;
+  border-bottom-right-radius: 8px;
   z-index: 35;
   animation: slideUpXray 0.3s cubic-bezier(0.16, 1, 0.3, 1);
   display: flex;
@@ -13089,6 +13146,17 @@ body[data-card-density="compact"] #media-render-container.media-container.view-g
   backdrop-filter: blur(22px) !important;
   -webkit-backdrop-filter: blur(22px) !important;
   pointer-events: auto !important;
+}
+
+body.tv-mode .storm-toast,
+html[data-low-power-pref="true"] .storm-toast,
+body.tv-mode .achievement-toast,
+html[data-low-power-pref="true"] .achievement-toast,
+body.tv-mode .achievement-unlock-toast,
+html[data-low-power-pref="true"] .achievement-unlock-toast {
+  background: var(--hyp-surf, var(--bg-secondary)) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 .achievement-toast,

@@ -3,8 +3,8 @@
    Локальное и алгоритмическое распознавание интро/аутро + таймкоды
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.2';
-import { trackClientAction } from './achievements.js?v=1.9.2';
+import { showToast } from './auth.js?v=1.9.3';
+import { trackClientAction } from './achievements.js?v=1.9.3';
 
 let activeVideo = null;
 let currentSkipIntervals = null;

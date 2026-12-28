@@ -4,19 +4,35 @@
    SSOT: F:\STORM TEAM\standards\design_system_manifest.json
    ========================================================================== */
 
-import { trackClientAction } from './achievements.js?v=1.9.2';
+import { trackClientAction } from './achievements.js?v=1.9.3';
 
 export const THEME_ENTRIES = [
-  { key: 'midnight',  name: 'MIDNIGHT',      color: '#8b5cf6' },
-  { key: 'night',     name: 'NIGHT',         color: '#06b6d4' },
-  { key: 'dark',      name: 'DARK',          color: '#3b82f6' },
-  { key: 'day',       name: 'DAY',           color: '#2563eb' },
-  { key: 'fantasy',   name: 'FANTASY',       color: '#f59e0b' },
-  { key: 'cyberpunk', name: 'CYBERPUNK',     color: '#ec4899' },
-  { key: 'warhammer', name: 'WARHAMMER 40K', color: '#d97706' },
-  { key: 'elemental', name: 'ELEMENTAL',     color: '#14b8a6' },
-  { key: 'storm',     name: 'STORM',         color: '#06b6d4' }
+  { key: 'midnight',  name: 'MIDNIGHT',      color: '#8b5cf6', bg: '#0a091c', light: false, defaultHyp: 't03' },
+  { key: 'night',     name: 'NIGHT',         color: '#06b6d4', bg: '#06070a', light: false, defaultHyp: 't02' },
+  { key: 'dark',      name: 'DARK',          color: '#3b82f6', bg: '#0f1216', light: false, defaultHyp: 't08' },
+  { key: 'day',       name: 'DAY',           color: '#2563eb', bg: '#f8fafd', light: true,  defaultHyp: 't01' },
+  { key: 'fantasy',   name: 'FANTASY',       color: '#f59e0b', bg: '#130e24', light: false, defaultHyp: 't10' },
+  { key: 'cyberpunk', name: 'CYBERPUNK',     color: '#ec4899', bg: '#08070c', light: false, defaultHyp: 't11' },
+  { key: 'warhammer', name: 'WARHAMMER 40K', color: '#d97706', bg: '#0b0908', light: false, defaultHyp: 't12' },
+  { key: 'elemental', name: 'ELEMENTAL',     color: '#14b8a6', bg: '#061522', light: false, defaultHyp: 't09' },
+  { key: 'storm',     name: 'STORM',         color: '#06b6d4', bg: '#09121e', light: false, defaultHyp: 't07' }
 ];
+
+const HYPERION_THEME_META = {
+  t01: { ssot: 'day',       light: true,  bg: '#f8fafd' },
+  t02: { ssot: 'night',     light: false, bg: '#06070a' },
+  t03: { ssot: 'midnight',  light: false, bg: '#0a091c' },
+  t04: { ssot: 'day',       light: true,  bg: '#e4d2fc' },
+  t05: { ssot: 'day',       light: true,  bg: '#efede4' },
+  t06: { ssot: 'midnight',  light: false, bg: '#100b14' },
+  t07: { ssot: 'storm',     light: false, bg: '#09121e' },
+  t08: { ssot: 'dark',      light: false, bg: '#0f1216' },
+  t09: { ssot: 'elemental', light: false, bg: '#061522' },
+  t10: { ssot: 'fantasy',   light: false, bg: '#130e24' },
+  t11: { ssot: 'cyberpunk', light: false, bg: '#08070c' },
+  t12: { ssot: 'warhammer', light: false, bg: '#0b0908' },
+  t13: { ssot: 'day',       light: true,  bg: '#b9c3d1' }
+};
 
 export const THEMES = THEME_ENTRIES.map(t => t.name);
 
@@ -27,13 +43,44 @@ const LEGACY_THEME_MAP = {
   'STORM MIDNIGHT': 'midnight',
   'STORM NIGHT': 'night',
   'STORM DARK': 'dark',
+  'STORM BLADE': 'dark',
+  'BLADE': 'dark',
   'STORM DAY': 'day',
+  'STORM DREAM': 'day',
+  'DREAM': 'day',
+  'STORM ELEMENTS': 'day',
+  'ELEMENTS': 'day',
+  'STORM CITY': 'day',
+  'CITY': 'day',
+  'STORM GOTHIC': 'midnight',
+  'GOTHIC': 'midnight',
+  'STORM ENERGY': 'storm',
+  'ENERGY': 'storm',
+  'STORM ELECTRO': 'elemental',
+  'ELECTRO': 'elemental',
   'STORM FANTASY': 'fantasy',
   'STORM CYBERPUNK': 'cyberpunk',
+  'STORM CYBERPUNK 2077': 'cyberpunk',
+  'CYBERPUNK_2077': 'cyberpunk',
   'STORM WARHAMMER 40K': 'warhammer',
+  'STORM WARHAMMER': 'warhammer',
+  'WARHAMMER_40K': 'warhammer',
   'STORM ELEMENTAL': 'elemental',
   'STORM MATRIX': 'elemental',
-  'STORM': 'storm'
+  'STORM': 'storm',
+  'T01': 'day',
+  'T02': 'night',
+  'T03': 'midnight',
+  'T04': 'day',
+  'T05': 'day',
+  'T06': 'midnight',
+  'T07': 'storm',
+  'T08': 'dark',
+  'T09': 'elemental',
+  'T10': 'fantasy',
+  'T11': 'cyberpunk',
+  'T12': 'warhammer',
+  'T13': 'day'
 };
 
 export const THEME_META_COLORS = Object.fromEntries(
@@ -163,16 +210,35 @@ export function getUiScale() {
   return currentUiScale;
 }
 
+function resolveCurrentThemeSystemMeta(themeKey = currentThemeKey) {
+  const entry = THEME_ENTRIES.find(t => t.key === themeKey) || THEME_ENTRIES[0];
+  let hypId = (typeof document !== 'undefined' && document.documentElement)
+    ? (document.documentElement.getAttribute('data-hyp-theme') || '')
+    : '';
+  const hypMeta = HYPERION_THEME_META[hypId];
+  if (hypMeta && hypMeta.ssot === entry.key) {
+    return { light: Boolean(hypMeta.light), bg: hypMeta.bg, hypId };
+  }
+  return { light: Boolean(entry.light), bg: entry.bg, hypId: entry.defaultHyp };
+}
+
 function updateMetaThemeColor() {
   try {
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (!meta) return;
-    if (currentAccent && currentAccent !== 'default' && ACCENT_META_COLORS[currentAccent]) {
-      meta.setAttribute('content', ACCENT_META_COLORS[currentAccent]);
-    } else {
-      meta.setAttribute('content', THEME_META_COLORS[currentThemeKey] || '#8b5cf6');
+    const sys = resolveCurrentThemeSystemMeta(currentThemeKey);
+    const schemeVal = sys.light ? 'only light' : 'only dark';
+    if (document.documentElement) {
+      document.documentElement.style.colorScheme = schemeVal;
     }
-  } catch (_) {}
+    const csMeta = document.getElementById('storm-color-scheme-meta') || document.querySelector('meta[name="color-scheme"]');
+    if (csMeta) csMeta.setAttribute('content', schemeVal);
+    const tcMeta = document.getElementById('storm-theme-color-meta') || document.querySelector('meta[name="theme-color"]');
+    if (tcMeta) tcMeta.setAttribute('content', sys.bg);
+    const apMeta = document.getElementById('storm-apple-status-meta') || document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+    if (apMeta) apMeta.setAttribute('content', sys.light ? 'default' : 'black-translucent');
+    return sys;
+  } catch (_) {
+    return { light: currentThemeKey === 'day', bg: currentThemeKey === 'day' ? '#f8fafd' : '#0a091c', hypId: 't03' };
+  }
 }
 
 function syncAppearancePreview() {
@@ -200,24 +266,14 @@ function syncIconGrids() {
   } catch (_) {}
 }
 
-function syncEcosystemProfile() {
+function syncEcosystemProfile(options = {}) {
   try {
+    if (!options || options.fromUser !== true) return;
     if (typeof window === 'undefined' || window.__STORM_BACKEND_ONLINE__ === false) return;
     if (window.location && window.location.protocol === 'file:') return;
-    const payload = {
-      design_system: 'STORM HYPER VELVET',
-      design_system_version: '2.0.0',
-      theme: currentThemeKey,
-      accent: currentAccent === 'default' ? '#8b5cf6' : (ACCENT_META_COLORS[currentAccent] || '#8b5cf6'),
-      font: currentFont,
-      scale: currentUiScale,
-      language: safeGetStorage('storm_lang', 'auto')
-    };
-    fetch('/api/user/ecosystem-profile', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload)
-    }).catch(() => {});
+    if (window.StormHyperion && typeof window.StormHyperion.syncEcosystemProfile === 'function') {
+      window.StormHyperion.syncEcosystemProfile({ fromUser: true });
+    }
   } catch (_) {}
 }
 
@@ -296,24 +352,24 @@ export function setTheme(themeName, options = {}) {
   }
 
   syncThemeControlsUI(nextKey);
-  updateMetaThemeColor();
+  const sysMeta = updateMetaThemeColor();
   try {
     const br = window.StormAndroidBridge || window.StormNativeApp;
     if (br && typeof br.setSystemBarTheme === 'function') {
-      br.setSystemBarTheme(nextKey === 'day', nextKey === 'day' ? '#f4f6fb' : '#0d0b18');
+      br.setSystemBarTheme(Boolean(sysMeta.light), sysMeta.bg);
     }
   } catch (_) {}
   syncIconGrids();
 
-  if (options.fromUser || prevKey !== nextKey) {
-    recordThemeHistoryAndAchievement(nextDisplay);
-    if (options.fromUser) syncEcosystemProfile();
-  }
-
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('storm:theme-changed', {
-      detail: { theme: nextDisplay, themeKey: nextKey, accent: currentAccent }
+      detail: { theme: nextDisplay, themeKey: nextKey, accent: currentAccent, fromUser: Boolean(options.fromUser) }
     }));
+  }
+
+  if (options.fromUser || prevKey !== nextKey) {
+    recordThemeHistoryAndAchievement(nextDisplay);
+    if (options.fromUser) syncEcosystemProfile({ fromUser: true });
   }
 }
 
@@ -328,7 +384,7 @@ export function setAccent(accentName, options = {}) {
   safeSetStorage('storm_accent', cleanAccent);
   syncAccentControlsUI(cleanAccent);
   updateMetaThemeColor();
-  if (options.fromUser) syncEcosystemProfile();
+  if (options.fromUser) syncEcosystemProfile({ fromUser: true });
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('storm:accent-changed', {
@@ -346,7 +402,7 @@ export function setFont(fontName, options = {}) {
   if (select && select.value !== cleanFont) select.value = cleanFont;
   syncAppearancePreview();
   syncIconGrids();
-  if (options.fromUser) syncEcosystemProfile();
+  if (options.fromUser) syncEcosystemProfile({ fromUser: true });
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('storm:font-changed', { detail: { font: cleanFont } }));
   }
@@ -361,7 +417,7 @@ export function setUiScale(scaleVal, options = {}) {
     if (select && select.value !== 'auto') select.value = 'auto';
     syncAppearancePreview();
     syncIconGrids();
-    if (options.fromUser) syncEcosystemProfile();
+    if (options.fromUser) syncEcosystemProfile({ fromUser: true });
     return;
   }
   const num = parseFloat(scaleVal);
@@ -373,7 +429,7 @@ export function setUiScale(scaleVal, options = {}) {
     if (select && select.value !== currentUiScale) select.value = currentUiScale;
     syncAppearancePreview();
     syncIconGrids();
-    if (options.fromUser) syncEcosystemProfile();
+    if (options.fromUser) syncEcosystemProfile({ fromUser: true });
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('storm:scale-changed', { detail: { scale: currentUiScale } }));
     }
@@ -424,7 +480,7 @@ export function initTheme() {
           const nextKey = normalizeThemeKey(raw);
           setTheme(nextKey, { fromUser: true });
           triggerHapticFeedback(12);
-          import('./auth.js?v=1.9.2').then(m => m.showToast?.(`Тема оформления: ${THEME_NAME_BY_KEY[nextKey]}`, 'info')).catch(() => {});
+          import('./auth.js?v=1.9.3').then(m => m.showToast?.(`Тема оформления: ${THEME_NAME_BY_KEY[nextKey]}`, 'info')).catch(() => {});
         }
         return;
       }
@@ -436,7 +492,7 @@ export function initTheme() {
           const nextKey = normalizeThemeKey(raw);
           setTheme(nextKey, { fromUser: true });
           triggerHapticFeedback(12);
-          import('./auth.js?v=1.9.2').then(m => m.showToast?.(`Тема оформления: ${THEME_NAME_BY_KEY[nextKey]}`, 'info')).catch(() => {});
+          import('./auth.js?v=1.9.3').then(m => m.showToast?.(`Тема оформления: ${THEME_NAME_BY_KEY[nextKey]}`, 'info')).catch(() => {});
         }
         return;
       }
@@ -449,7 +505,7 @@ export function initTheme() {
           setAccent(norm, { fromUser: true });
           triggerHapticFeedback(12);
           const label = accentDot.getAttribute('title') || norm;
-          import('./auth.js?v=1.9.2').then(m => m.showToast?.(`Акцент подсветки: ${label}`, 'info')).catch(() => {});
+          import('./auth.js?v=1.9.3').then(m => m.showToast?.(`Акцент подсветки: ${label}`, 'info')).catch(() => {});
         }
       }
     });

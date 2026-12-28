@@ -52,15 +52,39 @@
   });
 })();
 
-import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=1.9.2';
-import { setLanguage, applyTranslations, t } from './i18n.js?v=1.9.2';
-import { checkAuth, login, register, logout, openProfileModal, showToast, getUser, onAuthChanged, initProfileHandlers, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=1.9.2';
-import { fetchUserBookmarks, fetchContinueWatching, getLocalContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=1.9.2';
+import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=1.9.3';
+import { setLanguage, applyTranslations, t } from './i18n.js?v=1.9.3';
+import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=1.9.3';
+
+// Centralized LIFO Escape Stack (Law 76 - ported from STORM MINERVA)
+const stormEscapeStack = (typeof window !== 'undefined'
+  ? (window.__STORM_ESCAPE_STACK__ = window.__STORM_ESCAPE_STACK__ || [])
+  : []);
+
+export function registerEscapeHandler(id, closeFn) {
+  if (!id || typeof closeFn !== 'function') return;
+  unregisterEscapeHandler(id);
+  stormEscapeStack.push({ id, closeFn });
+}
+
+export function unregisterEscapeHandler(id) {
+  for (let i = stormEscapeStack.length - 1; i >= 0; i--) {
+    if (stormEscapeStack[i].id === id) {
+      stormEscapeStack.splice(i, 1);
+    }
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.registerEscapeHandler = registerEscapeHandler;
+  window.unregisterEscapeHandler = unregisterEscapeHandler;
+}
+import { fetchUserBookmarks, fetchContinueWatching, getLocalContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=1.9.3';
 let _baselineMod = null;
 let _baselineModPromise = null;
 function loadBaselineCatalogMod() {
   if (_baselineMod) return Promise.resolve(_baselineMod);
-  return (_baselineModPromise ||= import('./catalog-baseline.js?v=1.9.2').then(m => (_baselineMod = m)).catch(() => null));
+  return (_baselineModPromise ||= import('./catalog-baseline.js?v=1.9.3').then(m => (_baselineMod = m)).catch(() => null));
 }
 function getBaselineCatalog(category) {
   if (_baselineMod && typeof _baselineMod.getBaselineCatalog === 'function') {
@@ -76,11 +100,11 @@ function searchBaselineCatalog(q) {
   loadBaselineCatalogMod();
   return [];
 }
-import { getStatusIconSvg } from './status-icons.js?v=1.9.2';
-import { initFormFactorEngine } from './form-factor.js?v=1.9.2';
+import { getStatusIconSvg } from './status-icons.js?v=1.9.3';
+import { initFormFactorEngine } from './form-factor.js?v=1.9.3';
 
 // Ленивая подгрузка тяжёлых подсистем по требованию (Code-Splitting: -75% стартового JS)
-const STORM_ASSET_VER = '1.9.2';
+const STORM_ASSET_VER = '1.9.3';
 
 let _playerModLoaded = null;
 let _playerModPromise = null;
@@ -355,18 +379,95 @@ export function isStormNativeApp() {
   if (typeof window === 'undefined') return false;
   return /StormMultimediaApp/i.test(navigator.userAgent) ||
          window.location.protocol === 'file:' ||
-         Boolean(window.StormNativeApp);
+         Boolean(window.StormNativeApp || window.StormAndroidBridge);
 }
 
 export function isCleanMobileMode() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return false;
-  if (document.body && (document.body.classList.contains('tv-mode') || document.body.classList.contains('form-factor-desktop'))) {
+  try {
+    if (window.StormAndroidBridge?.isTvDevice?.() || window.StormNativeApp?.isTvDevice?.()) {
+      return false;
+    }
+  } catch (_) {}
+  if (document.body && (document.body.classList.contains('tv-mode') || document.body.classList.contains('form-factor-tv') || document.body.classList.contains('form-factor-desktop'))) {
     return false;
   }
   if (document.body && document.body.classList.contains('form-factor-mobile')) return true;
   const w = window.innerWidth || document.documentElement.clientWidth || 1024;
   const h = window.innerHeight || document.documentElement.clientHeight || 768;
   return w <= 768 || (h <= 500 && w <= 960) || (isStormNativeApp() && w <= 960);
+}
+
+// DEF-017: Universal Viewport Budget Guard (ported from STORM MINERVA v1.1.33)
+// Scrollable vertical lists MUST ALWAYS occupy >50% of mobile/portrait viewport height
+let _budgetRafId = 0;
+export function enforceScrollableViewportBudget() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const vh = window.innerHeight || document.documentElement.clientHeight || 0;
+  const vw = window.innerWidth || document.documentElement.clientWidth || 0;
+  if (!vh) return;
+  const hdr = document.getElementById('storm-sticky-header-container');
+  if (!hdr) return;
+
+  let dockH = 0;
+  const dockEl = document.getElementById('storm-bottom-nav') || document.getElementById('hypBottomDock');
+  if (dockEl) {
+    const dockStyle = window.getComputedStyle(dockEl);
+    if (dockStyle.display !== 'none' && dockStyle.visibility !== 'hidden') {
+      dockH = dockEl.getBoundingClientRect().height || 0;
+    }
+  }
+
+  const isPortrait = Boolean(window.matchMedia && window.matchMedia('(orientation: portrait)').matches);
+  const isCompactViewport = vw <= 1180 || vh <= 760 || isPortrait;
+  const hdrH = hdr.getBoundingClientRect().height || 0;
+  const totalPinnedChrome = hdrH + dockH;
+  const shouldUnpin = isCompactViewport || (totalPinnedChrome > vh * 0.38);
+  const isCurrentlyUnpinned = hdr.getAttribute('data-sticky-unpinned') === 'true';
+
+  if (shouldUnpin && !isCurrentlyUnpinned) {
+    hdr.setAttribute('data-sticky-unpinned', 'true');
+  } else if (!shouldUnpin && isCurrentlyUnpinned) {
+    hdr.removeAttribute('data-sticky-unpinned');
+  }
+}
+
+function scheduleViewportBudgetCheck() {
+  if (_budgetRafId) return;
+  _budgetRafId = requestAnimationFrame(() => {
+    _budgetRafId = 0;
+    enforceScrollableViewportBudget();
+  });
+}
+
+// P2-205: Mobile horizontal subnav/tab strip auto-scroll helper
+export function scrollActiveStripItemIntoView(container, activeSelector = '.active, .is-active') {
+  if (!container) return;
+  const activeEl = container.querySelector(activeSelector);
+  if (!activeEl) return;
+  try {
+    if (container.scrollWidth > container.clientWidth + 4) {
+      const cRect = container.getBoundingClientRect();
+      const aRect = activeEl.getBoundingClientRect();
+      const targetLeft = container.scrollLeft + (aRect.left - cRect.left) - ((cRect.width - aRect.width) / 2);
+      const maxScroll = Math.max(0, container.scrollWidth - container.clientWidth);
+      const clamped = Math.max(0, Math.min(maxScroll, targetLeft));
+      if (typeof container.scrollTo === 'function') {
+        container.scrollTo({ left: clamped, behavior: 'smooth' });
+      } else {
+        container.scrollLeft = clamped;
+      }
+    }
+  } catch (_) {
+    try {
+      activeEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    } catch (_) {}
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.enforceScrollableViewportBudget = enforceScrollableViewportBudget;
+  window.scrollActiveStripItemIntoView = scrollActiveStripItemIntoView;
 }
 
 const MOBILE_SECTION_TITLES = {
@@ -471,6 +572,33 @@ async function startStormApp() {
   try { initStormCustomSelects(); } catch (e) { console.warn('initStormCustomSelects error:', e); }
   try { initNewCyberFeatures(); } catch (e) { console.warn('initNewCyberFeatures error:', e); }
   try { initAdminDashboard(); } catch (e) { console.warn('initAdminDashboard error:', e); }
+  try {
+    enforceScrollableViewportBudget();
+    setTimeout(enforceScrollableViewportBudget, 100);
+    setTimeout(enforceScrollableViewportBudget, 360);
+    window.addEventListener('resize', () => {
+      scheduleViewportBudgetCheck();
+      if ((window.innerWidth || 1280) <= 1024) {
+        scrollActiveStripItemIntoView(document.querySelector('.storm-tabs-inner'));
+        scrollActiveStripItemIntoView(document.getElementById('bookmarks-subnav-container'));
+      }
+    }, { passive: true });
+    window.addEventListener('orientationchange', () => {
+      scheduleViewportBudgetCheck();
+      setTimeout(() => {
+        scrollActiveStripItemIntoView(document.querySelector('.storm-tabs-inner'));
+        scrollActiveStripItemIntoView(document.getElementById('bookmarks-subnav-container'));
+      }, 120);
+    }, { passive: true });
+    window.addEventListener('storm:layout-changed', scheduleViewportBudgetCheck, { passive: true });
+    const stickyHdrEl = document.getElementById('storm-sticky-header-container');
+    if (stickyHdrEl && typeof ResizeObserver === 'function') {
+      new ResizeObserver(() => scheduleViewportBudgetCheck()).observe(stickyHdrEl);
+    }
+    requestAnimationFrame(() => {
+      scrollActiveStripItemIntoView(document.querySelector('.storm-tabs-inner'));
+    });
+  } catch (e) { console.warn('Viewport budget init error:', e); }
 
 // 4. Постоянная телеметрия присутствия (Site-wide Presence Ping)
 let hasSentInitialPresence = false;
@@ -1240,6 +1368,9 @@ export function switchTab(tab, options = {}) {
   document.querySelectorAll('.storm-tab-btn').forEach(b => {
     b.classList.toggle('active', b.dataset.tab === tab);
   });
+  requestAnimationFrame(() => {
+    scrollActiveStripItemIntoView(document.querySelector('.storm-tabs-inner'));
+  });
 
   document.querySelectorAll('.storm-mobile-nav-item').forEach(b => {
     b.classList.toggle('active', b.dataset.tab === tab);
@@ -1561,21 +1692,37 @@ function initFilterSheet() {
   }
 }
 
+let lastActiveBeforeFilterSheet = null;
+
 function openFilterSheet() {
   const modal = document.getElementById('filter-sheet-modal');
   if (!modal) return;
+  if (!modal.classList.contains('is-open') && document.activeElement instanceof HTMLElement) {
+    lastActiveBeforeFilterSheet = document.activeElement;
+  }
   populateFilterSheet();
   modal.style.display = 'flex';
   requestAnimationFrame(() => {
     modal.classList.add('is-open');
   });
+  registerEscapeHandler('filter-sheet', () => {
+    if (!modal.classList.contains('is-open') && modal.style.display === 'none') return false;
+    closeFilterSheet();
+    return true;
+  });
 }
 
 function closeFilterSheet() {
+  unregisterEscapeHandler('filter-sheet');
   const modal = document.getElementById('filter-sheet-modal');
   if (!modal) return;
   modal.classList.remove('is-open');
   modal.style.display = 'none';
+  const target = lastActiveBeforeFilterSheet;
+  lastActiveBeforeFilterSheet = null;
+  if (target && target.isConnected && typeof target.focus === 'function') {
+    try { target.focus({ preventScroll: true }); } catch (_) {}
+  }
 }
 
 function populateFilterSheet() {
@@ -1757,24 +1904,46 @@ function syncDesktopFilterLabels() {
   document.querySelectorAll('#filter-sort-list .storm-dropdown-item').forEach(el => {
     el.classList.toggle('is-active', el.dataset.value === currentSort);
   });
+  updateFilterBadge();
 }
 
 function updateFilterBadge() {
-  const badge = document.getElementById('mobile-filter-count');
-  if (!badge) return;
   let count = 0;
-  if (currentGenre !== 'all') count++;
-  if (currentCountry !== 'all') count++;
-  if (currentYear !== 'all') count++;
+  if (currentSource && currentSource !== 'all') count++;
+  if (currentGenre && currentGenre !== 'all') count++;
+  if (currentCountry && currentCountry !== 'all') count++;
+  if (currentYear && currentYear !== 'all') count++;
   if (currentRating > 0) count++;
-  if (currentSort !== 'newest') count++;
+  if (currentStatusFilter && currentStatusFilter !== 'all') count++;
+  if (currentSort && currentSort !== 'newest') count++;
 
-  if (count > 0) {
-    badge.textContent = String(count);
-    badge.style.display = 'inline-flex';
-  } else {
-    badge.style.display = 'none';
-  }
+  const badges = [
+    document.getElementById('mobile-filter-count'),
+    document.getElementById('toolbar-filter-count'),
+    document.getElementById('filters-toggle-count'),
+    document.querySelector('#toggle-filters-btn .filter-count-badge'),
+    document.querySelector('.mobile-filter-sheet-trigger .filter-count-badge')
+  ].filter(Boolean);
+
+  const uniqueBadges = Array.from(new Set(badges));
+  uniqueBadges.forEach(badge => {
+    if (count > 0) {
+      badge.textContent = String(count);
+      badge.style.display = 'inline-flex';
+    } else {
+      badge.textContent = '0';
+      badge.style.display = 'none';
+    }
+  });
+
+  [
+    document.getElementById('storm-mobile-filter-quick-btn'),
+    document.getElementById('mobile-filter-sheet-trigger'),
+    document.getElementById('storm-filters-toggle-btn'),
+    document.getElementById('toggle-filters-btn')
+  ].filter(Boolean).forEach(btn => {
+    btn.classList.toggle('has-active-filters', count > 0);
+  });
 }
 
 // -------------------------------------------------------------
@@ -1891,10 +2060,15 @@ function initCardActionSheet() {
   }
 }
 
+let lastActiveBeforeActionSheet = null;
+
 function openCardActionSheet(item) {
   currentActionItem = item;
   const modal = document.getElementById('card-action-sheet-modal');
   if (!modal || !item) return;
+  if (!modal.classList.contains('is-open') && document.activeElement instanceof HTMLElement) {
+    lastActiveBeforeActionSheet = document.activeElement;
+  }
 
   const posterImg = document.getElementById('action-sheet-poster');
   const titleEl = document.getElementById('action-sheet-title');
@@ -1964,9 +2138,15 @@ function openCardActionSheet(item) {
   requestAnimationFrame(() => {
     modal.classList.add('is-open');
   });
+  registerEscapeHandler('card-action-sheet', () => {
+    if (!modal.classList.contains('is-open') && modal.style.display === 'none') return false;
+    closeCardActionSheet();
+    return true;
+  });
 }
 
 function closeCardActionSheet() {
+  unregisterEscapeHandler('card-action-sheet');
   const modal = document.getElementById('card-action-sheet-modal');
   if (!modal) return;
   modal.classList.remove('is-open');
@@ -1975,14 +2155,12 @@ function closeCardActionSheet() {
       modal.style.display = 'none';
     }
   }, 250);
-}
-
-window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') {
-    closeFilterSheet();
-    closeCardActionSheet();
+  const target = lastActiveBeforeActionSheet;
+  lastActiveBeforeActionSheet = null;
+  if (target && target.isConnected && typeof target.focus === 'function') {
+    try { target.focus({ preventScroll: true }); } catch (_) {}
   }
-});
+}
 
 let catalogResizeTimer = null;
 window.addEventListener('resize', () => {
@@ -2585,23 +2763,49 @@ if (typeof window !== 'undefined') {
 
 /**
  * Получение безопасного и гарантированно доступного URL обложки/постера
- * через серверный кэширующий прокси /api/media/image-proxy (с поддержкой Referer и зеркал TMDB).
+ * через серверный кэширующий прокси /api/media/image-proxy (с поддержкой Referer, зеркал TMDB и ресайза WebP для TV/2GB RAM).
  */
-export function getSafePosterUrl(url, title = '') {
+export function getSafePosterUrl(rawUrl, title = '', originalTitle = '', options = {}) {
+  let origTitle = originalTitle;
+  let opts = options;
+  if (origTitle && typeof origTitle === 'object') {
+    opts = origTitle;
+    origTitle = '';
+  }
   const cleanTitle = typeof title === 'string' ? title.trim() : '';
+  const cleanOrig = typeof origTitle === 'string' ? origTitle.trim() : '';
+  opts = (opts && typeof opts === 'object') ? opts : {};
+
+  let isTvOrLowRam = false;
+  try {
+    const br = (typeof window !== 'undefined') ? (window.StormAndroidBridge || window.StormNativeApp) : null;
+    isTvOrLowRam = Boolean(
+      (typeof document !== 'undefined' && document.body && document.body.classList.contains('tv-mode')) ||
+      (br && typeof br.isTvDevice === 'function' && br.isTvDevice()) ||
+      (br && typeof br.isLowRamDevice === 'function' && br.isLowRamDevice()) ||
+      (typeof navigator !== 'undefined' && typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 2)
+    );
+  } catch (_) {}
+  const isMobileVp = (typeof window !== 'undefined' && (window.innerWidth || 1024) <= 768) || isCleanMobileMode();
+  const isHero = Boolean(opts.hero || opts.isHero || opts.backdrop || opts.role === 'hero' || opts.role === 'backdrop');
+  const targetW = Number(opts.width || opts.w) || (isHero ? 960 : ((isTvOrLowRam || isMobileVp) ? 360 : 420));
+  const targetFmt = opts.fmt || 'webp';
+  const resizeParams = `&w=${targetW}&fmt=${targetFmt}`;
+  const origParam = cleanOrig ? `&orig=${encodeURIComponent(cleanOrig)}` : '';
+
   const proxyPrefix = (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:')
     ? 'https://stormmultimedia.ru'
     : '';
-  if (!url || typeof url !== 'string' || isPlaceholderImage(url)) {
+  if (!rawUrl || typeof rawUrl !== 'string' || isPlaceholderImage(rawUrl)) {
     if (cleanTitle.length >= 2) {
       if (window.__STORM_BACKEND_ONLINE__ === false && !proxyPrefix) {
         return generateSvgPosterDataUri(cleanTitle);
       }
-      return `${proxyPrefix}/api/media/image-proxy?title=${encodeURIComponent(cleanTitle)}&v=5`;
+      return `${proxyPrefix}/api/media/image-proxy?title=${encodeURIComponent(cleanTitle)}${origParam}${resizeParams}&v=5`;
     }
     return 'assets/favicon.svg';
   }
-  let clean = url.trim();
+  let clean = rawUrl.trim();
   if (clean.startsWith('data:') || clean.startsWith('blob:') || clean.startsWith('assets/') || clean.startsWith('/assets/')) {
     return clean;
   }
@@ -2614,7 +2818,16 @@ export function getSafePosterUrl(url, title = '') {
     if (cleanTitle && !proxyUrl.includes('title=')) {
       proxyUrl += (proxyUrl.includes('?') ? '&' : '?') + `title=${encodeURIComponent(cleanTitle)}`;
     }
-    if (!proxyUrl.includes('v=')) {
+    if (cleanOrig && !proxyUrl.includes('orig=')) {
+      proxyUrl += (proxyUrl.includes('?') ? '&' : '?') + `orig=${encodeURIComponent(cleanOrig)}`;
+    }
+    if (!/[?&]w=/.test(proxyUrl)) {
+      proxyUrl += (proxyUrl.includes('?') ? '&' : '?') + `w=${targetW}`;
+    }
+    if (!/[?&]fmt=/.test(proxyUrl)) {
+      proxyUrl += (proxyUrl.includes('?') ? '&' : '?') + `fmt=${targetFmt}`;
+    }
+    if (!/[?&]v=/.test(proxyUrl)) {
       proxyUrl += (proxyUrl.includes('?') ? '&' : '?') + 'v=5';
     }
     return `${proxyPrefix}${proxyUrl}`;
@@ -2623,7 +2836,7 @@ export function getSafePosterUrl(url, title = '') {
   if (clean.startsWith('//')) clean = `https:${clean}`;
   if (clean.startsWith('http://') || clean.startsWith('https://')) {
     const titleParam = cleanTitle ? `&title=${encodeURIComponent(cleanTitle)}` : '';
-    return `${proxyPrefix}/api/media/image-proxy?url=${encodeURIComponent(clean)}${titleParam}&v=5`;
+    return `${proxyPrefix}/api/media/image-proxy?url=${encodeURIComponent(clean)}${titleParam}${origParam}${resizeParams}&v=5`;
   }
   return clean;
 }
@@ -3945,7 +4158,12 @@ function renderHeroShowcase(items) {
     const formattedTitle = formatMediaTitle(item);
     const isUpcomingHero = isUpcomingMediaItem(item);
     const isReal4K = !isUpcomingHero && (item.is4K === true || (item.quality && item.quality.includes('4K')));
-    const backdrop = getSafePosterUrl(item.backdrop || item.backdrop_path || item.poster || 'assets/favicon.svg', item.title);
+    const backdrop = getSafePosterUrl(
+      item.backdrop || item.backdrop_path || item.poster || 'assets/favicon.svg',
+      item.title,
+      item.original_title || '',
+      { role: 'hero', width: 960, fmt: 'webp' }
+    );
 
     let genres = [];
     if (Array.isArray(item.genres)) genres = item.genres;
@@ -7003,26 +7221,46 @@ function initSearch() {
   initFiltersCollapsible();
 }
 
-export function toggleFiltersCollapsible(forceState = null) {
+let _userToggledFiltersCollapsible = false;
+
+export function toggleFiltersCollapsible(forceState = null, options = {}) {
   const collapsible = document.getElementById('storm-filters-collapsible');
-  const toggleBtn = document.getElementById('storm-filters-toggle-btn');
+  const toggleBtn = document.getElementById('storm-filters-toggle-btn') || document.getElementById('toggle-filters-btn');
   if (!collapsible) return;
-  const isCollapsed = forceState !== null ? forceState : !collapsible.classList.contains('is-collapsed');
+  if (options && options.fromUser) _userToggledFiltersCollapsible = true;
+  const isCollapsed = forceState !== null ? Boolean(forceState) : !collapsible.classList.contains('is-collapsed');
   collapsible.classList.toggle('is-collapsed', isCollapsed);
   if (toggleBtn) {
     toggleBtn.classList.toggle('is-collapsed', isCollapsed);
+    toggleBtn.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
     const label = toggleBtn.querySelector('#storm-filters-toggle-label');
     if (label) {
       label.textContent = isCollapsed ? 'Развернуть фильтры' : 'Свернуть фильтры';
     }
   }
+  scheduleViewportBudgetCheck();
 }
 
 function initFiltersCollapsible() {
-  const toggleBtn = document.getElementById('storm-filters-toggle-btn');
+  const toggleBtn = document.getElementById('storm-filters-toggle-btn') || document.getElementById('toggle-filters-btn');
   if (toggleBtn) {
-    toggleBtn.onclick = () => toggleFiltersCollapsible();
+    toggleBtn.onclick = () => toggleFiltersCollapsible(null, { fromUser: true });
   }
+  // P1-208: Default #storm-filters-collapsible to collapsed on mobile/tablet (<= 1024px)
+  const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
+  if (vw <= 1024) {
+    toggleFiltersCollapsible(true);
+  }
+  window.addEventListener('resize', () => {
+    if (_userToggledFiltersCollapsible) return;
+    const curW = window.innerWidth || document.documentElement.clientWidth || 1280;
+    if (curW <= 1024) {
+      toggleFiltersCollapsible(true);
+    } else if (!document.body?.classList.contains('tv-mode')) {
+      toggleFiltersCollapsible(false);
+    }
+  }, { passive: true });
+  updateFilterBadge();
 }
 
 if (typeof window !== 'undefined') {
@@ -7173,6 +7411,7 @@ function initSourceFilterDropdown() {
         if (hiddenSelect) hiddenSelect.value = s.id;
         dropdown.classList.remove('is-open');
         menu.style.display = 'none';
+        updateFilterBadge();
 
         // Автоматически сворачиваем фильтры при выборе, освобождая место на ТВ, мобильных и ПК
         if (typeof toggleFiltersCollapsible === 'function') {
@@ -7593,8 +7832,10 @@ function renderBookmarksSubNav(counts) {
         return;
       }
       renderFilteredCatalog();
+      requestAnimationFrame(() => scrollActiveStripItemIntoView(container));
     };
   });
+  requestAnimationFrame(() => scrollActiveStripItemIntoView(container));
 }
 
 function renderCustomListsGrid(lists) {
@@ -8722,6 +8963,17 @@ function initModals() {
       return markHandled();
     }
 
+    // 2.5. Centralized LIFO Escape Stack (P1-211 - ported from STORM MINERVA)
+    while (stormEscapeStack.length > 0) {
+      const topEntry = stormEscapeStack.pop();
+      if (topEntry && typeof topEntry.closeFn === 'function') {
+        const res = topEntry.closeFn();
+        if (res !== false) {
+          return markHandled();
+        }
+      }
+    }
+
     // 3. Панель настроек Ambilight и CleanView
     const ambHost = document.getElementById('ambilight-settings-panel-host');
     if (ambHost && ambHost.children.length > 0) {
@@ -8837,9 +9089,12 @@ function initModals() {
       if (e.target === backdrop) {
         if (backdrop.id === 'cinema-modal') {
           closePlayerModal();
+        } else if (backdrop.id === 'profile-modal') {
+          closeProfileModal();
+        } else if (backdrop.id === 'auth-modal') {
+          closeAuthModal();
         } else {
           backdrop.classList.remove('is-open');
-          if (backdrop.id === 'auth-modal') stopTvDeviceCodeSession();
           cleanupBodyModalLock();
         }
       }
@@ -8853,9 +9108,12 @@ function initModals() {
       if (modal) {
         if (modal.id === 'cinema-modal') {
           closePlayerModal();
+        } else if (modal.id === 'profile-modal') {
+          closeProfileModal();
+        } else if (modal.id === 'auth-modal') {
+          closeAuthModal();
         } else {
           modal.classList.remove('is-open');
-          if (modal.id === 'auth-modal') stopTvDeviceCodeSession();
           cleanupBodyModalLock();
         }
       }
@@ -8919,7 +9177,7 @@ function initModals() {
 
   window.openStormAuthModal = (mode = 'login') => {
     setAuthModalMode(mode);
-    if (authModal) authModal.classList.add('is-open');
+    registerAuthModalOpen();
   };
 
   if (switchToRecovery) {
@@ -8967,7 +9225,7 @@ function initModals() {
         await confirmPasswordReset(loginVal, codeVal, passVal);
         recoveryForm.reset();
         setAuthModalMode('login');
-        if (authModal) authModal.classList.remove('is-open');
+        closeAuthModal();
       } catch (err) {
         showToast(err.message, 'error');
       } finally {
@@ -9038,7 +9296,7 @@ function initModals() {
       }
       try {
         await login(loginVal, passVal);
-        authModal.classList.remove('is-open');
+        closeAuthModal();
       } catch (err) {
         showToast(err.message, 'error');
       } finally {
@@ -9055,7 +9313,7 @@ function initModals() {
   if (guestLoginBtn) {
     guestLoginBtn.onclick = () => {
       loginAsGuest();
-      authModal.classList.remove('is-open');
+      closeAuthModal();
     };
   }
 
@@ -9076,7 +9334,7 @@ function initModals() {
         await register(userVal, emailVal, passVal);
         registerForm.reset();
         setAuthModalMode('login');
-        if (authModal) authModal.classList.remove('is-open');
+        closeAuthModal();
       } catch (err) {
         showToast(err.message, 'error');
       } finally {
@@ -9104,8 +9362,7 @@ function initModals() {
   if (logoutBtn) {
     logoutBtn.onclick = () => {
       logout();
-      const profileModal = document.getElementById('profile-modal');
-      if (profileModal) profileModal.classList.remove('is-open');
+      closeProfileModal();
     };
   }
 }
@@ -9470,7 +9727,20 @@ function triggerCardHoverPrefetch(card) {
   }
 }
 
+function isTvModePrefetchDisabled() {
+  try {
+    return Boolean(
+      (document.body && document.body.classList.contains('tv-mode')) ||
+      window.StormAndroidBridge?.isTvDevice?.() ||
+      window.StormNativeApp?.isTvDevice?.()
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
 document.addEventListener('pointerover', (e) => {
+  if (isTvModePrefetchDisabled()) return;
   const card = e.target.closest('.media-card, .media-detailed-card, tbody tr');
   if (!card || card === currentPrefetchedCard) return;
   clearTimeout(hoverPrefetchTimer);
@@ -9489,13 +9759,19 @@ document.addEventListener('pointerout', (e) => {
 }, { passive: true });
 
 document.addEventListener('focusin', (e) => {
+  // P1-202: Skip eager focusin prefetch in body.tv-mode so fast D-Pad scrolling on Cortex-A35 fires zero wasted /api/media/item calls
+  if (isTvModePrefetchDisabled()) {
+    clearTimeout(hoverPrefetchTimer);
+    currentPrefetchedCard = null;
+    return;
+  }
   const card = e.target.closest('.media-card, .media-detailed-card, tbody tr');
   if (!card) return;
   clearTimeout(hoverPrefetchTimer);
   currentPrefetchedCard = card;
   hoverPrefetchTimer = setTimeout(() => {
     triggerCardHoverPrefetch(card);
-  }, 120);
+  }, 220);
 }, { passive: true });
 
 // -------------------------------------------------------------
@@ -9666,22 +9942,41 @@ export function updateFamilyProfileHeader() {
 // -------------------------------------------------------------
 // МОБИЛЬНОЕ ВЫДВИЖНОЕ МЕНЮ (MOBILE DRAWER)
 // -------------------------------------------------------------
+let lastActiveBeforeMobileDrawer = null;
+
 export function openMobileDrawer() {
   const drawerBackdrop = document.getElementById('mobile-drawer-backdrop');
   if (!drawerBackdrop) return;
+  if (!drawerBackdrop.classList.contains('is-open') && document.activeElement instanceof HTMLElement) {
+    lastActiveBeforeMobileDrawer = document.activeElement;
+  }
   drawerBackdrop.classList.add('is-open');
   document.body.classList.add('drawer-open');
+  registerEscapeHandler('mobile-drawer', () => {
+    const bd = document.getElementById('mobile-drawer-backdrop');
+    if (!bd || !bd.classList.contains('is-open')) return false;
+    closeMobileDrawer();
+    return true;
+  });
   document.querySelectorAll('.storm-bottom-nav-item').forEach(b => {
     b.classList.toggle('active', b.dataset.bottomTab === 'more');
   });
   updateMobileDrawerUser();
   updateDrawerSleepUI();
   updateDrawerCacheSize();
+  requestAnimationFrame(() => {
+    const closeBtn = document.getElementById('mobile-drawer-close-btn');
+    if (closeBtn && typeof closeBtn.focus === 'function') {
+      try { closeBtn.focus({ preventScroll: true }); } catch (_) {}
+    }
+  });
 }
 
-export function closeMobileDrawer() {
+export function closeMobileDrawer(options = {}) {
+  unregisterEscapeHandler('mobile-drawer');
   const drawerBackdrop = document.getElementById('mobile-drawer-backdrop');
   if (!drawerBackdrop) return;
+  const wasOpen = drawerBackdrop.classList.contains('is-open');
   drawerBackdrop.classList.remove('is-open');
   document.body.classList.remove('drawer-open');
   // Восстанавливаем подсветку активной вкладки
@@ -9693,6 +9988,14 @@ export function closeMobileDrawer() {
     else if (currentTab === 'bookmarks' && bTab === 'bookmarks') isActive = true;
     b.classList.toggle('active', isActive);
   });
+  const target = lastActiveBeforeMobileDrawer;
+  lastActiveBeforeMobileDrawer = null;
+  if (wasOpen && !options.skipFocusRestore) {
+    const restoreEl = (target && target.isConnected) ? target : document.getElementById('mobile-menu-toggle-btn');
+    if (restoreEl && typeof restoreEl.focus === 'function') {
+      try { restoreEl.focus({ preventScroll: true }); } catch (_) {}
+    }
+  }
 }
 
 export function toggleMobileDrawer() {
@@ -9739,13 +10042,6 @@ function initMobileDrawer() {
 
   drawerBackdrop.addEventListener('click', (e) => {
     if (e.target === drawerBackdrop) closeMobileDrawer();
-  });
-
-  // Закрытие по Escape
-  window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && drawerBackdrop.classList.contains('is-open')) {
-      closeMobileDrawer();
-    }
   });
 
   // Сенсорные жесты: свайп вправо или вниз для закрытия шторки
@@ -9810,14 +10106,13 @@ function initMobileDrawer() {
   const authBtn = document.getElementById('mobile-drawer-auth-btn');
   if (authBtn) {
     authBtn.onclick = () => {
-      closeMobileDrawer();
+      closeMobileDrawer({ skipFocusRestore: true });
       closePlayerModal();
       const user = getUser();
       if (user) {
         openProfileModal();
       } else {
-        const authModal = document.getElementById('auth-modal');
-        if (authModal) authModal.classList.add('is-open');
+        window.openStormAuthModal?.('login');
       }
     };
   }
@@ -9945,21 +10240,34 @@ export function updateDrawerCacheSize() {
   }
 }
 
-export function closeUnifiedSettingsModal() {
+let lastActiveBeforeUnifiedSettings = null;
+
+export function closeUnifiedSettingsModal(options = {}) {
+  unregisterEscapeHandler('unified-settings-modal');
   const modal = document.getElementById('storm-unified-settings-modal');
+  const wasOpen = Boolean(modal && modal.classList.contains('is-open'));
   if (modal) modal.classList.remove('is-open');
   if (!document.querySelector('.storm-modal-backdrop.is-open')) {
     document.body.classList.remove('modal-open');
+  }
+  const target = lastActiveBeforeUnifiedSettings;
+  lastActiveBeforeUnifiedSettings = null;
+  if (wasOpen && !options.skipFocusRestore && target && target.isConnected && typeof target.focus === 'function') {
+    try { target.focus({ preventScroll: true }); } catch (_) {}
   }
 }
 
 export function openUnifiedSettingsModal(initialSection = 'catalog') {
   if (initialSection === 'services') initialSection = 'system';
-  closeMobileDrawer();
+  const prevFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  closeMobileDrawer({ skipFocusRestore: true });
   const overflowMenu = document.getElementById('storm-mobile-overflow-menu');
   if (overflowMenu) overflowMenu.classList.remove('is-open');
   const modal = document.getElementById('storm-unified-settings-modal');
   if (!modal) return;
+  if (!modal.classList.contains('is-open') && prevFocused) {
+    lastActiveBeforeUnifiedSettings = prevFocused;
+  }
   syncUnifiedSettingsUI();
   if (initialSection) {
     modal.querySelectorAll('.storm-settings-nav-btn').forEach(b => {
@@ -9974,6 +10282,11 @@ export function openUnifiedSettingsModal(initialSection = 'catalog') {
   if (contentEl) contentEl.scrollTop = 0;
   modal.classList.add('is-open');
   document.body.classList.add('modal-open');
+  registerEscapeHandler('unified-settings-modal', () => {
+    if (!modal.classList.contains('is-open')) return false;
+    closeUnifiedSettingsModal();
+    return true;
+  });
 }
 
 export function syncUnifiedSettingsUI() {
@@ -10126,8 +10439,7 @@ export function initUnifiedMobileAndSettingsUI() {
 
   // Переход из окна профиля в единое окно настроек интерфейса
   document.getElementById('profile-open-unified-settings-btn')?.addEventListener('click', () => {
-    const profileModal = document.getElementById('profile-modal');
-    if (profileModal) profileModal.classList.remove('is-open');
+    closeProfileModal({ skipFocusRestore: true });
     openUnifiedSettingsModal('appearance');
   });
 
@@ -10280,7 +10592,7 @@ export function initUnifiedMobileAndSettingsUI() {
           if (u) {
             openProfileModal();
           } else {
-            document.getElementById('auth-modal')?.classList.add('is-open');
+            window.openStormAuthModal?.('login');
           }
         } else if (act === 'settings') {
           openUnifiedSettingsModal('catalog');
@@ -10311,10 +10623,10 @@ export function initUnifiedMobileAndSettingsUI() {
 
     // Вкладка 4: Аккаунт и семья
     document.getElementById('uset-login-or-profile-btn')?.addEventListener('click', () => {
-      closeUnifiedSettingsModal();
+      closeUnifiedSettingsModal({ skipFocusRestore: true });
       const u = getUser();
       if (u) openProfileModal();
-      else document.getElementById('auth-modal')?.classList.add('is-open');
+      else window.openStormAuthModal?.('login');
     });
     document.getElementById('uset-logout-btn')?.addEventListener('click', async () => {
       try {

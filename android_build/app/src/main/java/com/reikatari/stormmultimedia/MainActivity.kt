@@ -2,20 +2,48 @@ package com.reikatari.stormmultimedia
 
 import android.annotation.SuppressLint
 import android.app.ActivityManager
+import android.app.DownloadManager
+import android.app.PictureInPictureParams
 import android.app.UiModeManager
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
-import androidx.core.content.pm.PackageInfoCompat
-import androidx.core.view.ViewCompat
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.media.AudioDeviceInfo
+import android.media.AudioFormat
+import android.media.AudioManager
+import android.media.MediaCodecList
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.Uri
 import android.net.http.SslError
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.speech.RecognizerIntent
+import android.util.LruCache
+import android.util.Rational
+import android.view.Display
+import android.view.KeyEvent
+import android.view.Surface
+import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -24,21 +52,31 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.content.pm.PackageInfoCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLDecoder
 import java.net.URLEncoder
+import java.security.MessageDigest
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.Collections
+import java.util.Locale
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -49,22 +87,25 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSession
 import javax.net.ssl.TrustManager
 import javax.net.ssl.X509TrustManager
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.roundToInt
 
-import android.app.DownloadManager
-import android.widget.Toast
-import android.app.PictureInPictureParams
-import android.content.Intent
-import android.os.Environment
-import android.util.Rational
-import android.webkit.CookieManager
-import android.webkit.PermissionRequest
-import android.webkit.URLUtil
-import android.webkit.ValueCallback
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
 class MainActivity : ComponentActivity() {
+    companion object {
+        private const val MAX_IMAGE_DOWNLOAD_BYTES = 2_500_000
+        private const val POSTER_DISK_CACHE_MAX_BYTES = 64L * 1024L * 1024L
+        private const val POSTER_DISK_CACHE_DIR = "storm_poster_lru"
+        private const val NETWORK_PREFS_NAME = "storm_network_prefs"
+        private const val KEY_CUSTOM_LAN_URL = "custom_lan_url"
+        private const val LOW_RAM_THRESHOLD_BYTES = 2_650_000_000L
+        private const val MICROSD_MIN_FREE_BYTES = 256L * 1024L * 1024L
+        private const val LAN_PROBE_FAST_WINDOW_MS = 240L
+    }
+
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
     private var pendingAudioPermissionRequest: PermissionRequest? = null
+    private var pendingAudioGrantedResources: Array<String>? = null
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -89,12 +130,41 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         val req = pendingAudioPermissionRequest
+        val allowed = pendingAudioGrantedResources
         pendingAudioPermissionRequest = null
+        pendingAudioGrantedResources = null
         if (req != null) {
             if (granted) {
-                req.grant(req.resources)
+                req.grant(allowed ?: req.resources)
             } else {
-                req.deny()
+                val fallbackDrm = allowed?.filter { it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID }?.toTypedArray()
+                if (!fallbackDrm.isNullOrEmpty()) {
+                    req.grant(fallbackDrm)
+                } else {
+                    req.deny()
+                }
+            }
+        }
+    }
+
+    private val voiceSearchLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (isActivityDestroyed.get() || isFinishing || isDestroyed) return@registerForActivityResult
+        if (result.resultCode == RESULT_OK && result.data != null) {
+            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val recognized = matches?.firstOrNull()?.trim().orEmpty()
+            if (recognized.isNotEmpty()) {
+                val quoted = JSONObject.quote(recognized)
+                runOnUiThread {
+                    if (isActivityDestroyed.get() || isFinishing || isDestroyed || !::webView.isInitialized) {
+                        return@runOnUiThread
+                    }
+                    webView.evaluateJavascript(
+                        "window.dispatchEvent(new CustomEvent('storm:android-voice-result', { detail: { text: $quoted } }));",
+                        null
+                    )
+                }
             }
         }
     }
@@ -107,17 +177,75 @@ class MainActivity : ComponentActivity() {
 
     private val primaryUrl = "https://stormmultimedia.ru/"
     private val localLanUrl = "http://192.168.1.154:3900/"
-    private val devLanUrl = "http://192.168.1.191:3900/"
     private val liftPrimaryIp = "89.42.231.205"
     @Volatile private var isRemoteServerOnline: Boolean = false
     @Volatile private var activeServerBaseUrl: String = "https://stormmultimedia.ru"
     @Volatile private var lastKnownWebViewUrl: String? = null
     private val isActivityDestroyed = AtomicBoolean(false)
     private val activeProbeThreads = Collections.synchronizedList(mutableListOf<Thread>())
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var defaultDisplayModeId: Int = 0
+    private var mediaSession: MediaSession? = null
+    private var activeStorageRootDir: File? = null
+    private val posterCacheLock = Any()
+    private val renderProcessCrashCount = AtomicInteger(0)
+    @Volatile private var lastRenderCrashTimeMs: Long = 0L
+
+    private val totalRamBytes: Long by lazy {
+        try {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            val memInfo = ActivityManager.MemoryInfo()
+            am?.getMemoryInfo(memInfo)
+            memInfo.totalMem
+        } catch (_: Throwable) {
+            0L
+        }
+    }
+
+    private val isKickpiOrAmlogicLowRam: Boolean by lazy {
+        val socModel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Build.SOC_MODEL ?: ""
+        } else {
+            ""
+        }
+        val hwSignature = listOf(
+            Build.MODEL ?: "",
+            Build.BOARD ?: "",
+            Build.HARDWARE ?: "",
+            Build.DEVICE ?: "",
+            Build.PRODUCT ?: "",
+            socModel
+        ).joinToString(" ").lowercase(Locale.ROOT)
+        val isExplicitKickpi = hwSignature.contains("kp1") ||
+            hwSignature.contains("kickpi") ||
+            hwSignature.contains("s905y4")
+        val isAmlogicS4Sc2 = hwSignature.contains("amlogic") ||
+            Regex("\\bsc2\\b|\\bs4\\b").containsMatchIn(hwSignature)
+        isExplicitKickpi || (isAmlogicS4Sc2 && totalRamBytes in 1L..LOW_RAM_THRESHOLD_BYTES)
+    }
 
     private val isLowRamDevice: Boolean by lazy {
         val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        am?.isLowRamDevice == true
+        val memInfo = ActivityManager.MemoryInfo()
+        try {
+            am?.getMemoryInfo(memInfo)
+        } catch (_: Throwable) {}
+        (am?.isLowRamDevice == true) ||
+            (memInfo.totalMem in 1L..LOW_RAM_THRESHOLD_BYTES) ||
+            isKickpiOrAmlogicLowRam
+    }
+
+    private val posterDiskCacheDir: File by lazy {
+        File(cacheDir, POSTER_DISK_CACHE_DIR).apply {
+            if (!exists()) mkdirs()
+        }
+    }
+
+    private val posterMemoryCache: LruCache<String, ByteArray> by lazy {
+        val budgetBytes = if (isLowRamDevice) 4 * 1024 * 1024 else 8 * 1024 * 1024
+        object : LruCache<String, ByteArray>(budgetBytes) {
+            override fun sizeOf(key: String, value: ByteArray): Int = value.size
+        }
     }
 
     private val isTvDevice: Boolean by lazy {
@@ -253,9 +381,14 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        if (isTvDevice) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        }
+
         window.statusBarColor = Color.parseColor("#0a0d14")
         window.navigationBarColor = Color.parseColor("#0a0d14")
         WindowCompat.setDecorFitsSystemWindows(window, false)
+        captureDefaultDisplayMode()
 
         rootLayout = FrameLayout(this).apply {
             layoutParams = ViewGroup.LayoutParams(
@@ -306,54 +439,138 @@ class MainActivity : ComponentActivity() {
         setupWebSettings()
         setupClients()
         setupBackNavigation()
+        setupMediaSession()
         ensureStormRootStorageAndPermissions()
 
         loadAppContent()
     }
 
-    private fun ensureStormRootStorageAndPermissions() {
-        try {
-            // Инициализируем директории приложения без принудительного показа диалогов разрешений при холодном старте
-            initStormMultimediaRootDirectory()
+    private fun getActiveDisplay(): Display? {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager?.defaultDisplay
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
 
-            if (!isLowRamDevice && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
-                display?.supportedModes?.maxByOrNull { it.refreshRate }?.let { maxMode ->
-                    window.attributes = window.attributes.apply {
-                        preferredDisplayModeId = maxMode.modeId
-                    }
-                }
+    private fun captureDefaultDisplayMode() {
+        try {
+            val mode = getActiveDisplay()?.mode
+            if (defaultDisplayModeId == 0 && mode != null) {
+                defaultDisplayModeId = mode.modeId
             }
         } catch (_: Throwable) {}
     }
 
-    private fun initStormMultimediaRootDirectory() {
+    private fun ensureStormRootStorageAndPermissions() {
         try {
-            getExternalFilesDir(null)?.let { appExt ->
-                listOf("settings", "cache", "downloads", "offline", "subtitles", "logs", "updates").forEach { sub ->
-                    java.io.File(appExt, sub).mkdirs()
+            // Initialize scoped storage directories without prompting runtime dialogs on cold start
+            initStormMultimediaRootDirectory()
+            captureDefaultDisplayMode()
+        } catch (_: Throwable) {}
+    }
+
+    private fun resolvePreferredStorageRoot(): File {
+        try {
+            val externalDirs = getExternalFilesDirs(null)?.filterNotNull().orEmpty()
+            val mountedDirs = externalDirs.filter { dir ->
+                try {
+                    Environment.getExternalStorageState(dir) == Environment.MEDIA_MOUNTED
+                } catch (_: Throwable) {
+                    false
                 }
             }
-            val rootDir = java.io.File(android.os.Environment.getExternalStorageDirectory(), "STORM MULTIMEDIA")
+            // Prefer mounted removable microSD volume when available with sufficient free space
+            val removableSd = mountedDirs.drop(1).firstOrNull { dir ->
+                try {
+                    Environment.isExternalStorageRemovable(dir) && dir.usableSpace >= MICROSD_MIN_FREE_BYTES
+                } catch (_: Throwable) {
+                    dir.usableSpace >= MICROSD_MIN_FREE_BYTES
+                }
+            }
+            if (removableSd != null) return removableSd
+            val primaryExt = mountedDirs.firstOrNull()
+            if (primaryExt != null) return primaryExt
+        } catch (_: Throwable) {}
+        return try {
+            filesDir
+        } catch (_: Throwable) {
+            cacheDir
+        }
+    }
+
+    private fun initStormMultimediaRootDirectory() {
+        try {
+            val rootDir = resolvePreferredStorageRoot()
+            activeStorageRootDir = rootDir
             if (!rootDir.exists()) rootDir.mkdirs()
             listOf("settings", "cache", "downloads", "offline", "subtitles", "logs", "updates").forEach { sub ->
-                java.io.File(rootDir, sub).mkdirs()
+                File(rootDir, sub).mkdirs()
             }
         } catch (_: Throwable) {}
+    }
+
+    private fun getSavedCustomLanUrl(): String {
+        return try {
+            val prefs = getSharedPreferences(NETWORK_PREFS_NAME, MODE_PRIVATE)
+            prefs.getString(KEY_CUSTOM_LAN_URL, "")?.trim().orEmpty()
+        } catch (_: Throwable) {
+            ""
+        }
+    }
+
+    private fun saveCustomLanUrl(rawUrl: String): Boolean {
+        val trimmed = rawUrl.trim()
+        val prefs = getSharedPreferences(NETWORK_PREFS_NAME, MODE_PRIVATE)
+        if (trimmed.isEmpty()) {
+            prefs.edit().remove(KEY_CUSTOM_LAN_URL).apply()
+            return true
+        }
+        val parsed = try { Uri.parse(trimmed) } catch (_: Throwable) { return false }
+        val scheme = parsed.scheme?.lowercase(Locale.ROOT) ?: return false
+        if (scheme != "http" && scheme != "https") return false
+        val host = parsed.host ?: return false
+        if (!isLanOrLoopbackHost(host)) return false
+        val normalized = "${trimmed.trimEnd('/')}/"
+        prefs.edit().putString(KEY_CUSTOM_LAN_URL, normalized).apply()
+        return true
+    }
+
+    private fun isOnLocalWifiOrEthernet(): Boolean {
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+            val activeNet = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(activeNet) ?: return false
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private fun loadAppContent() {
         if (isActivityDestroyed.get()) return
         val loaderThread = Thread {
             if (isActivityDestroyed.get()) return@Thread
+            val customLanUrl = getSavedCustomLanUrl()
+            val hasCustomLan = customLanUrl.isNotBlank()
+            val onLocalNet = isOnLocalWifiOrEthernet()
+            val shouldProbeLan = hasCustomLan || onLocalNet
+            val lanCandidateUrl = if (hasCustomLan) customLanUrl else localLanUrl
+            val lanBase = lanCandidateUrl.trimEnd('/')
+
             val wanOk = AtomicBoolean(false)
             val lanOk = AtomicBoolean(false)
-            val devOk = AtomicBoolean(false)
-            val lanDone = AtomicBoolean(false)
+            val lanDone = AtomicBoolean(!shouldProbeLan)
             val firstSuccessLatch = CountDownLatch(1)
-            val lanDoneLatch = CountDownLatch(1)
-            val remainingPrimary = AtomicInteger(2)
+            val lanDoneLatch = CountDownLatch(if (shouldProbeLan) 1 else 0)
+            val remainingPrimary = AtomicInteger(if (shouldProbeLan) 2 else 1)
             val startMs = System.currentTimeMillis()
-            val lanPreferenceWindowMs = 350L
 
             val tWan = Thread {
                 try {
@@ -366,36 +583,36 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }.apply { isDaemon = true }
+            activeProbeThreads.add(tWan)
+            tWan.start()
 
-            val tLan = Thread {
-                try {
-                    val ok = probeUrlHealth("http://192.168.1.154:3900/api/health", 1400)
-                    lanOk.set(ok)
-                    if (ok) firstSuccessLatch.countDown()
-                } finally {
-                    lanDone.set(true)
-                    lanDoneLatch.countDown()
-                    if (remainingPrimary.decrementAndGet() == 0) {
-                        firstSuccessLatch.countDown()
+            if (shouldProbeLan) {
+                val lanTimeoutMs = if (hasCustomLan) 900 else LAN_PROBE_FAST_WINDOW_MS.toInt()
+                val tLan = Thread {
+                    try {
+                        val ok = probeUrlHealth("$lanBase/api/health", lanTimeoutMs)
+                        lanOk.set(ok)
+                        if (ok) firstSuccessLatch.countDown()
+                    } finally {
+                        lanDone.set(true)
+                        lanDoneLatch.countDown()
+                        if (remainingPrimary.decrementAndGet() == 0) {
+                            firstSuccessLatch.countDown()
+                        }
                     }
-                }
-            }.apply { isDaemon = true }
-
-            val tDev = Thread {
-                devOk.set(probeUrlHealth("http://192.168.1.191:3900/api/health", 1200))
-            }.apply { isDaemon = true }
-
-            activeProbeThreads.addAll(listOf(tWan, tLan, tDev))
-            tWan.start(); tLan.start(); tDev.start()
+                }.apply { isDaemon = true }
+                activeProbeThreads.add(tLan)
+                tLan.start()
+            }
 
             try {
                 firstSuccessLatch.await(2250, TimeUnit.MILLISECONDS)
             } catch (_: Throwable) {}
             if (isActivityDestroyed.get()) return@Thread
 
-            // Prefer LAN immediately if it resolves within the 350ms preference window
-            if (!lanOk.get() && !lanDone.get()) {
-                val lanGraceRemaining = lanPreferenceWindowMs - (System.currentTimeMillis() - startMs)
+            // Only wait up to 240ms for a user-configured LAN URL so WAN is never stalled
+            if (hasCustomLan && !lanOk.get() && !lanDone.get()) {
+                val lanGraceRemaining = LAN_PROBE_FAST_WINDOW_MS - (System.currentTimeMillis() - startMs)
                 if (lanGraceRemaining > 0L) {
                     try {
                         lanDoneLatch.await(lanGraceRemaining, TimeUnit.MILLISECONDS)
@@ -404,13 +621,13 @@ class MainActivity : ComponentActivity() {
             }
             if (isActivityDestroyed.get()) return@Thread
 
-            if (lanOk.get()) {
+            if (lanOk.get() && (hasCustomLan || !wanOk.get())) {
                 isRemoteServerOnline = true
-                activeServerBaseUrl = "http://192.168.1.154:3900"
+                activeServerBaseUrl = lanBase
                 runOnUiThread {
                     if (isActivityDestroyed.get() || isFinishing || isDestroyed || !::webView.isInitialized) return@runOnUiThread
-                    lastKnownWebViewUrl = localLanUrl
-                    webView.loadUrl(localLanUrl)
+                    lastKnownWebViewUrl = lanCandidateUrl
+                    webView.loadUrl(lanCandidateUrl)
                 }
                 return@Thread
             }
@@ -424,15 +641,13 @@ class MainActivity : ComponentActivity() {
                 }
                 return@Thread
             }
-            try { tDev.join(400) } catch (_: Throwable) {}
-            if (isActivityDestroyed.get()) return@Thread
-            if (devOk.get()) {
+            if (lanOk.get()) {
                 isRemoteServerOnline = true
-                activeServerBaseUrl = "http://192.168.1.191:3900"
+                activeServerBaseUrl = lanBase
                 runOnUiThread {
                     if (isActivityDestroyed.get() || isFinishing || isDestroyed || !::webView.isInitialized) return@runOnUiThread
-                    lastKnownWebViewUrl = devLanUrl
-                    webView.loadUrl(devLanUrl)
+                    lastKnownWebViewUrl = lanCandidateUrl
+                    webView.loadUrl(lanCandidateUrl)
                 }
                 return@Thread
             }
@@ -473,10 +688,12 @@ class MainActivity : ComponentActivity() {
         settings.mediaPlaybackRequiresUserGesture = false
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         settings.cacheMode = WebSettings.LOAD_DEFAULT
-        if (isLowRamDevice) {
-            webView.setLayerType(View.LAYER_TYPE_NONE, null)
-        } else {
-            webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        // Avoid redundant FBO RAM allocation (LAYER_TYPE_HARDWARE) on 2 GB DDR4 devices
+        webView.setLayerType(View.LAYER_TYPE_NONE, null)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            try {
+                webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
+            } catch (_: Throwable) {}
         }
 
         settings.useWideViewPort = true
@@ -490,7 +707,7 @@ class MainActivity : ComponentActivity() {
         } catch (_: Throwable) {
             null
         }
-        val pkgVersion = pkgInfo?.versionName ?: "1.9.2"
+        val pkgVersion = pkgInfo?.versionName ?: "1.9.3"
         val versionCode = if (pkgInfo != null) {
             try {
                 PackageInfoCompat.getLongVersionCode(pkgInfo)
@@ -501,7 +718,8 @@ class MainActivity : ComponentActivity() {
             0L
         }
         val cacheVersionKey = "$pkgVersion+$versionCode"
-        settings.userAgentString = "${settings.userAgentString} StormMultimediaApp/$pkgVersion"
+        val tvUaSuffix = if (isTvDevice) " AndroidTV" else ""
+        settings.userAgentString = "${settings.userAgentString} StormMultimediaApp/$pkgVersion$tvUaSuffix"
         try {
             val prefs = getSharedPreferences("storm_webview_prefs", MODE_PRIVATE)
             if (prefs.getString("last_version", "") != cacheVersionKey) {
@@ -575,7 +793,194 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun fetchLiftRaw(urlStr: String, hostHeader: String, timeoutMs: Int = 5500): Pair<Int, ByteArray>? {
+    private fun readStreamBounded(input: InputStream, maxBytes: Int = MAX_IMAGE_DOWNLOAD_BYTES): ByteArray? {
+        val out = ByteArrayOutputStream(minOf(maxBytes, 65536))
+        val buffer = ByteArray(16384)
+        var total = 0
+        while (true) {
+            val count = input.read(buffer)
+            if (count <= 0) break
+            total += count
+            if (total > maxBytes) {
+                return null
+            }
+            out.write(buffer, 0, count)
+        }
+        return out.toByteArray()
+    }
+
+    private fun sha256Hex(value: String): String {
+        return try {
+            val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+            val sb = StringBuilder(digest.size * 2)
+            for (b in digest) {
+                sb.append(String.format(Locale.US, "%02x", b))
+            }
+            sb.toString()
+        } catch (_: Throwable) {
+            value.hashCode().toUInt().toString(16)
+        }
+    }
+
+    private fun downscaleToWebp(rawBytes: ByteArray, maxWidth: Int): ByteArray? {
+        if (rawBytes.isEmpty()) return null
+        var decoded: Bitmap? = null
+        var scaled: Bitmap? = null
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+            var sampleSize = 1
+            while (bounds.outWidth / (sampleSize * 2) >= maxWidth) {
+                sampleSize *= 2
+            }
+
+            val decodeOpts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = if (isLowRamDevice && bounds.outMimeType == "image/jpeg") {
+                    Bitmap.Config.RGB_565
+                } else {
+                    Bitmap.Config.ARGB_8888
+                }
+            }
+            decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts) ?: return null
+
+            val targetBitmap = if (decoded.width > maxWidth && decoded.width > 0) {
+                val targetHeight = max(
+                    1,
+                    (decoded.height.toFloat() * maxWidth.toFloat() / decoded.width.toFloat()).roundToInt()
+                )
+                scaled = Bitmap.createScaledBitmap(decoded, maxWidth, targetHeight, true)
+                scaled
+            } else {
+                decoded
+            }
+
+            val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                Bitmap.CompressFormat.WEBP_LOSSY
+            } else {
+                @Suppress("DEPRECATION")
+                Bitmap.CompressFormat.WEBP
+            }
+            val out = ByteArrayOutputStream()
+            if (targetBitmap.compress(format, 80, out)) {
+                out.toByteArray()
+            } else {
+                null
+            }
+        } catch (_: Throwable) {
+            null
+        } finally {
+            if (scaled != null && scaled !== decoded) {
+                try { scaled.recycle() } catch (_: Throwable) {}
+            }
+            if (decoded != null) {
+                try { decoded.recycle() } catch (_: Throwable) {}
+            }
+        }
+    }
+
+    private fun readPosterFromCache(cacheKey: String): ByteArray? {
+        try {
+            posterMemoryCache.get(cacheKey)?.let { cached ->
+                if (cached.size > 64) return cached
+            }
+        } catch (_: Throwable) {}
+
+        return try {
+            val file = File(posterDiskCacheDir, "$cacheKey.webp")
+            if (file.isFile && file.length() in 65L..MAX_IMAGE_DOWNLOAD_BYTES.toLong()) {
+                val bytes = file.readBytes()
+                try { file.setLastModified(System.currentTimeMillis()) } catch (_: Throwable) {}
+                try { posterMemoryCache.put(cacheKey, bytes) } catch (_: Throwable) {}
+                bytes
+            } else {
+                null
+            }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun writePosterToCache(cacheKey: String, webpBytes: ByteArray) {
+        if (webpBytes.size <= 64 || webpBytes.size > MAX_IMAGE_DOWNLOAD_BYTES) return
+        try {
+            posterMemoryCache.put(cacheKey, webpBytes)
+        } catch (_: Throwable) {}
+        synchronized(posterCacheLock) {
+            try {
+                if (!posterDiskCacheDir.exists()) posterDiskCacheDir.mkdirs()
+                val target = File(posterDiskCacheDir, "$cacheKey.webp")
+                val tmp = File(posterDiskCacheDir, "$cacheKey.tmp")
+                tmp.writeBytes(webpBytes)
+                if (!tmp.renameTo(target)) {
+                    target.writeBytes(webpBytes)
+                    tmp.delete()
+                }
+                target.setLastModified(System.currentTimeMillis())
+            } catch (_: Throwable) {}
+        }
+        enforcePosterDiskCacheBudget(POSTER_DISK_CACHE_MAX_BYTES)
+    }
+
+    private fun enforcePosterDiskCacheBudget(maxBytes: Long) {
+        synchronized(posterCacheLock) {
+            try {
+                val files = posterDiskCacheDir.listFiles { f -> f.isFile && f.name.endsWith(".webp") } ?: return
+                var totalBytes = 0L
+                for (f in files) {
+                    totalBytes += f.length()
+                }
+                if (totalBytes <= maxBytes) return
+                val targetBytes = (maxBytes * 85L) / 100L
+                val sorted = files.sortedBy { it.lastModified() }
+                for (f in sorted) {
+                    if (totalBytes <= targetBytes) break
+                    val sz = f.length()
+                    if (f.delete()) {
+                        totalBytes -= sz
+                    }
+                }
+            } catch (_: Throwable) {}
+        }
+    }
+
+    private fun createCachedImageResponse(
+        rawBytes: ByteArray,
+        fallbackMime: String,
+        cacheKey: String,
+        targetWidth: Int
+    ): WebResourceResponse {
+        val webpBytes = downscaleToWebp(rawBytes, targetWidth)
+        if (webpBytes != null && webpBytes.size > 64) {
+            writePosterToCache(cacheKey, webpBytes)
+            return WebResourceResponse(
+                "image/webp",
+                null,
+                200,
+                "OK",
+                corsHeaders("image/webp", "public, max-age=86400"),
+                ByteArrayInputStream(webpBytes)
+            )
+        }
+        val mime = fallbackMime.substringBefore(";").ifBlank { "image/jpeg" }
+        return WebResourceResponse(
+            mime,
+            null,
+            200,
+            "OK",
+            corsHeaders(mime, "public, max-age=86400"),
+            ByteArrayInputStream(rawBytes)
+        )
+    }
+
+    private fun fetchLiftRaw(
+        urlStr: String,
+        hostHeader: String,
+        timeoutMs: Int = 5500,
+        maxBytes: Int = MAX_IMAGE_DOWNLOAD_BYTES
+    ): Pair<Int, ByteArray>? {
         return try {
             val parsed = URL(urlStr)
             val targetUrl = if (parsed.host.endsWith("liftw.ws") || parsed.host.endsWith("lateremb.ws")) {
@@ -599,20 +1004,31 @@ class MainActivity : ComponentActivity() {
                     hostnameVerifier = createLiftHostnameVerifier(hostHeader)
                 }
             }
-            val code = conn.responseCode
-            val bytes = if (code in 200..299) {
-                conn.inputStream.use { it.readBytes() }
-            } else {
-                ByteArray(0)
+            try {
+                val code = conn.responseCode
+                if (code in 200..299) {
+                    if (conn.contentLengthLong > maxBytes.toLong()) {
+                        return null
+                    }
+                    val bytes = conn.inputStream.use { readStreamBounded(it, maxBytes) } ?: return null
+                    Pair(code, bytes)
+                } else {
+                    Pair(code, ByteArray(0))
+                }
+            } finally {
+                try { conn.disconnect() } catch (_: Throwable) {}
             }
-            conn.disconnect()
-            Pair(code, bytes)
         } catch (_: Throwable) {
             null
         }
     }
 
-    private fun fetchHttpBytes(urlStr: String, timeoutMs: Int = 4500, referer: String? = null): Pair<String, ByteArray>? {
+    private fun fetchHttpBytes(
+        urlStr: String,
+        timeoutMs: Int = 4500,
+        referer: String? = null,
+        maxBytes: Int = MAX_IMAGE_DOWNLOAD_BYTES
+    ): Pair<String, ByteArray>? {
         return try {
             val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 connectTimeout = timeoutMs
@@ -624,15 +1040,20 @@ class MainActivity : ComponentActivity() {
                     setRequestProperty("Referer", referer)
                 }
             }
-            val code = conn.responseCode
-            if (code in 200..299) {
-                val ct = conn.contentType ?: "application/octet-stream"
-                val bytes = conn.inputStream.use { it.readBytes() }
-                conn.disconnect()
-                if (bytes.size > 64) Pair(ct, bytes) else null
-            } else {
-                conn.disconnect()
-                null
+            try {
+                val code = conn.responseCode
+                if (code in 200..299) {
+                    if (conn.contentLengthLong > maxBytes.toLong()) {
+                        return null
+                    }
+                    val ct = conn.contentType ?: "application/octet-stream"
+                    val bytes = conn.inputStream.use { readStreamBounded(it, maxBytes) } ?: return null
+                    if (bytes.size > 64) Pair(ct, bytes) else null
+                } else {
+                    null
+                }
+            } finally {
+                try { conn.disconnect() } catch (_: Throwable) {}
             }
         } catch (_: Throwable) {
             null
@@ -672,6 +1093,7 @@ class MainActivity : ComponentActivity() {
     private fun handleNativeImageProxy(uri: Uri): WebResourceResponse {
         var rawUrl = uri.getQueryParameter("url") ?: ""
         val title = uri.getQueryParameter("title") ?: ""
+        val targetWidth = uri.getQueryParameter("w")?.toIntOrNull()?.coerceIn(120, 960) ?: 420
 
         while (rawUrl.contains("/api/media/image-proxy")) {
             val nested = try {
@@ -688,18 +1110,23 @@ class MainActivity : ComponentActivity() {
 
         if (rawUrl.startsWith("//")) rawUrl = "https:$rawUrl"
 
+        val cacheKey = sha256Hex("${rawUrl.ifBlank { "title:$title" }}|$targetWidth")
+        readPosterFromCache(cacheKey)?.let { cachedWebp ->
+            return WebResourceResponse(
+                "image/webp",
+                null,
+                200,
+                "OK",
+                corsHeaders("image/webp", "public, max-age=86400"),
+                ByteArrayInputStream(cachedWebp)
+            )
+        }
+
         if (rawUrl.isNotBlank()) {
             if (rawUrl.contains("img.liftw.ws") || rawUrl.contains("lateremb.ws")) {
-                val liftImg = fetchLiftRaw(rawUrl, "img.liftw.ws", 3500)
+                val liftImg = fetchLiftRaw(rawUrl, "img.liftw.ws", 3500, MAX_IMAGE_DOWNLOAD_BYTES)
                 if (liftImg != null && liftImg.first in 200..299 && liftImg.second.size > 100) {
-                    return WebResourceResponse(
-                        "image/jpeg",
-                        null,
-                        200,
-                        "OK",
-                        corsHeaders("image/jpeg", "public, max-age=86400"),
-                        ByteArrayInputStream(liftImg.second)
-                    )
+                    return createCachedImageResponse(liftImg.second, "image/jpeg", cacheKey, targetWidth)
                 }
             } else if (rawUrl.startsWith("http")) {
                 val donorReferer = when {
@@ -712,35 +1139,20 @@ class MainActivity : ComponentActivity() {
                     else -> try { val u = URL(rawUrl); "${u.protocol}://${u.host}/" } catch (_: Throwable) { null }
                 }
                 val directUrl = if (rawUrl.contains("image.tmdb.org")) rawUrl.replace("image.tmdb.org", "imagetmdb.com") else rawUrl
-                val directRes = fetchHttpBytes(directUrl, 4000, donorReferer) ?: if (directUrl != rawUrl) fetchHttpBytes(rawUrl, 3500, donorReferer) else null
+                val directRes = fetchHttpBytes(directUrl, 4000, donorReferer, MAX_IMAGE_DOWNLOAD_BYTES)
+                    ?: if (directUrl != rawUrl) fetchHttpBytes(rawUrl, 3500, donorReferer, MAX_IMAGE_DOWNLOAD_BYTES) else null
                 if (directRes != null) {
-                    val mime = directRes.first.substringBefore(";").ifBlank { "image/jpeg" }
-                    return WebResourceResponse(
-                        mime,
-                        null,
-                        200,
-                        "OK",
-                        corsHeaders(mime, "public, max-age=86400"),
-                        ByteArrayInputStream(directRes.second)
-                    )
+                    return createCachedImageResponse(directRes.second, directRes.first, cacheKey, targetWidth)
                 }
-                val wsrvUrl = "https://wsrv.nl/?url=${URLEncoder.encode(rawUrl, "UTF-8")}&w=500&q=85&output=webp"
-                val wsrvRes = fetchHttpBytes(wsrvUrl, 3000)
+                val wsrvUrl = "https://wsrv.nl/?url=${URLEncoder.encode(rawUrl, "UTF-8")}&w=$targetWidth&q=80&output=webp"
+                val wsrvRes = fetchHttpBytes(wsrvUrl, 3000, null, MAX_IMAGE_DOWNLOAD_BYTES)
                 if (wsrvRes != null) {
-                    val mime = wsrvRes.first.substringBefore(";").ifBlank { "image/webp" }
-                    return WebResourceResponse(
-                        mime,
-                        null,
-                        200,
-                        "OK",
-                        corsHeaders(mime, "public, max-age=86400"),
-                        ByteArrayInputStream(wsrvRes.second)
-                    )
+                    return createCachedImageResponse(wsrvRes.second, wsrvRes.first, cacheKey, targetWidth)
                 }
             }
         }
 
-        // Если прямой URL устарел (404 на img.liftw.ws) или не передан - ищем свежий постер в базе Lift по названию
+        // If direct URL expired (404 on img.liftw.ws) or absent - fetch fresh poster from Lift by title
         if (title.isNotBlank()) {
             try {
                 val cleanQuery = title.replace(Regex("\\(\\d{4}\\)"), "").trim()
@@ -757,16 +1169,9 @@ class MainActivity : ComponentActivity() {
                             first.optJSONObject("info")?.optString("poster") ?: ""
                         }
                         if (freshPoster.isNotBlank()) {
-                            val freshImg = fetchLiftRaw(freshPoster, "img.liftw.ws", 3500)
+                            val freshImg = fetchLiftRaw(freshPoster, "img.liftw.ws", 3500, MAX_IMAGE_DOWNLOAD_BYTES)
                             if (freshImg != null && freshImg.first in 200..299 && freshImg.second.size > 100) {
-                                return WebResourceResponse(
-                                    "image/jpeg",
-                                    null,
-                                    200,
-                                    "OK",
-                                    corsHeaders("image/jpeg", "public, max-age=86400"),
-                                    ByteArrayInputStream(freshImg.second)
-                                )
+                                return createCachedImageResponse(freshImg.second, "image/jpeg", cacheKey, targetWidth)
                             }
                         }
                     }
@@ -1442,7 +1847,7 @@ class MainActivity : ComponentActivity() {
         val path = uri.path ?: "/api/"
 
         if (path == "/api/health" || path == "/api/player/health") {
-            return createJsonResponse("""{"status":"ok","native_android":true,"version":"1.9.2"}""")
+            return createJsonResponse("""{"status":"ok","native_android":true,"version":"1.9.3"}""")
         }
 
         if (path == "/api/media/image-proxy") {
@@ -1606,6 +2011,29 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                super.onPageStarted(view, url, favicon)
+                if (!url.isNullOrBlank()) {
+                    lastKnownWebViewUrl = url
+                }
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: RenderProcessGoneDetail?
+            ): Boolean {
+                if (isActivityDestroyed.get() || isFinishing || isDestroyed) {
+                    return true
+                }
+                val didCrash = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    detail?.didCrash() == true
+                } else {
+                    false
+                }
+                recoverFromRenderProcessGone(didCrash)
+                return true
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 if (isActivityDestroyed.get() || isFinishing || isDestroyed) return
@@ -1746,7 +2174,7 @@ class MainActivity : ComponentActivity() {
                                urlStr.contains("midroll")
 
                     val isWhitelisted = host.contains("stormmultimedia.ru") ||
-                                        host.contains("192.168.1.154") ||
+                                        isLanOrLoopbackHost(host) ||
                                        host.contains("tmdb.org") ||
                                        host.contains("themoviedb.org") ||
                                        host.contains("wsrv.nl") ||
@@ -1857,23 +2285,52 @@ class MainActivity : ComponentActivity() {
 
             override fun onPermissionRequest(request: PermissionRequest?) {
                 if (request == null) return
-                val resources = request.resources ?: emptyArray()
-                val needsAudio = resources.contains(PermissionRequest.RESOURCE_AUDIO_CAPTURE)
+                val originUri = request.origin
+                val originStr = originUri?.toString()
+                val trusted = isTrustedOrigin(originStr)
+                val knownPlayer = isKnownVideoPlayerOrigin(originUri)
+                if (!trusted && !knownPlayer) {
+                    runOnUiThread { request.deny() }
+                    return
+                }
+                val requested = request.resources ?: emptyArray()
+                val allowed = mutableListOf<String>()
+                var needsAudio = false
+                for (res in requested) {
+                    when (res) {
+                        PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID -> {
+                            // Widevine L1 / EME DRM allowed on trusted app and known video player origins
+                            allowed.add(res)
+                        }
+                        PermissionRequest.RESOURCE_AUDIO_CAPTURE -> {
+                            if (trusted) {
+                                allowed.add(res)
+                                needsAudio = true
+                            }
+                        }
+                    }
+                }
+                if (allowed.isEmpty()) {
+                    runOnUiThread { request.deny() }
+                    return
+                }
+                val grantArray = allowed.toTypedArray()
                 if (needsAudio) {
                     val hasMic = ContextCompat.checkSelfPermission(
                         this@MainActivity,
                         android.Manifest.permission.RECORD_AUDIO
                     ) == PackageManager.PERMISSION_GRANTED
                     if (hasMic) {
-                        runOnUiThread { request.grant(resources) }
+                        runOnUiThread { request.grant(grantArray) }
                     } else {
                         pendingAudioPermissionRequest = request
+                        pendingAudioGrantedResources = grantArray
                         runOnUiThread {
                             micPermissionLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
                         }
                     }
                 } else {
-                    runOnUiThread { request.grant(resources) }
+                    runOnUiThread { request.grant(grantArray) }
                 }
             }
 
@@ -1894,7 +2351,11 @@ class MainActivity : ComponentActivity() {
                 rootLayout.setPadding(0, 0, 0, 0)
                 hideSystemUI()
 
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
+                requestedOrientation = if (isTvDevice) {
+                    ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                } else {
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR
+                }
             }
 
             override fun onHideCustomView() {
@@ -1912,7 +2373,11 @@ class MainActivity : ComponentActivity() {
                 rootLayout.setPadding(0, 0, 0, 0)
                 hideSystemUI()
 
-                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR
+                requestedOrientation = if (isTvDevice) {
+                    ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                } else {
+                    ActivityInfo.SCREEN_ORIENTATION_SENSOR
+                }
             }
 
             override fun onJsPrompt(
@@ -2023,6 +2488,28 @@ class MainActivity : ComponentActivity() {
         } catch (_: Exception) {}
     }
 
+    private fun isKnownVideoPlayerOrigin(origin: Uri?): Boolean {
+        if (origin == null) return false
+        val scheme = origin.scheme?.lowercase(Locale.ROOT) ?: return false
+        if (scheme != "https" && scheme != "http") return false
+        val host = origin.host?.lowercase(Locale.ROOT) ?: return false
+        val allowedHosts = listOf(
+            "liftw.ws",
+            "lateremb.ws",
+            "rutube.ru",
+            "vk.com",
+            "vkvideo.ru",
+            "anilibria.top",
+            "aniliberty.top",
+            "kodik.info",
+            "kodik.cc",
+            "kinescope.io",
+            "youtube.com",
+            "youtube-nocookie.com"
+        )
+        return allowedHosts.any { allowed -> host == allowed || host.endsWith(".$allowed") }
+    }
+
     private fun isTrustedOrigin(urlStr: String?): Boolean {
         if (urlStr.isNullOrBlank()) return false
         val uri = try { Uri.parse(urlStr) } catch (_: Throwable) { return false }
@@ -2048,7 +2535,819 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun runOnUiSync(timeoutMs: Long = 450L, block: () -> Boolean): Boolean {
+        if (isActivityDestroyed.get() || isFinishing || isDestroyed) return false
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            return try { block() } catch (_: Throwable) { false }
+        }
+        val result = AtomicBoolean(false)
+        val latch = CountDownLatch(1)
+        runOnUiThread {
+            try {
+                if (!isActivityDestroyed.get() && !isFinishing && !isDestroyed) {
+                    result.set(block())
+                }
+            } catch (_: Throwable) {
+                result.set(false)
+            } finally {
+                latch.countDown()
+            }
+        }
+        return try {
+            latch.await(timeoutMs, TimeUnit.MILLISECONDS) && result.get()
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun findActiveSurfaceView(view: View?): SurfaceView? {
+        if (view == null) return null
+        if (view is SurfaceView && view.holder?.surface?.isValid == true) {
+            return view
+        }
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                val found = findActiveSurfaceView(view.getChildAt(i))
+                if (found != null) return found
+            }
+        }
+        return null
+    }
+
+    private fun applySurfaceFrameRate(fps: Float) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        try {
+            val sv = findActiveSurfaceView(customViewContainer) ?: findActiveSurfaceView(rootLayout)
+            val surface = sv?.holder?.surface ?: return
+            if (!surface.isValid) return
+            val compat = if (fps > 0f) {
+                Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
+            } else {
+                Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                surface.setFrameRate(fps, compat, Surface.CHANGE_FRAME_RATE_ALWAYS)
+            } else {
+                surface.setFrameRate(fps, compat)
+            }
+        } catch (_: Throwable) {}
+    }
+
+    private fun findBestDisplayMode(
+        modes: Array<Display.Mode>,
+        currentMode: Display.Mode,
+        targetFps: Float
+    ): Display.Mode? {
+        if (modes.isEmpty()) return null
+        val sameResModes = modes.filter {
+            it.physicalWidth == currentMode.physicalWidth &&
+                it.physicalHeight == currentMode.physicalHeight
+        }.ifEmpty { modes.toList() }
+
+        // 1. Exact fractional match (tolerance <= 0.08 Hz, e.g. 23.976 / 24 / 25 / 29.97 / 50 / 59.94 / 60)
+        sameResModes
+            .filter { abs(it.refreshRate - targetFps) <= 0.08f }
+            .minByOrNull { abs(it.refreshRate - targetFps) }
+            ?.let { return it }
+
+        // 2. Integer multiple match (2x, 3x, 4x, 5x - e.g. 23.976 -> 47.952, 25 -> 50, 29.97 -> 59.94)
+        for (mult in 2..5) {
+            val expected = targetFps * mult
+            val tol = 0.08f * mult
+            sameResModes
+                .filter { abs(it.refreshRate - expected) <= tol }
+                .minByOrNull { abs(it.refreshRate - expected) }
+                ?.let { return it }
+        }
+
+        // 3. Cinema 3:2 pulldown fractional fallback for 23.976 -> 59.94 Hz (avoids 41s micro-stutter on 60 Hz)
+        if (abs(targetFps - 23.976f) <= 0.05f) {
+            sameResModes
+                .filter { abs(it.refreshRate - 59.94f) <= 0.08f }
+                .minByOrNull { abs(it.refreshRate - 59.94f) }
+                ?.let { return it }
+        }
+
+        // 4. Relaxed match (<= 0.5 Hz) for panels advertising nominal 24.0 vs 23.976 or 60.0 vs 59.94
+        sameResModes
+            .filter { abs(it.refreshRate - targetFps) <= 0.5f }
+            .minByOrNull { abs(it.refreshRate - targetFps) }
+            ?.let { return it }
+
+        for (mult in 2..3) {
+            val expected = targetFps * mult
+            sameResModes
+                .filter { abs(it.refreshRate - expected) <= 0.5f * mult }
+                .minByOrNull { abs(it.refreshRate - expected) }
+                ?.let { return it }
+        }
+
+        return null
+    }
+
+    private fun applyPlaybackFrameRateOnUi(fps: Float): Boolean {
+        if (!fps.isFinite() || fps < 10f || fps > 144f) return false
+        return try {
+            val activeDisplay = getActiveDisplay() ?: return false
+            val currentMode = activeDisplay.mode ?: return false
+            if (defaultDisplayModeId == 0) {
+                defaultDisplayModeId = currentMode.modeId
+            }
+            val modes = activeDisplay.supportedModes ?: emptyArray()
+            val bestMode = findBestDisplayMode(modes, currentMode, fps)
+            if (bestMode != null) {
+                window.attributes = window.attributes.apply {
+                    preferredDisplayModeId = bestMode.modeId
+                    preferredRefreshRate = bestMode.refreshRate
+                }
+            } else {
+                window.attributes = window.attributes.apply {
+                    preferredRefreshRate = fps
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                try {
+                    window.setPreferMinimalPostProcessing(false)
+                } catch (_: Throwable) {}
+            }
+            applySurfaceFrameRate(fps)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun resetDisplayFrameRateOnUi(): Boolean {
+        return try {
+            window.attributes = window.attributes.apply {
+                preferredDisplayModeId = defaultDisplayModeId
+                preferredRefreshRate = 0f
+            }
+            applySurfaceFrameRate(0f)
+            true
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun buildAudioCapabilitiesJson(): JSONObject {
+        var hasHdmiOut = false
+        var hasSpdifOut = false
+        var ac3 = false
+        var eac3 = false
+        var atmos = false
+        var dts = false
+        var dtsHd = false
+
+        try {
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            val devices = audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS).orEmpty()
+            for (device in devices) {
+                val type = device.type
+                val isHdmi = type == AudioDeviceInfo.TYPE_HDMI ||
+                    type == AudioDeviceInfo.TYPE_HDMI_ARC ||
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && type == AudioDeviceInfo.TYPE_HDMI_EARC)
+                val isSpdif = type == AudioDeviceInfo.TYPE_LINE_DIGITAL
+                if (isHdmi) hasHdmiOut = true
+                if (isSpdif) hasSpdifOut = true
+
+                if (isHdmi || isSpdif) {
+                    val encodings = mutableSetOf<Int>()
+                    try {
+                        device.encodings?.forEach { encodings.add(it) }
+                    } catch (_: Throwable) {}
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        try {
+                            device.audioProfiles.forEach { profile ->
+                                encodings.add(profile.format)
+                            }
+                        } catch (_: Throwable) {}
+                    }
+
+                    if (encodings.contains(AudioFormat.ENCODING_AC3)) ac3 = true
+                    if (encodings.contains(AudioFormat.ENCODING_E_AC3)) eac3 = true
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+                        encodings.contains(AudioFormat.ENCODING_E_AC3_JOC)
+                    ) {
+                        atmos = true
+                        eac3 = true
+                    }
+                    if (encodings.contains(AudioFormat.ENCODING_DTS)) dts = true
+                    if (encodings.contains(AudioFormat.ENCODING_DTS_HD)) dtsHd = true
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                        (encodings.contains(AudioFormat.ENCODING_DTS_HD_MA) ||
+                            encodings.contains(AudioFormat.ENCODING_DTS_UHD_P1))
+                    ) {
+                        dtsHd = true
+                    }
+                }
+            }
+        } catch (_: Throwable) {}
+
+        val passthroughPreferred = (hasHdmiOut || hasSpdifOut) && (ac3 || eac3 || atmos || dts || dtsHd)
+        return JSONObject().apply {
+            put("hasHdmiOut", hasHdmiOut)
+            put("hasSpdifOut", hasSpdifOut)
+            put("ac3", ac3)
+            put("eac3", eac3)
+            put("atmos", atmos)
+            put("dts", dts)
+            put("dtsHd", dtsHd)
+            put("passthroughPreferred", passthroughPreferred)
+        }
+    }
+
+    private fun buildVideoCapabilitiesJson(): JSONObject {
+        data class CodecStats(
+            var hardware: Boolean = false,
+            var maxWidth: Int = 0,
+            var maxHeight: Int = 0,
+            var maxFps: Int = 0,
+            var supports4k: Boolean = false,
+            var supports4k60: Boolean = false,
+            var maxFpsAt2160p: Int = 0,
+            var maxFpsAt1080p: Int = 0
+        )
+
+        val mimeMap = linkedMapOf(
+            "av1" to "video/av01",
+            "vp9" to "video/x-vnd.on2.vp9",
+            "hevc" to "video/hevc",
+            "h264" to "video/avc"
+        )
+        val statsMap = mimeMap.keys.associateWith { CodecStats() }
+        var hasHwDolbyVisionDecoder = false
+
+        try {
+            val codecInfos = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+            for (info in codecInfos) {
+                if (info.isEncoder) continue
+                val nameLower = info.name.lowercase(Locale.ROOT)
+                val isHardware = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    info.isHardwareAccelerated && !info.isSoftwareOnly
+                } else {
+                    !nameLower.startsWith("omx.google.") &&
+                        !nameLower.startsWith("c2.android.") &&
+                        !nameLower.contains(".sw.")
+                }
+                if (!isHardware) continue
+
+                for (supportedType in info.supportedTypes) {
+                    val mimeLower = supportedType.lowercase(Locale.ROOT)
+                    if (mimeLower == "video/dolby-vision") {
+                        hasHwDolbyVisionDecoder = true
+                        continue
+                    }
+                    val entry = mimeMap.entries.firstOrNull { it.value == mimeLower } ?: continue
+                    val st = statsMap[entry.key] ?: continue
+                    try {
+                        val caps = info.getCapabilitiesForType(supportedType)
+                        val vc = caps.videoCapabilities ?: continue
+                        st.hardware = true
+                        st.maxWidth = max(st.maxWidth, vc.supportedWidths.upper)
+                        st.maxHeight = max(st.maxHeight, vc.supportedHeights.upper)
+                        st.maxFps = max(st.maxFps, vc.supportedFrameRates.upper)
+
+                        val can1080p = vc.isSizeSupported(1920, 1080)
+                        if (can1080p) {
+                            val fps1080 = try {
+                                vc.getSupportedFrameRatesFor(1920, 1080).upper.roundToInt()
+                            } catch (_: Throwable) {
+                                0
+                            }
+                            st.maxFpsAt1080p = max(st.maxFpsAt1080p, fps1080)
+                        }
+
+                        val can4k = vc.isSizeSupported(3840, 2160)
+                        if (can4k) {
+                            st.supports4k = true
+                            val fps4kDouble = try {
+                                vc.getSupportedFrameRatesFor(3840, 2160).upper
+                            } catch (_: Throwable) {
+                                when {
+                                    vc.areSizeAndRateSupported(3840, 2160, 60.0) -> 60.0
+                                    vc.areSizeAndRateSupported(3840, 2160, 30.0) -> 30.0
+                                    else -> 0.0
+                                }
+                            }
+                            val fps4k = fps4kDouble.roundToInt()
+                            st.maxFpsAt2160p = max(st.maxFpsAt2160p, fps4k)
+                            if (fps4kDouble >= 59.0 || vc.areSizeAndRateSupported(3840, 2160, 59.94)) {
+                                st.supports4k60 = true
+                            }
+                        }
+                    } catch (_: Throwable) {}
+                }
+            }
+        } catch (_: Throwable) {}
+
+        var hdr10 = false
+        var hlg = false
+        var hdr10Plus = false
+        var displayDolbyVision = false
+
+        try {
+            val activeDisplay = getActiveDisplay()
+            val hdrTypes = mutableSetOf<Int>()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                try {
+                    activeDisplay?.mode?.supportedHdrTypes?.forEach { hdrTypes.add(it) }
+                } catch (_: Throwable) {}
+            }
+            if (hdrTypes.isEmpty()) {
+                @Suppress("DEPRECATION")
+                activeDisplay?.hdrCapabilities?.supportedHdrTypes?.forEach { hdrTypes.add(it) }
+            }
+            hdr10 = hdrTypes.contains(Display.HdrCapabilities.HDR_TYPE_HDR10)
+            hlg = hdrTypes.contains(Display.HdrCapabilities.HDR_TYPE_HLG)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                hdr10Plus = hdrTypes.contains(Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS)
+            }
+            displayDolbyVision = hdrTypes.contains(Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION)
+        } catch (_: Throwable) {}
+
+        // Require both display EDID support AND hardware Dolby Vision decoder (false on S905Y4 / Kickpi KP1)
+        val dolbyVision = displayDolbyVision && hasHwDolbyVisionDecoder
+
+        val codecsJson = JSONObject()
+        for ((key, st) in statsMap) {
+            codecsJson.put(key, JSONObject().apply {
+                put("hardware", st.hardware)
+                put("maxWidth", st.maxWidth)
+                put("maxHeight", st.maxHeight)
+                put("maxFps", st.maxFps)
+                put("supports4k", st.supports4k)
+                put("supports4k60", st.supports4k60)
+                put("maxFpsAt2160p", st.maxFpsAt2160p)
+                put("maxFpsAt1080p", st.maxFpsAt1080p)
+            })
+        }
+
+        val hdrJson = JSONObject().apply {
+            put("hdr10", hdr10)
+            put("hlg", hlg)
+            put("hdr10Plus", hdr10Plus)
+            put("dolbyVision", dolbyVision)
+        }
+
+        return JSONObject().apply {
+            put("codecs", codecsJson)
+            put("av1", codecsJson.optJSONObject("av1"))
+            put("vp9", codecsJson.optJSONObject("vp9"))
+            put("hevc", codecsJson.optJSONObject("hevc"))
+            put("h264", codecsJson.optJSONObject("h264"))
+            put("h264MaxFpsAt2160p", statsMap["h264"]?.maxFpsAt2160p ?: 0)
+            put("hdr", hdrJson)
+            put("hdr10", hdr10)
+            put("hlg", hlg)
+            put("hdr10Plus", hdr10Plus)
+            put("dolbyVision", dolbyVision)
+        }
+    }
+
+    private fun buildDeviceProfileJson(): JSONObject {
+        val socModel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Build.SOC_MODEL ?: ""
+        } else {
+            ""
+        }
+        return JSONObject().apply {
+            put("isTv", isTvDevice)
+            put("isLowRam", isLowRamDevice)
+            put("totalRamMb", (totalRamBytes / (1024L * 1024L)).toInt())
+            put("model", Build.MODEL ?: "")
+            put("board", Build.BOARD ?: "")
+            put("hardware", Build.HARDWARE ?: "")
+            put("soc", socModel)
+            put("androidSdk", Build.VERSION.SDK_INT)
+            put("isKickpiKp1", isKickpiOrAmlogicLowRam)
+            put("video", buildVideoCapabilitiesJson())
+            put("audio", buildAudioCapabilitiesJson())
+        }
+    }
+
+    private fun launchVoiceSearch(): Boolean {
+        if (isActivityDestroyed.get() || isFinishing || isDestroyed) return false
+        return runOnUiSync {
+            try {
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(
+                        RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                        RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                    )
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Поиск фильмов, сериалов и аниме")
+                }
+                if (intent.resolveActivity(packageManager) == null) {
+                    return@runOnUiSync false
+                }
+                voiceSearchLauncher.launch(intent)
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
+    }
+
+    private fun dispatchMediaActionToWebView(action: String, seekToSec: Double? = null) {
+        if (isActivityDestroyed.get() || isFinishing || isDestroyed) return
+        runOnUiThread {
+            if (isActivityDestroyed.get() || isFinishing || isDestroyed || !::webView.isInitialized) {
+                return@runOnUiThread
+            }
+            val qAction = JSONObject.quote(action)
+            val seekExpr = if (seekToSec != null && seekToSec.isFinite()) seekToSec.toString() else "null"
+            val js = """
+                (function() {
+                    var act = $qAction;
+                    var seekPos = $seekExpr;
+                    window.dispatchEvent(new CustomEvent('storm:android-media-key', { detail: { action: act, seekSeconds: seekPos } }));
+                    if (typeof window.handleStormMediaKey === 'function') {
+                        window.handleStormMediaKey(act, seekPos);
+                        return;
+                    }
+                    var video = document.querySelector('video');
+                    if (video) {
+                        if (act === 'seek' && seekPos !== null) { video.currentTime = Math.max(0, seekPos); }
+                        else if (act === 'play_pause') { if (video.paused) video.play().catch(function(){}); else video.pause(); }
+                        else if (act === 'play') { video.play().catch(function(){}); }
+                        else if (act === 'pause') { video.pause(); }
+                        else if (act === 'rewind') { video.currentTime = Math.max(0, (video.currentTime || 0) - 10); }
+                        else if (act === 'fast_forward') { video.currentTime = Math.min(video.duration || Infinity, (video.currentTime || 0) + 10); }
+                        return;
+                    }
+                    var frames = document.querySelectorAll('iframe');
+                    for (var i = 0; i < frames.length; i++) {
+                        try {
+                            var cw = frames[i].contentWindow;
+                            if (!cw) continue;
+                            if (act === 'seek' && seekPos !== null) cw.postMessage({ type: 'STORM_SEEK_TO', time: seekPos }, '*');
+                            else if (act === 'play_pause') cw.postMessage({ type: 'STORM_PLAY_PAUSE' }, '*');
+                            else if (act === 'play') cw.postMessage({ type: 'STORM_PLAY_PAUSE', action: 'play' }, '*');
+                            else if (act === 'pause') cw.postMessage({ type: 'STORM_PLAY_PAUSE', action: 'pause' }, '*');
+                            else if (act === 'rewind') cw.postMessage({ type: 'STORM_SEEK_DELTA', delta: -10 }, '*');
+                            else if (act === 'fast_forward') cw.postMessage({ type: 'STORM_SEEK_DELTA', delta: 10 }, '*');
+                        } catch (_) {}
+                    }
+                })();
+            """.trimIndent()
+            webView.evaluateJavascript(js, null)
+        }
+    }
+
+    private fun setupMediaSession() {
+        try {
+            mediaSession?.release()
+            val supportedActions = PlaybackState.ACTION_PLAY or
+                PlaybackState.ACTION_PAUSE or
+                PlaybackState.ACTION_PLAY_PAUSE or
+                PlaybackState.ACTION_REWIND or
+                PlaybackState.ACTION_FAST_FORWARD or
+                PlaybackState.ACTION_SKIP_TO_NEXT or
+                PlaybackState.ACTION_SKIP_TO_PREVIOUS or
+                PlaybackState.ACTION_SEEK_TO or
+                PlaybackState.ACTION_STOP
+
+            val session = MediaSession(this, "StormMultimediaSession").apply {
+                setCallback(object : MediaSession.Callback() {
+                    override fun onPlay() {
+                        dispatchMediaActionToWebView("play")
+                    }
+
+                    override fun onPause() {
+                        dispatchMediaActionToWebView("pause")
+                    }
+
+                    override fun onStop() {
+                        dispatchMediaActionToWebView("pause")
+                    }
+
+                    override fun onRewind() {
+                        dispatchMediaActionToWebView("rewind")
+                    }
+
+                    override fun onFastForward() {
+                        dispatchMediaActionToWebView("fast_forward")
+                    }
+
+                    override fun onSkipToNext() {
+                        dispatchMediaActionToWebView("next")
+                    }
+
+                    override fun onSkipToPrevious() {
+                        dispatchMediaActionToWebView("previous")
+                    }
+
+                    override fun onSeekTo(pos: Long) {
+                        dispatchMediaActionToWebView("seek", pos.coerceAtLeast(0L) / 1000.0)
+                    }
+                })
+                setPlaybackState(
+                    PlaybackState.Builder()
+                        .setActions(supportedActions)
+                        .setState(PlaybackState.STATE_NONE, 0L, 0f)
+                        .build()
+                )
+            }
+            mediaSession = session
+        } catch (_: Throwable) {
+            mediaSession = null
+        }
+    }
+
+    private fun updateMediaSessionOnUi(
+        title: String,
+        subtitle: String,
+        isPlaying: Boolean,
+        positionMs: Long,
+        durationMs: Long
+    ) {
+        try {
+            val session = mediaSession ?: return
+            val cleanTitle = title.trim()
+            val cleanSub = subtitle.trim()
+            val metadata = MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE, cleanTitle.ifEmpty { "STORM MULTIMEDIA" })
+                .putString(MediaMetadata.METADATA_KEY_DISPLAY_SUBTITLE, cleanSub)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, cleanSub)
+                .putLong(MediaMetadata.METADATA_KEY_DURATION, durationMs.coerceAtLeast(0L))
+                .build()
+            session.setMetadata(metadata)
+
+            val supportedActions = PlaybackState.ACTION_PLAY or
+                PlaybackState.ACTION_PAUSE or
+                PlaybackState.ACTION_PLAY_PAUSE or
+                PlaybackState.ACTION_REWIND or
+                PlaybackState.ACTION_FAST_FORWARD or
+                PlaybackState.ACTION_SKIP_TO_NEXT or
+                PlaybackState.ACTION_SKIP_TO_PREVIOUS or
+                PlaybackState.ACTION_SEEK_TO or
+                PlaybackState.ACTION_STOP
+
+            val state = if (isPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
+            val speed = if (isPlaying) 1.0f else 0.0f
+            session.setPlaybackState(
+                PlaybackState.Builder()
+                    .setActions(supportedActions)
+                    .setState(state, positionMs.coerceAtLeast(0L), speed)
+                    .build()
+            )
+            session.isActive = cleanTitle.isNotEmpty() || isPlaying || durationMs > 0L
+        } catch (_: Throwable) {}
+    }
+
+    private fun recoverFromRenderProcessGone(didCrash: Boolean) {
+        if (isActivityDestroyed.get() || isFinishing || isDestroyed) return
+        val now = System.currentTimeMillis()
+        if (now - lastRenderCrashTimeMs > 60_000L) {
+            renderProcessCrashCount.set(0)
+        }
+        lastRenderCrashTimeMs = now
+        val attempts = renderProcessCrashCount.incrementAndGet()
+        val delayMs = when {
+            attempts <= 1 -> 0L
+            attempts <= 3 -> 350L
+            else -> 1200L
+        }
+
+        try {
+            posterMemoryCache.evictAll()
+        } catch (_: Throwable) {}
+
+        val recreateTask = Runnable {
+            if (isActivityDestroyed.get() || isFinishing || isDestroyed) return@Runnable
+            try {
+                if (customView != null) {
+                    customViewContainer.removeAllViews()
+                    customView = null
+                    customViewCallback = null
+                    customViewContainer.visibility = View.GONE
+                }
+                if (::webView.isInitialized) {
+                    val crashedView = webView
+                    try { crashedView.stopLoading() } catch (_: Throwable) {}
+                    try { crashedView.webViewClient = WebViewClient() } catch (_: Throwable) {}
+                    try { crashedView.webChromeClient = null } catch (_: Throwable) {}
+                    try { crashedView.setDownloadListener(null) } catch (_: Throwable) {}
+                    try { crashedView.removeJavascriptInterface("StormAndroidBridge") } catch (_: Throwable) {}
+                    try { crashedView.removeJavascriptInterface("StormNativeApp") } catch (_: Throwable) {}
+                    try { crashedView.removeJavascriptInterface("StormAndroid") } catch (_: Throwable) {}
+                    if (::rootLayout.isInitialized) {
+                        rootLayout.removeView(crashedView)
+                    }
+                    try { crashedView.removeAllViews() } catch (_: Throwable) {}
+                    try { crashedView.destroy() } catch (_: Throwable) {}
+                }
+
+                val freshWebView = WebView(this@MainActivity).apply {
+                    layoutParams = FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                    setBackgroundColor(Color.parseColor("#0a0d14"))
+                }
+                webView = freshWebView
+                if (::rootLayout.isInitialized) {
+                    rootLayout.addView(freshWebView, 0)
+                }
+
+                setupWebSettings()
+                setupClients()
+
+                val targetUrl = lastKnownWebViewUrl?.takeIf { it.isNotBlank() }
+                    ?: "${activeServerBaseUrl.trimEnd('/')}/"
+                val targetHost = try { Uri.parse(targetUrl).host } catch (_: Throwable) { null }
+                if (isRemoteServerOnline || isLanOrLoopbackHost(targetHost)) {
+                    webView.loadUrl(targetUrl)
+                } else {
+                    try {
+                        val html = assets.open("index.html").bufferedReader().use { it.readText() }
+                        webView.loadDataWithBaseURL(primaryUrl, html, "text/html", "UTF-8", primaryUrl)
+                    } catch (_: Throwable) {
+                        webView.loadUrl(targetUrl)
+                    }
+                }
+            } catch (_: Throwable) {
+                if (!didCrash) {
+                    loadAppContent()
+                }
+            }
+        }
+
+        if (delayMs == 0L) {
+            runOnUiThread(recreateTask)
+        } else {
+            mainHandler.postDelayed(recreateTask, delayMs)
+        }
+    }
+
+    private fun trimMemoryCaches(aggressive: Boolean) {
+        try {
+            posterMemoryCache.evictAll()
+        } catch (_: Throwable) {}
+        runOnUiThread {
+            if (isActivityDestroyed.get() || isFinishing || isDestroyed || !::webView.isInitialized) {
+                return@runOnUiThread
+            }
+            try {
+                // Trim WebView RAM cache only (false preserves disk cache)
+                webView.clearCache(false)
+            } catch (_: Throwable) {}
+        }
+        if (aggressive) {
+            Thread {
+                enforcePosterDiskCacheBudget(POSTER_DISK_CACHE_MAX_BYTES / 2L)
+            }.apply { isDaemon = true }.start()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (isActivityDestroyed.get() || isFinishing || isDestroyed) return
+        if (level == TRIM_MEMORY_RUNNING_LOW ||
+            level == TRIM_MEMORY_RUNNING_CRITICAL ||
+            level == TRIM_MEMORY_UI_HIDDEN ||
+            level == TRIM_MEMORY_BACKGROUND ||
+            level == TRIM_MEMORY_MODERATE ||
+            level == TRIM_MEMORY_COMPLETE
+        ) {
+            val aggressive = level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_UI_HIDDEN
+            trimMemoryCaches(aggressive)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onLowMemory() {
+        super.onLowMemory()
+        if (isActivityDestroyed.get() || isFinishing || isDestroyed) return
+        trimMemoryCaches(aggressive = true)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (isActivityDestroyed.get() || isFinishing || isDestroyed) {
+            return super.dispatchKeyEvent(event)
+        }
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_SEARCH,
+            KeyEvent.KEYCODE_VOICE_ASSIST -> {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    if (!launchVoiceSearch()) {
+                        runOnUiThread {
+                            if (!isActivityDestroyed.get() && ::webView.isInitialized) {
+                                webView.evaluateJavascript(
+                                    "window.dispatchEvent(new CustomEvent('storm:android-voice-unavailable'));",
+                                    null
+                                )
+                            }
+                        }
+                    }
+                }
+                return true
+            }
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_PLAY,
+            KeyEvent.KEYCODE_MEDIA_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_REWIND,
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+            KeyEvent.KEYCODE_MEDIA_NEXT,
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    val action = when (event.keyCode) {
+                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "play_pause"
+                        KeyEvent.KEYCODE_MEDIA_PLAY -> "play"
+                        KeyEvent.KEYCODE_MEDIA_PAUSE -> "pause"
+                        KeyEvent.KEYCODE_MEDIA_REWIND -> "rewind"
+                        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "fast_forward"
+                        KeyEvent.KEYCODE_MEDIA_NEXT -> "next"
+                        KeyEvent.KEYCODE_MEDIA_PREVIOUS -> "previous"
+                        else -> null
+                    }
+                    if (action != null) {
+                        dispatchMediaActionToWebView(action)
+                    }
+                }
+                return true
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
     inner class StormAndroidBridge {
+        @android.webkit.JavascriptInterface
+        fun isTvDevice(): Boolean = this@MainActivity.isTvDevice
+
+        @android.webkit.JavascriptInterface
+        fun isLowRamDevice(): Boolean = this@MainActivity.isLowRamDevice
+
+        @android.webkit.JavascriptInterface
+        fun getAudioCapabilities(): String {
+            if (lastKnownWebViewUrl != null && !isTrustedOrigin(lastKnownWebViewUrl)) return "{}"
+            return buildAudioCapabilitiesJson().toString()
+        }
+
+        @android.webkit.JavascriptInterface
+        fun getVideoCapabilities(): String {
+            if (lastKnownWebViewUrl != null && !isTrustedOrigin(lastKnownWebViewUrl)) return "{}"
+            return buildVideoCapabilitiesJson().toString()
+        }
+
+        @android.webkit.JavascriptInterface
+        fun getDeviceProfile(): String {
+            if (lastKnownWebViewUrl != null && !isTrustedOrigin(lastKnownWebViewUrl)) return "{}"
+            return buildDeviceProfileJson().toString()
+        }
+
+        @android.webkit.JavascriptInterface
+        fun setPlaybackFrameRate(fps: Float): Boolean {
+            if (!isTrustedOrigin(lastKnownWebViewUrl) || isActivityDestroyed.get()) return false
+            return runOnUiSync {
+                if (!isTrustedOrigin(webView.url ?: lastKnownWebViewUrl)) return@runOnUiSync false
+                applyPlaybackFrameRateOnUi(fps)
+            }
+        }
+
+        @android.webkit.JavascriptInterface
+        fun resetDisplayFrameRate(): Boolean {
+            if (!isTrustedOrigin(lastKnownWebViewUrl) || isActivityDestroyed.get()) return false
+            return runOnUiSync {
+                if (!isTrustedOrigin(webView.url ?: lastKnownWebViewUrl)) return@runOnUiSync false
+                resetDisplayFrameRateOnUi()
+            }
+        }
+
+        @android.webkit.JavascriptInterface
+        fun startVoiceSearch(): Boolean {
+            if (!isTrustedOrigin(lastKnownWebViewUrl) || isActivityDestroyed.get()) return false
+            return launchVoiceSearch()
+        }
+
+        @android.webkit.JavascriptInterface
+        fun setCustomLanUrl(url: String): Boolean {
+            if (!isTrustedOrigin(lastKnownWebViewUrl) || isActivityDestroyed.get()) return false
+            return saveCustomLanUrl(url)
+        }
+
+        @android.webkit.JavascriptInterface
+        fun getCustomLanUrl(): String {
+            if (!isTrustedOrigin(lastKnownWebViewUrl) || isActivityDestroyed.get()) return ""
+            return getSavedCustomLanUrl()
+        }
+
+        @android.webkit.JavascriptInterface
+        fun updateMediaSession(
+            title: String,
+            subtitle: String,
+            isPlaying: Boolean,
+            positionMs: Long,
+            durationMs: Long
+        ) {
+            runOnUiIfTrustedOrigin {
+                updateMediaSessionOnUi(title, subtitle, isPlaying, positionMs, durationMs)
+            }
+        }
+
         @android.webkit.JavascriptInterface
         fun enterPiP(): Boolean {
             if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.O) return false
@@ -2100,9 +3399,9 @@ class MainActivity : ComponentActivity() {
         @android.webkit.JavascriptInterface
         fun getAppVersion(): String {
             return try {
-                packageManager.getPackageInfo(packageName, 0).versionName ?: "1.9.2"
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "1.9.3"
             } catch (_: Throwable) {
-                "1.9.2"
+                "1.9.3"
             }
         }
 
@@ -2179,6 +3478,15 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         isActivityDestroyed.set(true)
+        mainHandler.removeCallbacksAndMessages(null)
+        try {
+            mediaSession?.isActive = false
+            mediaSession?.release()
+            mediaSession = null
+        } catch (_: Throwable) {}
+        try {
+            posterMemoryCache.evictAll()
+        } catch (_: Throwable) {}
         synchronized(activeProbeThreads) {
             activeProbeThreads.forEach { thread ->
                 try { thread.interrupt() } catch (_: Throwable) {}

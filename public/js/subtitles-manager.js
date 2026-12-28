@@ -3,7 +3,7 @@
  * и интерактивным живым словарем (STORM Subtitles Studio 2.0)
  */
 
-import { showToast } from './auth.js?v=1.9.2';
+import { showToast } from './auth.js?v=1.9.3';
 
 let currentVideo = null;
 let parsedCues = [];
@@ -12,6 +12,9 @@ let subtitleOffsetSec = 0; // Сдвиг тайминга в секундах (�
 let overlayElement = null;
 let dictPopupElement = null;
 let animationFrameId = null;
+let iframeFallbackTimerId = null;
+let attachedVideoElement = null;
+let attachedVideoHandlers = null;
 let dualSubtitlesEnabled = localStorage.getItem('storm_dual_subtitles') === 'true';
 let liveDictEnabled = localStorage.getItem('storm_live_dict') !== 'false';
 let autoPauseOnHover = localStorage.getItem('storm_sub_autopause') !== 'false';
@@ -25,10 +28,15 @@ let subtitleStyle = {
 };
 
 export function initSubtitlesManager(videoElement, playerContainer) {
+  detachSubtitleVideoListeners();
+  stopSubtitleRenderLoop();
+
   currentVideo = videoElement;
   parsedCues = [];
   secondaryCues = [];
   subtitleOffsetSec = 0;
+  lastRenderedPrimaryText = '';
+  lastRenderedSecondaryText = '';
 
   if (overlayElement) {
     overlayElement.remove();
@@ -66,7 +74,8 @@ export function initSubtitlesManager(videoElement, playerContainer) {
   `;
   playerContainer.appendChild(dictPopupElement);
 
-  startSubtitleRenderLoop();
+  attachSubtitleVideoListeners(currentVideo);
+  syncSubtitleScheduler();
 }
 
 function applyOverlayStyles() {
@@ -173,82 +182,179 @@ async function showWordTranslationPopup(word, contextSentence) {
 let lastRenderedPrimaryText = '';
 let lastRenderedSecondaryText = '';
 
-function startSubtitleRenderLoop() {
-  if (animationFrameId) cancelAnimationFrame(animationFrameId);
+function hasLoadedSubtitleCues() {
+  return parsedCues.length > 0 || (dualSubtitlesEnabled && secondaryCues.length > 0);
+}
 
-  function render() {
-    if (!overlayElement) {
-      const box = document.querySelector('.player-video-box') || document.getElementById('cinema-player-wrapper');
-      if (box) {
-        overlayElement = document.createElement('div');
-        overlayElement.className = 'storm-custom-subtitles-overlay';
-        applyOverlayStyles();
-        box.appendChild(overlayElement);
-      }
+function stopSubtitleRenderLoop() {
+  if (animationFrameId) {
+    cancelAnimationFrame(animationFrameId);
+    animationFrameId = null;
+  }
+  if (iframeFallbackTimerId) {
+    clearInterval(iframeFallbackTimerId);
+    iframeFallbackTimerId = null;
+  }
+}
+
+function detachSubtitleVideoListeners() {
+  if (attachedVideoElement && attachedVideoHandlers) {
+    attachedVideoElement.removeEventListener('timeupdate', attachedVideoHandlers.onTimeUpdate);
+    attachedVideoElement.removeEventListener('seeked', attachedVideoHandlers.onSeeked);
+    attachedVideoElement.removeEventListener('play', attachedVideoHandlers.onPlay);
+    attachedVideoElement.removeEventListener('playing', attachedVideoHandlers.onPlay);
+    attachedVideoElement.removeEventListener('pause', attachedVideoHandlers.onPause);
+    attachedVideoElement.removeEventListener('ended', attachedVideoHandlers.onPause);
+  }
+  attachedVideoElement = null;
+  attachedVideoHandlers = null;
+}
+
+function attachSubtitleVideoListeners(videoEl) {
+  detachSubtitleVideoListeners();
+  if (!videoEl || typeof videoEl.addEventListener !== 'function') return;
+
+  const onTimeUpdate = () => {
+    if (!hasLoadedSubtitleCues()) return;
+    renderSubtitleCueAtCurrentTime();
+  };
+  const onSeeked = () => {
+    if (!hasLoadedSubtitleCues()) return;
+    renderSubtitleCueAtCurrentTime();
+  };
+  const onPlay = () => {
+    if (!hasLoadedSubtitleCues()) return;
+    renderSubtitleCueAtCurrentTime();
+  };
+  const onPause = () => {
+    stopSubtitleRenderLoop();
+    if (hasLoadedSubtitleCues()) {
+      renderSubtitleCueAtCurrentTime();
     }
-    const rawTime = currentVideo ? currentVideo.currentTime : (Number(window.currentWatchProgressSec) || 0);
-    if (overlayElement && (parsedCues.length > 0 || secondaryCues.length > 0)) {
-      const adjustedTime = rawTime - subtitleOffsetSec;
-      const activePrimary = parsedCues.find(c => adjustedTime >= c.start && adjustedTime <= c.end);
-      const activeSecondary = dualSubtitlesEnabled
-        ? secondaryCues.find(c => adjustedTime >= c.start && adjustedTime <= c.end)
-        : null;
+  };
 
-      const pText = activePrimary ? activePrimary.text : '';
-      const sText = activeSecondary ? activeSecondary.text : '';
+  videoEl.addEventListener('timeupdate', onTimeUpdate);
+  videoEl.addEventListener('seeked', onSeeked);
+  videoEl.addEventListener('play', onPlay);
+  videoEl.addEventListener('playing', onPlay);
+  videoEl.addEventListener('pause', onPause);
+  videoEl.addEventListener('ended', onPause);
 
-      if (pText || sText) {
-        overlayElement.style.display = 'block';
-        if (pText !== lastRenderedPrimaryText || sText !== lastRenderedSecondaryText) {
-          lastRenderedPrimaryText = pText;
-          lastRenderedSecondaryText = sText;
-          let html = '';
-          if (pText) {
-            html += `<div class="storm-sub-line-primary">${tokenizeCueHtml(pText, false)}</div>`;
-          }
-          if (sText) {
-            html += `<div class="storm-sub-line-secondary" style="font-size:${Math.max(13, Math.round(subtitleStyle.fontSize * 0.78))}px;color:#38bdf8;margin-top:4px;font-weight:600;">${tokenizeCueHtml(sText, true)}</div>`;
-          }
-          overlayElement.innerHTML = html;
+  attachedVideoElement = videoEl;
+  attachedVideoHandlers = { onTimeUpdate, onSeeked, onPlay, onPause };
+}
 
-          if (liveDictEnabled) {
-            overlayElement.querySelectorAll('.storm-sub-word').forEach(span => {
-              span.onmouseenter = () => {
-                span.style.background = 'rgba(0, 210, 255, 0.28)';
-                if (autoPauseOnHover && currentVideo && !currentVideo.paused) {
-                  wasPlayingBeforeHover = true;
-                  currentVideo.pause();
-                }
-              };
-              span.onmouseleave = () => {
-                span.style.background = 'transparent';
-              };
-              span.onclick = (e) => {
-                e.stopPropagation();
-                const w = span.dataset.word;
-                const ctx = (sText || pText || '').replace(/<[^>]+>/g, '');
-                showWordTranslationPopup(w, ctx);
-              };
-            });
-
-            overlayElement.onmouseleave = () => {
-              if (autoPauseOnHover && wasPlayingBeforeHover && currentVideo && currentVideo.paused && (!dictPopupElement || dictPopupElement.style.display === 'none')) {
-                wasPlayingBeforeHover = false;
-                currentVideo.play().catch(() => {});
-              }
-            };
-          }
-        }
-      } else {
-        overlayElement.style.display = 'none';
-        lastRenderedPrimaryText = '';
-        lastRenderedSecondaryText = '';
-      }
-    }
-    animationFrameId = requestAnimationFrame(render);
+function renderSubtitleCueAtCurrentTime() {
+  if (!hasLoadedSubtitleCues()) {
+    if (overlayElement) overlayElement.style.display = 'none';
+    lastRenderedPrimaryText = '';
+    lastRenderedSecondaryText = '';
+    return;
   }
 
-  animationFrameId = requestAnimationFrame(render);
+  if (!overlayElement || !overlayElement.isConnected) {
+    const box = document.querySelector('.player-video-box') || document.getElementById('cinema-player-wrapper');
+    if (box) {
+      overlayElement = document.createElement('div');
+      overlayElement.className = 'storm-custom-subtitles-overlay';
+      applyOverlayStyles();
+      box.appendChild(overlayElement);
+    }
+  }
+  if (!overlayElement) return;
+
+  const rawTime = currentVideo ? currentVideo.currentTime : (Number(window.currentWatchProgressSec) || 0);
+  const adjustedTime = rawTime - subtitleOffsetSec;
+  const activePrimary = parsedCues.find(c => adjustedTime >= c.start && adjustedTime <= c.end);
+  const activeSecondary = dualSubtitlesEnabled
+    ? secondaryCues.find(c => adjustedTime >= c.start && adjustedTime <= c.end)
+    : null;
+
+  const pText = activePrimary ? activePrimary.text : '';
+  const sText = activeSecondary ? activeSecondary.text : '';
+
+  if (pText || sText) {
+    overlayElement.style.display = 'block';
+    if (pText !== lastRenderedPrimaryText || sText !== lastRenderedSecondaryText) {
+      lastRenderedPrimaryText = pText;
+      lastRenderedSecondaryText = sText;
+      let html = '';
+      if (pText) {
+        html += `<div class="storm-sub-line-primary">${tokenizeCueHtml(pText, false)}</div>`;
+      }
+      if (sText) {
+        html += `<div class="storm-sub-line-secondary" style="font-size:${Math.max(13, Math.round(subtitleStyle.fontSize * 0.78))}px;color:#38bdf8;margin-top:4px;font-weight:600;">${tokenizeCueHtml(sText, true)}</div>`;
+      }
+      overlayElement.innerHTML = html;
+
+      if (liveDictEnabled) {
+        overlayElement.querySelectorAll('.storm-sub-word').forEach(span => {
+          span.onmouseenter = () => {
+            span.style.background = 'rgba(0, 210, 255, 0.28)';
+            if (autoPauseOnHover && currentVideo && !currentVideo.paused) {
+              wasPlayingBeforeHover = true;
+              currentVideo.pause();
+            }
+          };
+          span.onmouseleave = () => {
+            span.style.background = 'transparent';
+          };
+          span.onclick = (e) => {
+            e.stopPropagation();
+            const w = span.dataset.word;
+            const ctx = (sText || pText || '').replace(/<[^>]+>/g, '');
+            showWordTranslationPopup(w, ctx);
+          };
+        });
+
+        overlayElement.onmouseleave = () => {
+          if (autoPauseOnHover && wasPlayingBeforeHover && currentVideo && currentVideo.paused && (!dictPopupElement || dictPopupElement.style.display === 'none')) {
+            wasPlayingBeforeHover = false;
+            currentVideo.play().catch(() => {});
+          }
+        };
+      }
+    }
+  } else {
+    overlayElement.style.display = 'none';
+    lastRenderedPrimaryText = '';
+    lastRenderedSecondaryText = '';
+  }
+}
+
+function syncSubtitleScheduler() {
+  stopSubtitleRenderLoop();
+
+  // Без загруженных субтитров или при паузе видео не запускаем никаких фоновых циклов (P1-202)
+  if (parsedCues.length === 0 && secondaryCues.length === 0) {
+    if (overlayElement) overlayElement.style.display = 'none';
+    lastRenderedPrimaryText = '';
+    lastRenderedSecondaryText = '';
+    return;
+  }
+
+  renderSubtitleCueAtCurrentTime();
+
+  // Для нативного <video> обновления полностью событийные (timeupdate / seeked / play)
+  if (currentVideo) {
+    if (attachedVideoElement !== currentVideo) {
+      attachSubtitleVideoListeners(currentVideo);
+    }
+    return;
+  }
+
+  // Резервный низкочастотный таймер (4 Гц) только для iframe-плееров с активными внешними субтитрами
+  iframeFallbackTimerId = setInterval(() => {
+    if ((parsedCues.length === 0 && secondaryCues.length === 0) || !document.body.classList.contains('cinema-open')) {
+      stopSubtitleRenderLoop();
+      return;
+    }
+    renderSubtitleCueAtCurrentTime();
+  }, 250);
+}
+
+function startSubtitleRenderLoop() {
+  syncSubtitleScheduler();
 }
 
 /**
@@ -276,6 +382,7 @@ export function loadExternalSubtitleFile(file, isSecondary = false) {
       parsedCues = cues;
       showToast(`Субтитры «${file.name}» загружены (${cues.length} фраз)`, 'success');
     }
+    syncSubtitleScheduler();
   };
 
   reader.readAsText(file, 'utf-8');
@@ -298,6 +405,7 @@ export async function loadSubtitleFromUrl(url, label = 'Субтитры', isSec
       parsedCues = cues;
       showToast(`Субтитры «${label}» подключены (${cues.length} фраз)`, 'success');
     }
+    syncSubtitleScheduler();
   } catch (err) {
     showToast(`Не удалось загрузить субтитры: ${err.message}`, 'warning');
   }
@@ -368,6 +476,7 @@ export function adjustSubtitleOffset(deltaSeconds) {
   subtitleOffsetSec = Math.round((subtitleOffsetSec + deltaSeconds) * 10) / 10;
   const sign = subtitleOffsetSec > 0 ? '+' : '';
   showToast(`Сдвиг субтитров: ${sign}${subtitleOffsetSec} сек.`, 'info');
+  renderSubtitleCueAtCurrentTime();
   return subtitleOffsetSec;
 }
 
@@ -471,6 +580,7 @@ export function renderSubtitlesControls(container) {
       localStorage.setItem('storm_dual_subtitles', dualSubtitlesEnabled ? 'true' : 'false');
       lastRenderedPrimaryText = '';
       lastRenderedSecondaryText = '';
+      syncSubtitleScheduler();
       showToast(`Двойные субтитры: ${dualSubtitlesEnabled ? 'Включены' : 'Выключены'}`, 'info');
     };
   }
@@ -482,6 +592,7 @@ export function renderSubtitlesControls(container) {
       localStorage.setItem('storm_live_dict', liveDictEnabled ? 'true' : 'false');
       applyOverlayStyles();
       lastRenderedPrimaryText = '';
+      renderSubtitleCueAtCurrentTime();
       showToast(`Живой словарь по клику: ${liveDictEnabled ? 'Включен' : 'Выключен'}`, 'info');
     };
   }

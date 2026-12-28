@@ -44,12 +44,61 @@
   ];
 
   const ICON_PACKS = [
-    { id: 'studio_3d',   label: 'Studio 3D' },
-    { id: 'minimal',     label: 'Minimal' },
-    { id: 'neo_enamel',  label: 'Neo Enamel' },
-    { id: 'vector_ink',  label: 'Vector Ink' },
-    { id: 'duotone_pro', label: 'Duotone Pro' }
+    { id: 'minimal',      label: 'Minimal' },
+    { id: 'studio_3d',    label: 'Studio 3D' },
+    { id: 'neon_prism',   label: 'Neon Prism' },
+    { id: 'jewel_craft',  label: 'Jewel Craft' },
+    { id: 'aurora_glass', label: 'Aurora Glass' }
   ];
+
+  const LEGACY_ICON_PACK_MAP = {
+    minimal: 'minimal',
+    studio_3d: 'studio_3d',
+    neon_prism: 'neon_prism',
+    jewel_craft: 'jewel_craft',
+    aurora_glass: 'aurora_glass',
+    neo_enamel: 'jewel_craft',
+    vector_ink: 'neon_prism',
+    duotone_pro: 'aurora_glass'
+  };
+
+  function normalizeIconPack(raw) {
+    const key = String(raw || '').trim().toLowerCase();
+    return LEGACY_ICON_PACK_MAP[key] || 'studio_3d';
+  }
+
+  function hasExplicitLowPowerPref() {
+    try {
+      const v = localStorage.getItem('storm_hyp_low_power');
+      return v === '1' || v === '0';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function isAutoLowPowerDevice() {
+    try {
+      if (document.body && document.body.classList.contains('tv-mode')) return true;
+      if (readStore('storm_tv_mode', '') === 'true') return true;
+      const br = global.StormAndroidBridge || global.StormNativeApp;
+      if (br && typeof br.isTvDevice === 'function' && br.isTvDevice()) return true;
+      if (br && typeof br.isLowRamDevice === 'function' && br.isLowRamDevice()) return true;
+      if (typeof navigator !== 'undefined' && typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 2) return true;
+    } catch (_) {}
+    return false;
+  }
+
+  function resolveInitialHyperionTheme() {
+    const preApplied = (typeof document !== 'undefined' && document.documentElement)
+      ? document.documentElement.getAttribute('data-hyp-theme')
+      : '';
+    if (preApplied && HYPERION_THEMES.some(t => t.id === preApplied)) return preApplied;
+    const rawHyp = readStore('storm_hyp_theme', '');
+    if (rawHyp && HYPERION_THEMES.some(t => t.id === rawHyp)) return rawHyp;
+    const rawLegacy = readStore('storm_theme', '').toLowerCase();
+    const byLegacy = HYPERION_THEMES.find(t => t.id === rawLegacy || t.ssot === rawLegacy || t.name.toLowerCase() === rawLegacy);
+    return byLegacy ? byLegacy.id : 't03';
+  }
 
   const NAV_ITEMS = [
     { tab: 'home',         label: 'Главная',    ico: 'home' },
@@ -78,12 +127,12 @@
   }
 
   const state = {
-    hyperionTheme: readStore('storm_hyp_theme', 't03'),
+    hyperionTheme: resolveInitialHyperionTheme(),
     viewMode: readStore('storm_hyp_view', 'flagship'),
     structId: readStore('storm_hyp_struct', 's1'),
-    iconPack: readStore('storm_hyp_icon_pack', 'studio_3d'),
+    iconPack: normalizeIconPack(readStore('storm_hyp_icon_pack', 'studio_3d')),
     glassDepth: Math.min(3, Math.max(1, parseInt(readStore('storm_hyp_glass', '2'), 10) || 2)),
-    lowPower: readStore('storm_hyp_low_power', '0') === '1',
+    lowPower: hasExplicitLowPowerPref() ? (readStore('storm_hyp_low_power', '0') === '1') : isAutoLowPowerDevice(),
     soundOn: readStore('storm_hyp_sound', '0') === '1',
     iconOnly: readStore('storm_hyp_icon_only', '0') === '1',
     sidebarWidth: Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, parseInt(readStore('storm_hyp_sidebar_w', String(SIDEBAR_DEFAULT)), 10) || SIDEBAR_DEFAULT)),
@@ -96,9 +145,9 @@
      -------------------------------------------------------------------------- */
   function renderIconSvg(name, size) {
     const s = size || 16;
-    const pack = state.iconPack;
-    const sw = pack === 'vector_ink' ? '2.2' : (pack === 'minimal' ? '1.6' : '1.9');
-    const fillOp = pack === 'duotone_pro' ? '0.26' : (pack === 'studio_3d' ? '0.20' : (pack === 'neo_enamel' ? '0.32' : '0.08'));
+    const pack = normalizeIconPack(state.iconPack);
+    const sw = pack === 'neon_prism' ? '2.2' : (pack === 'minimal' ? '1.6' : (pack === 'jewel_craft' ? '1.95' : '1.9'));
+    const fillOp = pack === 'aurora_glass' ? '0.26' : (pack === 'studio_3d' ? '0.20' : (pack === 'jewel_craft' ? '0.32' : (pack === 'neon_prism' ? '0.16' : '0.08')));
 
     const glyphs = {
       home: `<path d="M3 10.5L12 3l9 7.5" stroke="var(--ico-cyan, #22d3ee)" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.5 9.8V20h13V9.8" fill="var(--ico-violet, #c084fc)" fill-opacity="${fillOp}" stroke="var(--ico-violet, #c084fc)" stroke-width="${sw}" stroke-linejoin="round"/>`,
@@ -156,39 +205,85 @@
     } catch (_) {}
   }
 
-  function persistEcosystemProfile() {
+  function nextAppearanceRev() {
+    const cur = parseInt(readStore('storm_appearance_rev', '0'), 10) || 0;
+    const next = cur + 1;
+    writeStore('storm_appearance_rev', String(next));
+    return next;
+  }
+
+  function persistEcosystemProfile(options) {
     try {
+      // DEF-013: Strictly explicit user_appearance changes only (never push on cold boot or background sync)
+      if (!options || options.fromUser !== true) return;
       if (global.__STORM_BACKEND_ONLINE__ === false) return;
       if (global.location && global.location.protocol === 'file:') return;
+      if (readStore('storm_ecosystem_sync', 'true') === 'false') return;
+      const th = HYPERION_THEMES.find(x => x.id === state.hyperionTheme) || HYPERION_THEMES[2];
+      const appearanceRev = nextAppearanceRev();
+      const rawAccent = readStore('storm_accent', 'default');
+      const rawFont = readStore('storm_font', 'Century Gothic');
+      const rawScale = parseFloat(readStore('storm_ui_scale', '1'));
+      const scaleVal = Number.isFinite(rawScale) ? Math.min(2.5, Math.max(0.5, Math.round(rawScale * 100) / 100)) : 1;
+      const rawLang = readStore('storm_lang', readStore('storm_language', 'ru')) || 'ru';
+      const headers = { 'Content-Type': 'application/json' };
+      const tok = readStore('storm_token', '');
+      if (tok && !tok.startsWith('offline_') && !tok.startsWith('guest_')) {
+        headers['Authorization'] = 'Bearer ' + tok;
+      }
+      const payload = {
+        schema: 'storm.ecosystem.profile/2',
+        design_system: 'STORM HYPERION 2026',
+        design_system_version: '3.0.0',
+        change_source: 'user_appearance',
+        appearance_rev: appearanceRev,
+        theme: th.ssot,
+        hyperionTheme: state.hyperionTheme,
+        accent: rawAccent && rawAccent !== 'default' ? rawAccent : th.accent,
+        font: rawFont,
+        scale: scaleVal,
+        language: rawLang,
+        viewMode: state.viewMode,
+        structId: state.structId,
+        iconPack: normalizeIconPack(state.iconPack),
+        glassDepth: state.glassDepth,
+        lowPower: Boolean(state.lowPower),
+        soundOn: Boolean(state.soundOn),
+        iconOnly: Boolean(state.iconOnly),
+        sidebarWidth: state.sidebarWidth
+      };
       fetch('/api/user/ecosystem-profile', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          design_system: 'STORM HYPERION 2026',
-          design_system_version: '2.0.0',
-          theme: (HYPERION_THEMES.find(x => x.id === state.hyperionTheme) || HYPERION_THEMES[2]).ssot,
-          hyperionTheme: state.hyperionTheme,
-          viewMode: state.viewMode,
-          structId: state.structId,
-          iconPack: state.iconPack,
-          glassDepth: state.glassDepth,
-          lowPower: state.lowPower,
-          soundOn: state.soundOn,
-          iconOnly: state.iconOnly,
-          sidebarWidth: state.sidebarWidth
-        })
+        headers,
+        body: JSON.stringify(payload)
       }).catch(() => {});
+    } catch (_) {}
+  }
+
+  function applySystemColorSchemeMeta(th) {
+    try {
+      const root = document.documentElement;
+      const schemeVal = th.light ? 'only light' : 'only dark';
+      if (root) root.style.colorScheme = schemeVal;
+      const csMeta = document.getElementById('storm-color-scheme-meta') || document.querySelector('meta[name="color-scheme"]');
+      if (csMeta) csMeta.setAttribute('content', schemeVal);
+      const tcMeta = document.getElementById('storm-theme-color-meta') || document.querySelector('meta[name="theme-color"]');
+      if (tcMeta) tcMeta.setAttribute('content', th.bg);
+      const apMeta = document.getElementById('storm-apple-status-meta') || document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]');
+      if (apMeta) apMeta.setAttribute('content', th.light ? 'default' : 'black-translucent');
     } catch (_) {}
   }
 
   function applyStateToDom(syncRemote) {
     const root = document.documentElement;
     const th = HYPERION_THEMES.find(x => x.id === state.hyperionTheme) || HYPERION_THEMES[2];
+    state.iconPack = normalizeIconPack(state.iconPack);
     root.setAttribute('data-hyp-theme', th.id);
     root.setAttribute('data-theme', th.ssot);
     root.setAttribute('data-hyp-view', state.viewMode);
     root.setAttribute('data-hyp-struct', state.structId);
     root.setAttribute('data-hyp-icon-pack', state.iconPack);
+    root.setAttribute('data-icon-pack', state.iconPack);
     root.setAttribute('data-low-power-pref', state.lowPower ? 'true' : 'false');
     root.setAttribute('data-hyp-icon-only', state.iconOnly ? 'true' : 'false');
     root.style.setProperty('--lg-depth', String(state.glassDepth));
@@ -201,10 +296,11 @@
       document.body.classList.add('theme-' + th.ssot);
     }
 
+    applySystemColorSchemeMeta(th);
     syncAndroidSystemBars(th);
     syncControlsUi();
     renderNavigationShellIcons();
-    if (syncRemote) persistEcosystemProfile();
+    if (syncRemote) persistEcosystemProfile({ fromUser: true });
   }
 
   function setHyperionTheme(themeId, opts) {
@@ -250,9 +346,10 @@
   }
 
   function setIconPack(packId, opts) {
-    if (!ICON_PACKS.some(p => p.id === packId)) return;
-    state.iconPack = packId;
-    writeStore('storm_hyp_icon_pack', packId);
+    const normalized = normalizeIconPack(packId);
+    if (!ICON_PACKS.some(p => p.id === normalized)) return;
+    state.iconPack = normalized;
+    writeStore('storm_hyp_icon_pack', normalized);
     applyStateToDom(Boolean(opts && opts.fromUser));
     playUiTone('click');
   }
@@ -337,7 +434,7 @@
       resizer.classList.remove('dragging');
       document.body.style.userSelect = '';
       writeStore('storm_hyp_sidebar_w', state.sidebarWidth);
-      persistEcosystemProfile();
+      persistEcosystemProfile({ fromUser: true });
       dispatchLayoutChanged('sidebarResizeEnd');
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
@@ -363,7 +460,7 @@
       state.sidebarWidth = SIDEBAR_DEFAULT;
       document.documentElement.style.setProperty('--sidebar-width', SIDEBAR_DEFAULT + 'px');
       writeStore('storm_hyp_sidebar_w', SIDEBAR_DEFAULT);
-      persistEcosystemProfile();
+      persistEcosystemProfile({ fromUser: true });
       dispatchLayoutChanged('sidebarReset');
       playUiTone('click');
     });
@@ -421,12 +518,24 @@
     ).join('') || '<div style="padding:12px;color:var(--muted);font-size:13px;">Команды не найдены</div>';
   }
 
+  let lastActiveBeforeHypOverlay = null;
+
   function openCommandPalette() {
     const ov = document.getElementById('hypCmdOverlay');
     if (!ov) return;
-    closeAllOverlays();
+    if (!lastActiveBeforeHypOverlay && document.activeElement instanceof HTMLElement) {
+      lastActiveBeforeHypOverlay = document.activeElement;
+    }
+    closeAllOverlays({ skipFocusRestore: true });
     ov.classList.add('open');
     state.cmdIndex = 0;
+    if (typeof global.registerEscapeHandler === 'function') {
+      global.registerEscapeHandler('hyp-cmd-overlay', () => {
+        if (!ov.classList.contains('open')) return false;
+        closeAllOverlays();
+        return true;
+      });
+    }
     const inp = document.getElementById('hypCmdInput');
     if (inp) {
       inp.value = '';
@@ -439,8 +548,22 @@
   function openHotkeysModal() {
     const ov = document.getElementById('hypHotkeysOverlay');
     if (!ov) return;
-    closeAllOverlays();
+    if (!lastActiveBeforeHypOverlay && document.activeElement instanceof HTMLElement) {
+      lastActiveBeforeHypOverlay = document.activeElement;
+    }
+    closeAllOverlays({ skipFocusRestore: true });
     ov.classList.add('open');
+    if (typeof global.registerEscapeHandler === 'function') {
+      global.registerEscapeHandler('hyp-hotkeys-overlay', () => {
+        if (!ov.classList.contains('open')) return false;
+        closeAllOverlays();
+        return true;
+      });
+    }
+    const closeBtn = ov.querySelector('[data-hyp-act="closeOverlay"]');
+    if (closeBtn && typeof closeBtn.focus === 'function') {
+      setTimeout(() => closeBtn.focus({ preventScroll: true }), 20);
+    }
     playUiTone('open');
   }
 
@@ -458,11 +581,22 @@
     tiles[state.bpIndex].focus();
   }
 
-  function closeAllOverlays() {
+  function closeAllOverlays(options) {
+    if (typeof global.unregisterEscapeHandler === 'function') {
+      global.unregisterEscapeHandler('hyp-cmd-overlay');
+      global.unregisterEscapeHandler('hyp-hotkeys-overlay');
+    }
     ['hypCmdOverlay', 'hypBPOverlay', 'hypHotkeysOverlay'].forEach(id => {
       document.getElementById(id)?.classList.remove('open');
     });
     syncControlsUi();
+    if (!options || !options.skipFocusRestore) {
+      const target = lastActiveBeforeHypOverlay;
+      lastActiveBeforeHypOverlay = null;
+      if (target && target.isConnected && typeof target.focus === 'function') {
+        try { target.focus({ preventScroll: true }); } catch (_) {}
+      }
+    }
   }
 
   function syncControlsUi() {
@@ -641,7 +775,13 @@
 
       const cmdOpen = document.getElementById('hypCmdOverlay')?.classList.contains('open');
       if (cmdOpen) {
-        if (e.key === 'Escape') { e.preventDefault(); closeAllOverlays(); return; }
+        if (e.key === 'Escape') {
+          if (typeof global.registerEscapeHandler !== 'function') {
+            e.preventDefault();
+            closeAllOverlays();
+          }
+          return;
+        }
         if (e.key === 'ArrowDown') {
           e.preventDefault();
           state.cmdIndex = Math.min(Math.max(0, currentCmdList.length - 1), state.cmdIndex + 1);
@@ -672,11 +812,60 @@
         if (e.key === 'ArrowUp') { e.preventDefault(); focusBigPictureTile(state.bpIndex - 3); return; }
       }
 
-      if (e.key === 'Escape' && document.getElementById('hypHotkeysOverlay')?.classList.contains('open')) {
+      if (e.key === 'Escape' && typeof global.registerEscapeHandler !== 'function' && document.getElementById('hypHotkeysOverlay')?.classList.contains('open')) {
         e.preventDefault();
         closeAllOverlays();
       }
     }, true);
+  }
+
+  function isTouchOrTvPointer() {
+    try {
+      const coarse = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+      const br = global.StormAndroidBridge || global.StormNativeApp;
+      const isTv = Boolean(
+        (document.body && (document.body.classList.contains('tv-mode') || document.body.classList.contains('form-factor-tv') || document.body.classList.contains('form-factor-mobile'))) ||
+        (br && typeof br.isTvDevice === 'function' && br.isTvDevice())
+      );
+      return Boolean(coarse || isTv);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function syncPointerShortcutHints() {
+    const strip = isTouchOrTvPointer();
+    if (document.documentElement) {
+      document.documentElement.setAttribute('data-coarse-pointer', strip ? 'true' : 'false');
+    }
+    document.querySelectorAll('.hyp-cmd-btn-label').forEach(el => {
+      if (!el.dataset.origLabel) el.dataset.origLabel = el.textContent || 'Команды (Ctrl+K)';
+      el.textContent = strip
+        ? el.dataset.origLabel.replace(/\s*\((?:Ctrl|Cmd)\+K\)/gi, '').trim()
+        : el.dataset.origLabel;
+    });
+    document.querySelectorAll('[data-hyp-act="openCmd"]').forEach(btn => {
+      if (!btn.dataset.origTitle) btn.dataset.origTitle = btn.getAttribute('title') || 'Палитра команд (Ctrl+K)';
+      if (!btn.dataset.origAria) btn.dataset.origAria = btn.getAttribute('aria-label') || 'Палитра команд';
+      const cleanTitle = strip ? btn.dataset.origTitle.replace(/\s*\((?:Ctrl|Cmd)\+K\)/gi, '').trim() : btn.dataset.origTitle;
+      const cleanAria = strip ? btn.dataset.origAria.replace(/\s*(?:\((?:Ctrl|Cmd)\+K\)|(?:Ctrl|Cmd)\+K)/gi, '').trim() : btn.dataset.origAria;
+      btn.setAttribute('title', cleanTitle);
+      btn.setAttribute('aria-label', cleanAria);
+      const kbd = btn.querySelector('.hyp-kbd');
+      if (kbd) kbd.style.display = strip ? 'none' : '';
+    });
+    const searchHint = document.getElementById('search-shortcut-hint');
+    if (searchHint) searchHint.style.display = strip ? 'none' : '';
+  }
+
+  function syncAutoLowPowerOnHardwareChange() {
+    if (hasExplicitLowPowerPref()) return;
+    const autoLp = isAutoLowPowerDevice();
+    if (autoLp !== state.lowPower) {
+      state.lowPower = autoLp;
+      document.documentElement.setAttribute('data-low-power-pref', state.lowPower ? 'true' : 'false');
+      syncControlsUi();
+    }
   }
 
   function syncStickyHeaderOffset() {
@@ -701,7 +890,9 @@
     populateHyperionSettingsPanels();
     attachSidebarResizer();
     bindEvents();
+    syncAutoLowPowerOnHardwareChange();
     applyStateToDom(false);
+    syncPointerShortcutHints();
     syncActiveSidebarTab();
     syncStickyHeaderOffset();
     const hdr = document.getElementById('storm-sticky-header-container');
@@ -709,12 +900,27 @@
       new ResizeObserver(() => syncStickyHeaderOffset()).observe(hdr);
     }
     if (document.body && typeof MutationObserver === 'function') {
-      new MutationObserver(() => syncActiveSidebarTab()).observe(document.body, {
+      new MutationObserver(() => {
+        syncActiveSidebarTab();
+        syncAutoLowPowerOnHardwareChange();
+        syncPointerShortcutHints();
+      }).observe(document.body, {
         attributes: true,
-        attributeFilter: ['data-active-tab']
+        attributeFilter: ['data-active-tab', 'class']
       });
     }
-    window.addEventListener('resize', syncStickyHeaderOffset);
+    window.addEventListener('resize', () => {
+      syncStickyHeaderOffset();
+      syncPointerShortcutHints();
+    }, { passive: true });
+    if (typeof window.matchMedia === 'function') {
+      try {
+        const mq = window.matchMedia('(pointer: coarse)');
+        if (typeof mq.addEventListener === 'function') {
+          mq.addEventListener('change', syncPointerShortcutHints);
+        }
+      } catch (_) {}
+    }
   }
 
   global.StormHyperion = {
@@ -736,6 +942,8 @@
     openHotkeysModal,
     toggleBigPicture,
     closeAllOverlays,
+    syncEcosystemProfile: persistEcosystemProfile,
+    syncPointerShortcutHints,
     playUiTone,
     renderIconSvg
   };

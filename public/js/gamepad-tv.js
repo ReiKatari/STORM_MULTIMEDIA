@@ -4,8 +4,8 @@
    Leanback HUD 2.0 с динамическим авто-затуханием и полной навигацией во всех меню
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.2';
-import { trackClientAction } from './achievements.js?v=1.9.2';
+import { showToast } from './auth.js?v=1.9.3';
+import { trackClientAction } from './achievements.js?v=1.9.3';
 
 let isTvModeActive = false;
 let gamepadLoopId = null;
@@ -14,6 +14,8 @@ let currentFocusedElement = null;
 let currentHudContext = 'catalog';
 let hudHideTimer = null;
 let modalObserver = null;
+let modalBodyObserver = null;
+const observedModalBackdrops = new WeakSet();
 
 // ==========================================
 // 1. АУДИО-ЭФФЕКТЫ КОНСОЛИ (WEB AUDIO SYNTHESIZER)
@@ -25,7 +27,18 @@ if (typeof window !== 'undefined') {
   window.addEventListener('keydown', markGesture, { once: true, capture: true, passive: true });
 }
 
+// P2-202: По умолчанию звуки фокуса/клика ТВ-интерфейса отключены (opt-in через storm_tv_ui_sounds === 'true'),
+// чтобы исключить щелчки реле HDMI/S/PDIF AV-ресивера при навигации D-Pad.
+function isTvUiAudioEnabled() {
+  try {
+    return localStorage.getItem('storm_tv_ui_sounds') === 'true';
+  } catch (_) {
+    return false;
+  }
+}
+
 function getAudioContext() {
+  if (!isTvUiAudioEnabled()) return null;
   const isActivated = hasUserGestureForAudio || Boolean(navigator.userActivation && navigator.userActivation.hasBeenActive);
   if (!isActivated) return null;
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -42,6 +55,7 @@ function getAudioContext() {
 }
 
 function playTvFocusSound() {
+  if (!isTvUiAudioEnabled()) return;
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
@@ -64,6 +78,7 @@ function playTvFocusSound() {
 }
 
 function playTvSelectSound() {
+  if (!isTvUiAudioEnabled()) return;
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
@@ -86,6 +101,7 @@ function playTvSelectSound() {
 }
 
 function playTvBackSound() {
+  if (!isTvUiAudioEnabled()) return;
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
@@ -163,10 +179,13 @@ export function initGamepadAndTvMode() {
   window.addEventListener('gamepaddisconnected', (e) => {
     const padName = (e.gamepad?.id || 'Геймпад').split('(')[0].trim();
     showToast(`🎮 Контроллер отключен: ${padName}`, 'info');
+    if (!hasConnectedGamepad()) {
+      stopGamepadPolling();
+    }
   });
 
-  // Запускаем опрос только если ТВ-режим уже был активен из настроек
-  if (isTvModeActive) {
+  // Запускаем опрос только если ТВ-режим активен и уже подключен хотя бы один геймпад (P1-202)
+  if (isTvModeActive && hasConnectedGamepad()) {
     startGamepadPolling();
   }
 
@@ -215,7 +234,9 @@ export function toggleTvMode(forceState = null, silent = false) {
     }
     renderTvHudBar();
     setTimeout(() => focusInitialElement(), 40);
-    startGamepadPolling();
+    if (hasConnectedGamepad()) {
+      startGamepadPolling();
+    }
     trackClientAction('use_gamepad');
   } else {
     if (!silent && stateChanged) {
@@ -224,10 +245,7 @@ export function toggleTvMode(forceState = null, silent = false) {
     }
     removeTvHudBar();
     clearFocusRing();
-    if (gamepadLoopId) {
-      cancelAnimationFrame(gamepadLoopId);
-      gamepadLoopId = null;
-    }
+    stopGamepadPolling();
   }
 }
 
@@ -454,7 +472,7 @@ function setupModalFocusWatcher() {
   if (modalObserver) return;
   let lastState = '';
 
-  modalObserver = new MutationObserver(() => {
+  const syncModalFocusState = () => {
     const openModal = getTopmostOpenOverlay();
     const playerOpen = document.body.classList.contains('cinema-open') || Boolean(document.getElementById('cinema-modal')?.classList.contains('is-open'));
     const currentState = (openModal ? (openModal.id || openModal.className) : '') + ':' + (playerOpen ? 'cinema' : '');
@@ -471,9 +489,64 @@ function setupModalFocusWatcher() {
         }
       }
     }
+  };
+
+  // P1-202: Точечное наблюдение только за элементами .storm-modal-backdrop (childList: false, subtree: false)
+  // вместо тяжелого document.body subtree: true наблюдателя.
+  modalObserver = new MutationObserver(syncModalFocusState);
+
+  const observeBackdropElement = (el) => {
+    if (!el || el.nodeType !== 1 || observedModalBackdrops.has(el)) return;
+    observedModalBackdrops.add(el);
+    const isStyleOverlay = el.id === 'player-studio-modal-backdrop' || el.id === 'lift-download-modal';
+    modalObserver.observe(el, {
+      attributes: true,
+      childList: false,
+      subtree: false,
+      attributeFilter: isStyleOverlay ? ['class', 'style'] : ['class']
+    });
+  };
+
+  const MODAL_BACKDROP_SELECTOR = [
+    '.storm-modal-backdrop',
+    '.storm-exit-modal-backdrop',
+    '#hypCmdOverlay',
+    '#hypBPOverlay',
+    '#hypHotkeysOverlay',
+    '#storm-unified-settings-modal',
+    '#player-studio-modal-backdrop',
+    '#lift-download-modal'
+  ].join(', ');
+
+  document.querySelectorAll(MODAL_BACKDROP_SELECTOR).forEach(observeBackdropElement);
+
+  // Наблюдаем только прямых потомков document.body (subtree: false) для динамически добавляемых модалок и класса cinema-open
+  modalBodyObserver = new MutationObserver((mutations) => {
+    let shouldSync = false;
+    for (let i = 0; i < mutations.length; i++) {
+      const m = mutations[i];
+      if (m.type === 'attributes') {
+        shouldSync = true;
+      } else if (m.type === 'childList') {
+        m.addedNodes.forEach((node) => {
+          if (node && node.nodeType === 1) {
+            if (node.matches && node.matches(MODAL_BACKDROP_SELECTOR)) {
+              observeBackdropElement(node);
+              shouldSync = true;
+            }
+          }
+        });
+      }
+    }
+    if (shouldSync) syncModalFocusState();
   });
 
-  modalObserver.observe(document.body, { attributes: true, subtree: true, attributeFilter: ['class', 'style'] });
+  modalBodyObserver.observe(document.body, {
+    childList: true,
+    subtree: false,
+    attributes: true,
+    attributeFilter: ['class']
+  });
 }
 
 function focusInitialElementInContainer(container) {
@@ -662,12 +735,26 @@ function switchAdjacentProfileTab(direction) {
 // ==========================================
 // 5. ЦИКЛ ОПРОСА ГЕЙМПАДА
 // ==========================================
-function startGamepadPolling() {
-  if (!isTvModeActive) {
-    if (gamepadLoopId) {
-      cancelAnimationFrame(gamepadLoopId);
-      gamepadLoopId = null;
+function hasConnectedGamepad() {
+  try {
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (let i = 0; i < pads.length; i++) {
+      if (pads[i] && pads[i].connected) return true;
     }
+  } catch (_) {}
+  return false;
+}
+
+function stopGamepadPolling() {
+  if (gamepadLoopId) {
+    cancelAnimationFrame(gamepadLoopId);
+    gamepadLoopId = null;
+  }
+}
+
+function startGamepadPolling() {
+  if (!isTvModeActive || !hasConnectedGamepad()) {
+    stopGamepadPolling();
     return;
   }
   if (gamepadLoopId) return;
@@ -678,13 +765,19 @@ function startGamepadPolling() {
       return;
     }
     const gamepads = navigator.getGamepads ? navigator.getGamepads() : [];
+    let connectedPad = null;
     for (let i = 0; i < gamepads.length; i++) {
       const gp = gamepads[i];
       if (gp && gp.connected) {
-        handleGamepadInput(gp);
+        connectedPad = gp;
         break;
       }
     }
+    if (!connectedPad) {
+      gamepadLoopId = null;
+      return;
+    }
+    handleGamepadInput(connectedPad);
     gamepadLoopId = requestAnimationFrame(poll);
   }
 

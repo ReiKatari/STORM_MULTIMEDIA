@@ -12,7 +12,194 @@
  * - Студийный 10-полосный параметрический эквалайзер и Subwoofer Bass Boost
  */
 
-import { showToast } from './auth.js?v=1.9.2';
+import { showToast } from './auth.js?v=1.9.3';
+
+// ==========================================
+// 0. ПРОФИЛЬ АППАРАТНЫХ ВОЗМОЖНОСТЕЙ УСТРОЙСТВА (KICKPI KP1 / ANDROID TV)
+// ==========================================
+let cachedBridgeCapabilities = null;
+let cachedNativeDeviceProfile = null;
+let cachedProfileTvFlag = null;
+
+function safeParseBridgePayload(raw) {
+  if (!raw) return null;
+  if (typeof raw === 'object') return raw;
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw);
+    } catch (_) {
+      return null;
+    }
+  }
+  return null;
+}
+
+function readBridgeCapabilitiesOnce() {
+  if (cachedBridgeCapabilities !== null) return cachedBridgeCapabilities;
+  const result = {
+    hasBridge: false,
+    profile: null,
+    audio: null,
+    video: null,
+    isTvDevice: null,
+    isLowRamDevice: null
+  };
+  try {
+    if (typeof window !== 'undefined') {
+      const bridge = window.StormAndroidBridge || window.StormNativeApp || window.StormAndroid || null;
+      if (bridge) {
+        result.hasBridge = true;
+        if (typeof bridge.getDeviceProfile === 'function') {
+          result.profile = safeParseBridgePayload(bridge.getDeviceProfile());
+        }
+        if (typeof bridge.getAudioCapabilities === 'function') {
+          result.audio = safeParseBridgePayload(bridge.getAudioCapabilities());
+        }
+        if (typeof bridge.getVideoCapabilities === 'function') {
+          result.video = safeParseBridgePayload(bridge.getVideoCapabilities());
+        }
+        if (typeof bridge.isTvDevice === 'function') {
+          result.isTvDevice = Boolean(bridge.isTvDevice());
+        }
+        if (typeof bridge.isLowRamDevice === 'function') {
+          result.isLowRamDevice = Boolean(bridge.isLowRamDevice());
+        }
+      }
+    }
+  } catch (_) {}
+  cachedBridgeCapabilities = result;
+  return cachedBridgeCapabilities;
+}
+
+export function getStormNativeDeviceProfile() {
+  const bodyIsTv = typeof document !== 'undefined' && Boolean(
+    document.body && (
+      document.body.classList.contains('tv-mode') ||
+      document.body.classList.contains('form-factor-tv') ||
+      document.body.classList.contains('storm-low-ram-tv')
+    )
+  );
+  if (cachedNativeDeviceProfile && cachedProfileTvFlag === bodyIsTv) {
+    return cachedNativeDeviceProfile;
+  }
+
+  const nativeData = readBridgeCapabilitiesOnce();
+  const rawProfile = nativeData.profile || {};
+  const rawAudio = { ...(rawProfile.audio || {}), ...(nativeData.audio || {}) };
+  const rawVideo = { ...(rawProfile.video || {}), ...(nativeData.video || {}) };
+  const ua = typeof navigator !== 'undefined' ? String(navigator.userAgent || '').toLowerCase() : '';
+
+  const uaIsTv = /smart[-_]?tv|googletv|appletv|android[-_ ]?tv|tizen|web0s|webos|netcast|viera|roku|firetv|fire[-_]tv|\baft[a-z0-9]+\b|pov_tv|hbbtv|mibox|mi[-_ ]?box|chromecast|bravia|leanback|kickpi|kp1|s905y4/i.test(ua)
+    || (/android/i.test(ua) && typeof navigator !== 'undefined' && (navigator.maxTouchPoints === 0 || (typeof window !== 'undefined' && !('ontouchstart' in window))));
+
+  const isTv = nativeData.isTvDevice !== null
+    ? nativeData.isTvDevice
+    : (rawProfile.isTv !== undefined ? Boolean(rawProfile.isTv) : Boolean(uaIsTv || bodyIsTv));
+
+  const deviceMemGb = Number(
+    rawProfile.totalRamGb ||
+    rawProfile.ramGb ||
+    (rawProfile.totalRamMb ? Number(rawProfile.totalRamMb) / 1024 : 0) ||
+    (typeof navigator !== 'undefined' ? navigator.deviceMemory : 0) ||
+    0
+  );
+
+  const lowPowerAttr = typeof document !== 'undefined' && document.documentElement?.dataset?.lowPowerPref === 'true';
+  const isLowRam = nativeData.isLowRamDevice !== null
+    ? nativeData.isLowRamDevice
+    : (rawProfile.isLowRam !== undefined ? Boolean(rawProfile.isLowRam) : Boolean((deviceMemGb > 0 && deviceMemGb <= 2.5) || lowPowerAttr));
+
+  const hwFingerprint = `${rawProfile.gpu || ''} ${rawProfile.soc || ''} ${rawProfile.model || ''} ${rawProfile.hardware || ''} ${ua}`;
+  const isMaliG31 = /mali[-_ ]?g31|s905y4|s905x4|kickpi|kp1/i.test(hwFingerprint);
+  const isLowRamTv = Boolean(isLowRam || isTv || isMaliG31 || (deviceMemGb > 0 && deviceMemGb <= 2));
+
+  const hasBitstreamOut = Boolean(
+    rawAudio.passthroughSupported ||
+    rawAudio.passthroughPreferred ||
+    rawAudio.hdmi ||
+    rawAudio.spdif ||
+    rawAudio.ac3 ||
+    rawAudio.eac3 ||
+    rawAudio.atmos ||
+    rawAudio.eac3Joc ||
+    rawAudio.dts ||
+    isTv
+  );
+  const passthroughPreferred = rawAudio.passthroughPreferred !== undefined
+    ? Boolean(rawAudio.passthroughPreferred)
+    : Boolean(hasBitstreamOut || isTv);
+
+  let dolbyVision = true;
+  if (rawVideo.dolbyVision !== undefined) {
+    dolbyVision = Boolean(rawVideo.dolbyVision);
+  } else if (Array.isArray(rawVideo.hdrTypes)) {
+    dolbyVision = rawVideo.hdrTypes.some(h => /dolby|dv/i.test(String(h)));
+  } else if (isLowRamTv || isTv || isMaliG31) {
+    dolbyVision = false;
+  }
+
+  let avcMax4kFps = isLowRamTv || isTv || isMaliG31 ? 30 : 60;
+  if (Number.isFinite(Number(rawVideo.avcMax4kFps)) && Number(rawVideo.avcMax4kFps) > 0) {
+    avcMax4kFps = Number(rawVideo.avcMax4kFps);
+  }
+
+  const profile = {
+    hasNativeBridge: nativeData.hasBridge,
+    isTv,
+    isLowRam,
+    isMaliG31,
+    isLowRamTv,
+    ramGb: deviceMemGb || null,
+    soc: rawProfile.soc || rawProfile.hardware || '',
+    model: rawProfile.model || '',
+    audio: {
+      passthroughPreferred,
+      passthroughSupported: hasBitstreamOut,
+      hdmi: Boolean(rawAudio.hdmi || isTv),
+      spdif: Boolean(rawAudio.spdif),
+      ac3: Boolean(rawAudio.ac3),
+      eac3: Boolean(rawAudio.eac3),
+      atmos: Boolean(rawAudio.atmos || rawAudio.eac3Joc),
+      dts: Boolean(rawAudio.dts)
+    },
+    video: {
+      dolbyVision,
+      avcMax4kFps,
+      av1: rawVideo.av1 !== undefined ? Boolean(rawVideo.av1) : true,
+      hevc: rawVideo.hevc !== undefined ? Boolean(rawVideo.hevc) : true,
+      vp9: rawVideo.vp9 !== undefined ? Boolean(rawVideo.vp9) : true,
+      hdr10: rawVideo.hdr10 !== undefined ? Boolean(rawVideo.hdr10) : true,
+      hdr10Plus: rawVideo.hdr10Plus !== undefined ? Boolean(rawVideo.hdr10Plus) : Boolean(isTv),
+      hlg: rawVideo.hlg !== undefined ? Boolean(rawVideo.hlg) : true
+    },
+    network: {
+      is100MbpsLimit: Boolean(
+        (rawProfile.network && Number(rawProfile.network.maxMbps) <= 100) ||
+        rawProfile.is100MbpsEthernet ||
+        isLowRamTv ||
+        isTv
+      ),
+      maxAutoBitrateBps: Number(rawProfile.network?.maxAutoBitrateBps) || 65000000
+    },
+    storage: {
+      isLowStorage: Boolean(
+        rawProfile.isLowStorage ||
+        (Number(rawProfile.totalStorageGb) > 0 && Number(rawProfile.totalStorageGb) <= 32) ||
+        isLowRamTv ||
+        isTv
+      )
+    }
+  };
+
+  cachedNativeDeviceProfile = profile;
+  cachedProfileTvFlag = bodyIsTv;
+  return profile;
+}
+
+export function isLowPowerGpuDevice() {
+  const profile = getStormNativeDeviceProfile();
+  return Boolean(profile?.isLowRam || profile?.isTv || profile?.isMaliG31);
+}
 
 // ==========================================
 // 1. КОНФИГУРАЦИЯ И СОСТОЯНИЕ ВИДЕО-ДВИЖКА
@@ -61,18 +248,81 @@ const DEFAULT_AUDIO_SETTINGS = {
   speechIsolation: 'off', // 'off', 'mild', 'strong', 'cinema'
   bassBoost: 'off', // 'off', 'cinema', 'ultra'
   nightMode: false,
-  eqPreset: 'cinema',
-  eqBands: [...EQ_PRESETS.cinema],
+  eqPreset: 'flat',
+  eqBands: [...EQ_PRESETS.flat],
   preampGain: 1.0, // 0.5 - 2.0
-  audioDelayMs: 0 // -1000 to +1000 ms
+  audioDelayMs: 0, // -1000 to +1000 ms
+  passthroughMode: null // null => auto (true on Android TV / HDMI / S/PDIF)
 };
 
 export let proAudioSettings = { ...DEFAULT_AUDIO_SETTINGS };
+
+export function getDefaultAudioPassthroughMode() {
+  const profile = getStormNativeDeviceProfile();
+  return Boolean(profile?.audio?.passthroughPreferred || profile?.isTv);
+}
+
+export function isAudioPassthroughEnabled() {
+  try {
+    const saved = localStorage.getItem('storm_audio_passthrough');
+    if (saved === 'true') return true;
+    if (saved === 'false') return false;
+  } catch (_) {}
+  if (typeof proAudioSettings.passthroughMode === 'boolean') {
+    return proAudioSettings.passthroughMode;
+  }
+  return getDefaultAudioPassthroughMode();
+}
+
+export function isEqFlat(eqBands = proAudioSettings.eqBands) {
+  if (!Array.isArray(eqBands) || eqBands.length === 0) return true;
+  return eqBands.every(v => Math.abs(Number(v) || 0) < 0.01);
+}
+
+export function hasActiveProAudioDsp(settings = proAudioSettings) {
+  const s = settings || DEFAULT_AUDIO_SETTINGS;
+  const spatialActive = Boolean(s.spatialMode && s.spatialMode !== 'stereo');
+  const nightActive = Boolean(s.nightMode);
+  const voiceActive = Boolean(s.voiceBoost && s.voiceBoost !== 'off');
+  const speechActive = Boolean(s.speechIsolation && s.speechIsolation !== 'off');
+  const bassActive = Boolean(s.bassBoost && s.bassBoost !== 'off');
+  const eqActive = !isEqFlat(s.eqBands);
+  const delayActive = Math.abs(Number(s.audioDelayMs) || 0) >= 1;
+  const preampActive = Math.abs((Number(s.preampGain) || 1.0) - 1.0) >= 0.01;
+  return spatialActive || nightActive || voiceActive || speechActive || bassActive || eqActive || delayActive || preampActive;
+}
+
+function updatePassthroughGlobalFlag(video = null) {
+  const targetVideo = video || attachedMediaElement || (typeof document !== 'undefined' ? document.getElementById('storm-video-player') : null);
+  const capturedByWebAudio = Boolean(targetVideo && targetVideo._stormAudioSource);
+  const passthroughPref = isAudioPassthroughEnabled();
+  const active = !capturedByWebAudio && (passthroughPref || !hasActiveProAudioDsp(proAudioSettings));
+  if (typeof window !== 'undefined') {
+    window.StormAudioPassthroughActive = active;
+  }
+  return active;
+}
+
+export function setAudioPassthroughMode(enabled) {
+  const nextVal = Boolean(enabled);
+  proAudioSettings.passthroughMode = nextVal;
+  try {
+    localStorage.setItem('storm_audio_passthrough', nextVal ? 'true' : 'false');
+    localStorage.setItem('storm_pro_audio_settings', JSON.stringify(proAudioSettings));
+  } catch (_) {}
+  updatePassthroughGlobalFlag();
+  applyProAudioSettings();
+  return nextVal;
+}
 
 try {
   const savedAudio = localStorage.getItem('storm_pro_audio_settings');
   if (savedAudio) {
     proAudioSettings = { ...DEFAULT_AUDIO_SETTINGS, ...JSON.parse(savedAudio) };
+  }
+  const savedPassthrough = localStorage.getItem('storm_audio_passthrough');
+  if (savedPassthrough === 'true' || savedPassthrough === 'false') {
+    proAudioSettings.passthroughMode = savedPassthrough === 'true';
   }
   const nightAudio = localStorage.getItem('storm_night_audio');
   if (nightAudio !== null) {
@@ -138,6 +388,8 @@ let activeVisualizerCanvas = null;
 let visualizerRaf = null;
 let currentVisualizerMode = 'off'; // 'off', 'spectrum', 'wave', 'matrix'
 let attachedMediaElement = null;
+
+updatePassthroughGlobalFlag();
 
 // Speech Isolation DSP (Mid-Side Matrix)
 let proSpeechSplitter = null;
@@ -262,14 +514,6 @@ function createProgram(glContext, vs, fs) {
 }
 
 export function runAudioLatencyTest() {
-  const video = document.getElementById('storm-video-player');
-  if (!proAudioCtx) {
-    initProAudioEngine(video);
-  }
-  if (proAudioCtx && proAudioCtx.state === 'suspended') {
-    proAudioCtx.resume().catch(() => {});
-  }
-
   let flashOverlay = document.getElementById('audio-sync-flash-overlay');
   if (!flashOverlay) {
     flashOverlay = document.createElement('div');
@@ -283,24 +527,44 @@ export function runAudioLatencyTest() {
     flashOverlay.style.opacity = '0';
   }, 100);
 
+  // Используем изолированный осциллятор без вызова createMediaElementSource(video), чтобы не нарушать HDMI/S/PDIF Passthrough
   try {
-    if (proAudioCtx) {
-      const osc = proAudioCtx.createOscillator();
-      const gain = proAudioCtx.createGain();
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    const testCtx = proAudioCtx || (AudioCtx ? new AudioCtx() : null);
+    const shouldCloseTemp = Boolean(testCtx && testCtx !== proAudioCtx);
+    if (testCtx) {
+      if (testCtx.state === 'suspended') {
+        testCtx.resume().catch(() => {});
+      }
+      const osc = testCtx.createOscillator();
+      const gain = testCtx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(880, proAudioCtx.currentTime);
-      gain.gain.setValueAtTime(0.3, proAudioCtx.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, proAudioCtx.currentTime + 0.12);
+      osc.frequency.setValueAtTime(880, testCtx.currentTime);
+      gain.gain.setValueAtTime(0.3, testCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, testCtx.currentTime + 0.12);
       osc.connect(gain);
-      gain.connect(proAudioCtx.destination);
+      gain.connect(testCtx.destination);
       osc.start();
-      osc.stop(proAudioCtx.currentTime + 0.12);
+      osc.stop(testCtx.currentTime + 0.12);
+      if (shouldCloseTemp) {
+        setTimeout(() => { try { testCtx.close(); } catch (_) {} }, 220);
+      }
     }
   } catch {}
 }
 
 export function initVideoUpscalerShaders(video) {
   if (!video) return;
+
+  // P0-205: Защита Mali-G31 MP2 и Android Hardware Composer Zero-Copy video overlay plane
+  const allowTvGpuShaders = (() => {
+    try { return localStorage.getItem('storm_allow_gpu_shaders_tv') === 'true'; } catch (_) { return false; }
+  })();
+  if (isLowPowerGpuDevice() && !allowTvGpuShaders) {
+    stopVideoUpscalerShaders();
+    return;
+  }
+
   const container = video.closest('.player-video-box') || video.parentElement;
   if (!container) return;
 
@@ -475,7 +739,14 @@ function ensureSvgFiltersInjected() {
 }
 
 export function applyProVideoSettings(target = null) {
-  ensureSvgFiltersInjected();
+  const allowTvGpuShaders = (() => {
+    try { return localStorage.getItem('storm_allow_gpu_shaders_tv') === 'true'; } catch (_) { return false; }
+  })();
+  const bypassHeavyGpuFilters = isLowPowerGpuDevice() && !allowTvGpuShaders;
+
+  if (!bypassHeavyGpuFilters) {
+    ensureSvgFiltersInjected();
+  }
 
   const videoEl = target || document.getElementById('storm-video-player');
   const iframeEl = document.querySelector('.cinema-player-iframe');
@@ -484,6 +755,9 @@ export function applyProVideoSettings(target = null) {
   if (!activeTarget) return;
 
   const s = proVideoSettings;
+  const effectiveCasSharpness = bypassHeavyGpuFilters ? 'off' : (s.casSharpness || 'off');
+  const effectiveFilmGrain = bypassHeavyGpuFilters ? 'off' : (s.filmGrain || 'off');
+  const effectiveUpscalerShader = bypassHeavyGpuFilters ? 'off' : (s.upscalerShader || 'off');
 
   // 1. Базовые CSS фильтры калибровки и пресетов
   let brightness = s.brightness / 100;
@@ -545,12 +819,12 @@ export function applyProVideoSettings(target = null) {
     Math.abs(saturation - 1) < 0.005 &&
     sepia === 0 &&
     hueRotate === 0 &&
-    (!s.casSharpness || s.casSharpness === 'off') &&
-    (!s.filmGrain || s.filmGrain === 'off')
+    effectiveCasSharpness === 'off' &&
+    effectiveFilmGrain === 'off'
   );
 
   if (isDefaultFilters) {
-    // Сохраняем нативный аппаратный оверлей Zero-Copy (DirectComposition) для гладкого Fullscreen
+    // Сохраняем нативный аппаратный оверлей Zero-Copy (Android HWC / DirectComposition) для гладкого 4K
     activeTarget.style.filter = 'none';
   } else {
     // Формируем цепочку фильтров при активных пользовательских настройках
@@ -563,19 +837,21 @@ export function applyProVideoSettings(target = null) {
     if (sepia > 0) filterParts.push(`sepia(${sepia.toFixed(3)})`);
     if (hueRotate !== 0) filterParts.push(`hue-rotate(${hueRotate.toFixed(1)}deg)`);
 
-    // Добавляем SVG фильтр резкости FSR CAS или 35мм зерна
-    if (s.casSharpness === 'soft') {
-      filterParts.push('url(#storm-cas-soft)');
-    } else if (s.casSharpness === 'standard') {
-      filterParts.push('url(#storm-cas-std)');
-    } else if (s.casSharpness === 'ultra') {
-      filterParts.push('url(#storm-cas-ultra)');
-    }
+    // На Mali-G31 / Android TV SVG <feConvolveMatrix> и <feTurbulence> отключены для сохранения HWC overlay plane (P0-205)
+    if (!bypassHeavyGpuFilters) {
+      if (effectiveCasSharpness === 'soft') {
+        filterParts.push('url(#storm-cas-soft)');
+      } else if (effectiveCasSharpness === 'standard') {
+        filterParts.push('url(#storm-cas-std)');
+      } else if (effectiveCasSharpness === 'ultra') {
+        filterParts.push('url(#storm-cas-ultra)');
+      }
 
-    if (s.filmGrain === 'subtle') {
-      filterParts.push('url(#storm-film-grain-subtle)');
-    } else if (s.filmGrain === 'cinema_35mm') {
-      filterParts.push('url(#storm-film-grain-cinema)');
+      if (effectiveFilmGrain === 'subtle') {
+        filterParts.push('url(#storm-film-grain-subtle)');
+      } else if (effectiveFilmGrain === 'cinema_35mm') {
+        filterParts.push('url(#storm-film-grain-cinema)');
+      }
     }
 
     activeTarget.style.filter = filterParts.join(' ');
@@ -600,9 +876,9 @@ export function applyProVideoSettings(target = null) {
     }
   }
 
-  // 3. WebGL шейдерный апскейлер (FSR 1.0, CAS, Anime4K)
+  // 3. WebGL шейдерный апскейлер (FSR 1.0, CAS, Anime4K) - отключен по умолчанию на Android TV / Mali-G31
   if (videoEl && videoEl.tagName === 'VIDEO') {
-    if (s.upscalerShader && s.upscalerShader !== 'off') {
+    if (!bypassHeavyGpuFilters && effectiveUpscalerShader !== 'off') {
       initVideoUpscalerShaders(videoEl);
     } else {
       stopVideoUpscalerShaders();
@@ -616,12 +892,25 @@ export function applyProVideoSettings(target = null) {
 }
 
 // ==========================================
-// 4. ПРИМЕНЕНИЕ АУДИО-НАСТРОЕК (WEB AUDIO API)
+// 4. ПРИМЕНЕНИЕ АУДИО-НАСТРОЕК (LAZY WEB AUDIO DSP + HDMI/S/PDIF PASSTHROUGH)
 // ==========================================
-export function initProAudioEngine(video = document.getElementById('storm-video-player')) {
+export function initProAudioEngine(video = document.getElementById('storm-video-player'), options = {}) {
   try {
+    // P0-201: НИКОГДА не захватываем <video> через createMediaElementSource при включенном Passthrough
+    // или при дефолтных (неактивных) DSP-эффектах, чтобы сохранить аппаратный HDMI / S/PDIF Bitstream
+    // (Dolby Digital, DD+, Dolby Atmos, DTS) и сэкономить ресурсы Cortex-A35.
+    const passthroughOn = isAudioPassthroughEnabled();
+    const dspActive = hasActiveProAudioDsp(proAudioSettings);
+    if (passthroughOn || (!dspActive && !options.forceAttach)) {
+      updatePassthroughGlobalFlag(video);
+      return false;
+    }
+
     const AudioContext = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContext) return;
+    if (!AudioContext) {
+      updatePassthroughGlobalFlag(video);
+      return false;
+    }
 
     if (!proAudioCtx) {
       proAudioCtx = new AudioContext();
@@ -806,9 +1095,13 @@ export function initProAudioEngine(video = document.getElementById('storm-video-
       }
     }
 
-    applyProAudioSettings();
+    updatePassthroughGlobalFlag(video);
+    applyProAudioSettings({ skipInit: true });
+    return true;
   } catch (err) {
     console.warn('ProAudioEngine init note:', err.message);
+    updatePassthroughGlobalFlag(video);
+    return false;
   }
 }
 
@@ -833,13 +1126,19 @@ function createCinematicImpulseBuffer(ctx, duration = 1.2, decay = 2.0) {
   return buffer;
 }
 
-export function applyProAudioSettings() {
+export function applyProAudioSettings(options = {}) {
   const video = document.getElementById('storm-video-player');
-  if (video && (!proAudioCtx || !proSourceNode)) {
-    initProAudioEngine(video);
+  const passthroughOn = isAudioPassthroughEnabled();
+  const dspActive = hasActiveProAudioDsp(proAudioSettings);
+
+  // Ленивое создание AudioContext + createMediaElementSource ТОЛЬКО при отключенном Passthrough и активном DSP (P0-201)
+  if (!options.skipInit && !passthroughOn && dspActive && video && (!proAudioCtx || !proSourceNode || attachedMediaElement !== video)) {
+    initProAudioEngine(video, { forceAttach: true });
   }
 
-  if (proAudioCtx && proAudioCtx.state === 'suspended') {
+  const passthroughActive = updatePassthroughGlobalFlag(video);
+
+  if (proAudioCtx && !passthroughOn && dspActive && proAudioCtx.state === 'suspended') {
     proAudioCtx.resume().catch(() => {});
   }
 
@@ -847,24 +1146,25 @@ export function applyProAudioSettings() {
 
   if (proAudioCtx) {
     const now = proAudioCtx.currentTime;
+    const neutralBypass = passthroughOn || !dspActive;
 
     // 1. Усиление баса (Subwoofer Bass Boost)
     if (proBassFilter) {
       const bassGains = { off: 0, cinema: 8.5, ultra: 15.0 };
-      const gain = bassGains[s.bassBoost] || 0;
+      const gain = neutralBypass ? 0 : (bassGains[s.bassBoost] || 0);
       proBassFilter.gain.setTargetAtTime(gain, now, 0.05);
     }
 
     // 2. Интеллектуальное выделение речи (AI Voice Boost)
     if (proVoiceFilter) {
       const voiceGains = { off: 0, mild: 7.0, strong: 12.5 };
-      const gain = voiceGains[s.voiceBoost] || 0;
+      const gain = neutralBypass ? 0 : (voiceGains[s.voiceBoost] || 0);
       proVoiceFilter.gain.setTargetAtTime(gain, now, 0.05);
     }
 
     // 2.1 Локальный звуковой процессор выделения диалогов (Speech Isolation DSP - Mid-Side Matrix)
     if (proSpeechMidGain && proSpeechSideGain) {
-      const mode = s.speechIsolation || 'off';
+      const mode = neutralBypass ? 'off' : (s.speechIsolation || 'off');
       if (mode === 'mild') {
         proSpeechMidGain.gain.setTargetAtTime(1.4, now, 0.05);
         proSpeechSideGain.gain.setTargetAtTime(0.55, now, 0.05);
@@ -891,20 +1191,20 @@ export function applyProAudioSettings() {
     // 3. Эквалайзер 10 полос
     if (proEqFilters.length === 10) {
       for (let i = 0; i < 10; i++) {
-        const val = s.eqBands[i] !== undefined ? s.eqBands[i] : 0;
+        const val = neutralBypass ? 0 : (s.eqBands[i] !== undefined ? s.eqBands[i] : 0);
         proEqFilters[i].gain.setTargetAtTime(val, now, 0.05);
       }
     }
 
     // 4. Пространственный звук (Dolby Atmos & DTS:X 3D)
     if (proWetGain && proDryGain) {
-      if (s.spatialMode === 'atmos') {
+      if (!neutralBypass && s.spatialMode === 'atmos') {
         proDryGain.gain.setTargetAtTime(0.72, now, 0.05);
         proWetGain.gain.setTargetAtTime(0.55, now, 0.05);
-      } else if (s.spatialMode === 'dtsx') {
+      } else if (!neutralBypass && s.spatialMode === 'dtsx') {
         proDryGain.gain.setTargetAtTime(0.78, now, 0.05);
         proWetGain.gain.setTargetAtTime(0.42, now, 0.05);
-      } else if (s.spatialMode === 'headphones') {
+      } else if (!neutralBypass && s.spatialMode === 'headphones') {
         proDryGain.gain.setTargetAtTime(0.70, now, 0.05);
         proWetGain.gain.setTargetAtTime(0.48, now, 0.05);
       } else {
@@ -916,7 +1216,7 @@ export function applyProAudioSettings() {
 
     // 5. Ночной компрессор
     if (proCompressor) {
-      if (s.nightMode) {
+      if (!neutralBypass && s.nightMode) {
         proCompressor.threshold.setTargetAtTime(-28, now, 0.05);
         proCompressor.ratio.setTargetAtTime(16, now, 0.05);
       } else {
@@ -927,28 +1227,33 @@ export function applyProAudioSettings() {
 
     // 6. Мастер-громкость / Preamp
     if (proMasterGain) {
-      proMasterGain.gain.setTargetAtTime(s.preampGain || 1.0, now, 0.05);
+      proMasterGain.gain.setTargetAtTime(neutralBypass ? 1.0 : (s.preampGain || 1.0), now, 0.05);
     }
 
     // 7. Синхронизация задержки
     if (proDelayNode) {
-      const delaySec = Math.max(0, Math.min(1.5, (s.audioDelayMs || 0) / 1000));
+      const delaySec = neutralBypass ? 0 : Math.max(0, Math.min(1.5, (s.audioDelayMs || 0) / 1000));
       proDelayNode.delayTime.setTargetAtTime(delaySec, now, 0.05);
     }
   }
 
-  // Трансляция настроек во все активные iframe (FanFilm4K, Stravers)
+  // Трансляция настроек во все активные iframe (FanFilm4K, Stravers) с флагом passthrough
+  const broadcastPayload = {
+    ...s,
+    passthroughMode: passthroughOn,
+    passthroughActive
+  };
   const iframes = document.querySelectorAll('.cinema-player-iframe, #cinema-player-wrapper iframe, iframe');
   iframes.forEach(iframe => {
     try {
       if (iframe.contentWindow) {
         iframe.contentWindow.postMessage({
           type: 'STORM_PRO_AUDIO',
-          settings: s
+          settings: broadcastPayload
         }, '*');
         iframe.contentWindow.postMessage(JSON.stringify({
           type: 'STORM_PRO_AUDIO',
-          settings: s
+          settings: broadcastPayload
         }), '*');
       }
     } catch {}
@@ -1040,10 +1345,12 @@ export function renderProVideoPanel(hostElement) {
       <div class="pro-engine-section">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
           <div class="pro-section-title" style="margin: 0;">Шейдерный апскейлер 4K (WebGL GPU Shaders)</div>
-          <span style="font-size: 11px; color: var(--accent); font-weight: 700;">60 FPS GPU</span>
+          <span style="font-size: 11px; color: var(--accent); font-weight: 700;">${isLowPowerGpuDevice() ? 'HWC Zero-Copy TV' : '60 FPS GPU'}</span>
         </div>
         <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 8px;">
-          Аппаратное масштабирование и повышение четкости классических релизов прямо в веб-плеере
+          ${isLowPowerGpuDevice()
+            ? 'На Android TV / Mali-G31 WebGL-шейдеры и SVG-фильтры отключены по умолчанию для сохранения аппаратного HWC Zero-Copy 4K-оверлея'
+            : 'Аппаратное масштабирование и повышение четкости классических релизов прямо в веб-плеере'}
         </div>
         <div class="pro-pill-group">
           <button type="button" class="pro-pill-btn ${s.upscalerShader === 'off' ? 'active' : ''}" data-upscaler="off">Выкл</button>
@@ -1249,6 +1556,8 @@ export function renderProAudioPanel(hostElement) {
   if (!hostElement) return;
 
   const s = proAudioSettings;
+  const passthroughOn = isAudioPassthroughEnabled();
+  const lowPowerGpu = isLowPowerGpuDevice();
 
   hostElement.innerHTML = `
     <div class="pro-engine-panel" id="pro-audio-panel">
@@ -1258,6 +1567,23 @@ export function renderProAudioPanel(hostElement) {
           <span>Профессиональная студия звука и эквалайзер</span>
         </div>
         <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="close-pro-audio-btn" style="padding: 4px 8px;">✕</button>
+      </div>
+
+      <!-- Секция 0: Аппаратный HDMI / S/PDIF Bitstream Passthrough (P0-201) -->
+      <div class="pro-engine-section">
+        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+          <div>
+            <div class="pro-section-title" style="margin-bottom: 2px;">HDMI / S/PDIF Bitstream Passthrough (Dolby Digital, DD+, Atmos, DTS)</div>
+            <div style="font-size: 11px; color: var(--text-muted);">
+              ${passthroughOn
+                ? 'Активен прямой вывод многоканального потока на AV-ресивер / ТВ без перекодирования WebAudio DSP'
+                : 'Отключен - при включении эффектов DSP ниже активируется программный WebAudio-процессор (2.0 PCM)'}
+            </div>
+          </div>
+          <button type="button" class="storm-btn ${passthroughOn ? 'storm-btn-primary' : 'storm-btn-secondary'} storm-btn-sm" id="pro-passthrough-toggle-btn">
+            ${passthroughOn ? '🔊 Passthrough: ВКЛ' : '🎛️ Passthrough: ВЫКЛ (DSP)'}
+          </button>
+        </div>
       </div>
 
       <!-- Секция 1: Пространственный звук (Dolby Atmos & 3D Spatial) -->
@@ -1424,6 +1750,22 @@ export function renderProAudioPanel(hostElement) {
       </div>
     </div>
   `;
+
+  // HDMI / S/PDIF Bitstream Passthrough (P0-201)
+  const passthroughToggleBtn = hostElement.querySelector('#pro-passthrough-toggle-btn');
+  if (passthroughToggleBtn) {
+    passthroughToggleBtn.onclick = () => {
+      const nextState = !isAudioPassthroughEnabled();
+      setAudioPassthroughMode(nextState);
+      renderProAudioPanel(hostElement);
+      showToast(
+        nextState
+          ? '🔊 HDMI / S/PDIF Passthrough включен (WebAudio DSP обойден для чистого Dolby/DTS)'
+          : '🎛️ Bitstream Passthrough отключен - доступны программные эффекты WebAudio DSP',
+        'info'
+      );
+    };
+  }
 
   // Ночной режим
   const nightToggleBtn = hostElement.querySelector('#pro-night-mode-toggle-btn');
@@ -1624,16 +1966,25 @@ export function renderProAudioPanel(hostElement) {
   const resetAudioBtn = hostElement.querySelector('#reset-pro-audio-btn');
   if (resetAudioBtn) {
     resetAudioBtn.onclick = () => {
-      proAudioSettings = { ...DEFAULT_AUDIO_SETTINGS, eqBands: [...EQ_PRESETS.cinema] };
+      proAudioSettings = {
+        ...DEFAULT_AUDIO_SETTINGS,
+        eqPreset: 'flat',
+        eqBands: [...EQ_PRESETS.flat],
+        passthroughMode: getDefaultAudioPassthroughMode()
+      };
+      try {
+        localStorage.removeItem('storm_audio_passthrough');
+        localStorage.setItem('storm_night_audio', 'false');
+      } catch (_) {}
       applyProAudioSettings();
       renderProAudioPanel(hostElement);
     };
   }
 
-  // Инициализация аудиовизуализатора
+  // Инициализация аудиовизуализатора (не запускаем авто-цикл при Passthrough или на Mali-G31/TV)
   const visualizerCanvas = hostElement.querySelector('#pro-audio-visualizer-canvas');
   if (visualizerCanvas) {
-    if (currentVisualizerMode === 'off') {
+    if (currentVisualizerMode === 'off' && !passthroughOn && !lowPowerGpu && proAnalyser) {
       currentVisualizerMode = 'spectrum';
       const activeBtn = hostElement.querySelector('[data-visualizer="spectrum"]');
       if (activeBtn) {
@@ -1844,7 +2195,13 @@ export function setAudioDucking(ducked) {
 }
 
 if (typeof window !== 'undefined') {
+  window.getStormNativeDeviceProfile = getStormNativeDeviceProfile;
   window.StormProMediaEngine = {
+    getStormNativeDeviceProfile,
+    isLowPowerGpuDevice,
+    isAudioPassthroughEnabled,
+    setAudioPassthroughMode,
+    hasActiveProAudioDsp,
     getProAudioMasterNode,
     setAudioDucking,
     applyProAudioSettings,

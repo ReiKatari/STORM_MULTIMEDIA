@@ -5,46 +5,13 @@
 
 /* ==========================================================================
    STORM MULTIMEDIA - ОСНОВНЫЕ СТИЛИ МАКЕТА И РЕЖИМОВ ОТОБРАЖЕНИЯ
+   (Canonical 8px Scrollbar SSOT lives in public/styles/storm-hyperion-2026.css)
    ========================================================================== */
-
-/* ==========================================================================
-   УНИВЕРСАЛЬНАЯ СТИЛИЗАЦИЯ СКРОЛЛБАРОВ ДЛЯ ВСЕХ 8 ТЕМ (CUSTOM SCROLLBARS)
-   ========================================================================== */
-::-webkit-scrollbar {
-  width: 9px;
-  height: 9px;
-}
-::-webkit-scrollbar-corner {
-  background: var(--bg-primary);
-}
-
-::-webkit-scrollbar-track {
-  background: var(--bg-primary);
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-subtle);
-  border-radius: 6px;
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
-  transition: background 0.2s ease;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--accent);
-  box-shadow: 0 0 10px var(--accent-glow);
-}
-
-::-webkit-scrollbar-corner {
-  background: var(--bg-primary);
-}
 
 * {
   box-sizing: border-box;
   margin: 0;
   padding: 0;
-  scrollbar-width: thin;
-  scrollbar-color: var(--bg-tertiary) var(--bg-primary);
 }
 
 body {
@@ -65,12 +32,19 @@ body {
   position: sticky;
   top: 0;
   z-index: 1100;
-  background: var(--glass-bg);
-  backdrop-filter: blur(24px) saturate(180%);
-  -webkit-backdrop-filter: blur(24px) saturate(180%);
-  border-bottom: 1px solid var(--border-subtle);
+  background: var(--hyp-surf, var(--glass-bg));
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-bottom: 1px solid var(--hyp-border, var(--border-subtle));
   box-shadow: 0 10px 32px -5px var(--shadow-color);
-  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+[data-sticky-unpinned="true"].storm-sticky-header-container,
+.storm-sticky-header-container[data-sticky-unpinned="true"] {
+  position: static !important;
+  top: auto !important;
+  box-shadow: none !important;
 }
 
 .storm-sticky-header-container::before {
@@ -282,10 +256,18 @@ body {
   transform: scale(0.85);
 }
 
-@media (max-width: 768px) {
-  .search-shortcut-hint {
+@media (max-width: 768px), (pointer: coarse) {
+  .search-shortcut-hint,
+  #search-shortcut-hint,
+  .hyp-kbd-hint {
     display: none !important;
   }
+}
+
+body.tv-mode .search-shortcut-hint,
+body.tv-mode #search-shortcut-hint,
+body.tv-mode .hyp-kbd-hint {
+  display: none !important;
 }
 
 .storm-search-clear {
@@ -3356,10 +3338,12 @@ body.drawer-open {
     max-width: 100% !important;
     max-height: 65vh !important;
     border-radius: 8px 8px 0 0 !important;
-    border: 1px solid var(--accent) !important;
+    border: 1px solid var(--hyp-border, var(--accent)) !important;
     box-shadow: 0 -10px 32px rgba(0, 0, 0, 0.55) !important;
     z-index: 9500 !important;
     background: var(--hyp-surf, var(--bg-secondary)) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     animation: stormModalSlideUp 0.25s cubic-bezier(0.16, 1, 0.3, 1) !important;
   }
 
@@ -3821,7 +3805,7 @@ body.drawer-open {
     width: 100% !important;
   }
 
-  /* 7. Флагманская нижняя навигационная панель (Bottom Dock Bar) */
+  /* 7. Флагманская нижняя навигационная панель (Bottom Dock Bar - P1-201 zero-blur opaque) */
   .storm-mobile-bottom-bar {
     display: flex !important;
     position: fixed !important;
@@ -3832,12 +3816,12 @@ body.drawer-open {
     height: auto !important;
     min-height: 54px !important;
     padding: 5px 6px calc(env(safe-area-inset-bottom, 0px) + 5px) !important;
-    background: rgba(10, 13, 20, 0.94) !important;
-    backdrop-filter: blur(20px) !important;
-    -webkit-backdrop-filter: blur(20px) !important;
-    border-top: 1px solid var(--border-color) !important;
+    background: var(--hyp-surf, var(--surface-solid)) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-top: 1px solid var(--hyp-border, var(--border-color)) !important;
     z-index: 3200 !important;
-    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.65) !important;
+    box-shadow: 0 -6px 24px rgba(0, 0, 0, 0.45) !important;
   }
 
   .storm-mobile-nav-item {
@@ -5749,7 +5733,7 @@ body.tv-mode .storm-bottom-nav {
     }
   }
 
-  /* Мобильная кнопка вызова шторки фильтров */
+  /* Мобильная кнопка вызова шторки фильтров (P1-208: compact collapsed mobile filter strip) */
   .mobile-filter-sheet-trigger {
     display: inline-flex !important;
     align-items: center !important;
@@ -5760,7 +5744,8 @@ body.tv-mode .storm-bottom-nav {
     flex-shrink: 0 !important;
   }
 
-  /* Скрытие горизонтальных выпадающих списков фильтров в пользу шторки */
+  /* Скрытие горизонтальных выпадающих списков фильтров в пользу шторки до открытия */
+  .storm-filters-collapsible:not(.is-expanded),
   .storm-toolbar-left .storm-custom-dropdown {
     display: none !important;
   }
@@ -7603,28 +7588,41 @@ body.tv-mode .custom-list-card:focus {
 
 
 
-/* STORM ULTRA-SMOOTH SCROLL & GPU CONTAINMENT */
+/* STORM ULTRA-SMOOTH SCROLL, P1-201 GPU BUDGET & P1-212 CONTENT-VISIBILITY */
+#media-render-container {
+  overflow-anchor: none;
+}
+
 .media-container.view-grid .media-card,
 .media-container.view-compact-grid .media-card {
   contain: layout style;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
 }
+
 .media-card-poster img {
-  will-change: transform;
   backface-visibility: hidden;
 }
 
-
-/* =========================================================================
-   STORM MULTIMEDIA 1.2.0 - 120Hz PROMOTION, GPU COMPOSITING & CLS=0 ENGINE
-   ========================================================================= */
-.media-card {
-  transform: translate3d(0, 0, 0);
-  contain: layout paint;
-  backface-visibility: hidden;
+.media-card,
+.media-detailed-card {
+  content-visibility: auto;
+  contain-intrinsic-size: 200px 320px;
+  contain: layout style;
 }
-.media-card:hover {
+
+.rail-item .media-card,
+.rail-item-wide .media-card,
+.media-card:hover,
+.media-card:focus,
+.media-card.tv-focused,
+.media-detailed-card:hover,
+.media-detailed-card:focus,
+.media-detailed-card.tv-focused {
+  content-visibility: visible;
+  contain: layout style;
+}
+
+/* Apply will-change: transform ONLY on active TV-focused card (P1-201 Mali-G31 MP2 VRAM guard) */
+.media-card.tv-focused {
   will-change: transform;
 }
 
@@ -8420,6 +8418,8 @@ body.hide-hero-showcase #hero-showcase-container {
 .storm-uset-layout-grid {
   display: grid !important;
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  grid-auto-rows: 1fr !important;
+  align-items: stretch !important;
   gap: 8px !important;
   margin-top: 8px !important;
 }
@@ -8435,6 +8435,8 @@ body.hide-hero-showcase #hero-showcase-container {
   align-items: center;
   justify-content: center;
   gap: 6px;
+  height: 100%;
+  box-sizing: border-box;
   padding: 10px 8px;
   border-radius: 6px;
   background: var(--hyp-surf-2, rgba(255, 255, 255, 0.04));

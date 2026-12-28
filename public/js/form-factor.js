@@ -3,13 +3,33 @@
    (ADAPTIVE FORM FACTOR ENGINE: DESKTOP, MOBILE TOUCH, 10-FOOT TV)
    ========================================================================== */
 
-import { toggleTvMode } from './gamepad-tv.js?v=1.9.2';
-import { showToast } from './auth.js?v=1.9.2';
+import { toggleTvMode } from './gamepad-tv.js?v=1.9.3';
+import { showToast } from './auth.js?v=1.9.3';
 
 let currentProfile = 'auto'; // 'auto', 'desktop', 'mobile', 'tv'
 let activeEffectiveProfile = 'desktop';
 
 export function detectNativeDeviceType() {
+  // 0. Приоритет нативного Android TV / Kickpi KP1 моста (работает даже при подключенной аэромышке)
+  try {
+    if (typeof window !== 'undefined') {
+      if (typeof window.StormAndroidBridge?.isTvDevice === 'function' && window.StormAndroidBridge.isTvDevice()) {
+        return 'tv';
+      }
+      if (typeof window.StormNativeApp?.isTvDevice === 'function' && window.StormNativeApp.isTvDevice()) {
+        return 'tv';
+      }
+      const bridge = window.StormAndroidBridge || window.StormNativeApp || window.StormAndroid;
+      if (bridge && typeof bridge.getDeviceProfile === 'function') {
+        const rawProfile = bridge.getDeviceProfile();
+        const parsedProfile = typeof rawProfile === 'string' ? JSON.parse(rawProfile) : rawProfile;
+        if (parsedProfile && parsedProfile.isTv === true) {
+          return 'tv';
+        }
+      }
+    }
+  } catch (_) {}
+
   const ua = (navigator.userAgent || '').toLowerCase();
   
   // Приоритетная защита для ПК: Windows, macOS, Desktop Linux
@@ -19,7 +39,7 @@ export function detectNativeDeviceType() {
   }
 
   // 1. Сигнатуры Smart TV, Android TV, TV-приставок, Tizen, WebOS, FireTV, Apple TV, консолей
-  const isTvUa = /smart[-_]?tv|googletv|appletv|android[-_ ]?tv|tizen|web0s|webos|netcast|viera|roku|firetv|fire[-_]tv|\baft[a-z0-9]+\b|pov_tv|hbbtv|mibox|mi[-_ ]?box|chromecast|bravia|leanback/i.test(ua);
+  const isTvUa = /smart[-_]?tv|googletv|appletv|android[-_ ]?tv|tizen|web0s|webos|netcast|viera|roku|firetv|fire[-_]tv|\baft[a-z0-9]+\b|pov_tv|hbbtv|mibox|mi[-_ ]?box|chromecast|bravia|leanback|kickpi|kp1|s905y4/i.test(ua);
   
   // 2. Android-приставка или Smart TV без сенсорного экрана (Android + maxTouchPoints === 0)
   const isAndroidTvBox = /android/i.test(ua) && (navigator.maxTouchPoints === 0 || !('ontouchstart' in window));
@@ -35,6 +55,48 @@ export function detectNativeDeviceType() {
   if (isPhoneOrTablet) return 'mobile';
 
   return 'desktop';
+}
+
+function applyLowRamTvDocumentFlags(effectiveProfile) {
+  let nativeIsTv = false;
+  let nativeIsLowRam = false;
+  try {
+    if (typeof window !== 'undefined') {
+      const bridge = window.StormAndroidBridge || window.StormNativeApp || window.StormAndroid;
+      if (typeof window.StormAndroidBridge?.isTvDevice === 'function') {
+        nativeIsTv = Boolean(window.StormAndroidBridge.isTvDevice());
+      } else if (typeof window.StormNativeApp?.isTvDevice === 'function') {
+        nativeIsTv = Boolean(window.StormNativeApp.isTvDevice());
+      }
+      if (typeof window.StormAndroidBridge?.isLowRamDevice === 'function') {
+        nativeIsLowRam = Boolean(window.StormAndroidBridge.isLowRamDevice());
+      } else if (typeof window.StormNativeApp?.isLowRamDevice === 'function') {
+        nativeIsLowRam = Boolean(window.StormNativeApp.isLowRamDevice());
+      }
+      if ((!nativeIsTv || !nativeIsLowRam) && bridge && typeof bridge.getDeviceProfile === 'function') {
+        const raw = bridge.getDeviceProfile();
+        const prof = typeof raw === 'string' ? JSON.parse(raw) : raw;
+        if (prof) {
+          if (prof.isTv) nativeIsTv = true;
+          if (prof.isLowRam) nativeIsLowRam = true;
+        }
+      }
+    }
+  } catch (_) {}
+
+  const memLow = typeof navigator !== 'undefined' && Boolean(navigator.deviceMemory && navigator.deviceMemory <= 2);
+  const enableLowPowerTv = Boolean(nativeIsLowRam || nativeIsTv || memLow || effectiveProfile === 'tv');
+
+  if (document.documentElement) {
+    if (enableLowPowerTv) {
+      document.documentElement.dataset.lowPowerPref = 'true';
+    } else if (document.documentElement.dataset.lowPowerPref === 'true') {
+      delete document.documentElement.dataset.lowPowerPref;
+    }
+  }
+  if (document.body) {
+    document.body.classList.toggle('storm-low-ram-tv', enableLowPowerTv);
+  }
 }
 
 export function getCurrentEffectiveProfile() {
@@ -58,6 +120,7 @@ function applyEffectiveProfile(effective, notify = false) {
   const normalized = (effective === 'mobile' || effective === 'tv') ? effective : 'desktop';
   document.body.classList.remove('form-factor-desktop', 'form-factor-mobile', 'form-factor-tv');
   document.body.classList.add(`form-factor-${normalized}`);
+  applyLowRamTvDocumentFlags(normalized);
 
   // Синхронизируем состояние ТВ-режима (10-foot Leanback) без лишних уведомлений при инициализации
   const silent = !notify;

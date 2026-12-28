@@ -4,22 +4,22 @@
    Ambilight эффекта, пропуска интро/аутро, PiP, субтитров и совместного просмотра
    ========================================================================== */
 
-import { saveBookmarkStatus, deleteBookmark, syncWatchProgress, fetchCustomLists, addItemToCollection, createCustomCollection, detectClientMediaType, detectClientYear } from './bookmarks.js?v=1.9.2';
-import { getUser, showToast } from './auth.js?v=1.9.2';
-import { t } from './i18n.js?v=1.9.2';
-import { trackClientAction } from './achievements.js?v=1.9.2';
-import { renderReviewsSection } from './reviews.js?v=1.9.2';
-import { attachPlayerToRoom, createWatchRoom, joinWatchRoom, leaveWatchRoom, getActiveRoom, renderRoomUi, broadcastEpisodeSync } from './watch-together.js?v=1.9.2';
-import { initSubtitlesManager, renderSubtitlesControls } from './subtitles-manager.js?v=1.9.2';
-import { initSmartSkip, renderChaptersOnTrack, setSmartSkipIntervals } from './smart-skip.js?v=1.9.2';
-import { sendSmartLightsFrame, renderSmartLightsSettings } from './smart-lights.js?v=1.9.2';
-import { toggleWhisperAiSubtitles } from './whisper-subtitles.js?v=1.9.2';
-import { saveMediaForOffline } from './offline-storage.js?v=1.9.2';
-import { renderTorrServerSettings } from './torrserver-client.js?v=1.9.2';
-import { applyProVideoSettings, initProAudioEngine, initVideoUpscalerShaders, stopVideoUpscalerShaders, renderProVideoPanel, renderProAudioPanel, setProAudioNightMode, getProAudioNightMode, applyProAudioSettings } from './pro-media-engine.js?v=1.9.2';
-import { getStatusIconSvg, getStatusLabel, STATUS_LIST } from './status-icons.js?v=1.9.2';
-import { mountCleanViewOverlay, toggleCleanViewModal, initAdSkipper, applyMaskSettings } from './ad-shield.js?v=1.9.2';
-import { resolveFanFilmUrl } from './fanfilm-catalog-intel.js?v=1.9.2';
+import { saveBookmarkStatus, deleteBookmark, syncWatchProgress, fetchCustomLists, addItemToCollection, createCustomCollection, detectClientMediaType, detectClientYear } from './bookmarks.js?v=1.9.3';
+import { getUser, showToast } from './auth.js?v=1.9.3';
+import { t } from './i18n.js?v=1.9.3';
+import { trackClientAction } from './achievements.js?v=1.9.3';
+import { renderReviewsSection } from './reviews.js?v=1.9.3';
+import { attachPlayerToRoom, createWatchRoom, joinWatchRoom, leaveWatchRoom, getActiveRoom, renderRoomUi, broadcastEpisodeSync } from './watch-together.js?v=1.9.3';
+import { initSubtitlesManager, renderSubtitlesControls } from './subtitles-manager.js?v=1.9.3';
+import { initSmartSkip, renderChaptersOnTrack, setSmartSkipIntervals } from './smart-skip.js?v=1.9.3';
+import { sendSmartLightsFrame, renderSmartLightsSettings } from './smart-lights.js?v=1.9.3';
+import { toggleWhisperAiSubtitles } from './whisper-subtitles.js?v=1.9.3';
+import { saveMediaForOffline } from './offline-storage.js?v=1.9.3';
+import { renderTorrServerSettings } from './torrserver-client.js?v=1.9.3';
+import { applyProVideoSettings, initProAudioEngine, initVideoUpscalerShaders, stopVideoUpscalerShaders, renderProVideoPanel, renderProAudioPanel, setProAudioNightMode, getProAudioNightMode, applyProAudioSettings, getStormNativeDeviceProfile, isAudioPassthroughEnabled, hasActiveProAudioDsp, getVideoUpscalerShader, isLowPowerGpuDevice } from './pro-media-engine.js?v=1.9.3';
+import { getStatusIconSvg, getStatusLabel, STATUS_LIST } from './status-icons.js?v=1.9.3';
+import { mountCleanViewOverlay, toggleCleanViewModal, initAdSkipper, applyMaskSettings } from './ad-shield.js?v=1.9.3';
+import { resolveFanFilmUrl } from './fanfilm-catalog-intel.js?v=1.9.3';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -49,6 +49,210 @@ let pendingResumeSeekSeconds = 0;
 let pendingResumeSeekUntil = 0;
 let pendingResumeSeekTimer = null;
 let lastResumeSnapshotSyncAt = 0;
+
+// ==========================================
+// KICKPI KP1 / ANDROID TV 12-14 NATIVE BRIDGE, AFR & MEDIASESSION (P0-202, P0-203, P0-204, P2-203)
+// ==========================================
+const STANDARD_VIDEO_FRAME_RATES = [23.976, 24, 25, 29.97, 30, 50, 59.94, 60];
+let activeNativeAfrFps = 0;
+let afrRvfcHandle = null;
+let afrRvfcVideo = null;
+let manifestReportedAfrForVideo = false;
+
+function getAndroidBridge() {
+  if (typeof window === 'undefined') return null;
+  return window.StormAndroidBridge || window.StormNativeApp || window.StormAndroid || null;
+}
+
+function isLowRamTvDevice() {
+  try {
+    const profile = getStormNativeDeviceProfile();
+    return Boolean(
+      profile?.isLowRam ||
+      profile?.isTv ||
+      (typeof navigator !== 'undefined' && navigator.deviceMemory && navigator.deviceMemory <= 2)
+    );
+  } catch (_) {
+    return Boolean(
+      (typeof navigator !== 'undefined' && navigator.deviceMemory && navigator.deviceMemory <= 2) ||
+      (typeof document !== 'undefined' && document.body && (document.body.classList.contains('tv-mode') || document.body.classList.contains('storm-low-ram-tv')))
+    );
+  }
+}
+
+function snapToStandardFrameRate(rawFps) {
+  const fps = Number(rawFps);
+  if (!Number.isFinite(fps) || fps < 20 || fps > 65) return null;
+  let best = null;
+  let minDiff = Infinity;
+  for (let i = 0; i < STANDARD_VIDEO_FRAME_RATES.length; i++) {
+    const candidate = STANDARD_VIDEO_FRAME_RATES[i];
+    const diff = Math.abs(fps - candidate);
+    if (diff < minDiff) {
+      minDiff = diff;
+      best = candidate;
+    }
+  }
+  return minDiff <= 0.65 ? best : null;
+}
+
+function extractHlsLevelFps(level) {
+  if (!level) return null;
+  const raw = level.frameRate || level.attrs?.['FRAME-RATE'] || level.attrs?.FRAME_RATE || null;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+}
+
+export function applyNativeAutoFrameRate(fps) {
+  try {
+    if (localStorage.getItem('storm_afr_enabled') === 'false') return false;
+  } catch (_) {}
+
+  const snapped = snapToStandardFrameRate(fps);
+  if (!snapped) return false;
+  if (Math.abs(activeNativeAfrFps - snapped) < 0.001) return true;
+
+  const bridge = getAndroidBridge();
+  if (bridge && typeof bridge.setPlaybackFrameRate === 'function') {
+    try {
+      bridge.setPlaybackFrameRate(snapped);
+      activeNativeAfrFps = snapped;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+  return false;
+}
+
+function cancelVideoFrameRateProbe() {
+  if (afrRvfcHandle !== null && afrRvfcVideo && typeof afrRvfcVideo.cancelVideoFrameCallback === 'function') {
+    try {
+      afrRvfcVideo.cancelVideoFrameCallback(afrRvfcHandle);
+    } catch (_) {}
+  }
+  afrRvfcHandle = null;
+  afrRvfcVideo = null;
+}
+
+export function resetNativeAutoFrameRate() {
+  cancelVideoFrameRateProbe();
+  activeNativeAfrFps = 0;
+  manifestReportedAfrForVideo = false;
+  const bridge = getAndroidBridge();
+  if (bridge && typeof bridge.resetDisplayFrameRate === 'function') {
+    try {
+      bridge.resetDisplayFrameRate();
+    } catch (_) {}
+  }
+}
+
+function startVideoFrameRateProbe(video) {
+  cancelVideoFrameRateProbe();
+  if (!video || typeof video.requestVideoFrameCallback !== 'function') return;
+  try {
+    if (localStorage.getItem('storm_afr_enabled') === 'false') return;
+  } catch (_) {}
+  if (manifestReportedAfrForVideo && activeNativeAfrFps > 0) return;
+
+  const deltas = [];
+  let prevMediaTime = null;
+  let prevPresentedFrames = null;
+  let attempts = 0;
+  const maxAttempts = 28;
+  afrRvfcVideo = video;
+
+  const onFrame = (_now, metadata) => {
+    afrRvfcHandle = null;
+    if (afrRvfcVideo !== video || !video.isConnected || video.ended) return;
+    if (manifestReportedAfrForVideo && activeNativeAfrFps > 0) return;
+
+    attempts++;
+    if (metadata && Number.isFinite(metadata.mediaTime) && Number.isFinite(metadata.presentedFrames)) {
+      if (prevMediaTime !== null && prevPresentedFrames !== null) {
+        const frameSteps = metadata.presentedFrames - prevPresentedFrames;
+        const dt = metadata.mediaTime - prevMediaTime;
+        if (frameSteps > 0 && dt > 0) {
+          const perFrameDt = dt / frameSteps;
+          if (perFrameDt >= 0.012 && perFrameDt <= 0.06) {
+            deltas.push(perFrameDt);
+          }
+        }
+      }
+      prevMediaTime = metadata.mediaTime;
+      prevPresentedFrames = metadata.presentedFrames;
+    }
+
+    if (deltas.length >= 12) {
+      const sorted = deltas.slice().sort((a, b) => a - b);
+      const mid = Math.floor(sorted.length / 2);
+      const medianDelta = sorted.length % 2 === 0
+        ? (sorted[mid - 1] + sorted[mid]) / 2
+        : sorted[mid];
+      if (medianDelta > 0) {
+        const measuredFps = 1 / medianDelta;
+        applyNativeAutoFrameRate(measuredFps);
+      }
+      return;
+    }
+
+    if (attempts < maxAttempts && !video.paused && !video.ended) {
+      afrRvfcHandle = video.requestVideoFrameCallback(onFrame);
+    }
+  };
+
+  afrRvfcHandle = video.requestVideoFrameCallback(onFrame);
+}
+
+function syncAndroidMediaSession(video = null, forcePlaying = null) {
+  const bridge = getAndroidBridge();
+  if (!bridge || typeof bridge.updateMediaSession !== 'function') return;
+  try {
+    const title = cleanVideoTitle(currentMedia?.title || document.getElementById('cinema-modal-title')?.textContent || 'STORM MULTIMEDIA');
+    const isSeries = currentMedia ? checkIfMediaIsSeries(currentMedia) : false;
+    const season = Math.max(1, parseInt(quickBarActiveSeason || activeTrackingSeason || currentMedia?.season || 1, 10) || 1);
+    const episode = Math.max(1, parseInt(quickBarActiveEpisode || activeTrackingEpisode || currentEpisodeIndex || currentMedia?.episode || 1, 10) || 1);
+    const subtitleParts = [];
+    if (isSeries) {
+      subtitleParts.push(`Сезон ${season}, Серия ${episode}`);
+    } else if (currentMedia?.year) {
+      subtitleParts.push(String(currentMedia.year));
+    }
+    if (currentActivePlayer?.quality) {
+      subtitleParts.push(String(currentActivePlayer.quality));
+    }
+    const subtitle = subtitleParts.join(' - ') || 'STORM MULTIMEDIA';
+
+    const v = video || document.getElementById('storm-video-player');
+    const isPlaying = forcePlaying !== null
+      ? Boolean(forcePlaying)
+      : Boolean(v ? (!v.paused && !v.ended) : Boolean(currentActivePlayer));
+    const posMs = v && Number.isFinite(v.currentTime)
+      ? Math.max(0, Math.round(v.currentTime * 1000))
+      : Math.max(0, Math.round((currentWatchTimeSeconds || 0) * 1000));
+    const durMs = v && Number.isFinite(v.duration) && v.duration > 0
+      ? Math.round(v.duration * 1000)
+      : 0;
+
+    bridge.updateMediaSession(String(title), String(subtitle), Boolean(isPlaying), Number(posMs), Number(durMs));
+  } catch (_) {}
+}
+
+function isDolbyVisionSourceOrRelease(item) {
+  if (!item) return false;
+  if (item.codec_meta && item.codec_meta.dolbyVision === true) return true;
+  const text = `${item.title || ''} ${item.name || ''} ${item.quality || ''} ${item.codec || ''} ${item.badge || ''} ${item.videoCodec || ''}`;
+  return /dolby\s*vision|\bdvh1\b|\bdvhe\b|\bdv\b/i.test(text);
+}
+
+function isPreferredKp1CodecOrHdr(item) {
+  if (!item) return false;
+  if (item.codec_meta && (item.codec_meta.av1 || item.codec_meta.hevc || item.codec_meta.hdr10Plus || item.codec_meta.hdr10)) {
+    return true;
+  }
+  const text = `${item.title || ''} ${item.name || ''} ${item.quality || ''} ${item.codec || ''} ${item.videoCodec || ''}`;
+  return /\bav01\b|\bav1\b|\bhvc1\b|\bhev1\b|\bhevc\b|h\.?265|\bvp09\b|\bvp9\b|hdr10\+?/i.test(text);
+}
 
 function formatResumeTimecode(sec) {
   const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -1036,11 +1240,28 @@ function getShortPlayerDisplayName(player) {
 function sortPlayersByContentPriority(players, mediaItem = currentMedia) {
   const isWorking = p => p && p.status !== 'broken' && !p.status_label?.includes('Недоступен');
   const prefPlayerId = getPreferredDefaultPlayerId(mediaItem);
+  const deviceProfile = getStormNativeDeviceProfile();
+  const blockDolbyVision = deviceProfile?.video?.dolbyVision === false;
+  const lowRamTv = isLowRamTvDevice();
   return [...(players || [])].sort((a, b) => {
     const aWork = isWorking(a);
     const bWork = isWorking(b);
     if (aWork && !bWork) return -1;
     if (!aWork && bWork) return 1;
+
+    // P0-203: На Kickpi KP1 / устройствах без Dolby Vision понижаем DV-источники и отдаем приоритет AV1/HEVC/HDR10+
+    if (blockDolbyVision) {
+      const aDv = isDolbyVisionSourceOrRelease(a);
+      const bDv = isDolbyVisionSourceOrRelease(b);
+      if (aDv !== bDv) return aDv ? 1 : -1;
+    }
+
+    // P0-204: На устройствах с 2 ГБ ОЗУ / ТВ понижаем тяжелый браузерный WebTorrent P2P
+    if (lowRamTv) {
+      const aWt = normalizeSourcePriorityKey(a.id) === 'webtorrent';
+      const bWt = normalizeSourcePriorityKey(b.id) === 'webtorrent';
+      if (aWt !== bWt) return aWt ? 1 : -1;
+    }
 
     const aVerified = Boolean(a.verified_working) && !a.precheck_unavailable;
     const bVerified = Boolean(b.verified_working) && !b.precheck_unavailable;
@@ -1195,11 +1416,19 @@ console.error = function(...args) {
   return _origConsoleError.apply(console, args);
 };
 
-// Ambilight конфигурация и пресеты
-let ambilightEnabled = localStorage.getItem('storm_ambilight') !== 'false';
+// Ambilight конфигурация и пресеты (P0-205: на ТВ и устройствах с 2 ГБ ОЗУ / Mali-G31 по умолчанию ВЫКЛ)
+function resolveAmbilightEnabled() {
+  const saved = localStorage.getItem('storm_ambilight');
+  if (isLowRamTvDevice()) {
+    return saved === 'true';
+  }
+  return saved !== 'false';
+}
+
+let ambilightEnabled = resolveAmbilightEnabled();
 
 export function isAmbilightEnabled() {
-  ambilightEnabled = localStorage.getItem('storm_ambilight') !== 'false';
+  ambilightEnabled = resolveAmbilightEnabled();
   return ambilightEnabled;
 }
 
@@ -1228,12 +1457,14 @@ export function setAmbilightEnabled(val) {
       aura.classList.remove('active');
       aura.style.opacity = '0';
       aura.style.boxShadow = 'none';
+      aura.style.background = 'none';
     }
   }
 }
 let ambilightCanvas = null;
 let ambilightCtx = null;
 let ambilightRaf = null;
+let ambilightTimer = null;
 
 let ambilightSettings = {
   mode: 'auto', // 'auto', 'preset', 'custom'
@@ -3249,6 +3480,7 @@ export async function openPlayerModal(mediaItem, options = {}) {
   // Открываем модальное окно
   modal.classList.add('is-open');
   document.body.classList.add('cinema-open');
+  syncAndroidMediaSession(null, false);
 
   // Обновляем URL и стек истории браузера (pushState при открытии, чтобы кнопка «Назад» закрывала плеер, а не сайт)
   updatePlayerUrl(mediaItem, options.initialSeason, options.initialEpisode, null, { isOpeningModal: !wasAlreadyOpen });
@@ -3637,6 +3869,8 @@ export function closePlayerModal(options = {}) {
     const fBtn = document.getElementById('inplayer-focus-btn');
     if (fBtn) fBtn.classList.remove('active');
     stopAmbilight();
+    resetNativeAutoFrameRate();
+    syncAndroidMediaSession(null, false);
     releaseScreenWakeLock();
 
     if (fromPopState) {
@@ -3800,10 +4034,21 @@ function renderPlayerSources(players) {
   const recommendedPlayer = validPlayers.find(p => p.is_recommended && isWorking(p)) || validPlayers.find(isWorking) || validPlayers[0];
   const defaultPlayer = currentActivePlayer ? (validPlayers.find(p => p.id === currentActivePlayer.id) || recommendedPlayer) : recommendedPlayer;
 
+  const deviceProfile = getStormNativeDeviceProfile();
+  const blockDolbyVision = deviceProfile?.video?.dolbyVision === false;
+
   list.innerHTML = validPlayers.map((p, idx) => {
     const isAct = defaultPlayer ? defaultPlayer.id === p.id : idx === 0;
     const isDown = (p.status_label || '').includes('🔴') || p.status === 'broken';
-    const recBadge = (p.is_recommended && !isDown) ? `<span class="storm-badge" style="background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff;font-weight:800;padding:2px 6px;border-radius:4px;font-size:10px;margin-left:auto;flex-shrink:0;">🔥 Рекомендуемый</span>` : '';
+    const isDvIncompatible = blockDolbyVision && isDolbyVisionSourceOrRelease(p);
+    const isKp1Optimal = !isDvIncompatible && isPreferredKp1CodecOrHdr(p);
+    const recBadge = (p.is_recommended && !isDown && !isDvIncompatible)
+      ? `<span class="storm-badge" style="background:linear-gradient(135deg,#f59e0b,#ef4444);color:#fff;font-weight:800;padding:2px 6px;border-radius:4px;font-size:10px;margin-left:auto;flex-shrink:0;">🔥 Рекомендуемый</span>`
+      : (isDvIncompatible
+          ? `<span class="storm-badge" style="background:rgba(239,68,68,0.2);border:1px solid rgba(239,68,68,0.5);color:#fca5a5;font-weight:700;padding:2px 6px;border-radius:4px;font-size:10px;margin-left:auto;flex-shrink:0;">DV не поддерживается</span>`
+          : (isKp1Optimal && isLowRamTvDevice()
+              ? `<span class="storm-badge" style="background:rgba(16,185,129,0.2);border:1px solid rgba(16,185,129,0.5);color:#6ee7b7;font-weight:700;padding:2px 6px;border-radius:4px;font-size:10px;margin-left:auto;flex-shrink:0;">AV1 / HEVC / HDR10+</span>`
+              : ''));
     const badgeKey = p.badge ? p.badge.toLowerCase().replace(/[^a-z0-9]/g, '') : 'default';
     const is4k = (p.quality || '').includes('4K');
 
@@ -4070,6 +4315,7 @@ function selectPlayer(player, isUserManual = false) {
   }
 
   syncPlayerStatusIndicators({ state: 'playing', player });
+  syncAndroidMediaSession(null, true);
   playStreamUrl(player.url);
 }
 
@@ -6178,17 +6424,42 @@ function playStreamUrl(url) {
 
     const setupHlsStream = () => {
       if (window.Hls && window.Hls.isSupported()) {
-        const hls = new window.Hls({
-          maxBufferLength: 60,
-          maxMaxBufferLength: 120,
-          maxBufferSize: 120 * 1024 * 1024,
-          enableWorker: true,
-          lowLatencyMode: false,
-          backBufferLength: 30,
-          manifestLoadingTimeOut: 6000,
-          manifestLoadingMaxRetry: 1,
-          levelLoadingTimeOut: 6000
-        });
+        const deviceProfile = getStormNativeDeviceProfile();
+        const isLowRamTv = isLowRamTvDevice();
+        manifestReportedAfrForVideo = false;
+
+        // P0-204 & P1-204: Оптимизированный профиль HLS.js для 2 ГБ DDR4 и 100 Mbps Ethernet (Kickpi KP1)
+        const hlsConfig = isLowRamTv
+          ? {
+              maxBufferLength: 20,
+              maxMaxBufferLength: 40,
+              maxBufferSize: 36 * 1024 * 1024,
+              enableWorker: true,
+              lowLatencyMode: false,
+              backBufferLength: 10,
+              capLevelToPlayerSize: true,
+              abrEwmaDefaultEstimate: 12000000,
+              abrBandWidthFactor: 0.85,
+              abrBandWidthUpFactor: 0.65,
+              manifestLoadingTimeOut: 8000,
+              manifestLoadingMaxRetry: 2,
+              levelLoadingTimeOut: 8000,
+              fragLoadingMaxRetry: 4,
+              maxBufferHole: 0.5
+            }
+          : {
+              maxBufferLength: 60,
+              maxMaxBufferLength: 120,
+              maxBufferSize: 120 * 1024 * 1024,
+              enableWorker: true,
+              lowLatencyMode: false,
+              backBufferLength: 30,
+              manifestLoadingTimeOut: 6000,
+              manifestLoadingMaxRetry: 1,
+              levelLoadingTimeOut: 6000
+            };
+
+        const hls = new window.Hls(hlsConfig);
         window._stormHls = hls;
 
         const watchdog = setTimeout(() => {
@@ -6200,6 +6471,90 @@ function playStreamUrl(url) {
         hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
           manifestReady = true;
           clearTimeout(watchdog);
+
+          // P0-203 & P1-204: Фильтрация несовместимых кодеков/HDR (Dolby Vision, H.264 4K@60) и 100 Mbps ABR cap
+          try {
+            const videoCaps = deviceProfile?.video || {};
+            const levels = Array.isArray(hls.levels) ? hls.levels : [];
+            if (levels.length > 0) {
+              const getCodecStr = (lvl) => String(lvl?.videoCodec || lvl?.codecSet || lvl?.attrs?.CODECS || '').toLowerCase();
+              const isDvLevel = (lvl) => {
+                const c = getCodecStr(lvl);
+                const vr = String(lvl?.attrs?.['VIDEO-RANGE'] || '').toLowerCase();
+                return /(?:^|,|\s)(?:dvh1|dvhe)/.test(c) || vr.includes('dolby');
+              };
+              const isUnsupportedAvc4k60 = (lvl) => {
+                if (!Number.isFinite(Number(videoCaps.avcMax4kFps)) || Number(videoCaps.avcMax4kFps) > 30) return false;
+                const c = getCodecStr(lvl);
+                const h = Number(lvl?.height || 0);
+                const fps = extractHlsLevelFps(lvl) || 0;
+                return /(?:^|,|\s)avc1/.test(c) && h >= 2160 && fps > 31;
+              };
+              const isPreferred4k60Codec = (lvl) => {
+                const c = getCodecStr(lvl);
+                return /(?:^|,|\s)(?:av01|hvc1|hev1|vp09)/.test(c);
+              };
+
+              // (a) Удаляем уровни Dolby Vision (dvh1/dvhe), если устройство не поддерживает DV и есть SDR/HDR10 уровни
+              const incompatibleIdx = [];
+              const hasNonDvLevel = levels.some(lvl => !isDvLevel(lvl));
+              const hasCompatibleNonAvc4k60 = levels.some(lvl => !isUnsupportedAvc4k60(lvl));
+
+              for (let i = 0; i < levels.length; i++) {
+                const lvl = levels[i];
+                const badDv = videoCaps.dolbyVision === false && hasNonDvLevel && isDvLevel(lvl);
+                const badAvc4k60 = hasCompatibleNonAvc4k60 && isUnsupportedAvc4k60(lvl);
+                if (badDv || badAvc4k60) {
+                  incompatibleIdx.push(i);
+                }
+              }
+
+              if (incompatibleIdx.length > 0 && incompatibleIdx.length < levels.length && typeof hls.removeLevel === 'function') {
+                for (let k = incompatibleIdx.length - 1; k >= 0; k--) {
+                  try { hls.removeLevel(incompatibleIdx[k]); } catch (_) {}
+                }
+              }
+
+              const filteredLevels = Array.isArray(hls.levels) ? hls.levels : [];
+
+              // (b) Предпочтение AV1 (av01), HEVC (hvc1/hev1) и VP9 (vp09) для 4K@60 при наличии альтернатив
+              if (Number(videoCaps.avcMax4kFps) <= 30 && filteredLevels.length > 1) {
+                const preferred4kIdx = filteredLevels.findIndex(lvl => Number(lvl?.height || 0) >= 2160 && isPreferred4k60Codec(lvl));
+                if (preferred4kIdx >= 0 && hls.startLevel < 0) {
+                  hls.startLevel = preferred4kIdx;
+                }
+              }
+
+              // (c) На 100 Mbps Ethernet / ТВ ограничиваем авто-ABR потолком <= 65 Mbps без ручной блокировки
+              const allowHighBitrate = localStorage.getItem('storm_allow_high_bitrate_override') === 'true';
+              const maxAutoBps = Number(deviceProfile?.network?.maxAutoBitrateBps) || 65000000;
+              if ((isLowRamTv || deviceProfile?.network?.is100MbpsLimit) && !allowHighBitrate && filteredLevels.length > 0) {
+                let highestAllowedIdx = -1;
+                let hasOverCapLevel = false;
+                for (let i = 0; i < filteredLevels.length; i++) {
+                  const bps = Number(filteredLevels[i]?.bitrate || 0);
+                  if (bps > maxAutoBps) {
+                    hasOverCapLevel = true;
+                  } else if (bps > 0) {
+                    highestAllowedIdx = i;
+                  }
+                }
+                if (hasOverCapLevel && highestAllowedIdx >= 0) {
+                  hls.autoLevelCapping = highestAllowedIdx;
+                }
+              }
+
+              // P0-202: Извлекаем FPS из активного или стартового уровня манифеста для нативного AFR
+              const activeLevelIdx = hls.currentLevel >= 0
+                ? hls.currentLevel
+                : (hls.startLevel >= 0 ? hls.startLevel : (hls.autoLevelCapping >= 0 ? hls.autoLevelCapping : filteredLevels.length - 1));
+              const manifestFps = extractHlsLevelFps(filteredLevels[activeLevelIdx]) || extractHlsLevelFps(filteredLevels[0]);
+              if (manifestFps && applyNativeAutoFrameRate(manifestFps)) {
+                manifestReportedAfrForVideo = true;
+              }
+            }
+          } catch (_) {}
+
           if (Array.isArray(hls.audioTracks) && hls.audioTracks.length > 1 && currentMedia) {
             currentMedia.realAudioTracks = hls.audioTracks.map((tr, i) => ({
               id: `hls_vo_${i}`,
@@ -6208,6 +6563,16 @@ function playStreamUrl(url) {
               is_uhd: Boolean(currentMedia.is4K || currentMedia.is_4k)
             }));
           }
+        });
+
+        hls.on(window.Hls.Events.LEVEL_SWITCHED, (_event, data) => {
+          try {
+            const switchedLevel = hls.levels?.[data?.level];
+            const fps = extractHlsLevelFps(switchedLevel);
+            if (fps && applyNativeAutoFrameRate(fps)) {
+              manifestReportedAfrForVideo = true;
+            }
+          } catch (_) {}
         });
 
         hls.on(window.Hls.Events.ERROR, (_event, data) => {
@@ -6375,6 +6740,7 @@ function playStreamUrl(url) {
   applyProAudioSettings();
   applyProVideoSettings();
 
+  ambilightEnabled = resolveAmbilightEnabled();
   if (ambilightEnabled) {
     startAmbilightLoop(null);
   }
@@ -6415,7 +6781,10 @@ function setupVideoFeatures(video, wrapper) {
       } catch (_) {}
     }
   };
-  video.addEventListener('loadedmetadata', () => { syncStreamDuration(); checkVideoPendingSeek(); });
+  video.addEventListener('loadedmetadata', () => {
+    syncStreamDuration();
+    checkVideoPendingSeek();
+  });
   video.addEventListener('durationchange', syncStreamDuration);
   video.addEventListener('canplay', () => { syncStreamDuration(); checkVideoPendingSeek(); });
   video.addEventListener('pause', () => {
@@ -6428,6 +6797,20 @@ function setupVideoFeatures(video, wrapper) {
     }
   });
   video.addEventListener('playing', syncStreamDuration);
+
+  // P0-202 & P2-203: Однократная привязка AFR rVFC и MediaSession на видеоэлемент (без дублирования при смене серий)
+  if (!video.dataset.hasKp1RuntimeListeners) {
+    video.dataset.hasKp1RuntimeListeners = 'true';
+    video.addEventListener('loadedmetadata', () => syncAndroidMediaSession(video, !video.paused));
+    video.addEventListener('play', () => syncAndroidMediaSession(video, true));
+    video.addEventListener('pause', () => syncAndroidMediaSession(video, false));
+    video.addEventListener('ended', () => syncAndroidMediaSession(video, false));
+    video.addEventListener('seeked', () => syncAndroidMediaSession(video, !video.paused));
+    video.addEventListener('playing', () => {
+      syncAndroidMediaSession(video, true);
+      startVideoFrameRateProbe(video);
+    });
+  }
   syncStreamDuration();
 
   // 1. Ambilight
@@ -6447,10 +6830,18 @@ function setupVideoFeatures(video, wrapper) {
   // 5. Ночной режим звука (Web Audio компрессор)
   applyNightModeAudio(video);
 
-  // 6. Профессиональный движок видео и звука (HDR, CAS, Dolby Atmos 3D, EQ, WebGL Shaders)
+  // 6. Профессиональный движок видео и звука (P0-201 Lazy DSP + P0-205 Mali-G31 HWC Zero-Copy защита)
   applyProVideoSettings(video);
-  initProAudioEngine(video);
-  initVideoUpscalerShaders(video);
+  if (!isAudioPassthroughEnabled() && hasActiveProAudioDsp()) {
+    initProAudioEngine(video);
+  } else if (typeof window !== 'undefined' && !video._stormAudioSource) {
+    window.StormAudioPassthroughActive = true;
+  }
+  if (!isLowPowerGpuDevice() && getVideoUpscalerShader() !== 'off') {
+    initVideoUpscalerShaders(video);
+  } else {
+    stopVideoUpscalerShaders();
+  }
 
   // 7. STORM CleanView & AdShield
   mountCleanViewOverlay(wrapper);
@@ -6598,7 +6989,11 @@ export function toggleNightModeAudio(video = document.getElementById('storm-vide
 export function applyNightModeAudio(video) {
   const saved = localStorage.getItem('storm_night_audio') === 'true';
   nightAudioModeEnabled = saved;
-  setProAudioNightMode(nightAudioModeEnabled);
+  if (saved) {
+    setProAudioNightMode(true);
+  } else if (getProAudioNightMode()) {
+    setProAudioNightMode(false);
+  }
 
   const btn = document.getElementById('toggle-night-audio-btn');
   if (btn) {
@@ -7060,6 +7455,12 @@ function hslToRgb(h, s, l) {
 }
 
 function initAmbilight(video) {
+  ambilightEnabled = resolveAmbilightEnabled();
+  if (!ambilightEnabled) {
+    stopAmbilight();
+    return;
+  }
+
   if (!ambilightCanvas) {
     ambilightCanvas = document.createElement('canvas');
     ambilightCanvas.width = 16;
@@ -7067,9 +7468,7 @@ function initAmbilight(video) {
     ambilightCtx = ambilightCanvas.getContext('2d', { willReadFrequently: true });
   }
 
-  if (ambilightEnabled) {
-    startAmbilightLoop(video);
-  }
+  startAmbilightLoop(video);
 }
 
 export function toggleAmbilight() {
@@ -7092,6 +7491,12 @@ export function toggleAmbilight() {
     trackClientAction('use_ambilight');
     showToast('Динамическая подсветка Ambilight включена', 'info');
     const video = document.getElementById('storm-video-player');
+    if (!ambilightCanvas) {
+      ambilightCanvas = document.createElement('canvas');
+      ambilightCanvas.width = 16;
+      ambilightCanvas.height = 9;
+      ambilightCtx = ambilightCanvas.getContext('2d', { willReadFrequently: true });
+    }
     startAmbilightLoop(video);
   } else {
     stopAmbilight();
@@ -7099,6 +7504,7 @@ export function toggleAmbilight() {
       aura.classList.remove('active');
       aura.style.opacity = '0';
       aura.style.boxShadow = 'none';
+      aura.style.background = 'none';
     }
     showToast('Подсветка Ambilight выключена', 'info');
   }
@@ -7311,8 +7717,15 @@ function applyAmbilightInstantGlow() {
     const alpha = ambilightSettings.intensity / 100;
     const blur = ambilightSettings.blur;
     aura.classList.add('active');
-    aura.style.opacity = `${alpha}`;
-    aura.style.boxShadow = `0 0 ${blur}px rgba(${r}, ${g}, ${b}, 0.9), 0 0 ${Math.round(blur * 1.5)}px rgba(${r}, ${g}, ${b}, 0.55), inset 0 0 ${Math.round(blur * 0.5)}px rgba(${r}, ${g}, ${b}, 0.35)`;
+    if (isLowRamTvDevice()) {
+      aura.style.opacity = `${Math.min(0.85, alpha)}`;
+      aura.style.boxShadow = 'none';
+      aura.style.background = `radial-gradient(ellipse at center, rgba(${r}, ${g}, ${b}, 0.42) 0%, rgba(${r}, ${g}, ${b}, 0.14) 55%, transparent 78%)`;
+    } else {
+      aura.style.background = 'none';
+      aura.style.opacity = `${alpha}`;
+      aura.style.boxShadow = `0 0 ${blur}px rgba(${r}, ${g}, ${b}, 0.9), 0 0 ${Math.round(blur * 1.5)}px rgba(${r}, ${g}, ${b}, 0.55), inset 0 0 ${Math.round(blur * 0.5)}px rgba(${r}, ${g}, ${b}, 0.35)`;
+    }
   }
 
   const video = document.getElementById('storm-video-player');
@@ -7321,9 +7734,21 @@ function applyAmbilightInstantGlow() {
 
 function startAmbilightLoop(video) {
   stopAmbilight();
+  if (!ambilightEnabled) return;
 
+  const lowPowerGpu = isLowRamTvDevice();
+  const sampleIntervalMs = lowPowerGpu ? 200 : 0; // <= 5 Hz на ТВ / Mali-G31 MP2 (P0-205)
   let lastSampleTime = 0;
   let cachedR = 0, cachedG = 210, cachedB = 255;
+
+  const scheduleNextFrame = () => {
+    if (!ambilightEnabled) return;
+    if (lowPowerGpu) {
+      ambilightTimer = setTimeout(loop, sampleIntervalMs);
+    } else {
+      ambilightRaf = requestAnimationFrame(loop);
+    }
+  };
 
   function loop() {
     if (!ambilightEnabled) return;
@@ -7363,8 +7788,17 @@ function startAmbilightLoop(video) {
         }
         sendSmartLightsFrame(cachedR, cachedG, cachedB);
       }
-      ambilightRaf = requestAnimationFrame(loop);
+      scheduleNextFrame();
       return;
+    }
+
+    if (lowPowerGpu) {
+      const now = Date.now();
+      if (now - lastSampleTime < sampleIntervalMs) {
+        scheduleNextFrame();
+        return;
+      }
+      lastSampleTime = now;
     }
 
     let r = 0, g = 210, b = 255;
@@ -7427,28 +7861,39 @@ function startAmbilightLoop(video) {
       const alpha = ambilightSettings.intensity / 100;
       const blur = ambilightSettings.blur;
       aura.classList.add('active');
-      aura.style.opacity = `${alpha}`;
-      aura.style.boxShadow = `
-        0 -18px ${blur}px rgba(${r}, ${g}, ${b}, 0.5),
-        0 18px ${blur}px rgba(${r}, ${g}, ${b}, 0.6),
-        -24px 0 ${Math.round(blur * 1.3)}px rgba(${r}, ${g}, ${b}, 0.55),
-        24px 0 ${Math.round(blur * 1.3)}px rgba(${r}, ${g}, ${b}, 0.55),
-        inset 0 0 ${Math.round(blur * 0.4)}px rgba(${r}, ${g}, ${b}, 0.35)
-      `;
+      if (lowPowerGpu) {
+        // P0-205: Одиночный легкий радиальный фон + opacity вместо 5 наложенных 135px box-shadow на Mali-G31 MP2
+        aura.style.boxShadow = 'none';
+        aura.style.opacity = `${Math.min(0.85, alpha)}`;
+        aura.style.background = `radial-gradient(ellipse at center, rgba(${r}, ${g}, ${b}, 0.42) 0%, rgba(${r}, ${g}, ${b}, 0.14) 55%, transparent 78%)`;
+      } else {
+        aura.style.background = 'none';
+        aura.style.opacity = `${alpha}`;
+        aura.style.boxShadow = `
+          0 -18px ${blur}px rgba(${r}, ${g}, ${b}, 0.5),
+          0 18px ${blur}px rgba(${r}, ${g}, ${b}, 0.6),
+          -24px 0 ${Math.round(blur * 1.3)}px rgba(${r}, ${g}, ${b}, 0.55),
+          24px 0 ${Math.round(blur * 1.3)}px rgba(${r}, ${g}, ${b}, 0.55),
+          inset 0 0 ${Math.round(blur * 0.4)}px rgba(${r}, ${g}, ${b}, 0.35)
+        `;
+      }
     }
 
     sendSmartLightsFrame(r, g, b);
-
-    ambilightRaf = requestAnimationFrame(loop);
+    scheduleNextFrame();
   }
 
-  ambilightRaf = requestAnimationFrame(loop);
+  scheduleNextFrame();
 }
 
 function stopAmbilight() {
   if (ambilightRaf) {
     cancelAnimationFrame(ambilightRaf);
     ambilightRaf = null;
+  }
+  if (ambilightTimer) {
+    clearTimeout(ambilightTimer);
+    ambilightTimer = null;
   }
 }
 
@@ -9553,9 +9998,77 @@ export async function ensureHlsLoaded() {
   return hlsLoadPromise;
 }
 
+function routeLowRamWebTorrentFallback(container = null) {
+  const cleanBalancer = (currentPlayers || []).find(p =>
+    p &&
+    p.url &&
+    p.url !== 'webtorrent://direct' &&
+    normalizeSourcePriorityKey(p.id) !== 'webtorrent' &&
+    !p.is_trailer &&
+    p.status !== 'broken' &&
+    !p.status_label?.includes('Недоступен') &&
+    !p.url.includes('youtube')
+  );
+
+  showToast(
+    'P2P WebTorrent в браузере отключен на ТВ / 2 ГБ ОЗУ для защиты памяти - используйте TorrServer или быстрый HLS/HTTP плеер',
+    'warning'
+  );
+
+  if (cleanBalancer) {
+    selectPlayer(cleanBalancer);
+    updatePlayerTriggerInfo(cleanBalancer);
+    return true;
+  }
+
+  const targetContainer = container || document.getElementById('cinema-player-wrapper');
+  if (targetContainer) {
+    targetContainer.innerHTML = `
+      <div class="player-video-box" style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;min-height:360px;text-align:center;padding:28px;background:var(--hyp-surf, var(--bg-secondary));border:1px solid var(--hyp-border, var(--border-subtle));border-radius:12px;color:var(--hyp-fg, var(--text-primary));gap:14px;">
+        <div style="font-size:38px;">🚀</div>
+        <div style="font-size:17px;font-weight:800;">Оптимизация 2 ГБ ОЗУ (Android TV / Kickpi KP1)</div>
+        <div style="max-width:520px;font-size:13px;line-height:1.55;color:var(--text-muted);">
+          Встроенный браузерный P2P WebTorrent отключен на устройствах с 2 ГБ ОЗУ, чтобы избежать нехватки памяти. Для торрент-потоков 4K AV1 / HEVC / HDR10+ используйте TorrServer или переключитесь на чистый HLS/HTTP балансер.
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;">
+          <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="lowram-open-torrserver-btn">🚀 Открыть TorrServer</button>
+          <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="lowram-retry-http-btn">⚡ Подобрать HLS/HTTP плеер</button>
+        </div>
+      </div>
+    `;
+    const torrBtn = targetContainer.querySelector('#lowram-open-torrserver-btn');
+    if (torrBtn) {
+      torrBtn.onclick = () => {
+        const tabServices = document.getElementById('studio-tab-services');
+        if (tabServices) tabServices.click();
+      };
+    }
+    const retryBtn = targetContainer.querySelector('#lowram-retry-http-btn');
+    if (retryBtn) {
+      retryBtn.onclick = () => {
+        if (typeof window.retryPlayerSources === 'function') window.retryPlayerSources();
+      };
+    }
+  }
+  return false;
+}
+
 function renderWebTorrentPlayer() {
   const container = document.getElementById('cinema-player-wrapper');
   if (!container) return;
+
+  const deviceProfile = getStormNativeDeviceProfile();
+  const lowRamTv = isLowRamTvDevice();
+  const blockDolbyVision = deviceProfile?.video?.dolbyVision === false;
+  const allowLowRamWebTorrent = (() => {
+    try { return localStorage.getItem('storm_force_webtorrent_lowram') === 'true'; } catch (_) { return false; }
+  })();
+
+  // P0-204: Защита 2 ГБ ОЗУ на ТВ-приставках - отключаем тяжелый браузерный WebTorrent (maxConns: 80)
+  if (lowRamTv && !allowLowRamWebTorrent) {
+    routeLowRamWebTorrentFallback(container);
+    return;
+  }
 
   const title = cleanVideoTitle(currentMedia?.title || 'Кинорелиз');
   const isAnime = currentMedia?.source === 'anixart' || currentMedia?.source === 'anilibria' || currentMedia?.media_type?.includes('anime');
@@ -9563,11 +10076,11 @@ function renderWebTorrentPlayer() {
   const trackerParams = WEBTORRENT_TRACKERS.map(t => '&tr=' + encodeURIComponent(t)).join('');
   const demoMagnet = 'magnet:?xt=urn:btih:08ada5a7a6183aae1e09d831df6748d566095a10&dn=Sintel' + trackerParams;
 
-  const releases = isAnime ? [
+  const rawReleases = isAnime ? [
     {
-      title: `${title} [1080p FHD / HEVC]`,
-      quality: '1080p FHD',
-      codec: 'HEVC H.265 - 10-bit',
+      title: `${title} [1080p FHD / AV1 - HEVC]`,
+      quality: '1080p FHD (AV1 / HEVC)',
+      codec: 'AV1 / HEVC H.265 - 10-bit',
       dub: 'Официальный дубляж AniLibria',
       size: '3.4 ГБ',
       seeds: 215,
@@ -9593,10 +10106,10 @@ function renderWebTorrentPlayer() {
     }
   ] : [
     {
-      title: `${title} [4K UHD HDR / 2160p]`,
-      quality: '4K UHD HDR',
-      codec: 'HEVC H.265 - 10-bit - 60 FPS',
-      dub: 'Дубляж Red Head Sound (Dolby Atmos 7.1)',
+      title: `${title} [4K UHD HDR10+ / AV1 - HEVC / 2160p]`,
+      quality: '4K UHD HDR10+ (AV1 / HEVC)',
+      codec: 'AV1 / HEVC H.265 - 10-bit - 60 FPS - HDR10+',
+      dub: 'Дубляж Red Head Sound (DD+ / Atmos Passthrough)',
       size: '18.4 ГБ',
       seeds: 286,
       magnet: demoMagnet
@@ -9629,6 +10142,18 @@ function renderWebTorrentPlayer() {
       magnet: demoMagnet
     }
   ];
+
+  // P0-203: Деприоритизируем и помечаем Dolby Vision релизы на устройствах без DV (выделяя AV1 / HEVC / HDR10+)
+  const releases = rawReleases
+    .map(rel => {
+      const incompatibleDv = blockDolbyVision && isDolbyVisionSourceOrRelease(rel);
+      return {
+        ...rel,
+        incompatibleDv,
+        displayLabel: incompatibleDv ? `${rel.quality} (DV не поддерживается)` : rel.quality
+      };
+    })
+    .sort((a, b) => Number(a.incompatibleDv) - Number(b.incompatibleDv));
 
   container.innerHTML = `
     <div class="webtorrent-screen-wrap" style="position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; background: #000; border-radius: 12px; overflow: hidden;">
@@ -9666,8 +10191,8 @@ function renderWebTorrentPlayer() {
         <div style="display: flex; gap: 6px; align-items: center; flex-wrap: wrap;">
           <span style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Качество:</span>
           ${releases.map((rel, idx) => `
-            <button type="button" class="storm-btn storm-btn-sm webtorrent-quality-btn ${idx === 0 ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-index="${idx}">
-              ${rel.quality}
+            <button type="button" class="storm-btn storm-btn-sm webtorrent-quality-btn ${idx === 0 ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-index="${idx}" ${rel.incompatibleDv ? 'style="opacity:0.65;border-color:rgba(239,68,68,0.5);"' : ''}>
+              ${rel.displayLabel || rel.quality}
             </button>
           `).join('')}
           <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="toggle-custom-magnet-btn" title="Ввести свою magnet-ссылку">
@@ -9772,6 +10297,15 @@ function renderWebTorrentPlayer() {
 }
 
 async function startWebTorrentStream(torrentIdentifier) {
+  // P0-204: Жесткая защита 2 ГБ ОЗУ на ТВ-приставках от запуска тяжелого WebTorrent P2P в WebView
+  const allowLowRamWebTorrent = (() => {
+    try { return localStorage.getItem('storm_force_webtorrent_lowram') === 'true'; } catch (_) { return false; }
+  })();
+  if (isLowRamTvDevice() && !allowLowRamWebTorrent) {
+    routeLowRamWebTorrentFallback();
+    return;
+  }
+
   if (!window.WebTorrent) {
     showToast('Подключение модуля P2P WebTorrent...', 'info');
     try {

@@ -286,6 +286,8 @@ import {
   resolveLiftMatch,
   extractLiftStreamData,
   getLiftDownloadAndStreamOptions,
+  resolveClientCodecCapabilities,
+  orderLiftManifests,
   liftRequestRaw,
   liftFetchJson,
   liftFetchText
@@ -1858,7 +1860,7 @@ app.get('/api/health', (req, res) => {
     status: 'ok',
     uptime: Math.floor(process.uptime()),
     timestamp: Date.now(),
-    version: '1.9.2',
+    version: '1.9.3',
     l1Cache: l1Cache.getStats(),
     database: {
       connected: isMariaDbActive()
@@ -2085,169 +2087,569 @@ app.post('/api/profiles/save', requireAuth, (req, res) => {
 // Подключение модульных роутеров архитектуры 1.8.0 (Пункт 6.1)
 app.use(createAuthRouter({ requireAuth }));
 const ECOSYSTEM_PROFILE_ALLOWED_KEYS = new Set([
+  'schema',
   'design_system',
   'design_system_version',
+  'designSystemVersion',
+  'preset',
   'theme',
   'hyperionTheme',
   'accent',
   'font',
   'scale',
   'language',
-  'viewMode',
+  'structure',
   'structId',
+  'icon_pack',
   'iconPack',
+  'layout_view',
+  'viewMode',
+  'icon_only_nav',
+  'iconOnly',
+  'reducedMotion',
+  'syncEnabled',
   'glassDepth',
   'lowPower',
   'soundOn',
   'sidebarWidth',
-  'iconOnly'
+  'change_source',
+  'appearance_rev',
+  'updated_by',
+  'sourceApp',
+  'updated_at',
+  'updatedAt'
 ]);
+const CANONICAL_THEME_KEYS = new Set([
+  'day', 'night', 'midnight', 'dream', 'elements', 'gothic', 'energy',
+  'blade', 'electro', 'fantasy', 'cyberpunk_2077', 'warhammer_40k', 'city'
+]);
+const LEGACY_TO_CANONICAL_THEME = {
+  'STORM DAY': 'day',
+  'STORM MIDNIGHT': 'midnight',
+  'STORM NIGHT': 'night',
+  'STORM DARK': 'night',
+  'STORM DREAM': 'dream',
+  'STORM ELEMENTS': 'elements',
+  'STORM ELEMENTAL': 'elements',
+  'STORM GOTHIC': 'gothic',
+  'STORM ENERGY': 'energy',
+  'STORM BLADE': 'blade',
+  'STORM ELECTRO': 'electro',
+  'STORM FANTASY': 'fantasy',
+  'STORM CYBERPUNK': 'cyberpunk_2077',
+  'STORM CYBERPUNK 2077': 'cyberpunk_2077',
+  'STORM WARHAMMER 40K': 'warhammer_40k',
+  'STORM CITY': 'city',
+  'STORM': 'energy'
+};
+const LOWER_ALIAS_THEME = {
+  'dark': 'night',
+  'elemental': 'elements',
+  'storm': 'energy',
+  'cyberpunk': 'cyberpunk_2077',
+  'cyberpunk2077': 'cyberpunk_2077',
+  'cyberpunk 2077': 'cyberpunk_2077',
+  'warhammer': 'warhammer_40k',
+  'warhammer40k': 'warhammer_40k',
+  'warhammer 40k': 'warhammer_40k'
+};
+const THEME_TO_HYPERION_ID = {
+  day: 't01',
+  night: 't02',
+  midnight: 't03',
+  dream: 't04',
+  elements: 't05',
+  gothic: 't06',
+  energy: 't07',
+  blade: 't08',
+  electro: 't09',
+  fantasy: 't10',
+  cyberpunk_2077: 't11',
+  warhammer_40k: 't12',
+  city: 't13'
+};
+const HYPERION_ID_TO_THEME = Object.fromEntries(
+  Object.entries(THEME_TO_HYPERION_ID).map(([k, v]) => [v, k])
+);
+const CANONICAL_ACCENTS = new Set([
+  'violet', 'cyan', 'blue', 'indigo', 'teal', 'emerald', 'lime',
+  'amber', 'orange', 'crimson', 'rose', 'magenta', 'platinum',
+  '#8b5cf6', '#06b6d4', '#3b82f6', '#6366f1', '#14b8a6', '#10b981', '#84cc16',
+  '#f59e0b', '#f97316', '#ef4444', '#f43f5e', '#ec4899', '#e2e8f0'
+]);
+const CANONICAL_FONTS = new Set([
+  'Century Gothic', 'Inter Variable', 'Plus Jakarta Sans', 'Geist Sans', 'Manrope',
+  'Outfit', 'Montserrat', 'Rubik', 'Orbitron', 'JetBrains Mono', 'Fira Code'
+]);
+const CANONICAL_LANGUAGES = new Set([
+  'auto', 'de', 'en', 'es', 'fr', 'it', 'pt-BR', 'vi', 'be', 'ru', 'uk',
+  'ur', 'ar', 'hi', 'bn', 'ja', 'zh', 'ko', 'pt'
+]);
+const CANONICAL_STRUCTURES = new Set(['sidebar', 'topbar', 'floating', 'rail', 'minimal']);
+const STRUCT_ID_TO_CANONICAL = {
+  s1: 'sidebar',
+  s2: 'topbar',
+  s3: 'floating',
+  s4: 'rail',
+  s5: 'minimal'
+};
+const CANONICAL_TO_STRUCT_ID = {
+  sidebar: 's1',
+  topbar: 's2',
+  floating: 's3',
+  rail: 's4',
+  minimal: 's5'
+};
 const HYPERION_VIEW_MODES = new Set(['flagship', 'compact', 'minimal', 'cybergrid']);
 const HYPERION_STRUCT_IDS = new Set(['s1', 's2', 's3', 's4', 's5']);
-const HYPERION_ICON_PACKS = new Set(['studio_3d', 'minimal', 'neo_enamel', 'vector_ink', 'duotone_pro']);
-const DEFAULT_ECOSYSTEM_PROFILE = {
-  design_system: 'STORM HYPERION 2026',
-  design_system_version: '2.0.0',
-  theme: 'STORM MIDNIGHT',
-  hyperionTheme: 't03',
-  accent: '#8b5cf6',
-  font: 'Century Gothic',
-  scale: 1,
-  language: 'ru',
-  viewMode: 'flagship',
-  structId: 's1',
-  iconPack: 'studio_3d',
-  glassDepth: 2,
-  lowPower: false,
-  soundOn: false,
-  sidebarWidth: 248,
-  iconOnly: false
+const CANONICAL_ICON_PACKS = new Set(['minimal', 'studio_3d', 'neon_prism', 'jewel_craft', 'aurora_glass']);
+const LEGACY_ICON_PACK_ALIASES = {
+  neo_enamel: 'jewel_craft',
+  vector_ink: 'neon_prism',
+  duotone_pro: 'aurora_glass'
 };
+const HYPERION_ICON_PACKS = new Set([
+  ...CANONICAL_ICON_PACKS,
+  ...Object.keys(LEGACY_ICON_PACK_ALIASES)
+]);
 
-function getEcosystemProfilePath() {
-  const baseDir = process.env.APPDATA || os.homedir();
-  return path.join(baseDir, 'STORM', 'ecosystem_profile.json');
+function normalizeEcosystemThemeKey(raw, fallbackHyperionId = '') {
+  const hid = String(fallbackHyperionId || '').trim().toLowerCase();
+  const s = String(raw || '').trim();
+  const low = s.toLowerCase();
+  // Prefer explicit 13-theme hyperionTheme when raw theme is a legacy 9-theme bucket (day/midnight/dark/elemental)
+  if (HYPERION_ID_TO_THEME[hid] && (!s || low === 'day' || low === 'midnight' || low === 'dark' || low === 'elemental')) {
+    return HYPERION_ID_TO_THEME[hid];
+  }
+  if (s) {
+    const upper = s.toUpperCase();
+    if (LEGACY_TO_CANONICAL_THEME[upper]) return LEGACY_TO_CANONICAL_THEME[upper];
+    if (CANONICAL_THEME_KEYS.has(low)) return low;
+    if (LOWER_ALIAS_THEME[low]) return LOWER_ALIAS_THEME[low];
+    if (HYPERION_ID_TO_THEME[low]) return HYPERION_ID_TO_THEME[low];
+  }
+  if (HYPERION_ID_TO_THEME[hid]) return HYPERION_ID_TO_THEME[hid];
+  return 'day';
 }
 
-function readEcosystemProfileSafe() {
-  const filePath = getEcosystemProfilePath();
+function normalizeEcosystemIconPack(raw) {
+  const low = String(raw || '').trim().toLowerCase();
+  if (CANONICAL_ICON_PACKS.has(low)) return low;
+  if (LEGACY_ICON_PACK_ALIASES[low]) return LEGACY_ICON_PACK_ALIASES[low];
+  return 'studio_3d';
+}
+
+function writeJsonAtomicSync(filePath, data, { mode = 0o600, pretty = true } = {}) {
+  const target = path.resolve(filePath);
+  const dir = path.dirname(target);
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  }
+  const payload = pretty ? (JSON.stringify(data, null, 2) + '\n') : JSON.stringify(data);
+  const tmpPath = `${target}.tmp.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2, 7)}`;
+  const fd = fs.openSync(tmpPath, 'w', mode);
+  try {
+    fs.writeSync(fd, payload, 0, 'utf8');
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  try {
+    fs.renameSync(tmpPath, target);
+  } catch (err) {
+    try {
+      fs.copyFileSync(tmpPath, target);
+      fs.unlinkSync(tmpPath);
+    } catch (_) {
+      try { fs.unlinkSync(tmpPath); } catch (_) {}
+      throw err;
+    }
+  }
+  if (process.platform !== 'win32') {
+    try { fs.chmodSync(target, mode); } catch (_) {}
+  }
+  return target;
+}
+
+export function getEcosystemProfilePath() {
+  if (process.env.STORM_ECOSYSTEM_PROFILE && process.env.STORM_ECOSYSTEM_PROFILE.trim()) {
+    return path.resolve(process.env.STORM_ECOSYSTEM_PROFILE.trim());
+  }
+  if (process.env.STORM_CONFIG_DIR && process.env.STORM_CONFIG_DIR.trim()) {
+    return path.join(path.resolve(process.env.STORM_CONFIG_DIR.trim()), 'ecosystem_profile.json');
+  }
+  if (process.platform === 'win32') {
+    const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+    return path.join(appData, 'STORM', 'ecosystem_profile.json');
+  }
+  const xdg = process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config');
+  return path.join(xdg, 'STORM', 'ecosystem_profile.json');
+}
+
+export function normalizeEcosystemProfile(input = {}) {
+  const src = (input && typeof input === 'object' && !Array.isArray(input)) ? input : {};
+  const theme = normalizeEcosystemThemeKey(src.theme, src.hyperionTheme);
+  const hyperionTheme = (typeof src.hyperionTheme === 'string' && /^t(?:0[1-9]|1[0-3])$/.test(src.hyperionTheme.trim()))
+    ? src.hyperionTheme.trim()
+    : (THEME_TO_HYPERION_ID[theme] || 't01');
+
+  const rawAccent = String(src.accent || 'violet').trim();
+  const accent = CANONICAL_ACCENTS.has(rawAccent)
+    ? rawAccent
+    : (CANONICAL_ACCENTS.has(rawAccent.toLowerCase())
+      ? rawAccent.toLowerCase()
+      : (/^#[0-9a-f]{6}$/i.test(rawAccent) ? rawAccent.toLowerCase() : 'violet'));
+
+  const rawFont = String(src.font || 'Century Gothic').trim();
+  const font = CANONICAL_FONTS.has(rawFont) ? rawFont : 'Century Gothic';
+
+  let rawLang = String(src.language || 'auto').trim();
+  if (rawLang.toLowerCase() === 'pt-br' || rawLang.toLowerCase() === 'pt') rawLang = 'pt-BR';
+  const language = CANONICAL_LANGUAGES.has(rawLang) ? rawLang : 'auto';
+
+  let scale = 'auto';
+  if (src.scale !== undefined && src.scale !== null && String(src.scale).toLowerCase() !== 'auto') {
+    const n = Number(src.scale);
+    if (Number.isFinite(n)) {
+      if (n >= 75 && n <= 200) {
+        scale = String(Math.round(n));
+      } else if (n >= 0.5 && n <= 2.5) {
+        scale = String(Math.round(n * 100));
+      }
+    }
+  }
+
+  const rawStructureInput = String(src.structure || '').trim().toLowerCase();
+  const rawStructIdInput = String(src.structId || '').trim().toLowerCase();
+  const structure = CANONICAL_STRUCTURES.has(rawStructureInput)
+    ? rawStructureInput
+    : (STRUCT_ID_TO_CANONICAL[rawStructIdInput] || 'sidebar');
+  const structId = CANONICAL_TO_STRUCT_ID[structure] || 's1';
+
+  const icon_pack = normalizeEcosystemIconPack(src.icon_pack || src.iconPack || 'studio_3d');
+  const iconPack = icon_pack;
+
+  const rawLayoutView = String(src.layout_view || src.viewMode || 'flagship').trim().toLowerCase();
+  const layout_view = HYPERION_VIEW_MODES.has(rawLayoutView) ? rawLayoutView : 'flagship';
+  const viewMode = layout_view;
+
+  const icon_only_nav = Boolean(src.icon_only_nav !== undefined ? src.icon_only_nav : src.iconOnly);
+  const iconOnly = icon_only_nav;
+
+  const reducedMotion = Boolean(src.reducedMotion !== undefined ? src.reducedMotion : src.lowPower);
+  const lowPower = reducedMotion;
+  const syncEnabled = src.syncEnabled !== false;
+  const soundOn = Boolean(src.soundOn);
+
+  const rawGlassDepth = Number(src.glassDepth);
+  const glassDepth = (Number.isInteger(rawGlassDepth) && rawGlassDepth >= 1 && rawGlassDepth <= 3) ? rawGlassDepth : 2;
+
+  const rawSidebarWidth = Number(src.sidebarWidth);
+  const sidebarWidth = (Number.isFinite(rawSidebarWidth) && rawSidebarWidth >= 224 && rawSidebarWidth <= 420)
+    ? Math.round(rawSidebarWidth)
+    : 248;
+
+  const change_source = typeof src.change_source === 'string'
+    ? src.change_source.trim().slice(0, 64)
+    : '';
+
+  const rawRev = Number(src.appearance_rev);
+  const appearance_rev = (Number.isFinite(rawRev) && rawRev >= 0) ? Math.floor(rawRev) : 0;
+
+  const updatedByRaw = (typeof src.updated_by === 'string' && src.updated_by.trim())
+    ? src.updated_by.trim()
+    : ((typeof src.sourceApp === 'string' && src.sourceApp.trim()) ? src.sourceApp.trim() : 'STORM MULTIMEDIA');
+  const updated_by = updatedByRaw.slice(0, 64);
+
+  const ts = (typeof src.updated_at === 'string' && src.updated_at)
+    ? src.updated_at
+    : ((typeof src.updatedAt === 'string' && src.updatedAt) ? src.updatedAt : new Date().toISOString());
+
+  return {
+    schema: 'storm.ecosystem.profile/2',
+    design_system: 'STORM HYPERION 2026',
+    design_system_version: '3.0.0',
+    designSystemVersion: '3.0.0',
+    preset: 'STORM HYPERION 2026',
+    theme,
+    hyperionTheme,
+    accent,
+    font,
+    language,
+    scale,
+    structure,
+    structId,
+    icon_pack,
+    iconPack,
+    layout_view,
+    viewMode,
+    icon_only_nav,
+    iconOnly,
+    reducedMotion,
+    lowPower,
+    soundOn,
+    glassDepth,
+    sidebarWidth,
+    syncEnabled,
+    change_source,
+    appearance_rev,
+    updated_by,
+    sourceApp: updated_by,
+    updated_at: ts,
+    updatedAt: ts
+  };
+}
+
+function readEcosystemProfileWithMeta(customPath = null) {
+  const filePath = customPath || getEcosystemProfilePath();
   try {
     if (!fs.existsSync(filePath)) {
-      return { ...DEFAULT_ECOSYSTEM_PROFILE };
+      return { exists: false, path: filePath, profile: normalizeEcosystemProfile({}) };
     }
     const raw = fs.readFileSync(filePath, 'utf8');
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return { ...DEFAULT_ECOSYSTEM_PROFILE };
+      return { exists: false, path: filePath, profile: normalizeEcosystemProfile({}) };
     }
-    const clean = { ...DEFAULT_ECOSYSTEM_PROFILE };
-    for (const key of ECOSYSTEM_PROFILE_ALLOWED_KEYS) {
-      if (parsed[key] !== undefined && parsed[key] !== null) {
-        clean[key] = parsed[key];
-      }
-    }
-    return clean;
-  } catch {
-    return { ...DEFAULT_ECOSYSTEM_PROFILE };
+    return { exists: true, path: filePath, profile: normalizeEcosystemProfile(parsed) };
+  } catch (err) {
+    return { exists: false, path: filePath, error: err.message, profile: normalizeEcosystemProfile({}) };
   }
 }
 
-app.get('/api/user/ecosystem-profile', requireAuthOrLocal, ecosystemProfileRateLimiter, (req, res) => {
-  try {
-    const profile = readEcosystemProfileSafe();
-    res.json({ success: true, profile });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+export function readEcosystemProfileSafe(customPath = null) {
+  return readEcosystemProfileWithMeta(customPath).profile;
+}
 
-app.post('/api/user/ecosystem-profile', requireAuthOrLocal, ecosystemProfileRateLimiter, express.json({ limit: '4kb' }), (req, res) => {
+export function writeEcosystemProfileSafe(patch = {}, customPath = null) {
+  const filePath = customPath || getEcosystemProfilePath();
+  const existingMeta = readEcosystemProfileWithMeta(filePath);
+  const existing = existingMeta.profile;
+
+  // DEF-013: Explicit-only user appearance sync (zero silent background overwrites)
+  if (!patch || typeof patch !== 'object' || Array.isArray(patch) || patch.change_source !== 'user_appearance') {
+    return {
+      ok: true,
+      skipped: true,
+      reason: 'non_user_appearance_write',
+      path: filePath,
+      profile: existing
+    };
+  }
+
+  const hasIncomingRev = patch.appearance_rev !== undefined && patch.appearance_rev !== null && patch.appearance_rev !== '';
+  const incomingRev = hasIncomingRev ? Number(patch.appearance_rev) : NaN;
+  if (Number.isFinite(incomingRev) && (existing.appearance_rev > 0 || existingMeta.exists) && incomingRev <= existing.appearance_rev) {
+    return {
+      ok: true,
+      skipped: true,
+      reason: 'stale_appearance_rev',
+      path: filePath,
+      profile: existing
+    };
+  }
+
+  const nextRev = Math.max(existing.appearance_rev + 1, Number.isFinite(incomingRev) ? Math.floor(incomingRev) : 0);
+  const nowIso = new Date().toISOString();
+  const updatedBy = (typeof patch.updated_by === 'string' && patch.updated_by.trim())
+    ? patch.updated_by.trim().slice(0, 64)
+    : ((typeof patch.sourceApp === 'string' && patch.sourceApp.trim()) ? patch.sourceApp.trim().slice(0, 64) : 'STORM MULTIMEDIA');
+
+  const mergedInput = {
+    ...existing,
+    ...patch,
+    schema: 'storm.ecosystem.profile/2',
+    design_system: 'STORM HYPERION 2026',
+    design_system_version: '3.0.0',
+    designSystemVersion: '3.0.0',
+    preset: 'STORM HYPERION 2026',
+    change_source: 'user_appearance',
+    appearance_rev: Math.floor(nextRev),
+    updated_by: updatedBy,
+    sourceApp: updatedBy,
+    updated_at: nowIso,
+    updatedAt: nowIso
+  };
+
+  if (patch.theme !== undefined && patch.hyperionTheme === undefined) {
+    delete mergedInput.hyperionTheme;
+  }
+  if (patch.icon_pack !== undefined && patch.iconPack === undefined) {
+    mergedInput.iconPack = patch.icon_pack;
+  } else if (patch.iconPack !== undefined && patch.icon_pack === undefined) {
+    mergedInput.icon_pack = patch.iconPack;
+  }
+  if (patch.structure !== undefined && patch.structId === undefined) {
+    delete mergedInput.structId;
+  } else if (patch.structId !== undefined && patch.structure === undefined) {
+    delete mergedInput.structure;
+  }
+  if (patch.layout_view !== undefined && patch.viewMode === undefined) {
+    mergedInput.viewMode = patch.layout_view;
+  } else if (patch.viewMode !== undefined && patch.layout_view === undefined) {
+    mergedInput.layout_view = patch.viewMode;
+  }
+  if (patch.icon_only_nav !== undefined && patch.iconOnly === undefined) {
+    mergedInput.iconOnly = patch.icon_only_nav;
+  } else if (patch.iconOnly !== undefined && patch.icon_only_nav === undefined) {
+    mergedInput.icon_only_nav = patch.iconOnly;
+  }
+  if (patch.reducedMotion !== undefined && patch.lowPower === undefined) {
+    mergedInput.lowPower = patch.reducedMotion;
+  } else if (patch.lowPower !== undefined && patch.reducedMotion === undefined) {
+    mergedInput.reducedMotion = patch.lowPower;
+  }
+
+  const merged = normalizeEcosystemProfile(mergedInput);
+  writeJsonAtomicSync(filePath, merged, { mode: 0o600, pretty: true });
+  return {
+    ok: true,
+    skipped: false,
+    path: filePath,
+    profile: merged
+  };
+}
+
+function handleGetEcosystemProfile(req, res) {
+  try {
+    const data = readEcosystemProfileWithMeta();
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ ok: true, success: true, exists: data.exists, path: data.path, profile: data.profile });
+  } catch (err) {
+    res.status(500).json({ ok: false, success: false, error: err.message });
+  }
+}
+
+function handlePostEcosystemProfile(req, res) {
   try {
     const body = req.body;
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
-      return res.status(400).json({ error: 'Некорректное тело запроса' });
+      return res.status(400).json({ ok: false, success: false, error: 'Некорректное тело запроса' });
     }
     if (Buffer.byteLength(JSON.stringify(body), 'utf8') > 4096) {
-      return res.status(413).json({ error: 'Размер профиля экосистемы превышает 4 КБ' });
+      return res.status(413).json({ ok: false, success: false, error: 'Размер профиля экосистемы превышает 4 КБ' });
     }
     const keys = Object.keys(body);
     if (keys.length === 0) {
-      return res.status(400).json({ error: 'Не переданы параметры профиля' });
+      return res.status(400).json({ ok: false, success: false, error: 'Не переданы параметры профиля' });
     }
+
+    // DEF-013: Ignore background / non-user appearance writes cleanly before mutating state
+    if (body.change_source !== 'user_appearance') {
+      const existingData = readEcosystemProfileWithMeta();
+      res.setHeader('Cache-Control', 'no-store');
+      return res.json({
+        ok: true,
+        success: true,
+        skipped: true,
+        reason: 'non_user_appearance_write',
+        path: existingData.path,
+        profile: existingData.profile
+      });
+    }
+
     for (const k of keys) {
       if (!ECOSYSTEM_PROFILE_ALLOWED_KEYS.has(k)) {
-        return res.status(400).json({ error: `Недопустимое поле профиля: ${k}` });
+        return res.status(400).json({ ok: false, success: false, error: `Недопустимое поле профиля: ${k}` });
       }
     }
-    const nextProfile = readEcosystemProfileSafe();
+
+    const sanitizedPatch = {};
     for (const k of keys) {
       const val = body[k];
       if (k === 'scale') {
-        const num = Number(val);
-        if (!Number.isFinite(num) || num < 0.5 || num > 2.5) {
-          return res.status(400).json({ error: 'Некорректное значение scale (ожидается 0.5..2.5)' });
+        if (String(val).toLowerCase() === 'auto') {
+          sanitizedPatch.scale = 'auto';
+        } else {
+          const num = Number(val);
+          const validDecimal = Number.isFinite(num) && num >= 0.5 && num <= 2.5;
+          const validPercent = Number.isFinite(num) && num >= 75 && num <= 200;
+          if (!validDecimal && !validPercent) {
+            return res.status(400).json({ ok: false, success: false, error: 'Некорректное значение scale (ожидается auto, 0.5..2.5 или 75..200)' });
+          }
+          sanitizedPatch.scale = validPercent ? String(Math.round(num)) : String(Math.round(num * 100));
         }
-        nextProfile.scale = Math.round(num * 100) / 100;
       } else if (k === 'sidebarWidth') {
         const num = Number(val);
         if (!Number.isFinite(num) || num < 224 || num > 420) {
-          return res.status(400).json({ error: 'Некорректное значение sidebarWidth (ожидается 224..420)' });
+          return res.status(400).json({ ok: false, success: false, error: 'Некорректное значение sidebarWidth (ожидается 224..420)' });
         }
-        nextProfile.sidebarWidth = Math.round(num);
+        sanitizedPatch.sidebarWidth = Math.round(num);
       } else if (k === 'glassDepth') {
         const num = Number(val);
         if (!Number.isInteger(num) || num < 1 || num > 3) {
-          return res.status(400).json({ error: 'Некорректное значение glassDepth (ожидается целое 1..3)' });
+          return res.status(400).json({ ok: false, success: false, error: 'Некорректное значение glassDepth (ожидается целое 1..3)' });
         }
-        nextProfile.glassDepth = num;
-      } else if (k === 'lowPower' || k === 'soundOn' || k === 'iconOnly') {
+        sanitizedPatch.glassDepth = num;
+      } else if (k === 'appearance_rev') {
+        const num = Number(val);
+        if (!Number.isFinite(num) || num < 0) {
+          return res.status(400).json({ ok: false, success: false, error: 'Некорректное значение appearance_rev (ожидается число >= 0)' });
+        }
+        sanitizedPatch.appearance_rev = Math.floor(num);
+      } else if (k === 'lowPower' || k === 'soundOn' || k === 'iconOnly' || k === 'icon_only_nav' || k === 'reducedMotion' || k === 'syncEnabled') {
         if (typeof val !== 'boolean') {
-          return res.status(400).json({ error: `Некорректное значение поля ${k} (ожидается boolean)` });
+          return res.status(400).json({ ok: false, success: false, error: `Некорректное значение поля ${k} (ожидается boolean)` });
         }
-        nextProfile[k] = val;
-      } else if (k === 'viewMode') {
-        if (typeof val !== 'string' || !HYPERION_VIEW_MODES.has(val.trim())) {
-          return res.status(400).json({ error: 'Некорректное значение viewMode' });
+        sanitizedPatch[k] = val;
+      } else if (k === 'viewMode' || k === 'layout_view') {
+        if (typeof val !== 'string' || !HYPERION_VIEW_MODES.has(val.trim().toLowerCase())) {
+          return res.status(400).json({ ok: false, success: false, error: `Некорректное значение ${k}` });
         }
-        nextProfile.viewMode = val.trim();
+        sanitizedPatch[k] = val.trim().toLowerCase();
       } else if (k === 'structId') {
-        if (typeof val !== 'string' || !HYPERION_STRUCT_IDS.has(val.trim())) {
-          return res.status(400).json({ error: 'Некорректное значение structId' });
+        if (typeof val !== 'string' || !HYPERION_STRUCT_IDS.has(val.trim().toLowerCase())) {
+          return res.status(400).json({ ok: false, success: false, error: 'Некорректное значение structId' });
         }
-        nextProfile.structId = val.trim();
-      } else if (k === 'iconPack') {
-        if (typeof val !== 'string' || !HYPERION_ICON_PACKS.has(val.trim())) {
-          return res.status(400).json({ error: 'Некорректное значение iconPack' });
+        sanitizedPatch.structId = val.trim().toLowerCase();
+      } else if (k === 'structure') {
+        if (typeof val !== 'string' || !CANONICAL_STRUCTURES.has(val.trim().toLowerCase())) {
+          return res.status(400).json({ ok: false, success: false, error: 'Некорректное значение structure' });
         }
-        nextProfile.iconPack = val.trim();
+        sanitizedPatch.structure = val.trim().toLowerCase();
+      } else if (k === 'iconPack' || k === 'icon_pack') {
+        if (typeof val !== 'string' || !HYPERION_ICON_PACKS.has(val.trim().toLowerCase())) {
+          return res.status(400).json({ ok: false, success: false, error: `Некорректное значение ${k}` });
+        }
+        sanitizedPatch[k] = normalizeEcosystemIconPack(val);
       } else if (k === 'hyperionTheme') {
         if (typeof val !== 'string' || !/^t(?:0[1-9]|1[0-3])$/.test(val.trim())) {
-          return res.status(400).json({ error: 'Некорректное значение hyperionTheme (ожидается t01..t13)' });
+          return res.status(400).json({ ok: false, success: false, error: 'Некорректное значение hyperionTheme (ожидается t01..t13)' });
         }
-        nextProfile.hyperionTheme = val.trim();
+        sanitizedPatch.hyperionTheme = val.trim();
       } else {
         if (typeof val !== 'string' || val.trim().length === 0 || val.trim().length > 64) {
-          return res.status(400).json({ error: `Некорректное значение поля ${k}` });
+          return res.status(400).json({ ok: false, success: false, error: `Некорректное значение поля ${k}` });
         }
-        nextProfile[k] = val.trim();
+        sanitizedPatch[k] = val.trim();
       }
     }
-    const serialized = JSON.stringify(nextProfile, null, 2);
-    if (Buffer.byteLength(serialized, 'utf8') > 4096) {
-      return res.status(413).json({ error: 'Результирующий профиль превышает 4 КБ' });
+
+    const result = writeEcosystemProfileSafe(sanitizedPatch);
+    res.setHeader('Cache-Control', 'no-store');
+    if (result.skipped) {
+      return res.json({
+        ok: true,
+        success: true,
+        skipped: true,
+        reason: result.reason,
+        path: result.path,
+        profile: result.profile
+      });
     }
-    const filePath = getEcosystemProfilePath();
-    try {
-      fs.mkdirSync(path.dirname(filePath), { recursive: true });
-      fs.writeFileSync(filePath, serialized, 'utf8');
-    } catch (ioErr) {
-      return res.status(500).json({ error: `Не удалось сохранить профиль экосистемы: ${ioErr.message}` });
-    }
-    res.json({ success: true, profile: nextProfile });
+    return res.json({
+      ok: true,
+      success: true,
+      path: result.path,
+      profile: result.profile
+    });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ ok: false, success: false, error: err.message });
   }
-});
+}
+
+app.get(['/api/ecosystem-profile', '/api/user/ecosystem-profile'], requireAuthOrLocal, ecosystemProfileRateLimiter, handleGetEcosystemProfile);
+app.post(['/api/ecosystem-profile', '/api/user/ecosystem-profile'], requireAuthOrLocal, ecosystemProfileRateLimiter, express.json({ limit: '4kb' }), handlePostEcosystemProfile);
 
 app.use(createUserMediaRouter({ requireAuth }));
 app.use(createAdminRouter({ requireAdmin }));
@@ -10311,14 +10713,41 @@ app.get('/api/player/fanfilm-embed', async (req, res) => {
                      s.includes('vkvideo.ru') || s.includes('okcdn.ru') || s.includes('mycdn.me') || s.includes('userapi.com');
             };
 
-            // Защита AudioContext от InvalidStateError при повторном подключении MediaElementSourceNode в AllPlay
+            // Защита AudioContext от InvalidStateError и сохранение аппаратного HDMI / Optical S/PDIF bitstream passthrough (P0-201)
             (function() {
               try {
+                window.__STORM_IS_TV_UA__ = function() {
+                  try {
+                    return /AndroidTV|Android\s*TV|AFT[A-Z0-9]|BRAVIA|SmartTV|GoogleTV|TV\b|Kickpi|KP1|S905Y4|Amlogic/i.test(String(navigator.userAgent || ''));
+                  } catch (_) {
+                    return false;
+                  }
+                };
+                window.__STORM_IS_PASSTHROUGH_ACTIVE__ = function(settings) {
+                  try {
+                    if (settings && (settings.passthrough === true || settings.audioPassthrough === true)) return true;
+                    var pref = localStorage.getItem('storm_audio_passthrough');
+                    if (pref === 'true' || pref === '1') return true;
+                    if (pref === 'false' || pref === '0') return false;
+                    if (settings && (settings.passthrough === false || settings.audioPassthrough === false)) return false;
+                    return window.__STORM_IS_TV_UA__() && pref !== 'false';
+                  } catch (_) {
+                    return window.__STORM_IS_TV_UA__();
+                  }
+                };
                 var Actx = window.AudioContext || window.webkitAudioContext;
                 if (!Actx) return;
                 var origCreateSource = Actx.prototype.createMediaElementSource;
                 var _mediaSourceNodes = new WeakMap();
                 Actx.prototype.createMediaElementSource = function(mediaEl) {
+                  // Не перехватываем <video> в WebAudio, если активен bitstream passthrough и не было явного запроса DSP
+                  if (mediaEl && !mediaEl._stormAllowWebAudioDsp && window.__STORM_IS_PASSTHROUGH_ACTIVE__()) {
+                    try {
+                      return this.createGain();
+                    } catch (_) {
+                      return null;
+                    }
+                  }
                   if (mediaEl && _mediaSourceNodes.has(mediaEl)) {
                     return _mediaSourceNodes.get(mediaEl);
                   }
@@ -10546,6 +10975,7 @@ app.get('/api/player/fanfilm-embed', async (req, res) => {
             let masterGain = null;
             let delayNode = null;
             let currentSettings = null;
+            let explicitDspRequested = false;
             let currentSpeed = 1;
             try {
               const savedSp = localStorage.getItem('storm_playback_speed');
@@ -10553,6 +10983,38 @@ app.get('/api/player/fanfilm-embed', async (req, res) => {
             } catch {}
 
             const EQ_FREQS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+
+            function isAudioPassthroughEnabled(s) {
+              try {
+                if (typeof window.__STORM_IS_PASSTHROUGH_ACTIVE__ === 'function') {
+                  return window.__STORM_IS_PASSTHROUGH_ACTIVE__(s);
+                }
+                var pref = localStorage.getItem('storm_audio_passthrough');
+                if (pref === 'true' || pref === '1') return true;
+                if (pref === 'false' || pref === '0') return false;
+                var isTv = /AndroidTV|Android\s*TV|AFT[A-Z0-9]|BRAVIA|SmartTV|GoogleTV|TV\b|Kickpi|KP1|S905Y4|Amlogic/i.test(String(navigator.userAgent || ''));
+                return isTv && pref !== 'false';
+              } catch (_) {
+                return false;
+              }
+            }
+
+            function hasNonDefaultDspSettings(s) {
+              if (!s || typeof s !== 'object') return false;
+              if (s.spatialMode && s.spatialMode !== 'stereo') return true;
+              if (s.nightMode === true) return true;
+              if (s.speechIsolation && s.speechIsolation !== 'off') return true;
+              if (s.voiceBoost && s.voiceBoost !== 'off') return true;
+              if (s.bassBoost && s.bassBoost !== 'off') return true;
+              if (Number(s.audioDelayMs || 0) !== 0) return true;
+              if (s.preampGain !== undefined && s.preampGain !== null && Math.abs(Number(s.preampGain) - 1) > 0.001) return true;
+              if (Array.isArray(s.eqBands) && s.eqBands.some(function(band) { return Math.abs(Number(band) || 0) > 0.01; })) return true;
+              return false;
+            }
+
+            function canAttachWebAudioDsp(s) {
+              return explicitDspRequested && hasNonDefaultDspSettings(s) && !isAudioPassthroughEnabled(s);
+            }
 
             function createImpulse(ctx, duration = 1.2, decay = 2.0) {
               const sampleRate = ctx.sampleRate;
@@ -10570,8 +11032,11 @@ app.get('/api/player/fanfilm-embed', async (req, res) => {
 
             function initAudio(video) {
               if (!video || sourceNode || video._stormAudioInitialized) return;
+              // P0-201: Не перехватываем аудиопоток в WebAudio, пока пользователь явно не включил DSP при выключенном passthrough
+              if (!canAttachWebAudioDsp(currentSettings)) return;
               try {
                 video._stormAudioInitialized = true;
+                video._stormAllowWebAudioDsp = true;
                 const AudioContext = window.AudioContext || window.webkitAudioContext;
                 if (!AudioContext) return;
                 if (!audioCtx) audioCtx = new AudioContext();
@@ -10648,8 +11113,12 @@ app.get('/api/player/fanfilm-embed', async (req, res) => {
             function applySettings(s) {
               currentSettings = s;
               const v = document.querySelector('video');
-              if (v && !sourceNode) initAudio(v);
-              if (!audioCtx) return;
+              if (!sourceNode) {
+                // Ленивое подключение createMediaElementSource только при явной не-дефолтной DSP-команде и выключенном passthrough
+                if (!canAttachWebAudioDsp(s)) return;
+                if (v) initAudio(v);
+              }
+              if (!audioCtx || !sourceNode) return;
               if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
               const now = audioCtx.currentTime;
 
@@ -10659,7 +11128,9 @@ app.get('/api/player/fanfilm-embed', async (req, res) => {
               }
               if (voiceFilter) {
                 const gains = { off: 0, mild: 7.0, strong: 12.5 };
-                voiceFilter.gain.setTargetAtTime(gains[s.voiceBoost] || 0, now, 0.05);
+                const speechGains = { off: 0, cinema: 3.5, mild: 4.5, strong: 8.0 };
+                const combinedVoiceGain = (gains[s.voiceBoost] || 0) + (speechGains[s.speechIsolation] || 0);
+                voiceFilter.gain.setTargetAtTime(combinedVoiceGain, now, 0.05);
               }
               if (eqFilters.length === 10 && s.eqBands) {
                 for (let i = 0; i < 10; i++) {
@@ -10723,8 +11194,8 @@ app.get('/api/player/fanfilm-embed', async (req, res) => {
                   }
                   applySpeedToPlayerJS(currentSpeed);
                   v.addEventListener('play', () => {
-                    if (!sourceNode) initAudio(v);
-                    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+                    if (!sourceNode && canAttachWebAudioDsp(currentSettings)) initAudio(v);
+                    if (audioCtx && sourceNode && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
                     if (currentSpeed && Math.abs(v.playbackRate - currentSpeed) > 0.01) {
                       v._settingPlaybackRate = true;
                       v.playbackRate = currentSpeed;
@@ -10749,7 +11220,6 @@ app.get('/api/player/fanfilm-embed', async (req, res) => {
                     }
                   });
                 }
-                if (!sourceNode) initAudio(v);
               }
             }, 400);
 
@@ -10774,6 +11244,7 @@ app.get('/api/player/fanfilm-embed', async (req, res) => {
               if (!data) return;
 
               if (data.type === 'STORM_PRO_AUDIO') {
+                explicitDspRequested = hasNonDefaultDspSettings(data.settings);
                 applySettings(data.settings);
               }
 
@@ -11733,7 +12204,10 @@ app.get('/api/player/lift-download-options', async (req, res) => {
     const data = await getLiftDownloadAndStreamOptions(matchedLiftId, {
       season: parseInt(season, 10) || 1,
       episode: parseInt(episode, 10) || 1,
-      userAgent: req.headers['user-agent'] || ''
+      userAgent: req.headers['user-agent'] || '',
+      preferCodecs: req.query.prefer_codecs || '',
+      noDv: req.query.no_dv,
+      maxAvcFps: req.query.max_avc_fps
     });
 
     if (!data) {
@@ -11849,6 +12323,12 @@ app.get('/api/player/lift-embed', async (req, res) => {
 
     const clientUserAgent = req.headers['user-agent'] || '';
     const forceHls = req.query.force_hls === '1';
+    const liftClientCaps = resolveClientCodecCapabilities({
+      userAgent: clientUserAgent,
+      preferCodecs: req.query.prefer_codecs || '',
+      noDv: req.query.no_dv,
+      maxAvcFps: req.query.max_avc_fps
+    });
     const embedUrl = `https://embed.liftw.ws/embed/movie/${matchedLiftId}?host=liftw.ws`;
     let html = await liftFetchText(
       embedUrl,
@@ -12348,16 +12828,75 @@ app.get('/api/player/lift-embed', async (req, res) => {
         }
       } catch(_) {}
       try {
-        if (${forceHls ? "true" : "false"}) {
-          if (opts) { delete opts.dash; delete opts.dasha; }
-          if (opts && opts.source) { delete opts.source.dash; delete opts.source.dasha; }
-          if (opts && opts.playlist && Array.isArray(opts.playlist.seasons)) {
-            opts.playlist.seasons.forEach(function(s) {
-              if (s && Array.isArray(s.episodes)) {
-                s.episodes.forEach(function(e) { delete e.dash; delete e.dasha; });
-              }
-            });
+        var stormCodecCaps = ${JSON.stringify(liftClientCaps)};
+        function isDvOnlyManifestUrl(u) {
+          var s = String(u || '');
+          if (!s) return false;
+          var hasDv = /(?:^|[._\\-/&?])(dovi|dolby[-_.]?vision|dvh1|dvhe|dav1|dv)(?:[._\\-/&?]|$)/i.test(s);
+          var hasFallbackHdr = /hdr10|hlg|sdr/i.test(s);
+          return hasDv && !hasFallbackHdr;
+        }
+        function applyStormCodecManifestPolicy(target) {
+          if (!target || typeof target !== 'object') return;
+          if (${forceHls ? "true" : "false"}) {
+            delete target.dash;
+            delete target.dasha;
+            return;
           }
+          var noDv = Boolean(stormCodecCaps && stormCodecCaps.noDv);
+          var prefer = (stormCodecCaps && Array.isArray(stormCodecCaps.preferCodecs))
+            ? stormCodecCaps.preferCodecs
+            : ['av1', 'hevc', 'vp9', 'avc'];
+          var rawDasha = target.dasha || '';
+          var rawDash = target.dash || '';
+          var rawHls = target.hls || '';
+
+          if (noDv) {
+            var nonDvCount = [rawDasha, rawDash, rawHls].filter(function(u) { return u && !isDvOnlyManifestUrl(u); }).length;
+            if (nonDvCount > 0) {
+              if (rawDasha && isDvOnlyManifestUrl(rawDasha)) { delete target.dasha; rawDasha = ''; }
+              if (rawDash && isDvOnlyManifestUrl(rawDash)) { delete target.dash; rawDash = ''; }
+              if (rawHls && isDvOnlyManifestUrl(rawHls)) { delete target.hls; rawHls = ''; }
+            }
+          }
+
+          var av1Rank = prefer.indexOf('av1');
+          var hevcRank = prefer.indexOf('hevc');
+          var vp9Rank = prefer.indexOf('vp9');
+          var avcRank = prefer.indexOf('avc');
+          var manifestItems = [];
+          if (rawDasha) manifestItems.push({ key: 'dasha', url: rawDasha, rank: av1Rank === -1 ? 50 : av1Rank });
+          if (rawDash) {
+            var dashRank = Math.min(vp9Rank === -1 ? 50 : vp9Rank, hevcRank === -1 ? 50 : hevcRank);
+            manifestItems.push({ key: 'dash', url: rawDash, rank: dashRank });
+          }
+          if (rawHls) {
+            var hlsRank = (stormCodecCaps && stormCodecCaps.maxAvcFps > 0 && stormCodecCaps.maxAvcFps <= 30)
+              ? 90
+              : (avcRank === -1 ? 60 : avcRank);
+            manifestItems.push({ key: 'hls', url: rawHls, rank: hlsRank });
+          }
+          manifestItems.sort(function(a, b) { return a.rank - b.rank; });
+          delete target.dasha;
+          delete target.dash;
+          delete target.hls;
+          for (var mi = 0; mi < manifestItems.length; mi++) {
+            target[manifestItems[mi].key] = manifestItems[mi].url;
+          }
+          target._stormPreferredManifests = manifestItems.map(function(m) { return m.key; });
+        }
+
+        if (opts) {
+          applyStormCodecManifestPolicy(opts);
+          opts.codecCapabilities = stormCodecCaps;
+        }
+        if (opts && opts.source) applyStormCodecManifestPolicy(opts.source);
+        if (opts && opts.playlist && Array.isArray(opts.playlist.seasons)) {
+          opts.playlist.seasons.forEach(function(s) {
+            if (s && Array.isArray(s.episodes)) {
+              s.episodes.forEach(function(e) { applyStormCodecManifestPolicy(e); });
+            }
+          });
         }
       } catch(_) {}
       app = VenomPlayer.make(opts);`
@@ -13382,7 +13921,7 @@ app.get('/api/media/skip-times', async (req, res) => {
 // 12. ПРОВЕРКА ОБНОВЛЕНИЙ (STORM GAMES WORLD GIT + GITHUB RELEASES DUAL MIRROR)
 // ==========================================
 app.get('/api/updates/check', async (req, res) => {
-  let currentAppVersion = '1.9.2';
+  let currentAppVersion = '1.9.3';
   try {
     const pkgPath = path.join(__dirname, 'package.json');
     if (fs.existsSync(pkgPath)) {
@@ -13419,7 +13958,7 @@ app.get('/api/updates/check', async (req, res) => {
     try {
       const sgwRes = await fetch('https://stormgamesworld.ru/api/programs?repo=STORM_MULTIMEDIA', {
         headers: {
-          'User-Agent': 'STORM-Multimedia-Client/1.9.2 (+https://stormgamesworld.ru)',
+          'User-Agent': 'STORM-Multimedia-Client/1.9.3 (+https://stormgamesworld.ru)',
           'Accept': 'application/json'
         },
         signal: AbortSignal.timeout(5000)
@@ -13552,7 +14091,11 @@ app.get('/api/player/lift-muxed-playlist.m3u8', async (req, res) => {
       liftId: String(lift_id || '').trim(),
       isSeries: is_series === '1' || is_series === 'true',
       season: parseInt(season, 10) || 1,
-      episode: parseInt(episode, 10) || 1
+      episode: parseInt(episode, 10) || 1,
+      userAgent: req.headers['user-agent'] || '',
+      preferCodecs: req.query.prefer_codecs || '',
+      noDv: req.query.no_dv,
+      maxAvcFps: req.query.max_avc_fps
     });
 
     const proto = req.headers['x-forwarded-proto'] || req.protocol || 'http';
@@ -14157,17 +14700,90 @@ app.post('/api/cast/play', castRateLimiter, async (req, res) => {
 // 13.8. Сканер домашней локальной медиатеки (Local NAS / Folder Scanner + HTTP Range Streamer)
 const localLibraryStore = new Map();
 
-function parseLocalVideoFilename(filename) {
+export function extractStreamCodecMeta(rawName) {
+  const text = String(rawName || '');
+
+  let videoCodec = null;
+  if (/(?:^|[\s._\-\[\(/])(av1|av01)(?:$|[\s._\-\]\)/])/i.test(text)) {
+    videoCodec = 'AV1';
+  } else if (/(?:^|[\s._\-\[\(/])(hevc|h\.?265|x265|hev1|hvc1)(?:$|[\s._\-\]\)/])/i.test(text)) {
+    videoCodec = 'HEVC';
+  } else if (/(?:^|[\s._\-\[\(/])(vp9|vp09)(?:$|[\s._\-\]\)/])/i.test(text)) {
+    videoCodec = 'VP9';
+  } else if (/(?:^|[\s._\-\[\(/])(h\.?264|x264|avc1?|avc3|mpeg-?4\s*avc)(?:$|[\s._\-\]\)/])/i.test(text)) {
+    videoCodec = 'H.264';
+  }
+
+  const isDolbyVision = /(?:dolby[\s._-]*vision|dovi|dvh1|dvhe|dav1|(?:^|[\s._\-\[\(/])dv(?:$|[\s._\-\]\)/]))/i.test(text);
+  const hasHdr10Plus = /hdr\s*10\s*(?:\+|plus)/i.test(text);
+  const hasHdr10 = /\bhdr\s*10\b/i.test(text);
+  const hasHlg = /(?:^|[\s._\-\[\(/])hlg(?:$|[\s._\-\]\)/])/i.test(text);
+  const hasGenericHdr = /(?:^|[\s._\-\[\(/])hdr(?:$|[\s._\-\]\)/])/i.test(text);
+
+  let hdrFormat = 'SDR';
+  if (hasHdr10Plus) {
+    hdrFormat = isDolbyVision ? 'Dolby Vision + HDR10+' : 'HDR10+';
+  } else if (hasHdr10) {
+    hdrFormat = isDolbyVision ? 'Dolby Vision + HDR10' : 'HDR10';
+  } else if (hasHlg) {
+    hdrFormat = isDolbyVision ? 'Dolby Vision + HLG' : 'HLG';
+  } else if (isDolbyVision) {
+    hdrFormat = 'Dolby Vision';
+  } else if (hasGenericHdr) {
+    hdrFormat = 'HDR10';
+  }
+
+  let audioCodec = null;
+  if (/dolby[\s._-]*atmos|(?:^|[\s._\-\[\(/])atmos(?:$|[\s._\-\]\)/])/i.test(text)) {
+    audioCodec = 'Dolby Atmos';
+  } else if (/(?:^|[\s._\-\[\(/])(?:e-?ac-?3|eac3|ec-3|dd\+|ddp(?:5\.?1|7\.?1|2\.?0)?)(?:$|[\s._\-\]\)/])/i.test(text)) {
+    audioCodec = 'E-AC-3';
+  } else if (/(?:^|[\s._\-\[\(/])(?:ac-?3|ac3|dd(?:5\.?1|2\.?0)?)(?:$|[\s._\-\]\)/])/i.test(text)) {
+    audioCodec = 'AC-3';
+  } else if (/(?:^|[\s._\-\[\(/])dts(?:[\s._-]*(?:hd|x|ma|hr|es))?(?:$|[\s._\-\]\)/])/i.test(text)) {
+    audioCodec = 'DTS';
+  } else if (/(?:^|[\s._\-\[\(/])truehd(?:$|[\s._\-\]\)/])/i.test(text)) {
+    audioCodec = 'TrueHD';
+  } else if (/(?:^|[\s._\-\[\(/])opus(?:$|[\s._\-\]\)/])/i.test(text)) {
+    audioCodec = 'Opus';
+  } else if (/(?:^|[\s._\-\[\(/])aac(?:2\.?0|5\.?1)?(?:$|[\s._\-\]\)/])/i.test(text)) {
+    audioCodec = 'AAC';
+  } else if (/(?:^|[\s._\-\[\(/])flac(?:$|[\s._\-\]\)/])/i.test(text)) {
+    audioCodec = 'FLAC';
+  }
+
+  let fps = null;
+  const fpsExplicitMatch = text.match(/(?:^|[\s._\-\[\(/])(23\.976|24|25|29\.97|30|48|50|59\.94|60|120)\s*fps(?:$|[\s._\-\]\)/])/i);
+  if (fpsExplicitMatch) {
+    fps = Number(fpsExplicitMatch[1]);
+  } else {
+    const resFpsMatch = text.match(/\b(?:2160p|1440p|1080p|720p)(60|50|30|24)\b/i);
+    if (resFpsMatch) {
+      fps = Number(resFpsMatch[1]);
+    }
+  }
+
+  return {
+    videoCodec,
+    hdrFormat,
+    isDolbyVision,
+    audioCodec,
+    fps
+  };
+}
+
+export function parseLocalVideoFilename(filename) {
   const base = path.basename(filename, path.extname(filename));
   const yearMatch = base.match(/\b(19\d{2}|20\d{2})\b/);
   const seMatch = base.match(/S(\d{1,2})E(\d{1,3})/i) || base.match(/(\d{1,2})x(\d{1,3})/i);
-  const qualityMatch = base.match(/\b(2160p|4K|1080p|720p|BDRip|WEB-DL|Remux|HDR)\b/i);
+  const qualityMatch = base.match(/\b(2160p|4K|1080p|720p|BDRip|WEB-DL|Remux|HDR10\+|HDR10|HDR|HLG)\b/i);
+  const codec_meta = extractStreamCodecMeta(base);
 
   let cleanTitle = base
     .replace(/\[.*?\]|\(.*?\)/g, ' ')
     .replace(/S\d{1,2}E\d{1,3}.*$/i, ' ')
     .replace(/\b(19\d{2}|20\d{2})\b.*$/i, ' ')
-    .replace(/\b(2160p|4K|UHD|1080p|720p|BDRip|WEB-DL|WEBRip|Remux|HDR|HEVC|x264|x265|10bit|Rus|Eng)\b.*$/i, ' ')
+    .replace(/\b(2160p|4K|UHD|1080p|720p|BDRip|WEB-DL|WEBRip|Remux|HDR10\+|HDR10|HDR|HLG|DoVi|DV|AV1|VP9|HEVC|H\.?265|H\.?264|AVC|x264|x265|10bit|Atmos|EAC3|AC3|DTS|60fps|30fps|24fps|Rus|Eng)\b.*$/i, ' ')
     .replace(/[._\-]+/g, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim();
@@ -14180,7 +14796,8 @@ function parseLocalVideoFilename(filename) {
     season: seMatch ? parseInt(seMatch[1], 10) : null,
     episode: seMatch ? parseInt(seMatch[2], 10) : null,
     quality: qualityMatch ? qualityMatch[1].toUpperCase() : '1080p Local',
-    isSeries: Boolean(seMatch)
+    isSeries: Boolean(seMatch),
+    codec_meta
   };
 }
 
@@ -14257,6 +14874,7 @@ app.post('/api/local-library/scan', requireAdmin, async (req, res) => {
         sizeFormatted: `${(fileObj.size / (1024 * 1024)).toFixed(1)} МБ`,
         year: parsed.year || new Date(fileObj.mtime).getFullYear(),
         quality: parsed.quality,
+        codec_meta: parsed.codec_meta,
         media_type: parsed.isSeries ? 'series' : 'movie',
         season: parsed.season,
         episode: parsed.episode,
@@ -14355,9 +14973,9 @@ app.get('*', (req, res) => {
 
 // Запуск сервера с поддержкой WebSockets и фоновых демонов балансеров
 if (!IS_TEST_RUNTIME) server.listen(PORT, () => {
-  logger.info('STORM MULTIMEDIA 1.9.2 Server started', { port: PORT });
+  logger.info('STORM MULTIMEDIA 1.9.3 Server started', { port: PORT });
   console.log(`====================================================`);
-  console.log(`🚀 STORM MULTIMEDIA 1.9.2 Сервер запущен на порту ${PORT}`);
+  console.log(`🚀 STORM MULTIMEDIA 1.9.3 Сервер запущен на порту ${PORT}`);
   refreshLiftHomeRailsServer(16).catch(() => {});
   console.log(`🌐 Адрес портала: http://localhost:${PORT}`);
   console.log(`====================================================`);

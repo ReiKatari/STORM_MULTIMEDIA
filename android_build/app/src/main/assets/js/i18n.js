@@ -3353,7 +3353,7 @@ export function setLanguage(lang) {
       localStorage.setItem('storm_lang_history', jsonStr);
       localStorage.setItem('storm_langs_history', jsonStr);
     }
-    import('./achievements.js?v=1.9.2').then(m => {
+    import('./achievements.js?v=1.9.3').then(m => {
       m.trackClientAction?.('switch_lang', { langs_count: langsCount, lang: resolved });
     }).catch(() => {});
   } catch (_) {}

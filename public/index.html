@@ -4,24 +4,113 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
   <title>STORM MULTIMEDIA | Кино, сериалы и аниме онлайн</title>
-  <script src="/js/error-boundary.js?v=1.9.2"></script>
-  <script src="/js/db-state-engine.js?v=1.9.2"></script>
+  <meta name="theme-color" id="storm-theme-color-meta" content="#0a091c">
+  <meta name="color-scheme" id="storm-color-scheme-meta" content="dark light">
+  <meta name="apple-mobile-web-app-status-bar-style" id="storm-apple-status-meta" content="black-translucent">
   <script>
     (function() {
-      var VER = '1.9.2';
-      window.__STORM_SW_MANAGED__ = true;
       try {
-        var savedTheme = localStorage.getItem('storm_theme');
-        if (savedTheme) document.documentElement.setAttribute('data-theme', savedTheme);
+        var r = document.documentElement;
+        var thMap = {
+          't01': { hyp: 't01', ssot: 'day', cls: 'theme-day', light: true, bg: '#f8fafd' },
+          'storm day': { hyp: 't01', ssot: 'day', cls: 'theme-day', light: true, bg: '#f8fafd' },
+          'day': { hyp: 't01', ssot: 'day', cls: 'theme-day', light: true, bg: '#f8fafd' },
+          't02': { hyp: 't02', ssot: 'night', cls: 'theme-night', light: false, bg: '#06070a' },
+          'storm night': { hyp: 't02', ssot: 'night', cls: 'theme-night', light: false, bg: '#06070a' },
+          'night': { hyp: 't02', ssot: 'night', cls: 'theme-night', light: false, bg: '#06070a' },
+          't03': { hyp: 't03', ssot: 'midnight', cls: 'theme-midnight', light: false, bg: '#0a091c' },
+          'storm midnight': { hyp: 't03', ssot: 'midnight', cls: 'theme-midnight', light: false, bg: '#0a091c' },
+          'midnight': { hyp: 't03', ssot: 'midnight', cls: 'theme-midnight', light: false, bg: '#0a091c' },
+          't04': { hyp: 't04', ssot: 'day', cls: 'theme-day', light: true, bg: '#e4d2fc' },
+          'storm dream': { hyp: 't04', ssot: 'day', cls: 'theme-day', light: true, bg: '#e4d2fc' },
+          'dream': { hyp: 't04', ssot: 'day', cls: 'theme-day', light: true, bg: '#e4d2fc' },
+          't05': { hyp: 't05', ssot: 'day', cls: 'theme-day', light: true, bg: '#efede4' },
+          'storm elements': { hyp: 't05', ssot: 'day', cls: 'theme-day', light: true, bg: '#efede4' },
+          'elements': { hyp: 't05', ssot: 'day', cls: 'theme-day', light: true, bg: '#efede4' },
+          't06': { hyp: 't06', ssot: 'midnight', cls: 'theme-midnight', light: false, bg: '#100b14' },
+          'storm gothic': { hyp: 't06', ssot: 'midnight', cls: 'theme-midnight', light: false, bg: '#100b14' },
+          'gothic': { hyp: 't06', ssot: 'midnight', cls: 'theme-midnight', light: false, bg: '#100b14' },
+          't07': { hyp: 't07', ssot: 'storm', cls: 'theme-storm', light: false, bg: '#09121e' },
+          'storm energy': { hyp: 't07', ssot: 'storm', cls: 'theme-storm', light: false, bg: '#09121e' },
+          'energy': { hyp: 't07', ssot: 'storm', cls: 'theme-storm', light: false, bg: '#09121e' },
+          'storm': { hyp: 't07', ssot: 'storm', cls: 'theme-storm', light: false, bg: '#09121e' },
+          't08': { hyp: 't08', ssot: 'dark', cls: 'theme-dark', light: false, bg: '#0f1216' },
+          'storm blade': { hyp: 't08', ssot: 'dark', cls: 'theme-dark', light: false, bg: '#0f1216' },
+          'blade': { hyp: 't08', ssot: 'dark', cls: 'theme-dark', light: false, bg: '#0f1216' },
+          'storm dark': { hyp: 't08', ssot: 'dark', cls: 'theme-dark', light: false, bg: '#0f1216' },
+          'dark': { hyp: 't08', ssot: 'dark', cls: 'theme-dark', light: false, bg: '#0f1216' },
+          't09': { hyp: 't09', ssot: 'elemental', cls: 'theme-elemental', light: false, bg: '#061522' },
+          'storm electro': { hyp: 't09', ssot: 'elemental', cls: 'theme-elemental', light: false, bg: '#061522' },
+          'electro': { hyp: 't09', ssot: 'elemental', cls: 'theme-elemental', light: false, bg: '#061522' },
+          'storm elemental': { hyp: 't09', ssot: 'elemental', cls: 'theme-elemental', light: false, bg: '#061522' },
+          'elemental': { hyp: 't09', ssot: 'elemental', cls: 'theme-elemental', light: false, bg: '#061522' },
+          'storm matrix': { hyp: 't09', ssot: 'elemental', cls: 'theme-elemental', light: false, bg: '#061522' },
+          't10': { hyp: 't10', ssot: 'fantasy', cls: 'theme-fantasy', light: false, bg: '#130e24' },
+          'storm fantasy': { hyp: 't10', ssot: 'fantasy', cls: 'theme-fantasy', light: false, bg: '#130e24' },
+          'fantasy': { hyp: 't10', ssot: 'fantasy', cls: 'theme-fantasy', light: false, bg: '#130e24' },
+          't11': { hyp: 't11', ssot: 'cyberpunk', cls: 'theme-cyberpunk', light: false, bg: '#08070c' },
+          'storm cyberpunk 2077': { hyp: 't11', ssot: 'cyberpunk', cls: 'theme-cyberpunk', light: false, bg: '#08070c' },
+          'cyberpunk_2077': { hyp: 't11', ssot: 'cyberpunk', cls: 'theme-cyberpunk', light: false, bg: '#08070c' },
+          'storm cyberpunk': { hyp: 't11', ssot: 'cyberpunk', cls: 'theme-cyberpunk', light: false, bg: '#08070c' },
+          'cyberpunk': { hyp: 't11', ssot: 'cyberpunk', cls: 'theme-cyberpunk', light: false, bg: '#08070c' },
+          't12': { hyp: 't12', ssot: 'warhammer', cls: 'theme-warhammer', light: false, bg: '#0b0908' },
+          'storm warhammer 40k': { hyp: 't12', ssot: 'warhammer', cls: 'theme-warhammer', light: false, bg: '#0b0908' },
+          'warhammer_40k': { hyp: 't12', ssot: 'warhammer', cls: 'theme-warhammer', light: false, bg: '#0b0908' },
+          'storm warhammer': { hyp: 't12', ssot: 'warhammer', cls: 'theme-warhammer', light: false, bg: '#0b0908' },
+          'warhammer': { hyp: 't12', ssot: 'warhammer', cls: 'theme-warhammer', light: false, bg: '#0b0908' },
+          't13': { hyp: 't13', ssot: 'day', cls: 'theme-day', light: true, bg: '#b9c3d1' },
+          'storm city': { hyp: 't13', ssot: 'day', cls: 'theme-day', light: true, bg: '#b9c3d1' },
+          'city': { hyp: 't13', ssot: 'day', cls: 'theme-day', light: true, bg: '#b9c3d1' }
+        };
+        var rawHyp = (localStorage.getItem('storm_hyp_theme') || '').trim();
+        var rawTh = (localStorage.getItem('storm_theme') || '').trim();
+        var hypRec = rawHyp ? thMap[rawHyp.toLowerCase()] : null;
+        var thRec = rawTh ? thMap[rawTh.toLowerCase()] : null;
+        var resolved = (thRec && (!hypRec || thRec.ssot !== hypRec.ssot || (rawTh.toLowerCase() !== hypRec.ssot && thRec.hyp !== hypRec.hyp)))
+          ? thRec
+          : (hypRec || thRec || thMap['t03']);
+        r.setAttribute('data-hyp-theme', resolved.hyp);
+        r.setAttribute('data-theme', resolved.ssot);
+        var schemeVal = resolved.light ? 'only light' : 'only dark';
+        r.style.colorScheme = schemeVal;
+        window.__STORM_INIT_BODY_CLASS__ = resolved.cls;
+        var csMeta = document.getElementById('storm-color-scheme-meta');
+        if (csMeta) csMeta.setAttribute('content', schemeVal);
+        var tcMeta = document.getElementById('storm-theme-color-meta');
+        if (tcMeta) tcMeta.setAttribute('content', resolved.bg);
+        var apMeta = document.getElementById('storm-apple-status-meta');
+        if (apMeta) apMeta.setAttribute('content', resolved.light ? 'default' : 'black-translucent');
+
         var savedAccent = localStorage.getItem('storm_accent');
-        if (savedAccent && savedAccent !== 'default') document.documentElement.setAttribute('data-accent', savedAccent);
+        if (savedAccent && savedAccent !== 'default') r.setAttribute('data-accent', savedAccent);
         var savedFont = localStorage.getItem('storm_font');
-        if (savedFont) document.documentElement.setAttribute('data-font', savedFont);
+        if (savedFont) r.setAttribute('data-font', savedFont);
         var savedScale = parseFloat(localStorage.getItem('storm_ui_scale') || '1');
         if (!isNaN(savedScale) && savedScale >= 0.75 && savedScale <= 2.0) {
-          document.documentElement.style.setProperty('--storm-ui-scale', String(savedScale));
+          r.style.setProperty('--storm-ui-scale', String(savedScale));
         }
+        var savedView = localStorage.getItem('storm_hyp_view');
+        if (savedView) r.setAttribute('data-hyp-view', savedView);
+        var savedStruct = localStorage.getItem('storm_hyp_struct');
+        if (savedStruct) r.setAttribute('data-hyp-struct', savedStruct);
+        var savedIconOnly = localStorage.getItem('storm_hyp_icon_only');
+        if (savedIconOnly === '1') r.setAttribute('data-hyp-icon-only', 'true');
+        var savedSidebarW = parseInt(localStorage.getItem('storm_hyp_sidebar_w') || '', 10);
+        if (!isNaN(savedSidebarW) && savedSidebarW >= 224 && savedSidebarW <= 420) {
+          r.style.setProperty('--sidebar-width', savedSidebarW + 'px');
+        }
+        var savedLang = (localStorage.getItem('storm_lang') || localStorage.getItem('storm_language') || 'auto').toLowerCase();
+        var effLang = savedLang === 'auto' ? ((navigator.language || 'ru').toLowerCase().split(/[-_]/)[0]) : savedLang;
+        r.setAttribute('dir', (effLang === 'ar' || effLang === 'ur') ? 'rtl' : 'ltr');
       } catch (_) {}
+    })();
+  </script>
+  <script src="/js/error-boundary.js?v=1.9.3"></script>
+  <script src="/js/db-state-engine.js?v=1.9.3"></script>
+  <script>
+    (function() {
+      var VER = '1.9.3';
+      window.__STORM_SW_MANAGED__ = true;
 
       // Автоматическая очистка устаревшего Service Worker и битых кэшей ES-модулей (строго для http/https)
       var isHttpOrigin = /^https?:$/i.test(window.location.protocol);
@@ -101,29 +190,29 @@
   </script>
   <link rel="shortcut icon" href="/assets/favicon.svg" type="image/svg+xml">
   <link rel="manifest" href="/manifest.json">
-  <meta name="theme-color" content="#8b5cf6">
 
   <!-- Параллельная предзагрузка критического ядра ES-модулей витрины -->
-  <link rel="modulepreload" href="/js/app.js?v=1.9.2">
-  <link rel="modulepreload" href="/js/theme.js?v=1.9.2">
-  <link rel="modulepreload" href="/js/i18n.js?v=1.9.2">
-  <link rel="modulepreload" href="/js/auth.js?v=1.9.2">
-  <link rel="modulepreload" href="/js/bookmarks.js?v=1.9.2">
-  <link rel="modulepreload" href="/js/status-icons.js?v=1.9.2">
-  <link rel="modulepreload" href="/js/form-factor.js?v=1.9.2">
+  <link rel="modulepreload" href="/js/app.js?v=1.9.3">
+  <link rel="modulepreload" href="/js/theme.js?v=1.9.3">
+  <link rel="modulepreload" href="/js/i18n.js?v=1.9.3">
+  <link rel="modulepreload" href="/js/auth.js?v=1.9.3">
+  <link rel="modulepreload" href="/js/bookmarks.js?v=1.9.3">
+  <link rel="modulepreload" href="/js/status-icons.js?v=1.9.3">
+  <link rel="modulepreload" href="/js/form-factor.js?v=1.9.3">
 
   <!-- Локальные системные гарнитуры STORM HYPERION 2026 (100% offline zero-CDN, Century Gothic default) -->
   <!-- Стили дизайн-системы STORM SOFT -->
-  <link rel="stylesheet" href="/styles/storm-hyper-velvet.css?v=1.9.2">
-  <link rel="stylesheet" href="/styles/storm-theme.css?v=1.9.2">
-  <link rel="stylesheet" href="/styles/components.css?v=1.9.2">
-  <link rel="stylesheet" href="/styles/main.css?v=1.9.2">
-  <link rel="stylesheet" href="/styles/storm-hyperion-2026.css?v=1.9.2">
-  <link rel="stylesheet" href="/styles/tv-mode.css?v=1.9.2" id="storm-tv-mode-css" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="/styles/storm-hyper-velvet.css?v=1.9.3">
+  <link rel="stylesheet" href="/styles/storm-theme.css?v=1.9.3">
+  <link rel="stylesheet" href="/styles/components.css?v=1.9.3">
+  <link rel="stylesheet" href="/styles/main.css?v=1.9.3">
+  <link rel="stylesheet" href="/styles/storm-hyperion-2026.css?v=1.9.3">
+  <link rel="stylesheet" href="/styles/tv-mode.css?v=1.9.3" id="storm-tv-mode-css" media="print" onload="this.media='all'">
   <script>try{if(localStorage.getItem('storm_tv_mode')==='true')document.getElementById('storm-tv-mode-css').media='all';}catch(_){}</script>
-  <noscript><link rel="stylesheet" href="/styles/tv-mode.css?v=1.9.2"></noscript>
+  <noscript><link rel="stylesheet" href="/styles/tv-mode.css?v=1.9.3"></noscript>
 </head>
 <body data-active-tab="home">
+  <script>try{if(window.__STORM_INIT_BODY_CLASS__){document.body.classList.add(window.__STORM_INIT_BODY_CLASS__);}}catch(_){}</script>
 
   <!-- Закрепленная зона: Шапка, Вкладки и Фильтры (Sticky Header Container) -->
   <div class="storm-sticky-header-container" id="storm-sticky-header-container">
@@ -312,8 +401,9 @@
   <div class="storm-toolbar">
     <div class="storm-toolbar-left">
       <!-- Кнопка быстрого сворачивания фильтров (Smart TV и компактный вид) -->
-      <button type="button" class="storm-btn storm-btn-secondary storm-filters-toggle-btn" id="storm-filters-toggle-btn" title="Свернуть или развернуть фильтры" aria-label="Свернуть или развернуть фильтры">
+      <button type="button" class="storm-btn storm-btn-secondary storm-filters-toggle-btn" id="storm-filters-toggle-btn" title="Свернуть или развернуть фильтры" aria-label="Свернуть или развернуть фильтры" aria-expanded="true">
         <span id="storm-filters-toggle-label">Свернуть фильтры</span>
+        <span class="filter-count-badge" id="filters-toggle-count" style="display: none;">0</span>
         <span class="storm-toggle-icon">▲</span>
       </button>
 
@@ -1247,7 +1337,7 @@
           <div class="profile-settings-card" style="margin-top: 12px; flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
             <div>
               <div style="font-weight: 700; font-size: 13px;">Обновления и релизы</div>
-              <div style="font-size: 11px; color: var(--text-muted);" id="profile-app-version-label">STORM MULTIMEDIA 1.9.2 - Официальный релиз</div>
+              <div style="font-size: 11px; color: var(--text-muted);" id="profile-app-version-label">STORM MULTIMEDIA 1.9.3 - Официальный релиз</div>
               <div style="font-size: 10.5px; margin-top: 4px; display: flex; gap: 10px; align-items: center;">
                 <a href="https://stormgamesworld.ru/programs?repo=STORM_MULTIMEDIA" target="_blank" rel="noopener" style="color: var(--accent); text-decoration: none; font-weight: 600;">🌐 STORM GAMES WORLD GIT</a>
                 <span style="color: var(--text-muted); opacity: 0.5;">-</span>
@@ -1633,7 +1723,7 @@
     </aside>
   </div>
 
-  <!-- Единый компактный 5-вкладочный центр настроек STORM MULTIMEDIA 1.9.2 -->
+  <!-- Единый компактный 5-вкладочный центр настроек STORM MULTIMEDIA 1.9.3 -->
   <div class="storm-modal-backdrop" id="storm-unified-settings-modal">
     <div class="storm-modal storm-settings-center-dialog">
       <div class="storm-modal-header storm-settings-center-header">
@@ -2014,7 +2104,7 @@
                 <div class="storm-settings-row-info"><strong data-i18n="uset_server">Сервер</strong><small id="uset-server-status-label">stormmultimedia.ru</small></div>
               </div>
               <div class="storm-settings-card-row">
-                <div class="storm-settings-row-info"><strong data-i18n="uset_version">Версия</strong><small id="uset-app-version-label">1.9.2</small></div>
+                <div class="storm-settings-row-info"><strong data-i18n="uset_version">Версия</strong><small id="uset-app-version-label">1.9.3</small></div>
                 <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="uset-check-updates-btn" data-i18n="uset_btn_updates" aria-label="Проверить обновления">Обновления</button>
               </div>
               <div class="storm-settings-card-row">
@@ -2331,7 +2421,7 @@
   </div>
 
   <!-- Модуль приложения -->
-  <script type="module" src="/js/app.js?v=1.9.2"></script>
+  <script type="module" src="/js/app.js?v=1.9.3"></script>
 
   <!-- Интеллектуальный сторожевой таймер (Watchdog): резервное восстановление при обрыве мобильной сети -->
   <script>
@@ -2364,7 +2454,7 @@
           } else {
             var s = document.createElement('script');
             s.type = 'module';
-            s.src = '/js/app.js?v=1.9.2&retry=' + Date.now();
+            s.src = '/js/app.js?v=1.9.3&retry=' + Date.now();
             document.body.appendChild(s);
           }
         }
@@ -2406,7 +2496,7 @@
     </div>
   </div>
 
-  <script defer src="/js/storm-uniform-icon-grid.js?v=1.9.2"></script>
-  <script defer src="/js/storm-hyperion-2026.js?v=1.9.2"></script>
+  <script defer src="/js/storm-uniform-icon-grid.js?v=1.9.3"></script>
+  <script defer src="/js/storm-hyperion-2026.js?v=1.9.3"></script>
 </body>
 </html>

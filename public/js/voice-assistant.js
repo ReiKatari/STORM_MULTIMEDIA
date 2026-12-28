@@ -4,8 +4,8 @@
    уровня сигнала (VU-Meter), потоковое и серверное распознавание речи 16 кГц
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.2';
-import { trackClientAction } from './achievements.js?v=1.9.2';
+import { showToast } from './auth.js?v=1.9.3';
+import { trackClientAction } from './achievements.js?v=1.9.3';
 
 let recognition = null;
 let isListening = false;
@@ -32,6 +32,74 @@ let sessionStartTime = 0;
 let webSpeechGotResult = false;
 let nativeListenAbort = null;
 let finalizeInProgress = false;
+let androidVoiceTimeoutId = null;
+let androidVoiceListenerBound = false;
+
+function getAndroidVoiceBridge() {
+  if (typeof window === 'undefined') return null;
+  const bridge = window.StormAndroidBridge || window.StormNativeApp || window.StormAndroid || null;
+  return bridge && typeof bridge.startVoiceSearch === 'function' ? bridge : null;
+}
+
+function handleAndroidVoiceResultEvent(event) {
+  if (androidVoiceTimeoutId) {
+    clearTimeout(androidVoiceTimeoutId);
+    androidVoiceTimeoutId = null;
+  }
+
+  const detail = event?.detail;
+  let rawTranscript = '';
+  let errorMsg = '';
+
+  if (typeof detail === 'string') {
+    rawTranscript = detail.trim();
+  } else if (detail && typeof detail === 'object') {
+    rawTranscript = String(
+      detail.transcript ||
+      detail.text ||
+      detail.query ||
+      (Array.isArray(detail.results) ? detail.results[0] : '') ||
+      ''
+    ).trim();
+    if (detail.error) errorMsg = String(detail.error);
+  }
+
+  isListening = false;
+  finalizeInProgress = false;
+  updateMicButtonState(false);
+
+  if (!rawTranscript) {
+    setVoiceHudText('', false);
+    if (errorMsg && errorMsg !== 'cancelled' && errorMsg !== 'canceled') {
+      showToast(`Голосовой пульт: ${errorMsg}`, 'warning');
+    }
+    return;
+  }
+
+  const clean = cleanVoiceTranscript(rawTranscript) || rawTranscript;
+  const searchInput = document.getElementById('global-search-input');
+  if (searchInput && clean) {
+    searchInput.value = clean;
+  }
+  setVoiceHudText(`«${clean}»`, true, true);
+  setTimeout(() => setVoiceHudText('', false), 850);
+
+  if (onSearchCallback || onTabSwitchCallback || onThemeSwitchCallback || onRandomMediaCallback) {
+    processVoiceCommand(rawTranscript);
+  } else if (searchInput && clean) {
+    showToast(`Голосовой поиск: «${clean}»`, 'success');
+    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+    searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  }
+}
+
+function ensureAndroidVoiceResultListener() {
+  if (androidVoiceListenerBound || typeof window === 'undefined') return;
+  androidVoiceListenerBound = true;
+  window.addEventListener('storm:android-voice-result', handleAndroidVoiceResultEvent);
+}
+
+ensureAndroidVoiceResultListener();
 
 const LOCAL_BRIDGE_ORIGINS = (() => {
   const list = [''];
@@ -305,6 +373,13 @@ export function initVoiceAssistant({ onSearch, onTabSwitch, onThemeSwitch, onRan
   onThemeSwitchCallback = onThemeSwitch;
   onRandomMediaCallback = onRandomMedia;
 
+  ensureAndroidVoiceResultListener();
+
+  // На Android TV с нативным BT Voice Remote (StormAndroidBridge.startVoiceSearch) используем системный RecognizerIntent
+  if (getAndroidVoiceBridge()) {
+    return true;
+  }
+
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (SpeechRecognition) {
     recognition = new SpeechRecognition();
@@ -396,6 +471,10 @@ function cleanupWebAudioCapture() {
 export function stopAllVoiceListening(hideHud = true) {
   isListening = false;
   finalizeInProgress = false;
+  if (androidVoiceTimeoutId) {
+    clearTimeout(androidVoiceTimeoutId);
+    androidVoiceTimeoutId = null;
+  }
   updateMicButtonState(false);
   try { if (recognition) recognition.abort(); } catch (_) {}
   if (nativeListenAbort) {
@@ -596,6 +675,37 @@ async function startVoiceListeningSession() {
   webSpeechGotResult = false;
   lastDispatchedQuery = '';
   updateMicButtonState(true);
+
+  // Android TV BT Voice Remote (Kickpi KP1 / Google Certified ATV): нативный RecognizerIntent вместо WebView SpeechRecognition / winmm:0
+  const androidVoiceBridge = getAndroidVoiceBridge();
+  if (androidVoiceBridge) {
+    ensureAndroidVoiceResultListener();
+    setVoiceHudText('Говорите в микрофон ТВ-пульта...', true, false);
+    if (androidVoiceTimeoutId) clearTimeout(androidVoiceTimeoutId);
+    androidVoiceTimeoutId = setTimeout(() => {
+      androidVoiceTimeoutId = null;
+      if (isListening) {
+        isListening = false;
+        updateMicButtonState(false);
+        setVoiceHudText('', false);
+      }
+    }, 15000);
+    try {
+      androidVoiceBridge.startVoiceSearch();
+      return;
+    } catch (err) {
+      if (androidVoiceTimeoutId) {
+        clearTimeout(androidVoiceTimeoutId);
+        androidVoiceTimeoutId = null;
+      }
+      isListening = false;
+      updateMicButtonState(false);
+      setVoiceHudText('', false);
+      showToast('Не удалось запустить голосовой поиск Android TV', 'warning');
+      return;
+    }
+  }
+
   setVoiceHudText('Слушаю... Назовите фильм, сериал или аниме', true, false);
 
   await enumerateAllAvailableMicrophones(true);

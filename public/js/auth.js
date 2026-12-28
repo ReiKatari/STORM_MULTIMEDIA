@@ -2,7 +2,7 @@
    STORM MULTIMEDIA - МОДУЛЬ АУТЕНТИФИКАЦИИ И ПРОФИЛЯ ПОЛЬЗОВАТЕЛЯ
    ========================================================================== */
 
-import { t, formatDate } from './i18n.js?v=1.9.2';
+import { t, formatDate } from './i18n.js?v=1.9.3';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -569,8 +569,7 @@ export async function startTvDeviceCodeSession() {
   if (typeof window !== 'undefined') { window.updateMobileDrawerUser?.(); window.syncUnifiedSettingsUI?.(); }
           notifyAuthChanged();
           showToast(`✅ Успешный вход на ТВ (${currentUser.username})!`, 'success');
-          const authModal = document.getElementById('auth-modal');
-          if (authModal) authModal.classList.remove('is-open');
+          closeAuthModal();
         } else if (pollData.status === 'expired') {
           stopTvDeviceCodeSession();
           if (statusEl) statusEl.textContent = '⚠️ Срок действия кода истёк. Запросите новый код.';
@@ -1063,9 +1062,72 @@ function updateProfileRankUI(st = {}) {
   }
 }
 
+let lastActiveBeforeProfileModal = null;
+let lastActiveBeforeAuthModal = null;
+
+export function closeProfileModal(options = {}) {
+  if (typeof window !== 'undefined' && typeof window.unregisterEscapeHandler === 'function') {
+    window.unregisterEscapeHandler('profile-modal');
+  }
+  const modal = document.getElementById('profile-modal');
+  if (modal) modal.classList.remove('is-open');
+  if (!document.querySelector('.storm-modal-backdrop.is-open')) {
+    document.body.classList.remove('modal-open');
+  }
+  const target = lastActiveBeforeProfileModal;
+  lastActiveBeforeProfileModal = null;
+  if (!options.skipFocusRestore && target && target.isConnected && typeof target.focus === 'function') {
+    try { target.focus({ preventScroll: true }); } catch (_) {}
+  }
+}
+
+export function closeAuthModal(options = {}) {
+  if (typeof window !== 'undefined' && typeof window.unregisterEscapeHandler === 'function') {
+    window.unregisterEscapeHandler('auth-modal');
+  }
+  stopTvDeviceCodeSession();
+  const modal = document.getElementById('auth-modal');
+  if (modal) modal.classList.remove('is-open');
+  if (!document.querySelector('.storm-modal-backdrop.is-open')) {
+    document.body.classList.remove('modal-open');
+  }
+  const target = lastActiveBeforeAuthModal;
+  lastActiveBeforeAuthModal = null;
+  if (!options.skipFocusRestore && target && target.isConnected && typeof target.focus === 'function') {
+    try { target.focus({ preventScroll: true }); } catch (_) {}
+  }
+}
+
+export function registerAuthModalOpen(triggerEl = null) {
+  const modal = document.getElementById('auth-modal');
+  if (!modal) return;
+  if (!modal.classList.contains('is-open')) {
+    lastActiveBeforeAuthModal = (triggerEl instanceof HTMLElement)
+      ? triggerEl
+      : (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  }
+  modal.classList.add('is-open');
+  if (typeof window !== 'undefined' && typeof window.registerEscapeHandler === 'function') {
+    window.registerEscapeHandler('auth-modal', () => {
+      const m = document.getElementById('auth-modal');
+      if (!m || !m.classList.contains('is-open')) return false;
+      closeAuthModal();
+      return true;
+    });
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.closeProfileModal = closeProfileModal;
+  window.closeAuthModal = closeAuthModal;
+}
+
 export function openProfileModal() {
   const modal = document.getElementById('profile-modal');
   if (!modal) return;
+  if (!modal.classList.contains('is-open') && document.activeElement instanceof HTMLElement) {
+    lastActiveBeforeProfileModal = document.activeElement;
+  }
 
   const savedGuestAvatar = localStorage.getItem('storm_guest_avatar') || '';
   const currentAvatar = (currentUser && currentUser.avatar)
@@ -1149,18 +1211,18 @@ export function openProfileModal() {
   if (profileLangSelect) {
     profileLangSelect.value = localStorage.getItem('storm_lang') || 'ru';
     profileLangSelect.onchange = (e) => {
-      import('./i18n.js?v=1.9.2').then(m => m.setLanguage(e.target.value));
+      import('./i18n.js?v=1.9.3').then(m => m.setLanguage(e.target.value));
       showToast('🌐 Язык интерфейса обновлён', 'info');
     };
   }
 
   // Синхронизируем счётчик достижений на вкладке сразу при открытии профиля
-  import('./achievements.js?v=1.9.2').then(achMod => {
+  import('./achievements.js?v=1.9.3').then(achMod => {
     achMod.autoSyncAchievementsFromState?.();
   }).catch(() => {});
 
   // Тема оформления, акцент, шрифт и масштаб в настройках профиля
-  import('./theme.js?v=1.9.2').then(themeMod => {
+  import('./theme.js?v=1.9.3').then(themeMod => {
     const currentTheme = themeMod.getTheme ? themeMod.getTheme() : (localStorage.getItem('storm_theme') || 'midnight');
     const currentAccent = themeMod.getAccent ? themeMod.getAccent() : (localStorage.getItem('storm_accent') || 'default');
     const currentFont = themeMod.getFont ? themeMod.getFont() : (localStorage.getItem('storm_font') || 'Century Gothic');
@@ -1224,7 +1286,7 @@ export function openProfileModal() {
       const val = e.target.value || 'lift_adfree';
       localStorage.setItem('storm_default_player', val);
       localStorage.setItem('storm_default_player_v42_migrated', '1');
-      import('./player.js?v=1.9.2').then(m => {
+      import('./player.js?v=1.9.3').then(m => {
         if (m.setPreferredDefaultPlayerId) m.setPreferredDefaultPlayerId(val);
       }).catch(() => {});
       const selectedOptionText = defaultPlayerSelect.options[defaultPlayerSelect.selectedIndex]?.text || val;
@@ -1238,10 +1300,10 @@ export function openProfileModal() {
     adblockToggle.onchange = (e) => {
       const enabled = e.target.checked;
       localStorage.setItem('storm_adblock_enabled', enabled ? 'true' : 'false');
-      import('./player.js?v=1.9.2').then(m => {
+      import('./player.js?v=1.9.3').then(m => {
         if (m.setAdblockEnabled) m.setAdblockEnabled(enabled);
       }).catch(() => {});
-      import('./ad-shield.js?v=1.9.2').then(m => {
+      import('./ad-shield.js?v=1.9.3').then(m => {
         if (m.setAdShieldEnabled) m.setAdShieldEnabled(enabled);
       }).catch(() => {});
       showToast(enabled ? '🛡️ Защита от рекламы AdShield включена' : '⚪ Блокировка рекламы отключена', 'info');
@@ -1265,7 +1327,7 @@ export function openProfileModal() {
         parsed.watermarkMaskEnabled = enabled;
         localStorage.setItem('storm_cleanview_settings', JSON.stringify(parsed));
       } catch (_) {}
-      import('./ad-shield.js?v=1.9.2').then(m => {
+      import('./ad-shield.js?v=1.9.3').then(m => {
         if (m.setCleanViewMaskEnabled) m.setCleanViewMaskEnabled(enabled);
       }).catch(() => {});
       showToast(enabled ? '✂️ Маскирование водяных знаков CleanView включено' : '⚪ Маска водяных знаков выключена', 'info');
@@ -1278,7 +1340,7 @@ export function openProfileModal() {
     autoskipToggle.onchange = (e) => {
       const enabled = e.target.checked;
       localStorage.setItem('storm_autoskip_intro', enabled ? 'true' : 'false');
-      import('./smart-skip.js?v=1.9.2').then(m => {
+      import('./smart-skip.js?v=1.9.3').then(m => {
         if (m.setAutoSkipIntroEnabled) m.setAutoSkipIntroEnabled(enabled);
       }).catch(() => {});
       showToast(enabled ? '⏩ Автопропуск заставок и титров включен' : '⚪ Автопропуск заставок выключен', 'info');
@@ -1291,7 +1353,7 @@ export function openProfileModal() {
     autonextToggle.onchange = (e) => {
       const enabled = e.target.checked;
       localStorage.setItem('storm_autonext_enabled', enabled ? 'true' : 'false');
-      import('./player.js?v=1.9.2').then(m => {
+      import('./player.js?v=1.9.3').then(m => {
         if (m.setAutoNextEnabled) m.setAutoNextEnabled(enabled);
       }).catch(() => {});
       showToast(enabled ? '⏭ Автопереключение серий и резервный плеер включены' : '⚪ Автопереключение серий выключено', 'info');
@@ -1309,11 +1371,11 @@ export function openProfileModal() {
         ambiAura.classList.toggle('active', enabled);
         ambiAura.style.opacity = enabled ? '0.85' : '0';
       }
-      import('./player.js?v=1.9.2').then(m => {
+      import('./player.js?v=1.9.3').then(m => {
         if (m.setAmbilightEnabled) m.setAmbilightEnabled(enabled);
       }).catch(() => {});
       if (enabled) {
-        import('./achievements.js?v=1.9.2').then(m => m.trackClientAction?.('use_ambilight')).catch(() => {});
+        import('./achievements.js?v=1.9.3').then(m => m.trackClientAction?.('use_ambilight')).catch(() => {});
       }
       showToast(enabled ? '✨ Подсветка Ambilight включена' : '⚪ Подсветка Ambilight выключена', 'info');
     };
@@ -1369,12 +1431,11 @@ export function openProfileModal() {
   if (regSwitchBtn) {
     regSwitchBtn.textContent = currentUser ? '✨ Новый аккаунт / Сменить профиль' : '✨ Создать аккаунт (Регистрация)';
     regSwitchBtn.onclick = () => {
-      modal.classList.remove('is-open');
+      closeProfileModal({ skipFocusRestore: true });
       if (typeof window.openStormAuthModal === 'function') {
         window.openStormAuthModal('register');
       } else {
-        const authModal = document.getElementById('auth-modal');
-        if (authModal) authModal.classList.add('is-open');
+        registerAuthModalOpen();
         document.getElementById('switch-to-register')?.click();
       }
     };
@@ -1385,18 +1446,17 @@ export function openProfileModal() {
       logoutBtn.className = 'storm-btn storm-btn-danger';
       logoutBtn.onclick = async () => {
         await logout();
-        modal.classList.remove('is-open');
+        closeProfileModal();
       };
     } else {
       logoutBtn.textContent = 'Войти в аккаунт';
       logoutBtn.className = 'storm-btn storm-btn-primary';
       logoutBtn.onclick = () => {
-        modal.classList.remove('is-open');
+        closeProfileModal({ skipFocusRestore: true });
         if (typeof window.openStormAuthModal === 'function') {
           window.openStormAuthModal('login');
         } else {
-          const authModal = document.getElementById('auth-modal');
-          if (authModal) authModal.classList.add('is-open');
+          registerAuthModalOpen();
         }
       };
     }
@@ -1405,11 +1465,11 @@ export function openProfileModal() {
   const addAccBtn = document.getElementById('profile-add-account-btn');
   if (addAccBtn) {
     addAccBtn.onclick = () => {
-      modal.classList.remove('is-open');
+      closeProfileModal({ skipFocusRestore: true });
       if (typeof window.openStormAuthModal === 'function') {
         window.openStormAuthModal('login');
       } else {
-        document.getElementById('auth-modal')?.classList.add('is-open');
+        registerAuthModalOpen();
       }
     };
   }
@@ -1426,6 +1486,14 @@ export function openProfileModal() {
   switchProfileTab('overview');
 
   modal.classList.add('is-open');
+  if (typeof window !== 'undefined' && typeof window.registerEscapeHandler === 'function') {
+    window.registerEscapeHandler('profile-modal', () => {
+      const m = document.getElementById('profile-modal');
+      if (!m || !m.classList.contains('is-open')) return false;
+      closeProfileModal();
+      return true;
+    });
+  }
 }
 
 function renderAvatarPresets(selectedUrl) {
@@ -1540,7 +1608,7 @@ export function switchProfileTab(tabName) {
   if (achievements) {
     achievements.style.display = tabName === 'achievements' ? 'block' : 'none';
     if (tabName === 'achievements') {
-      import('./achievements.js?v=1.9.2').then(m => m.renderProfileAchievements(achievements));
+      import('./achievements.js?v=1.9.3').then(m => m.renderProfileAchievements(achievements));
     }
   }
 }
@@ -1568,8 +1636,7 @@ export function initProfileHandlers() {
   document.querySelectorAll('.profile-interactive-stat-card[data-stat-target]').forEach(card => {
     card.addEventListener('click', () => {
       const target = card.getAttribute('data-stat-target');
-      const modal = document.getElementById('profile-modal');
-      if (modal) modal.classList.remove('is-open');
+      closeProfileModal({ skipFocusRestore: true });
 
       if (target === 'continue') {
         if (typeof window.switchTab === 'function') window.switchTab('continue');
@@ -1587,8 +1654,7 @@ export function initProfileHandlers() {
     const btn = document.getElementById(btnId);
     if (!btn) return;
     btn.addEventListener('click', () => {
-      const modal = document.getElementById('profile-modal');
-      if (modal) modal.classList.remove('is-open');
+      closeProfileModal({ skipFocusRestore: true });
       const targetBtn = document.getElementById(headerBtnId);
       if (targetBtn) targetBtn.click();
     });
@@ -1625,7 +1691,7 @@ export function initProfileHandlers() {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 2000);
-        import('./achievements.js?v=1.9.2').then(m => m.trackClientAction?.('sync_data')).catch(() => {});
+        import('./achievements.js?v=1.9.3').then(m => m.trackClientAction?.('sync_data')).catch(() => {});
         showToast('📥 Резервная копия базы успешно сохранена!', 'success');
       } catch (err) {
         showToast('Ошибка экспорта базы: ' + err.message, 'error');
@@ -2266,7 +2332,11 @@ function getProfileQuickStats(p) {
 export function openProfileSwitcherModal() {
   if (!isRealAuthenticatedAccount()) {
     showToast('Войдите в аккаунт для настройки семейных профилей', 'info');
-    document.getElementById('auth-modal')?.classList.add('is-open');
+    if (typeof window.openStormAuthModal === 'function') {
+      window.openStormAuthModal('login');
+    } else {
+      registerAuthModalOpen();
+    }
     return;
   }
   let modal = document.getElementById('family-profiles-modal');
@@ -3444,7 +3514,7 @@ export function renderSavedAccountsLists() {
           btn.textContent = '⏳...';
           try {
             await switchSavedAccount(uid);
-            document.getElementById('auth-modal')?.classList.remove('is-open');
+            closeAuthModal();
           } catch (err) {
             showToast(err.message, 'error');
             btn.disabled = false;
