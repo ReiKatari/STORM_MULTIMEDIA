@@ -777,8 +777,8 @@ html[data-hyp-struct="s5"] body {
   padding-bottom: 68px;
 }
 
-/* Mobile <= 900px: hide desktop sidebar & show 3x2 / 1x6 responsive HYPERION nav grid when bottom dock active */
-@media (max-width: 900px) {
+/* Mobile <= 900px or landscape smartphones: hide desktop sidebar */
+@media (max-width: 900px), (max-height: 500px) and (max-width: 960px) and (pointer: coarse) {
   .sidebar,
   .sidebar-resizer {
     display: none !important;
