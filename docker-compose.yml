@@ -17,18 +17,29 @@ services:
       - storm_multimedia_node_modules:/app/node_modules
     ports:
       - "3900:3900"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     env_file:
       - .env
     environment:
       - PORT=${PORT:-3900}
       - NODE_ENV=production
-      - DB_HOST=${DB_HOST:-127.0.0.1}
+      # Non-loopback default for host MariaDB inside Docker bridge network (override via .env)
+      - DB_HOST=${DB_HOST:-host.docker.internal}
       - DB_HOST_FALLBACK=${DB_HOST_FALLBACK:-}
       - DB_PORT=${DB_PORT:-3306}
       - DB_USER=${DB_USER:-root}
       - DB_PASS=${DB_PASS:-}
       - DB_NAME=${DB_NAME:-stormmultimedia}
-    command: sh -c "(apk info -e libc6-compat >/dev/null 2>&1 || apk add --no-cache libc6-compat || true) && (([ -f node_modules/.deps-ready ] && [ -d node_modules/express ] && [ -d node_modules/mysql2 ] && [ -d node_modules/sharp ]) || (npm install --omit=dev && touch node_modules/.deps-ready) || true) && exec node server.js"
+    command: >-
+      sh -c '(apk info -e libc6-compat su-exec >/dev/null 2>&1 || apk add --no-cache libc6-compat su-exec || true);
+      LOCK_FILE=package.json;
+      [ -f package-lock.json ] && LOCK_FILE=package-lock.json;
+      LOCK_HASH="$$(sha256sum "$$LOCK_FILE" 2>/dev/null | cut -d" " -f1)";
+      [ -z "$$LOCK_HASH" ] && LOCK_HASH=none;
+      (([ -f node_modules/.deps-ready ] && [ "$$(cat node_modules/.deps-ready 2>/dev/null)" = "$$LOCK_HASH" ] && [ -d node_modules/express ] && [ -d node_modules/mysql2 ] && [ -d node_modules/sharp ]) || (npm install --omit=dev && printf "%s\n" "$$LOCK_HASH" > node_modules/.deps-ready) || true);
+      chown -R "$${PUID:-1000}:$${PGID:-1000}" /app/node_modules /app/data 2>/dev/null || true;
+      exec su-exec "$${PUID:-1000}:$${PGID:-1000}" node server.js'
     healthcheck:
       test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3900/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
       interval: 30s

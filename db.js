@@ -299,11 +299,15 @@ try { db.exec('ALTER TABLE custom_lists ADD COLUMN share_uuid TEXT;'); } catch {
 try { db.exec('ALTER TABLE custom_lists ADD COLUMN cover_url TEXT;'); } catch {}
 try { db.exec('ALTER TABLE custom_lists ADD COLUMN sort_order INTEGER DEFAULT 0;'); } catch {}
 try { db.exec('ALTER TABLE custom_list_items ADD COLUMN sort_order INTEGER DEFAULT 0;'); } catch {}
+try { db.exec('ALTER TABLE media_cache ADD COLUMN updated_at INTEGER;'); } catch {}
 try {
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_history_lookup ON watch_history(user_id, media_id, updated_at DESC);
     CREATE INDEX IF NOT EXISTS idx_bookmarks_lookup ON bookmarks(user_id, media_id, source);
     CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id, expires_at);
+    CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at);
+    CREATE INDEX IF NOT EXISTS idx_media_cache_expires ON media_cache(expires_at);
+    CREATE INDEX IF NOT EXISTS idx_custom_lists_share_uuid ON custom_lists(share_uuid);
 
     CREATE TABLE IF NOT EXISTS mariadb_sync_queue (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -331,6 +335,8 @@ try {
       UNIQUE(user_id, media_id, source),
       FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
     );
+
+    CREATE INDEX IF NOT EXISTS idx_release_subs_user_state ON release_subscriptions(user_id, last_notified_state);
   `);
 } catch {}
 
@@ -939,17 +945,25 @@ export function mergeGuestDataIntoUser(userId, guestData) {
       try {
         const mId = String(cw.media_id || cw.id || '');
         const src = String(cw.source || 'catalog');
+        const seasonNum = Math.max(1, Number(cw.season || 1));
+        const episodeNum = Math.max(1, Number(cw.episode || 1));
         const tSec = Math.max(600, Number(cw.time_seconds || cw.progress_seconds || cw.currentTime || 600));
+        const rSec = Math.max(600, Number(cw.real_watched_seconds || tSec));
         const dSec = Math.max(tSec + 60, Number(cw.duration_seconds || cw.duration || 5400));
+        const pct = Math.min(99, Math.round((tSec / dSec) * 1000) / 10);
+        const nowTs = Date.now();
         db.prepare(`
-          INSERT INTO watch_history (user_id, media_id, source, title, poster_url, media_type, season, episode, time_seconds, duration_seconds, updated_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-          ON CONFLICT(user_id, media_id, source) DO UPDATE SET
+          INSERT INTO watch_history (
+            user_id, media_id, source, title, poster_url, media_type, season, episode,
+            time_seconds, real_watched_seconds, duration_seconds, progress_percent, updated_at
+          )
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(user_id, media_id, source, season, episode) DO UPDATE SET
             time_seconds = MAX(watch_history.time_seconds, excluded.time_seconds),
+            real_watched_seconds = MAX(COALESCE(watch_history.real_watched_seconds, 0), excluded.real_watched_seconds),
             duration_seconds = MAX(watch_history.duration_seconds, excluded.duration_seconds),
-            season = excluded.season,
-            episode = excluded.episode,
-            updated_at = CURRENT_TIMESTAMP
+            progress_percent = MAX(COALESCE(watch_history.progress_percent, 0), excluded.progress_percent),
+            updated_at = excluded.updated_at
         `).run(
           userId,
           mId,
@@ -957,10 +971,13 @@ export function mergeGuestDataIntoUser(userId, guestData) {
           cw.title || 'Без названия',
           cw.poster_url || cw.poster || '',
           cw.media_type || cw.type || 'movie',
-          Number(cw.season || 1),
-          Number(cw.episode || 1),
+          seasonNum,
+          episodeNum,
           tSec,
-          dSec
+          rSec,
+          dSec,
+          pct,
+          nowTs
         );
       } catch (_) {}
     }
@@ -2223,16 +2240,45 @@ export function getCache(source, cacheKey) {
   }
 }
 
+export function getCacheStaleOk(source, cacheKey) {
+  const row = db.prepare('SELECT data_json, expires_at, updated_at FROM media_cache WHERE source = ? AND cache_key = ?').get(source, cacheKey);
+  if (!row) return null;
+  let value;
+  try {
+    value = JSON.parse(row.data_json);
+  } catch {
+    return null;
+  }
+  const now = Date.now();
+  const expiresAt = Number(row.expires_at) || 0;
+  const isStale = expiresAt < now;
+  let updatedAt = Number(row.updated_at) || 0;
+  if (!updatedAt && value && typeof value === 'object' && Number.isFinite(Number(value.updatedAt))) {
+    updatedAt = Number(value.updatedAt);
+  }
+  if (!updatedAt) {
+    updatedAt = expiresAt;
+  }
+  return {
+    value,
+    isStale,
+    updatedAt,
+    expiresAt
+  };
+}
+
 export function setCache(source, cacheKey, data, ttlSeconds = 1800) {
-  const expiresAt = Date.now() + (ttlSeconds * 1000);
+  const now = Date.now();
+  const expiresAt = now + (ttlSeconds * 1000);
   const dataJson = JSON.stringify(data);
   db.prepare(`
-    INSERT INTO media_cache (source, cache_key, data_json, expires_at)
-    VALUES (?, ?, ?, ?)
+    INSERT INTO media_cache (source, cache_key, data_json, expires_at, updated_at)
+    VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(source, cache_key) DO UPDATE SET
       data_json = excluded.data_json,
-      expires_at = excluded.expires_at
-  `).run(source, cacheKey, dataJson, expiresAt);
+      expires_at = excluded.expires_at,
+      updated_at = excluded.updated_at
+  `).run(source, cacheKey, dataJson, expiresAt, now);
   mariaSaveCache(source, cacheKey, dataJson, expiresAt);
 }
 
@@ -2241,6 +2287,43 @@ export function deleteCache(source, cacheKey) {
     db.prepare('DELETE FROM media_cache WHERE source = ? AND cache_key = ?').run(source, cacheKey);
     mariaDeleteCache(source, cacheKey);
   } catch (e) {}
+}
+
+export function purgeExpiredCacheRows({ preserveCategories = ['schedule'], maxStaleAgeMs = 7 * 86400000 } = {}) {
+  const now = Date.now();
+  const safeMaxStale = Math.max(0, Number(maxStaleAgeMs) || 0);
+  const preserved = Array.isArray(preserveCategories)
+    ? preserveCategories.map(c => String(c || '').trim()).filter(Boolean)
+    : [];
+  let deletedStandard = 0;
+  let deletedPreserved = 0;
+
+  try {
+    if (preserved.length > 0) {
+      const placeholders = preserved.map(() => '?').join(',');
+      const resStd = db.prepare(
+        `DELETE FROM media_cache WHERE expires_at < ? AND source NOT IN (${placeholders})`
+      ).run(now, ...preserved);
+      deletedStandard = Number(resStd?.changes || 0);
+
+      const staleCutoff = now - safeMaxStale;
+      const resPres = db.prepare(
+        `DELETE FROM media_cache WHERE expires_at < ? AND source IN (${placeholders})`
+      ).run(staleCutoff, ...preserved);
+      deletedPreserved = Number(resPres?.changes || 0);
+    } else {
+      const resAll = db.prepare('DELETE FROM media_cache WHERE expires_at < ?').run(now);
+      deletedStandard = Number(resAll?.changes || 0);
+    }
+  } catch (err) {
+    console.warn('[STORM DB] purgeExpiredCacheRows notice:', err.message);
+  }
+
+  return {
+    deleted: deletedStandard + deletedPreserved,
+    deletedStandard,
+    deletedPreserved
+  };
 }
 
 // ==========================================
@@ -3033,13 +3116,15 @@ export function cleanupDuplicateDatabaseRecords() {
       db.prepare(`DELETE FROM bookmarks WHERE id IN (${bookmarksToDelete.join(',')})`).run();
     }
 
-    // 2. Очистка дубликатов в таблице watch_history
-    const allHistory = db.prepare('SELECT id, user_id, title, updated_at, progress_percent FROM watch_history ORDER BY updated_at DESC').all();
+    // 2. Очистка дубликатов в таблице watch_history (с сохранением разных сезонов и серий)
+    const allHistory = db.prepare('SELECT id, user_id, title, season, episode, updated_at, progress_percent FROM watch_history ORDER BY updated_at DESC').all();
     const seenUserHistory = new Map();
     const historyToDelete = [];
 
     for (const h of allHistory) {
-      const key = `${h.user_id}:::${normalizeMediaKey(h.title)}`;
+      const seasonNum = Number(h.season) || 1;
+      const episodeNum = Number(h.episode) || 1;
+      const key = `${h.user_id}:::${normalizeMediaKey(h.title)}:::s${seasonNum}e${episodeNum}`;
       if (seenUserHistory.has(key)) {
         historyToDelete.push(h.id);
       } else {

@@ -928,8 +928,8 @@ export function resolveCanonicalYear(title = '', link = '', poster = '', dateStr
     }
   }
 
-  // 7. По умолчанию для свежего каталога в 2026 году
-  return '2026';
+  // 7. Если год неизвестен, не подставляем фиктивный текущий год
+  return '';
 }
 
 /**
@@ -1361,91 +1361,47 @@ export function isMediaUpcomingOrUnreleased(item) {
     return false;
   }
 
-  // 2. Явный вердикт серверного верификатора онлайн-потоков (Lift / FanFilm4K / Kodik): потока ещё нет
-  if (item.stream_verified === false) {
-    return true;
-  }
-
-  const yr = parseInt(item.year, 10) || parseInt(resolveCanonicalYear(item.title || '', '', '', '', item.year), 10) || 0;
   const now = new Date();
   const currentYear = now.getFullYear();
 
-  // 3. Будущий календарный год
+  const hasReleasedContent = Boolean(
+    Number(item.episodes_released || 0) > 0 ||
+    (Array.isArray(item.seasons) && item.seasons.length > 0) ||
+    (Array.isArray(item.episodes) && item.episodes.length > 0)
+  );
+
+  // 2. Будущий календарный год (строго > currentYear)
+  const yr = parseInt(item.year, 10) || parseInt(resolveCanonicalYear(item.title || '', '', '', '', item.year), 10) || 0;
   if (yr > currentYear) {
     return true;
   }
 
-  // 4. Проверка точной даты премьеры относительно текущего момента времени
+  // 3. Проверка точной даты премьеры строго в будущем (> today)
   const dateCandidates = [item.release_date, item.first_air_date, item.premiere, item.digital_release, item.world_premier].filter(Boolean);
-  let earliestParsedDate = null;
   for (const rawD of dateCandidates) {
     const d = parseDynamicReleaseDate(rawD, yr);
-    if (d) {
-      if (d > now) {
-        return true;
-      }
-      if (!earliestParsedDate || d < earliestParsedDate) {
-        earliestParsedDate = d;
-      }
-    }
-  }
-
-  // 5. Наличие подтверждённого реального онлайн-потока (Lift, FanFilm4K, AniLibria, VK, RuTube или вышедших серий)
-  const hasVerifiedDirectStream = Boolean(
-    item.stream_verified === true ||
-    (item.fanfilm_4k_url && !String(item.fanfilm_4k_url).includes('do=search')) ||
-    item.fanfilm_hd_url ||
-    item.lift_id ||
-    item.iframe_uri ||
-    item.vk_embed_url ||
-    (item.rutube_id && String(item.rutube_id).length > 15) ||
-    item.source === 'fanfilm4k' ||
-    item.source === 'lift' ||
-    item.source === 'anilibria' ||
-    Number(item.episodes_released || 0) > 0
-  );
-  if (hasVerifiedDirectStream) {
-    return false;
-  }
-
-  // 6. Если карточка уже явно помечена как ожидаемая (или качество «Ожидается») - НЕ затираем датой кинопроката TMDB!
-  if (item.is_upcoming === true || item.isUpcoming === true) {
-    return true;
-  }
-  if (item.quality && /ожидается|скоро|анонс/i.test(String(item.quality))) {
-    return true;
-  }
-  if (item.premiere && /ожидается|скоро|анонс/i.test(String(item.premiere))) {
-    return true;
-  }
-
-  const statusLow = String(item.status || '').toLowerCase().trim();
-  if (statusLow && ['planned', 'in production', 'post production', 'rumored', 'upcoming', 'anons', 'анонс', 'not yet aired', 'unreleased'].includes(statusLow)) {
-    return true;
-  }
-
-  // 7. Аниме-релизы со статусом анонса и 0 вышедших эпизодов
-  if ((item.source === 'anixart' || item.source === 'shikimori') && Number(item.episodes_released || 0) === 0 && statusLow !== 'вышел' && statusLow !== 'released' && (yr >= currentYear || /анонс|anons/i.test(statusLow))) {
-    return true;
-  }
-
-  const rawId = String(item.id || item.tmdb_id || '').trim();
-  if (rawId.startsWith('tmdb_up_')) {
-    return true;
-  }
-
-  // 8. ВАЖНО: TMDB release_date - это дата фестивальной/кинотеатральной премьеры, а НЕ цифрового VOD-релиза!
-  // Свежие релизы TMDB (последние 120 дней кинопроката или без даты в текущем году), для которых ещё не подтверждён поток
-  // в Lift / FanFilm4K / Kodik, считаются ожидающими цифрового релиза («ОЖИДАЕТСЯ»), пока бэкенд не подтвердит поток.
-  if (item.source === 'tmdb' || rawId.startsWith('tmdb_') || item.provider_name) {
-    if (earliestParsedDate) {
-      const ageDays = (now.getTime() - earliestParsedDate.getTime()) / (86400 * 1000);
-      if (ageDays <= 120) {
-        return true;
-      }
-    } else if (yr >= currentYear) {
+    if (d && d > now) {
       return true;
     }
+  }
+
+  // 4. Явный статус невышедшего релиза - только если у релиза нет уже вышедших серий/сезонов
+  const statusLow = String(item.status || '').toLowerCase().trim();
+  const unreleasedStatuses = new Set([
+    'anons',
+    'анонс',
+    'planned',
+    'announced',
+    'in production',
+    'post production',
+    'rumored',
+    'ожидается',
+    'not yet aired',
+    'unreleased',
+    'upcoming'
+  ]);
+  if (statusLow && unreleasedStatuses.has(statusLow) && !hasReleasedContent) {
+    return true;
   }
 
   return false;

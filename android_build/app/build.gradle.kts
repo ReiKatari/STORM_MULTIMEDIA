@@ -11,8 +11,8 @@ android {
         applicationId = "com.reikatari.stormmultimedia"
         minSdk = 24
         targetSdk = 36
-        versionCode = 74
-        versionName = "1.9.1"
+        versionCode = 75
+        versionName = "1.9.2"
     }
 
     val envSigningPropsPath = providers.environmentVariable("STORM_SIGNING_PROPS").orNull

@@ -615,7 +615,7 @@ function parseMediaList(html, { category = 'popular', page = 1 } = {}) {
         quality,
         is4K,
         is_upcoming: isUpcoming,
-        year: realYear || cachedDet?.year || '2026',
+        year: realYear || cachedDet?.year || '',
         rating: parseFloat(ratingText) || cachedDet?.rating || 0,
         genres,
         media_type: mediaType,

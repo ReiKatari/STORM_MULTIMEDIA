@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
   <title>STORM MULTIMEDIA | Кино, сериалы и аниме онлайн</title>
-  <script src="/js/error-boundary.js?v=1.9.1"></script>
-  <script src="/js/db-state-engine.js?v=1.9.1"></script>
+  <script src="/js/error-boundary.js?v=1.9.2"></script>
+  <script src="/js/db-state-engine.js?v=1.9.2"></script>
   <script>
     (function() {
-      var VER = '1.9.1';
+      var VER = '1.9.2';
       window.__STORM_SW_MANAGED__ = true;
       try {
         var savedTheme = localStorage.getItem('storm_theme');
@@ -104,27 +104,26 @@
   <meta name="theme-color" content="#8b5cf6">
 
   <!-- Параллельная предзагрузка критического ядра ES-модулей витрины -->
-  <link rel="modulepreload" href="/js/app.js?v=1.9.1">
-  <link rel="modulepreload" href="/js/theme.js?v=1.9.1">
-  <link rel="modulepreload" href="/js/i18n.js?v=1.9.1">
-  <link rel="modulepreload" href="/js/auth.js?v=1.9.1">
-  <link rel="modulepreload" href="/js/bookmarks.js?v=1.9.1">
-  <link rel="modulepreload" href="/js/status-icons.js?v=1.9.1">
-  <link rel="modulepreload" href="/js/form-factor.js?v=1.9.1">
+  <link rel="modulepreload" href="/js/app.js?v=1.9.2">
+  <link rel="modulepreload" href="/js/theme.js?v=1.9.2">
+  <link rel="modulepreload" href="/js/i18n.js?v=1.9.2">
+  <link rel="modulepreload" href="/js/auth.js?v=1.9.2">
+  <link rel="modulepreload" href="/js/bookmarks.js?v=1.9.2">
+  <link rel="modulepreload" href="/js/status-icons.js?v=1.9.2">
+  <link rel="modulepreload" href="/js/form-factor.js?v=1.9.2">
 
   <!-- Локальные системные гарнитуры STORM HYPERION 2026 (100% offline zero-CDN, Century Gothic default) -->
   <!-- Стили дизайн-системы STORM SOFT -->
-  <link rel="stylesheet" href="/styles/storm-hyper-velvet.css?v=1.9.1">
-  <link rel="stylesheet" href="/styles/storm-theme.css?v=1.9.1">
-  <link rel="stylesheet" href="/styles/components.css?v=1.9.1">
-  <link rel="stylesheet" href="/styles/main.css?v=1.9.1">
-  <link rel="stylesheet" href="/styles/storm-hyperion-2026.css?v=1.9.1">
-  <link rel="stylesheet" href="/styles/tv-mode.css?v=1.9.1" id="storm-tv-mode-css" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="/styles/storm-hyper-velvet.css?v=1.9.2">
+  <link rel="stylesheet" href="/styles/storm-theme.css?v=1.9.2">
+  <link rel="stylesheet" href="/styles/components.css?v=1.9.2">
+  <link rel="stylesheet" href="/styles/main.css?v=1.9.2">
+  <link rel="stylesheet" href="/styles/storm-hyperion-2026.css?v=1.9.2">
+  <link rel="stylesheet" href="/styles/tv-mode.css?v=1.9.2" id="storm-tv-mode-css" media="print" onload="this.media='all'">
   <script>try{if(localStorage.getItem('storm_tv_mode')==='true')document.getElementById('storm-tv-mode-css').media='all';}catch(_){}</script>
-  <noscript><link rel="stylesheet" href="/styles/tv-mode.css?v=1.9.1"></noscript>
+  <noscript><link rel="stylesheet" href="/styles/tv-mode.css?v=1.9.2"></noscript>
 </head>
 <body data-active-tab="home">
-  <canvas id="hypShaderCanvas" class="hyp-shader-layer" aria-hidden="true"></canvas>
 
   <!-- Закрепленная зона: Шапка, Вкладки и Фильтры (Sticky Header Container) -->
   <div class="storm-sticky-header-container" id="storm-sticky-header-container">
@@ -150,7 +149,7 @@
         <span class="storm-search-icon">🔍</span>
         <input type="text" id="global-search-input" class="storm-search-input" placeholder="Поиск фильмов, сериалов и аниме..." data-i18n-placeholder="search_placeholder" autocomplete="off">
         <div class="storm-search-right-tools">
-          <kbd class="search-shortcut-hint" id="search-shortcut-hint" title="Быстрый поиск (Ctrl+K или /)">Ctrl K</kbd>
+          <kbd class="search-shortcut-hint" id="search-shortcut-hint" title="Быстрый поиск (/)">/</kbd>
           <button type="button" id="search-clear-btn" class="storm-search-clear" title="Очистить поиск (Esc)" aria-label="Очистить поиск (Esc)">✕</button>
           <button type="button" id="voice-search-btn" class="storm-search-mic" title="Голосовой поиск и команды" aria-label="Голосовой поиск и команды">🎙️</button>
         </div>
@@ -195,8 +194,9 @@
         <span class="hyp-nav-sep" aria-hidden="true"></span>
 
         <!-- Группа 3: Профиль, аккаунт и настройки -->
-        <button class="storm-btn storm-btn-secondary storm-btn-sm" id="header-profile-btn" title="Мой профиль, статистика, темы оформления и настройки плеера" aria-label="Мой профиль, статистика, темы оформления и настройки плеера">
-          <span>⚙️</span> <span class="btn-text">Профиль</span>
+        <button class="storm-btn storm-btn-secondary storm-btn-sm" id="header-profile-btn" title="Мой профиль, статистика, достижения и безопасность" aria-label="Мой профиль, статистика, достижения и безопасность">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4" stroke="var(--ico-cyan, #22d3ee)"/></svg>
+          <span class="btn-text">Профиль</span>
         </button>
 
         <button class="storm-btn storm-btn-primary storm-btn-sm" id="login-modal-btn" aria-label="Войти в аккаунт">
@@ -440,22 +440,17 @@
     </div>
 
     <div class="storm-toolbar-right">
-      <!-- STORM HYPERION 2026: быстрые инструменты (Ctrl+K, Big Picture Alt+B, Масштаб, Эко, Звук, ?) -->
+      <!-- STORM HYPERION 2026: быстрые инструменты (Ctrl+K, Масштаб, ?) -->
       <div class="hyp-tb-tools" id="hypTopTools" role="toolbar" aria-label="Инструменты STORM HYPERION 2026">
         <button type="button" class="hyp-tb-btn" data-hyp-act="openCmd" aria-label="Палитра команд Ctrl+K" title="Палитра команд (Ctrl+K)">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2"/><path d="M20 20l-4.2-4.2" stroke="var(--ico-violet, #c084fc)" stroke-width="2" stroke-linecap="round"/></svg>
           <span class="hyp-kbd">Ctrl+K</span>
-        </button>
-        <button type="button" class="hyp-tb-btn hyp-hide-sm" id="hypBPBtn" data-hyp-act="toggleBP" aria-label="Режим Big Picture (Alt+B)" title="Режим Big Picture (Alt+B)">
-          <span data-i18n="hyp_big_picture_btn">Big Picture</span>
         </button>
         <div class="hyp-scale-group hyp-hide-sm" role="group" aria-label="Масштаб интерфейса">
           <button type="button" data-hyp-act="scaleDown" aria-label="Уменьшить масштаб">-</button>
           <button type="button" id="hypScaleVal" data-hyp-act="scaleReset" aria-label="Сбросить масштаб 100%" title="Сбросить масштаб 100%">100%</button>
           <button type="button" data-hyp-act="scaleUp" aria-label="Увеличить масштаб">+</button>
         </div>
-        <button type="button" class="hyp-tb-btn hyp-hide-sm" id="hypEcoBtn" data-hyp-act="toggleEco" aria-label="Эко-режим фонового шейдера" title="Эко-режим шейдера">Эко</button>
-        <button type="button" class="hyp-tb-btn hyp-hide-sm" id="hypSoundBtn" data-hyp-act="toggleSound" aria-label="Тактильный звук интерфейса" title="Тактильный звук UI">Звук</button>
         <button type="button" class="hyp-tb-btn" data-hyp-act="openHotkeys" aria-label="Горячие клавиши" title="Горячие клавиши (?)">?</button>
       </div>
 
@@ -505,9 +500,6 @@
     <!-- Hero Showcase: Кинематографичная витрина топового релиза (Emby и Plex) -->
     <div id="hero-showcase-container" class="hero-showcase-container" style="display: none;"></div>
 
-    <!-- Тематические подборки Lift (Зарубежные и Российские фильмы/сериалы без рекламы) -->
-    <div id="lift-curated-rails-container" class="lift-curated-rails-container" style="display: none;"></div>
-
     <!-- Подпанель навигации по закладкам и коллекциям -->
     <div id="bookmarks-subnav-container" class="bookmarks-subnav-container" style="display: none;"></div>
 
@@ -531,18 +523,6 @@
     </div>
   </div>
 
-  <!-- Подвал сайта -->
-  <footer class="storm-footer">
-    <div class="storm-footer-inner">
-      <div>
-        <strong>STORM MULTIMEDIA</strong> - Контент предоставлен источниками <a href="https://v17.fanfilm4k.media/" target="_blank" style="color:var(--accent);text-decoration:none;">FanFilm4K</a>, <a href="https://anixart.tv/" target="_blank" style="color:var(--accent);text-decoration:none;">AniXart</a> и <a href="https://shikimori.one/" target="_blank" style="color:var(--accent);text-decoration:none;">Shikimori</a>
-      </div>
-      <div>
-        Экосистема STORM SOFT - Непрерывное сохранение цифрового наследия
-      </div>
-    </div>
-  </footer>
-
   <!-- =============================================================
        МОДАЛЬНЫЕ ОКНА
        ============================================================= -->
@@ -562,6 +542,9 @@
           </button>
         </div>
         <div class="cinema-header-actions">
+          <button type="button" class="storm-modal-tool-btn cinema-landscape-controls-btn" id="cinema-landscape-controls-toggle" title="Показать или скрыть выбор источника, озвучки и серий" aria-label="Показать или скрыть выбор источника, озвучки и серий" aria-expanded="false">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12" stroke="var(--ico-violet, #c084fc)"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="var(--ico-cyan, #22d3ee)"/><circle cx="15" cy="12" r="2" fill="var(--ico-violet, #c084fc)"/><circle cx="11" cy="18" r="2" fill="var(--ico-cyan, #22d3ee)"/></svg>
+          </button>
           <button type="button" class="storm-modal-tool-btn" id="player-room-quick-btn" title="Совместный просмотр (Кинозал)" aria-label="Совместный просмотр (Кинозал)">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4" stroke="var(--ico-cyan, #22d3ee)"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75" stroke="var(--ico-cyan, #22d3ee)"/></svg>
           </button>
@@ -633,12 +616,6 @@
               <button type="button" class="quick-dropdown-trigger" id="quick-wheel-picker-btn" title="Открыть 3D-барабан быстрого выбора сезона и серии" style="width: auto; flex: 0 0 auto; padding: 8px 14px; gap: 6px; border-color: var(--accent-glow);" aria-label="Открыть 3D-барабан быстрого выбора сезона и серии">
                 <span class="quick-dropdown-icon">🎡</span>
                 <span class="quick-dropdown-val" style="font-weight: 700;">Барабан серий</span>
-              </button>
-
-              <!-- 5. Быстрое скачивание (скрыто в верхней полосе, чтобы не дублировать основную кнопку под плеером) -->
-              <button type="button" class="quick-dropdown-trigger" id="quick-lift-download-btn" title="Скачать видео или поток с выбором разрешения (4K / 1080p / 720p) и озвучки" style="display: none;" aria-label="Скачать видео или поток с выбором разрешения (4K / 1080p / 720p) и озвучки">
-                <span class="quick-dropdown-icon">📥</span>
-                <span class="quick-dropdown-val" style="font-weight: 700;">Скачать 4K / FHD</span>
               </button>
             </div>
 
@@ -721,7 +698,7 @@
                   </div>
                 </div>
               </div>
-              <button type="button" class="storm-btn storm-btn-secondary under-player-download-btn" id="under-player-lift-download-btn" title="Менеджер прямых потоков .m3u8 / .mpd для внешних плееров (VLC / IINA / PotPlayer) и скачивания субтитров .vtt" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 16px; border-radius: 12px; border: 1px solid rgba(16, 185, 129, 0.45); background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(0, 210, 255, 0.12)); color: #f8fafc; font-weight: 800; font-size: 13px; white-space: nowrap; cursor: pointer; flex: 0 0 auto;" aria-label="Менеджер прямых потоков .m3u8 / .mpd для внешних плееров (VLC / IINA / PotPlayer) и скачивания субтитров .vtt">
+              <button type="button" class="storm-btn storm-btn-secondary under-player-download-btn" id="under-player-lift-download-btn" title="Менеджер прямых потоков .m3u8 / .mpd для внешних плееров (VLC / IINA / PotPlayer) и скачивания субтитров .vtt" style="display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 10px 16px; border-radius: 6px; border: 1px solid rgba(16, 185, 129, 0.45); background: color-mix(in srgb, #10b981 14%, var(--hyp-surf-2, var(--bg-tertiary))); color: var(--hyp-fg, var(--text-primary)); font-weight: 800; font-size: 13px; white-space: nowrap; cursor: pointer; flex: 0 0 auto;" aria-label="Менеджер прямых потоков .m3u8 / .mpd для внешних плееров (VLC / IINA / PotPlayer) и скачивания субтитров .vtt">
                 <span>📥</span>
                 <span>Скачать 4K / FHD</span>
               </button>
@@ -733,7 +710,7 @@
 
             <!-- Описание фильма / серии / сериала / аниме (поднято над сериями) -->
             <div id="cinema-modal-desc-wrap" style="margin-top: 14px; margin-bottom: 8px;">
-              <p id="cinema-modal-desc" class="cinema-modal-desc" style="font-size: 14px; color: #ffffff; line-height: 1.6; margin: 0;"></p>
+              <p id="cinema-modal-desc" class="cinema-modal-desc" style="font-size: 14px; color: var(--hyp-fg, var(--text-primary)); line-height: 1.6; margin: 0;"></p>
             </div>
 
             <!-- Селектор сезонов и серий для сериалов и аниме (сворачиваемый блок с подробной информацией) -->
@@ -842,8 +819,6 @@
                 <div style="font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: 8px;" data-i18n="player_frames_title">Кадры и скриншоты</div>
                 <div class="cinema-screenshots-gallery" id="cinema-modal-screenshots"></div>
               </div>
-              <!-- Секция «В ролях и создатели» в стиле Luno (горизонтальная карусель, фото w500, роли, фильмография) -->
-              <div id="cinema-cast-and-crew-container" class="md-cast-section" style="margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border-subtle); display: none;"></div>
 
               <!-- Секция рецензий зрителей со спойлер-блоками и WYSIWYG -->
               <div id="cinema-reviews-container" style="margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--border-subtle);"></div>
@@ -881,14 +856,14 @@
       </div>
       <div class="storm-modal-body">
         <!-- Переключатель режима Вход / Регистрация -->
-        <div id="auth-mode-tabs" style="display: flex; gap: 6px; background: var(--bg-tertiary, rgba(15, 23, 42, 0.7)); padding: 4px; border-radius: 12px; margin-bottom: 16px; border: 1px solid var(--border-subtle, rgba(255,255,255,0.08));">
-          <button type="button" id="auth-tab-login" class="storm-btn storm-btn-primary storm-btn-sm" style="flex: 1; border-radius: 9px; font-weight: 700;" data-i18n="auth_login" aria-label="auth tab login">Вход в аккаунт</button>
-          <button type="button" id="auth-tab-register" class="storm-btn storm-btn-secondary storm-btn-sm" style="flex: 1; border-radius: 9px; font-weight: 700;" data-i18n="auth_register" aria-label="auth tab register">Регистрация</button>
+        <div id="auth-mode-tabs" style="display: flex; gap: 6px; background: var(--hyp-surf-2, var(--bg-tertiary)); padding: 4px; border-radius: 8px; margin-bottom: 16px; border: 1px solid var(--hyp-border, var(--border-subtle));">
+          <button type="button" id="auth-tab-login" class="storm-btn storm-btn-primary storm-btn-sm" style="flex: 1; border-radius: 6px; font-weight: 700;" data-i18n="auth_login" aria-label="auth tab login">Вход в аккаунт</button>
+          <button type="button" id="auth-tab-register" class="storm-btn storm-btn-secondary storm-btn-sm" style="flex: 1; border-radius: 6px; font-weight: 700;" data-i18n="auth_register" aria-label="auth tab register">Регистрация</button>
         </div>
 
         <!-- Форма входа -->
         <form id="login-form" novalidate>
-          <div id="auth-saved-accounts-box" style="display: none; margin-bottom: 14px; padding: 10px 12px; border-radius: 12px; background: rgba(15, 23, 42, 0.65); border: 1px solid rgba(0, 210, 255, 0.25);">
+          <div id="auth-saved-accounts-box" style="display: none; margin-bottom: 14px; padding: 10px 12px; border-radius: 8px; background: var(--hyp-surf-2, var(--bg-tertiary)); border: 1px solid var(--hyp-border-hi, rgba(0, 210, 255, 0.35)); color: var(--hyp-fg, var(--text-primary));">
             <div style="font-size: 11px; font-weight: 800; color: var(--accent, #00d2ff); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 8px;">⚡ Быстрый вход в сохранённый аккаунт (1 клик)</div>
             <div id="auth-saved-accounts-list" style="display: flex; flex-direction: column; gap: 6px;"></div>
           </div>
@@ -918,7 +893,7 @@
           <p style="font-size: 12px; color: var(--text-muted); margin: 0 0 16px 0; line-height: 1.5;">
             Откройте STORM MULTIMEDIA на смартфоне или ПК, перейдите в раздел <b>Мой профиль ➔ Безопасность ➔ Привязать ТВ</b> и введите код:
           </p>
-          <div id="tv-code-display" style="font-family: monospace; font-size: 34px; font-weight: 900; letter-spacing: 4px; color: var(--accent); background: var(--bg-tertiary); padding: 14px 20px; border-radius: 12px; border: 2px dashed var(--accent); margin-bottom: 16px; display: inline-block; min-width: 220px; user-select: all;">
+          <div id="tv-code-display" style="font-family: monospace; font-size: 34px; font-weight: 900; letter-spacing: 4px; color: var(--accent); background: var(--hyp-surf-2, var(--bg-tertiary)); padding: 14px 20px; border-radius: 8px; border: 2px dashed var(--accent); margin-bottom: 16px; display: inline-block; min-width: 220px; user-select: all;">
             ------
           </div>
           <div id="tv-code-status" style="font-size: 12px; color: var(--text-muted); margin-bottom: 18px; display: flex; align-items: center; justify-content: center; gap: 8px;">
@@ -953,7 +928,7 @@
 
         <!-- Форма восстановления пароля (через резервный код, 2FA или Telegram-бота) -->
         <form id="recovery-form" novalidate style="display: none;">
-          <div style="padding: 10px 12px; border-radius: 10px; background: rgba(0, 210, 255, 0.08); border: 1px solid rgba(0, 210, 255, 0.25); font-size: 12px; color: var(--text-secondary, #cbd5e1); margin-bottom: 14px; line-height: 1.45;">
+          <div style="padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--accent, #00d2ff) 10%, var(--hyp-surf-2, var(--bg-tertiary))); border: 1px solid var(--hyp-border-hi, rgba(0, 210, 255, 0.35)); font-size: 12px; color: var(--hyp-fg, var(--text-secondary)); margin-bottom: 14px; line-height: 1.45;">
             🔑 Укажите ваш логин или Email, затем запросите <b>одноразовый код в Telegram-бот</b> либо введите один из ваших <b>резервных кодов восстановления</b> (или 6-значный код 2FA TOTP).
           </div>
           <div class="filter-group" style="margin-bottom: 12px;">
@@ -990,7 +965,7 @@
       <div class="storm-modal-body">
         <!-- Вкладки профиля -->
         <div class="profile-tab-links">
-          <button class="profile-tab-link active" data-ptab="overview" data-i18n="profile_tab_overview" aria-label="Действие">📊 Обзор и настройки</button>
+          <button class="profile-tab-link active" data-ptab="overview" data-i18n="profile_tab_overview" aria-label="Действие">📊 Обзор и статистика</button>
           <button class="profile-tab-link" data-ptab="achievements" id="profile-tab-achievements" aria-label="profile tab achievements">🏆 Достижения (0/54)</button>
           <button class="profile-tab-link" data-ptab="edit" data-i18n="profile_tab_edit" aria-label="Действие">🎨 Аватарка и данные</button>
           <button class="profile-tab-link" data-ptab="security" data-i18n="profile_tab_security" aria-label="Действие">🛡️ Безопасность и бэкап</button>
@@ -1175,245 +1150,16 @@
             </button>
           </div>
 
-          <!-- Быстрый центр сервисов экосистемы в профиле -->
-          <div class="profile-section-heading" style="margin-top: 16px;">
-            <span>🚀 Быстрый доступ к сервисам STORM</span>
-            <span class="profile-section-hint">Инструменты экосистемы в один клик</span>
-          </div>
-          <div class="profile-quick-hub-grid" id="profile-quick-hub-grid">
-            <button type="button" class="profile-hub-card" id="profile-hub-recommender" aria-label="profile hub recommender">
-              <span class="profile-hub-icon">🧠</span>
-              <div class="profile-hub-texts">
-                <span class="profile-hub-title">ИИ-советник</span>
-                <span class="profile-hub-desc">Подбор фильма на вечер</span>
-              </div>
+          <!-- Быстрый переход в единый центр настроек интерфейса -->
+          <div class="profile-settings-card" style="margin-top: 16px; flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+            <div>
+              <div class="profile-setting-title hv-field-label" data-i18n="profile_custom_header">Оформление, язык и макет STORM HYPERION 2026</div>
+              <div class="profile-setting-desc">13 тем, 13 акцентов, 11 шрифтов, масштаб, структура навигации и 16 языков находятся в едином окне настроек</div>
+            </div>
+            <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="profile-open-unified-settings-btn" aria-label="Открыть настройки интерфейса">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" stroke="var(--ico-cyan, #22d3ee)"/></svg>
+              <span>Открыть настройки интерфейса</span>
             </button>
-            <button type="button" class="profile-hub-card" id="profile-hub-calendar" aria-label="profile hub calendar">
-              <span class="profile-hub-icon">📅</span>
-              <div class="profile-hub-texts">
-                <span class="profile-hub-title">Календарь серий</span>
-                <span class="profile-hub-desc">Даты выхода эпизодов</span>
-              </div>
-            </button>
-            <button type="button" class="profile-hub-card" id="profile-hub-rooms" aria-label="profile hub rooms">
-              <span class="profile-hub-icon">👥</span>
-              <div class="profile-hub-texts">
-                <span class="profile-hub-title">Кинозал</span>
-                <span class="profile-hub-desc">Смотреть вместе с друзьями</span>
-              </div>
-            </button>
-            <button type="button" class="profile-hub-card" id="profile-hub-sync" aria-label="profile hub sync">
-              <span class="profile-hub-icon">🔄</span>
-              <div class="profile-hub-texts">
-                <span class="profile-hub-title">Синхронизация</span>
-                <span class="profile-hub-desc">Импорт и экспорт списков</span>
-              </div>
-            </button>
-          </div>
-
-          <!-- Визуальный центр кастомизации: Темы оформления, Акцентные цвета, Шрифты и Масштаб -->
-          <div class="profile-settings-card" style="margin-top: 16px;">
-            <div class="profile-settings-card-header">
-              <span>🎨</span>
-              <span data-i18n="profile_custom_header">Персонализация и оформление STORM HYPER VELVET 2.0.0</span>
-            </div>
-
-            <!-- Визуальная галерея тем STORM HYPER VELVET 2.0.0 -->
-            <div class="profile-setting-block">
-              <div class="profile-setting-row">
-                <div>
-                  <div class="profile-setting-title hv-field-label" data-i18n="profile_theme_title">Тема оформления</div>
-                  <div class="profile-setting-desc" data-i18n="profile_theme_desc">9 канонических тем STORM HYPER VELVET 2.0.0</div>
-                </div>
-                <select class="storm-select hv-facet-field" id="profile-theme-select" style="min-width: 210px;">
-                  <option value="midnight">MIDNIGHT</option>
-                  <option value="night">NIGHT</option>
-                  <option value="dark">DARK</option>
-                  <option value="day">DAY</option>
-                  <option value="fantasy">FANTASY</option>
-                  <option value="cyberpunk">CYBERPUNK</option>
-                  <option value="warhammer">WARHAMMER 40K</option>
-                  <option value="elemental">ELEMENTAL</option>
-                  <option value="storm">STORM</option>
-                </select>
-              </div>
-
-              <div class="profile-theme-swatches hv-icon-grid" id="profile-theme-swatches" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(108px,1fr));gap:8px;">
-                <button type="button" class="profile-theme-swatch-card hv-facet-field hv-icon-tile" data-theme-swatch="midnight" title="MIDNIGHT (По умолчанию)" aria-label="MIDNIGHT (По умолчанию)">
-                  <span class="swatch-preview" style="background: linear-gradient(135deg, #0d0b18 55%, #8b5cf6 100%);"></span>
-                  <span class="hv-icon-label-slot"><span class="swatch-name hv-icon-label">MIDNIGHT</span></span>
-                </button>
-                <button type="button" class="profile-theme-swatch-card hv-facet-field hv-icon-tile" data-theme-swatch="night" title="NIGHT" aria-label="NIGHT">
-                  <span class="swatch-preview" style="background: linear-gradient(135deg, #040508 55%, #06b6d4 100%);"></span>
-                  <span class="hv-icon-label-slot"><span class="swatch-name hv-icon-label">NIGHT</span></span>
-                </button>
-                <button type="button" class="profile-theme-swatch-card hv-facet-field hv-icon-tile" data-theme-swatch="dark" title="DARK" aria-label="DARK">
-                  <span class="swatch-preview" style="background: linear-gradient(135deg, #111318 55%, #3b82f6 100%);"></span>
-                  <span class="hv-icon-label-slot"><span class="swatch-name hv-icon-label">DARK</span></span>
-                </button>
-                <button type="button" class="profile-theme-swatch-card hv-facet-field hv-icon-tile" data-theme-swatch="day" title="DAY" aria-label="DAY">
-                  <span class="swatch-preview" style="background: linear-gradient(135deg, #f4f6fb 55%, #2563eb 100%);"></span>
-                  <span class="hv-icon-label-slot"><span class="swatch-name hv-icon-label">DAY</span></span>
-                </button>
-                <button type="button" class="profile-theme-swatch-card hv-facet-field hv-icon-tile" data-theme-swatch="fantasy" title="FANTASY" aria-label="FANTASY">
-                  <span class="swatch-preview" style="background: linear-gradient(135deg, #0e1324 55%, #f59e0b 100%);"></span>
-                  <span class="hv-icon-label-slot"><span class="swatch-name hv-icon-label">FANTASY</span></span>
-                </button>
-                <button type="button" class="profile-theme-swatch-card hv-facet-field hv-icon-tile" data-theme-swatch="cyberpunk" title="CYBERPUNK" aria-label="CYBERPUNK">
-                  <span class="swatch-preview" style="background: linear-gradient(135deg, #0b0a10 55%, #ec4899 100%);"></span>
-                  <span class="hv-icon-label-slot"><span class="swatch-name hv-icon-label">CYBERPUNK</span></span>
-                </button>
-                <button type="button" class="profile-theme-swatch-card hv-facet-field hv-icon-tile" data-theme-swatch="warhammer" title="WARHAMMER 40K" aria-label="WARHAMMER 40K">
-                  <span class="swatch-preview" style="background: linear-gradient(135deg, #0c0a08 55%, #d97706 100%);"></span>
-                  <span class="hv-icon-label-slot"><span class="swatch-name hv-icon-label">WARHAMMER 40K</span></span>
-                </button>
-                <button type="button" class="profile-theme-swatch-card hv-facet-field hv-icon-tile" data-theme-swatch="elemental" title="ELEMENTAL" aria-label="ELEMENTAL">
-                  <span class="swatch-preview" style="background: linear-gradient(135deg, #091318 55%, #14b8a6 100%);"></span>
-                  <span class="hv-icon-label-slot"><span class="swatch-name hv-icon-label">ELEMENTAL</span></span>
-                </button>
-                <button type="button" class="profile-theme-swatch-card hv-facet-field hv-icon-tile" data-theme-swatch="storm" title="STORM" aria-label="STORM">
-                  <span class="swatch-preview" style="background: linear-gradient(135deg, #070b1a 55%, #06b6d4 100%);"></span>
-                  <span class="hv-icon-label-slot"><span class="swatch-name hv-icon-label">STORM</span></span>
-                </button>
-              </div>
-            </div>
-
-            <!-- Акцентный цвет: 13 канонических акцентов -->
-            <div class="profile-setting-block">
-              <div class="profile-setting-row">
-                <div>
-                  <div class="profile-setting-title hv-field-label" data-i18n="profile_accent_title">Акцентный цвет подсветки</div>
-                  <div class="profile-setting-desc" data-i18n="profile_accent_desc">13 канонических оттенков STORM HYPER VELVET 2.0.0</div>
-                </div>
-                <select class="storm-select hv-facet-field" id="profile-accent-select" style="min-width: 210px;">
-                  <option value="default">По умолчанию (от темы)</option>
-                  <option value="violet">Violet (#8B5CF6)</option>
-                  <option value="cyan">Cyan (#06B6D4)</option>
-                  <option value="blue">Blue (#3B82F6)</option>
-                  <option value="indigo">Indigo (#6366F1)</option>
-                  <option value="teal">Teal (#14B8A6)</option>
-                  <option value="emerald">Emerald (#10B981)</option>
-                  <option value="lime">Lime (#84CC16)</option>
-                  <option value="amber">Amber (#F59E0B)</option>
-                  <option value="orange">Orange (#F97316)</option>
-                  <option value="crimson">Crimson (#EF4444)</option>
-                  <option value="rose">Rose (#F43F5E)</option>
-                  <option value="pink">Pink (#EC4899)</option>
-                  <option value="platinum">Platinum (#E2E8F0)</option>
-                </select>
-              </div>
-              <div class="profile-accent-dots" id="profile-accent-dots">
-                <button type="button" class="profile-accent-dot" data-accent-dot="default" title="По умолчанию (от темы)" style="background: conic-gradient(#8b5cf6, #06b6d4, #10b981, #f59e0b, #ef4444, #8b5cf6);" aria-label="По умолчанию (от темы)"></button>
-                <button type="button" class="profile-accent-dot" data-accent-dot="violet" title="Violet (#8B5CF6)" style="background: #8b5cf6;" aria-label="Violet (#8B5CF6)"></button>
-                <button type="button" class="profile-accent-dot" data-accent-dot="cyan" title="Cyan (#06B6D4)" style="background: #06b6d4;" aria-label="Cyan (#06B6D4)"></button>
-                <button type="button" class="profile-accent-dot" data-accent-dot="blue" title="Blue (#3B82F6)" style="background: #3b82f6;" aria-label="Blue (#3B82F6)"></button>
-                <button type="button" class="profile-accent-dot" data-accent-dot="indigo" title="Indigo (#6366F1)" style="background: #6366F1;" aria-label="Indigo (#6366F1)"></button>
-                <button type="button" class="profile-accent-dot" data-accent-dot="teal" title="Teal (#14B8A6)" style="background: #14b8a6;" aria-label="Teal (#14B8A6)"></button>
-                <button type="button" class="profile-accent-dot" data-accent-dot="emerald" title="Emerald (#10B981)" style="background: #10b981;" aria-label="Emerald (#10B981)"></button>
-                <button type="button" class="profile-accent-dot" data-accent-dot="lime" title="Lime (#84CC16)" style="background: #84cc16;" aria-label="Lime (#84CC16)"></button>
-                <button type="button" class="profile-accent-dot" data-accent-dot="amber" title="Amber (#F59E0B)" style="background: #f59e0b;" aria-label="Amber (#F59E0B)"></button>
-                <button type="button" class="profile-accent-dot" data-accent-dot="orange" title="Orange (#F97316)" style="background: #f97316;" aria-label="Orange (#F97316)"></button>
-                <button type="button" class="profile-accent-dot" data-accent-dot="crimson" title="Crimson (#EF4444)" style="background: #ef4444;" aria-label="Crimson (#EF4444)"></button>
-                <button type="button" class="profile-accent-dot" data-accent-dot="rose" title="Rose (#F43F5E)" style="background: #f43f5e;" aria-label="Rose (#F43F5E)"></button>
-                <button type="button" class="profile-accent-dot" data-accent-dot="pink" title="Pink (#EC4899)" style="background: #ec4899;" aria-label="Pink (#EC4899)"></button>
-                <button type="button" class="profile-accent-dot" data-accent-dot="platinum" title="Platinum (#E2E8F0)" style="background: #e2e8f0;" aria-label="Platinum (#E2E8F0)"></button>
-              </div>
-            </div>
-
-            <!-- 11 канонических шрифтов, масштаб (75% - 200%) и 16 языков + RTL -->
-            <div class="profile-setting-row">
-              <div>
-                <div class="profile-setting-title hv-field-label" data-i18n="profile_font_title">Шрифт интерфейса</div>
-                <div class="profile-setting-desc" data-i18n="profile_font_desc">11 гарнитур STORM HYPER VELVET 2.0.0 (Century Gothic по умолчанию)</div>
-              </div>
-              <select class="storm-select hv-facet-field" id="profile-font-select" style="min-width: 210px;">
-                <option value="Century Gothic" selected>Century Gothic (По умолчанию)</option>
-                <option value="Inter Variable">Inter Variable</option>
-                <option value="Plus Jakarta Sans">Plus Jakarta Sans</option>
-                <option value="Geist Sans">Geist Sans</option>
-                <option value="Manrope">Manrope</option>
-                <option value="Outfit">Outfit</option>
-                <option value="Montserrat">Montserrat</option>
-                <option value="Rubik">Rubik</option>
-                <option value="Orbitron">Orbitron</option>
-                <option value="JetBrains Mono">JetBrains Mono</option>
-                <option value="Fira Code">Fira Code</option>
-              </select>
-            </div>
-
-            <div class="profile-setting-row">
-              <div>
-                <div class="profile-setting-title hv-field-label" data-i18n="profile_scale_title">Масштаб интерфейса</div>
-                <div class="profile-setting-desc" data-i18n="profile_scale_desc">Динамическое масштабирование элементов (75% - 200%)</div>
-              </div>
-              <select class="storm-select hv-facet-field" id="profile-scale-select" style="min-width: 210px;">
-                <option value="auto">Авто</option>
-                <option value="0.75">75% (Сверхкомпактный)</option>
-                <option value="0.85">85% (Компактный)</option>
-                <option value="0.95">95% (Умеренный)</option>
-                <option value="1" selected>100% (Стандартный)</option>
-                <option value="1.1">110% (Увеличенный)</option>
-                <option value="1.25">125% (Крупный)</option>
-                <option value="1.5">150% (Для ТВ и 4K)</option>
-                <option value="1.75">175% (Максимальный ТВ)</option>
-                <option value="2">200% (Доступность)</option>
-              </select>
-            </div>
-
-            <div class="profile-setting-row" style="border-bottom: none; padding-bottom: 0;">
-              <div>
-                <div class="profile-setting-title hv-field-label" data-i18n="lang_select_title">Язык интерфейса</div>
-                <div class="profile-setting-desc" data-i18n="profile_lang_desc">16 языков экосистемы STORM + RTL (автоопределение языка ОС)</div>
-              </div>
-              <select class="storm-select hv-facet-field" id="profile-lang-select" style="min-width: 210px;">
-                <option value="auto">Авто (Язык системы)</option>
-                <option value="de">Deutsch</option>
-                <option value="en">English</option>
-                <option value="es">Español</option>
-                <option value="fr">Français</option>
-                <option value="it">Italiano</option>
-                <option value="pt-BR">Português (Brasil)</option>
-                <option value="vi">Tiếng Việt</option>
-                <option value="be">Беларуская</option>
-                <option value="ru">Русский</option>
-                <option value="uk">Українська</option>
-                <option value="ur">اردو (RTL)</option>
-                <option value="ar">العربية (RTL)</option>
-                <option value="hi">हिन्दी</option>
-                <option value="bn">বাংলা</option>
-                <option value="ja">日本語</option>
-                <option value="zh">简体中文</option>
-              </select>
-            </div>
-
-            <!-- Живой предпросмотр оформления (#appearancePreview) -->
-            <div id="appearancePreview" class="hv-panel hv-facet-field hv-appearance-preview" style="margin-top:12px;margin-bottom:12px;">
-              <div class="hv-appearance-preview-head">
-                <span class="hv-field-label">Предпросмотр STORM HYPER VELVET 2.0.0</span>
-                <div class="hv-appearance-preview-meta">
-                  <span><strong class="hv-field-label">Тема:</strong> <span data-preview-theme>MIDNIGHT</span></span>
-                  <span><strong class="hv-field-label">Акцент:</strong> <span data-preview-accent>THEME</span></span>
-                  <span><strong class="hv-field-label">Шрифт:</strong> <span data-preview-font>Century Gothic</span></span>
-                  <span><strong class="hv-field-label">Масштаб:</strong> <span data-preview-scale>100%</span></span>
-                </div>
-              </div>
-              <div class="hv-appearance-preview-actions">
-                <span class="hv-btn hv-btn-primary">Основная кнопка</span>
-                <span class="hv-btn hv-btn-emerald">Подтвердить</span>
-                <span class="hv-btn hv-btn-amber">Предупреждение</span>
-                <span class="hv-btn hv-btn-danger">Удалить</span>
-              </div>
-            </div>
-
-            <!-- Краткая справка экосистемы (.guide-shell) -->
-            <div class="guide-shell hv-panel" style="margin-top:12px;">
-              <div class="hv-field-label">Справка по интерфейсу STORM MULTIMEDIA</div>
-              <div class="guide-shell-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;">
-                <div class="guide-shell-item hv-facet-field"><strong class="hv-field-label">Темы и акценты</strong><div>9 тем ALL CAPS и 13 акцентов синхронизируются с ecosystem_profile.json.</div></div>
-                <div class="guide-shell-item hv-facet-field"><strong class="hv-field-label">Продолжить просмотр</strong><div>Фильмы и сериалы сохраняются после 10 минут реального просмотра.</div></div>
-                <div class="guide-shell-item hv-facet-field"><strong class="hv-field-label">Кинозал и Smart TV</strong><div>Совместный просмотр с чатом и полная навигация с пульта и геймпада.</div></div>
-              </div>
-            </div>
           </div>
 
           <!-- Настройки плеера по умолчанию, блокировки рекламы и воспроизведения -->
@@ -1501,7 +1247,7 @@
           <div class="profile-settings-card" style="margin-top: 12px; flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
             <div>
               <div style="font-weight: 700; font-size: 13px;">Обновления и релизы</div>
-              <div style="font-size: 11px; color: var(--text-muted);" id="profile-app-version-label">STORM MULTIMEDIA 1.9.1 - Официальный релиз</div>
+              <div style="font-size: 11px; color: var(--text-muted);" id="profile-app-version-label">STORM MULTIMEDIA 1.9.2 - Официальный релиз</div>
               <div style="font-size: 10.5px; margin-top: 4px; display: flex; gap: 10px; align-items: center;">
                 <a href="https://stormgamesworld.ru/programs?repo=STORM_MULTIMEDIA" target="_blank" rel="noopener" style="color: var(--accent); text-decoration: none; font-weight: 600;">🌐 STORM GAMES WORLD GIT</a>
                 <span style="color: var(--text-muted); opacity: 0.5;">-</span>
@@ -1659,7 +1405,7 @@
             <p style="font-size: 12px; color: var(--text-muted); margin: 0 0 10px 0; line-height: 1.5;">
               Сохраните эти одноразовые резервные коды или привяжите ваш <b>Telegram Chat ID</b>, чтобы мгновенно сбросить пароль в случае утери доступа.
             </p>
-            <div id="profile-recovery-codes-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(125px, 1fr)); gap: 8px; margin-bottom: 14px; padding: 10px; border-radius: 10px; background: rgba(15, 23, 42, 0.65); border: 1px dashed rgba(0, 210, 255, 0.35); font-family: monospace; font-size: 13px; font-weight: 800; color: var(--accent, #00d2ff); text-align: center;">
+            <div id="profile-recovery-codes-grid" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(125px, 1fr)); gap: 8px; margin-bottom: 14px; padding: 10px; border-radius: 8px; background: var(--hyp-surf-2, var(--bg-tertiary)); border: 1px dashed var(--hyp-border-hi, rgba(0, 210, 255, 0.35)); font-family: monospace; font-size: 13px; font-weight: 800; color: var(--accent, #00d2ff); text-align: center;">
               Загрузка резервных кодов...
             </div>
             <div class="filter-group" style="margin-bottom: 0;">
@@ -1887,7 +1633,7 @@
     </aside>
   </div>
 
-  <!-- Единый компактный 5-вкладочный центр настроек STORM MULTIMEDIA 1.9.1 -->
+  <!-- Единый компактный 5-вкладочный центр настроек STORM MULTIMEDIA 1.9.2 -->
   <div class="storm-modal-backdrop" id="storm-unified-settings-modal">
     <div class="storm-modal storm-settings-center-dialog">
       <div class="storm-modal-header storm-settings-center-header">
@@ -2013,30 +1759,64 @@
               <div class="storm-settings-card-row">
                 <div class="storm-settings-row-info">
                   <strong data-i18n="lang_select_title">Язык интерфейса</strong>
+                  <small data-i18n="profile_lang_desc">16 языков экосистемы STORM + RTL</small>
                 </div>
-                <div class="storm-uset-pills" id="uset-lang-pills" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                  <button type="button" class="storm-uset-pill is-active" data-uset-lang="ru" aria-label="Русский">Русский</button>
-                  <button type="button" class="storm-uset-pill" data-uset-lang="en" aria-label="English">English</button>
-                  <select class="storm-select hv-facet-field" id="uset-lang-select" aria-label="Все 16 языков интерфейса" style="min-width:155px;height:30px;">
-                    <option value="auto">Авто (Язык системы)</option>
-                    <option value="de">Deutsch</option>
-                    <option value="en">English</option>
-                    <option value="es">Español</option>
-                    <option value="fr">Français</option>
-                    <option value="it">Italiano</option>
-                    <option value="pt-BR">Português (Brasil)</option>
-                    <option value="vi">Tiếng Việt</option>
-                    <option value="be">Беларуская</option>
-                    <option value="ru">Русский</option>
-                    <option value="uk">Українська</option>
-                    <option value="ur">اردو (RTL)</option>
-                    <option value="ar">العربية (RTL)</option>
-                    <option value="hi">हिन्दी</option>
-                    <option value="bn">বাংলা</option>
-                    <option value="ja">日本語</option>
-                    <option value="zh">简体中文</option>
-                  </select>
+                <select class="storm-select hv-facet-field" id="uset-lang-select" aria-label="Все 16 языков интерфейса" style="min-width:190px;height:32px;">
+                  <option value="auto">Авто (Язык системы)</option>
+                  <option value="de">Deutsch</option>
+                  <option value="en">English</option>
+                  <option value="es">Español</option>
+                  <option value="fr">Français</option>
+                  <option value="it">Italiano</option>
+                  <option value="pt-BR">Português (Brasil)</option>
+                  <option value="vi">Tiếng Việt</option>
+                  <option value="be">Беларуская</option>
+                  <option value="ru">Русский</option>
+                  <option value="uk">Українська</option>
+                  <option value="ur">اردو (RTL)</option>
+                  <option value="ar">العربية (RTL)</option>
+                  <option value="hi">हिन्दी</option>
+                  <option value="bn">বাংলা</option>
+                  <option value="ja">日本語</option>
+                  <option value="zh">简体中文</option>
+                </select>
+              </div>
+              <div class="storm-settings-card-row">
+                <div class="storm-settings-row-info">
+                  <strong data-i18n="profile_font_title">Шрифт интерфейса</strong>
+                  <small data-i18n="profile_font_desc">11 гарнитур STORM HYPERION 2026</small>
                 </div>
+                <select class="storm-select hv-facet-field" id="profile-font-select" aria-label="Шрифт интерфейса" style="min-width:190px;height:32px;">
+                  <option value="Century Gothic" selected>Century Gothic (По умолчанию)</option>
+                  <option value="Inter Variable">Inter Variable</option>
+                  <option value="Plus Jakarta Sans">Plus Jakarta Sans</option>
+                  <option value="Geist Sans">Geist Sans</option>
+                  <option value="Manrope">Manrope</option>
+                  <option value="Outfit">Outfit</option>
+                  <option value="Montserrat">Montserrat</option>
+                  <option value="Rubik">Rubik</option>
+                  <option value="Orbitron">Orbitron</option>
+                  <option value="JetBrains Mono">JetBrains Mono</option>
+                  <option value="Fira Code">Fira Code</option>
+                </select>
+              </div>
+              <div class="storm-settings-card-row">
+                <div class="storm-settings-row-info">
+                  <strong data-i18n="profile_scale_title">Масштаб интерфейса</strong>
+                  <small data-i18n="profile_scale_desc">Динамическое масштабирование (75% - 200%)</small>
+                </div>
+                <select class="storm-select hv-facet-field" id="profile-scale-select" aria-label="Масштаб интерфейса" style="min-width:190px;height:32px;">
+                  <option value="auto">Авто</option>
+                  <option value="0.75">75% (Сверхкомпактный)</option>
+                  <option value="0.85">85% (Компактный)</option>
+                  <option value="0.95">95% (Умеренный)</option>
+                  <option value="1" selected>100% (Стандартный)</option>
+                  <option value="1.1">110% (Увеличенный)</option>
+                  <option value="1.25">125% (Крупный)</option>
+                  <option value="1.5">150% (Для ТВ и 4K)</option>
+                  <option value="1.75">175% (Максимальный ТВ)</option>
+                  <option value="2">200% (Доступность)</option>
+                </select>
               </div>
             </div>
 
@@ -2054,44 +1834,87 @@
             </div>
 
             <div class="storm-settings-group-label hv-field-label" data-i18n="uset_group_accents" style="margin-top:10px;">Цвет акцента подсветки (13 акцентов)</div>
-            <div class="storm-uset-accent-row" id="uset-accent-dots">
-              <button type="button" class="profile-accent-dot" data-accent-dot="default" data-accent="default" title="По теме" style="background:conic-gradient(#8b5cf6,#06b6d4,#10b981,#f59e0b,#ef4444,#8b5cf6);" aria-label="По теме"></button>
-              <button type="button" class="profile-accent-dot" data-accent-dot="violet" data-accent="violet" title="Violet" style="background:#8b5cf6;" aria-label="Violet"></button>
-              <button type="button" class="profile-accent-dot" data-accent-dot="cyan" data-accent="cyan" title="Cyan" style="background:#06b6d4;" aria-label="Cyan"></button>
-              <button type="button" class="profile-accent-dot" data-accent-dot="blue" data-accent="blue" title="Blue" style="background:#3b82f6;" aria-label="Blue"></button>
-              <button type="button" class="profile-accent-dot" data-accent-dot="indigo" data-accent="indigo" title="Indigo" style="background:#6366f1;" aria-label="Indigo"></button>
-              <button type="button" class="profile-accent-dot" data-accent-dot="teal" data-accent="teal" title="Teal" style="background:#14b8a6;" aria-label="Teal"></button>
-              <button type="button" class="profile-accent-dot" data-accent-dot="emerald" data-accent="emerald" title="Emerald" style="background:#10b981;" aria-label="Emerald"></button>
-              <button type="button" class="profile-accent-dot" data-accent-dot="lime" data-accent="lime" title="Lime" style="background:#84cc16;" aria-label="Lime"></button>
-              <button type="button" class="profile-accent-dot" data-accent-dot="amber" data-accent="amber" title="Amber" style="background:#f59e0b;" aria-label="Amber"></button>
-              <button type="button" class="profile-accent-dot" data-accent-dot="orange" data-accent="orange" title="Orange" style="background:#f97316;" aria-label="Orange"></button>
-              <button type="button" class="profile-accent-dot" data-accent-dot="crimson" data-accent="crimson" title="Crimson" style="background:#ef4444;" aria-label="Crimson"></button>
-              <button type="button" class="profile-accent-dot" data-accent-dot="rose" data-accent="rose" title="Rose" style="background:#f43f5e;" aria-label="Rose"></button>
-              <button type="button" class="profile-accent-dot" data-accent-dot="pink" data-accent="pink" title="Pink" style="background:#ec4899;" aria-label="Pink"></button>
-              <button type="button" class="profile-accent-dot" data-accent-dot="platinum" data-accent="platinum" title="Platinum" style="background:#e2e8f0;" aria-label="Platinum"></button>
+            <div class="storm-settings-compact-group">
+              <div class="storm-settings-card-row storm-settings-card-row-stack">
+                <div class="storm-uset-accent-row" id="uset-accent-dots">
+                  <button type="button" class="profile-accent-dot" data-accent-dot="default" data-accent="default" title="По теме" style="background:conic-gradient(#8b5cf6,#06b6d4,#10b981,#f59e0b,#ef4444,#8b5cf6);" aria-label="По теме"></button>
+                  <button type="button" class="profile-accent-dot" data-accent-dot="violet" data-accent="violet" title="Violet" style="background:#8b5cf6;" aria-label="Violet"></button>
+                  <button type="button" class="profile-accent-dot" data-accent-dot="cyan" data-accent="cyan" title="Cyan" style="background:#06b6d4;" aria-label="Cyan"></button>
+                  <button type="button" class="profile-accent-dot" data-accent-dot="blue" data-accent="blue" title="Blue" style="background:#3b82f6;" aria-label="Blue"></button>
+                  <button type="button" class="profile-accent-dot" data-accent-dot="indigo" data-accent="indigo" title="Indigo" style="background:#6366f1;" aria-label="Indigo"></button>
+                  <button type="button" class="profile-accent-dot" data-accent-dot="teal" data-accent="teal" title="Teal" style="background:#14b8a6;" aria-label="Teal"></button>
+                  <button type="button" class="profile-accent-dot" data-accent-dot="emerald" data-accent="emerald" title="Emerald" style="background:#10b981;" aria-label="Emerald"></button>
+                  <button type="button" class="profile-accent-dot" data-accent-dot="lime" data-accent="lime" title="Lime" style="background:#84cc16;" aria-label="Lime"></button>
+                  <button type="button" class="profile-accent-dot" data-accent-dot="amber" data-accent="amber" title="Amber" style="background:#f59e0b;" aria-label="Amber"></button>
+                  <button type="button" class="profile-accent-dot" data-accent-dot="orange" data-accent="orange" title="Orange" style="background:#f97316;" aria-label="Orange"></button>
+                  <button type="button" class="profile-accent-dot" data-accent-dot="crimson" data-accent="crimson" title="Crimson" style="background:#ef4444;" aria-label="Crimson"></button>
+                  <button type="button" class="profile-accent-dot" data-accent-dot="rose" data-accent="rose" title="Rose" style="background:#f43f5e;" aria-label="Rose"></button>
+                  <button type="button" class="profile-accent-dot" data-accent-dot="pink" data-accent="pink" title="Pink" style="background:#ec4899;" aria-label="Pink"></button>
+                  <button type="button" class="profile-accent-dot" data-accent-dot="platinum" data-accent="platinum" title="Platinum" style="background:#e2e8f0;" aria-label="Platinum"></button>
+                </div>
+              </div>
             </div>
 
             <div class="storm-settings-group-label hv-field-label" data-i18n="uset_group_hyperion" style="margin-top:12px;">STORM HYPERION 2026: макет, структура и иконки</div>
-            <div class="storm-settings-compact-group" style="display:flex;flex-direction:column;gap:10px;padding:10px;">
-              <div>
-                <div class="hv-field-label" data-i18n="uset_hyp_themes" style="font-size:12px;margin-bottom:6px;">13 тем STORM HYPERION 2026</div>
+            <div class="storm-settings-compact-group">
+              <div class="storm-settings-card-row storm-settings-card-row-stack">
+                <div class="storm-settings-row-info">
+                  <strong data-i18n="uset_hyp_themes">13 тем STORM HYPERION 2026</strong>
+                </div>
                 <div class="hyp-control-grid" id="hypThemeGrid"></div>
               </div>
-              <div>
-                <div class="hv-field-label" data-i18n="uset_hyp_views" style="font-size:12px;margin-bottom:6px;">4 вида макета</div>
+              <div class="storm-settings-card-row storm-settings-card-row-stack">
+                <div class="storm-settings-row-info">
+                  <strong data-i18n="uset_hyp_views">4 вида макета</strong>
+                </div>
                 <div class="hyp-control-grid" id="hypViewGrid"></div>
               </div>
-              <div>
-                <div class="hv-field-label" data-i18n="uset_hyp_structs" style="font-size:12px;margin-bottom:6px;">5 структур навигации (Alt+1..5)</div>
+              <div class="storm-settings-card-row storm-settings-card-row-stack">
+                <div class="storm-settings-row-info">
+                  <strong data-i18n="uset_hyp_structs">5 структур навигации (Alt+1..5)</strong>
+                </div>
                 <div class="hyp-control-grid" id="hypStructGrid"></div>
               </div>
-              <div>
-                <div class="hv-field-label" data-i18n="uset_hyp_icons" style="font-size:12px;margin-bottom:6px;">5 комплектов иконок</div>
+              <div class="storm-settings-card-row storm-settings-card-row-stack">
+                <div class="storm-settings-row-info">
+                  <strong data-i18n="uset_hyp_icons">5 комплектов иконок</strong>
+                </div>
                 <div class="hyp-control-grid" id="hypIconPackGrid"></div>
               </div>
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
-                <label class="hv-field-label" for="hypGlassDepthRange" data-i18n="uset_hyp_glass" style="font-size:12px;">Глубина Liquid Glass (1-3)</label>
+              <div class="storm-settings-card-row">
+                <div class="storm-settings-row-info">
+                  <label for="hypGlassDepthRange"><strong data-i18n="uset_hyp_glass">Глубина Liquid Glass (1-3)</strong></label>
+                </div>
                 <input type="range" id="hypGlassDepthRange" class="hv-slider storm-range" min="1" max="3" step="1" value="2" aria-label="Глубина Liquid Glass" style="max-width:160px;">
+              </div>
+            </div>
+
+            <!-- Живой предпросмотр оформления (#appearancePreview) -->
+            <div id="appearancePreview" class="hv-panel hv-facet-field hv-appearance-preview" style="margin-top:10px;">
+              <div class="hv-appearance-preview-head">
+                <span class="hv-field-label">Предпросмотр STORM HYPERION 2026</span>
+                <div class="hv-appearance-preview-meta">
+                  <span><strong class="hv-field-label">Тема:</strong> <span data-preview-theme>MIDNIGHT</span></span>
+                  <span><strong class="hv-field-label">Акцент:</strong> <span data-preview-accent>THEME</span></span>
+                  <span><strong class="hv-field-label">Шрифт:</strong> <span data-preview-font>Century Gothic</span></span>
+                  <span><strong class="hv-field-label">Масштаб:</strong> <span data-preview-scale>100%</span></span>
+                </div>
+              </div>
+              <div class="hv-appearance-preview-actions">
+                <span class="hv-btn hv-btn-primary">Основная кнопка</span>
+                <span class="hv-btn hv-btn-emerald">Подтвердить</span>
+                <span class="hv-btn hv-btn-amber">Предупреждение</span>
+                <span class="hv-btn hv-btn-danger">Удалить</span>
+              </div>
+            </div>
+
+            <!-- Краткая справка экосистемы (.guide-shell) -->
+            <div class="guide-shell hv-panel" style="margin-top:10px;">
+              <div class="hv-field-label">Справка по интерфейсу STORM MULTIMEDIA</div>
+              <div class="guide-shell-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;">
+                <div class="guide-shell-item hv-facet-field"><strong class="hv-field-label">Темы и акценты</strong><div>13 тем STORM HYPERION 2026 и 13 акцентов синхронизируются с ecosystem_profile.json.</div></div>
+                <div class="guide-shell-item hv-facet-field"><strong class="hv-field-label">Продолжить просмотр</strong><div>Фильмы и сериалы сохраняются после 10 минут реального просмотра.</div></div>
+                <div class="guide-shell-item hv-facet-field"><strong class="hv-field-label">Кинозал и Smart TV</strong><div>Совместный просмотр с чатом и полная навигация с пульта и геймпада.</div></div>
               </div>
             </div>
           </div>
@@ -2191,7 +2014,7 @@
                 <div class="storm-settings-row-info"><strong data-i18n="uset_server">Сервер</strong><small id="uset-server-status-label">stormmultimedia.ru</small></div>
               </div>
               <div class="storm-settings-card-row">
-                <div class="storm-settings-row-info"><strong data-i18n="uset_version">Версия</strong><small id="uset-app-version-label">1.9.1</small></div>
+                <div class="storm-settings-row-info"><strong data-i18n="uset_version">Версия</strong><small id="uset-app-version-label">1.9.2</small></div>
                 <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="uset-check-updates-btn" data-i18n="uset_btn_updates" aria-label="Проверить обновления">Обновления</button>
               </div>
               <div class="storm-settings-card-row">
@@ -2477,7 +2300,7 @@
       </div>
       <div class="storm-modal-body" id="lift-download-modal-body" style="padding: 16px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px;">
         <!-- 1. Панель быстрого копирования .m3u8 / .mpd и запуска во внешних плеерах (VLC / IINA / PotPlayer) -->
-        <div id="lift-download-external-bar" style="display: none; background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(0, 210, 255, 0.28); border-radius: 12px; padding: 12px 14px;"></div>
+        <div id="lift-download-external-bar" style="display: none; background: var(--hyp-surf-2, var(--bg-tertiary)); border: 1px solid var(--hyp-border-hi, rgba(0, 210, 255, 0.28)); border-radius: 8px; padding: 12px 14px; color: var(--hyp-fg, var(--text-primary));"></div>
 
         <!-- 2. Сетка разрешений 4K / 1080p / 720p / 480p -->
         <div>
@@ -2508,7 +2331,7 @@
   </div>
 
   <!-- Модуль приложения -->
-  <script type="module" src="/js/app.js?v=1.9.1"></script>
+  <script type="module" src="/js/app.js?v=1.9.2"></script>
 
   <!-- Интеллектуальный сторожевой таймер (Watchdog): резервное восстановление при обрыве мобильной сети -->
   <script>
@@ -2541,7 +2364,7 @@
           } else {
             var s = document.createElement('script');
             s.type = 'module';
-            s.src = '/js/app.js?v=1.9.1&retry=' + Date.now();
+            s.src = '/js/app.js?v=1.9.2&retry=' + Date.now();
             document.body.appendChild(s);
           }
         }
@@ -2564,26 +2387,7 @@
     </div>
   </div>
 
-  <!-- STORM HYPERION 2026: 10-футовый консольный режим Big Picture (Alt+B) -->
-  <div class="hyp-overlay" id="hypBPOverlay" role="dialog" aria-modal="true" aria-label="Режим Big Picture">
-    <div class="hyp-bp-dialog hyp-glass hv-panel">
-      <div class="hyp-bp-head">
-        <div>
-          <div class="hv-field-label" style="font-size:20px;">STORM HYPERION 2026 - BIG PICTURE</div>
-          <div style="font-size:12.5px;color:var(--muted);">10-футовый режим для ТВ и геймпада (стрелки, Enter, Esc)</div>
-        </div>
-        <button type="button" class="hv-btn hv-btn-danger" data-hyp-act="closeOverlay" aria-label="Выйти из Big Picture">Закрыть (Esc)</button>
-      </div>
-      <div class="hyp-bp-grid" id="hypBPGrid">
-        <button type="button" class="hyp-bp-tile" data-bp-tab="home" aria-label="Главная витрина"><span>Главная витрина</span><span class="hyp-bp-sub">Горячие премьеры и рекомендации</span></button>
-        <button type="button" class="hyp-bp-tile" data-bp-tab="movies" aria-label="Фильмы 4K UHD"><span>Фильмы 4K UHD</span><span class="hyp-bp-sub">Мировое кино в высоком качестве</span></button>
-        <button type="button" class="hyp-bp-tile" data-bp-tab="series" aria-label="Сериалы"><span>Сериалы</span><span class="hyp-bp-sub">Все сезоны и озвучки</span></button>
-        <button type="button" class="hyp-bp-tile" data-bp-tab="anime-series" aria-label="Аниме"><span>Аниме-сериалы</span><span class="hyp-bp-sub">Онгоинги и классика по сезонам</span></button>
-        <button type="button" class="hyp-bp-tile" data-bp-tab="continue" aria-label="Продолжить просмотр"><span>Продолжить просмотр</span><span class="hyp-bp-sub">Умное переключение серий</span></button>
-        <button type="button" class="hyp-bp-tile" data-bp-tab="settings" aria-label="Настройки HYPERION"><span>Настройки HYPERION</span><span class="hyp-bp-sub">13 тем, 4 макета, 5 структур, 16 языков</span></button>
-      </div>
-    </div>
-  </div>
+  <div class="hyp-overlay" id="hypBPOverlay" hidden style="display:none !important;" aria-hidden="true"></div>
 
   <!-- STORM HYPERION 2026: Справка горячих клавиш (?) -->
   <div class="hyp-overlay" id="hypHotkeysOverlay" role="dialog" aria-modal="true" aria-label="Горячие клавиши STORM HYPERION 2026">
@@ -2594,7 +2398,6 @@
       </div>
       <div class="hyp-hotkeys-grid">
         <div class="hyp-hotkey-row hv-facet-field" style="margin-bottom:8px;"><span>Палитра команд</span><span class="hyp-kbd">Ctrl+K</span></div>
-        <div class="hyp-hotkey-row hv-facet-field" style="margin-bottom:8px;"><span>Режим Big Picture (ТВ)</span><span class="hyp-kbd">Alt+B</span></div>
         <div class="hyp-hotkey-row hv-facet-field" style="margin-bottom:8px;"><span>5 структур навигации</span><span class="hyp-kbd">Alt+1..5</span></div>
         <div class="hyp-hotkey-row hv-facet-field" style="margin-bottom:8px;"><span>Справка клавиш</span><span class="hyp-kbd">?</span></div>
         <div class="hyp-hotkey-row hv-facet-field" style="margin-bottom:8px;"><span>Сброс ширины сайдбара</span><span class="hyp-kbd">2x клик</span></div>
@@ -2603,7 +2406,7 @@
     </div>
   </div>
 
-  <script defer src="/js/storm-uniform-icon-grid.js?v=1.9.1"></script>
-  <script defer src="/js/storm-hyperion-2026.js?v=1.9.1"></script>
+  <script defer src="/js/storm-uniform-icon-grid.js?v=1.9.2"></script>
+  <script defer src="/js/storm-hyperion-2026.js?v=1.9.2"></script>
 </body>
 </html>

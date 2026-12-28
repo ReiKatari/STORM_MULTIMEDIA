@@ -4,7 +4,7 @@
  * мониторинг пользователей, сессий, CDN-балансеров, L1 кэша и СУБД MariaDB 10.
  */
 
-import { showToast } from './auth.js?v=1.9.1';
+import { showToast } from './auth.js?v=1.9.2';
 
 let adminDataCache = null;
 let adminBalancersCache = null;
@@ -513,7 +513,7 @@ function renderMetricsAndCharts() {
             ${circlesSvg}
           </svg>
           <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none;">
-            <span style="font-size:16px;font-weight:800;color:#fff;">${summary.total_bookmarks || 0}</span>
+            <span style="font-size:16px;font-weight:800;color:var(--hyp-fg, var(--text-primary));">${summary.total_bookmarks || 0}</span>
             <span style="font-size:9.5px;color:var(--text-muted);text-transform:uppercase;">единиц</span>
           </div>
         </div>
@@ -526,7 +526,7 @@ function renderMetricsAndCharts() {
                   <span style="width:9px;height:9px;border-radius:3px;background:${seg.color};display:inline-block;"></span>
                   ${seg.label}
                 </span>
-                <span style="font-weight:700;color:#fff;">${seg.count} <span style="color:var(--text-muted);font-weight:500;">(${p}%)</span></span>
+                <span style="font-weight:700;color:var(--hyp-fg, var(--text-primary));">${seg.count} <span style="color:var(--text-muted);font-weight:500;">(${p}%)</span></span>
               </div>
             `;
           }).join('')}
@@ -543,10 +543,10 @@ function renderMetricsAndCharts() {
       topEl.innerHTML = `<div style="color:var(--text-muted);font-size:12px;padding:16px 0;text-align:center;">Нет данных по релизам</div>`;
     } else {
       topEl.innerHTML = `<div style="display:flex;flex-direction:column;gap:8px;">` + tops.map((t, i) => `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 10px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.06);">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 10px;border-radius:8px;background:var(--hyp-surf-2, var(--bg-tertiary));border:1px solid var(--hyp-border, var(--border-subtle));">
           <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-            <span style="width:20px;height:20px;border-radius:6px;background:rgba(0,210,255,0.15);color:var(--accent);font-size:11px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">#${i + 1}</span>
-            <span style="font-size:12.5px;font-weight:700;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(t.title)}">${escapeHtml(t.title)}</span>
+            <span style="width:20px;height:20px;border-radius:6px;background:color-mix(in srgb, var(--accent) 16%, var(--hyp-surf));color:var(--accent);font-size:11px;font-weight:800;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;">#${i + 1}</span>
+            <span style="font-size:12.5px;font-weight:700;color:var(--hyp-fg, var(--text-primary));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(t.title)}">${escapeHtml(t.title)}</span>
           </div>
           <span class="storm-badge" style="font-size:10.5px;padding:2px 8px;flex-shrink:0;">В списках: ${t.count}</span>
         </div>
@@ -607,7 +607,7 @@ function filterAndRenderUsers() {
     const isAdmin = u.role === 'admin' || isReiKatari;
     const regDate = formatDate(u.created_at);
     const lastActDate = formatDate(u.last_active_at || u.created_at);
-    const avatarSrc = u.avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(u.username)}`;
+    const avatarSrc = u.avatar || 'assets/avatar_default.svg';
     const sessionsCnt = u.active_sessions_count || 0;
 
     const isLive = Boolean(u.is_live_watching);
@@ -639,7 +639,7 @@ function filterAndRenderUsers() {
       const wn = u.watching_now;
       const progress = Math.round(wn.progress_percent || 0);
       const isMovie = !wn.media_type || wn.media_type === 'movie' || wn.media_type === 'cartoon' || wn.media_type === 'anime-movie';
-      const epInfo = (!isMovie && wn.season && wn.episode) ? `(S${wn.season} • E${wn.episode})` : '';
+      const epInfo = (!isMovie && wn.season && wn.episode) ? `(S${wn.season} - E${wn.episode})` : '';
       const isCompleted = wn.status === 'completed' || wn.status_label === 'Просмотрено' || progress >= 90;
       const activeBadge = wn.is_active
         ? '<span class="admin-live-pulse-badge">Смотрит сейчас</span>'
@@ -675,7 +675,7 @@ function filterAndRenderUsers() {
     if (sc.dropped > 0) parts.push(`Брошено: ${sc.dropped}`);
     if (sc.hold > 0) parts.push(`Отложено: ${sc.hold}`);
     if (sc.favorite > 0) parts.push(`Любимое: ${sc.favorite}`);
-    const bmDetails = parts.length > 0 ? parts.join(' • ') : `Закладок: ${u.bookmarks_count || 0}`;
+    const bmDetails = parts.length > 0 ? parts.join(' - ') : `Закладок: ${u.bookmarks_count || 0}`;
     const bmSubInfo = (u.bookmarks_count || 0) > 0
       ? `<div style="font-size:10.5px;color:var(--text-muted);margin-top:3px;">${bmDetails}</div>`
       : `<div style="font-size:10.5px;color:var(--text-muted);margin-top:3px;">Коллекций: ${u.custom_lists_count || 0}</div>`;
@@ -686,7 +686,7 @@ function filterAndRenderUsers() {
           <div class="admin-user-cell">
             <div style="position:relative;flex-shrink:0;">
               <img src="${avatarSrc}" alt="${escapeHtml(u.username)}" class="admin-user-avatar" onerror="this.src='assets/favicon.svg'">
-              <span title="${statusDotTitle}" style="position:absolute;bottom:-1px;right:-1px;width:10px;height:10px;border-radius:50%;background:${statusDotColor};border:2px solid #0f172a;${isLive ? 'box-shadow: 0 0 8px #00f0ff;' : (isOnline ? 'box-shadow: 0 0 6px #10b981;' : '')}"></span>
+              <span title="${statusDotTitle}" style="position:absolute;bottom:-1px;right:-1px;width:10px;height:10px;border-radius:50%;background:${statusDotColor};border:2px solid var(--hyp-surf, var(--bg-secondary));${isLive ? 'box-shadow: 0 0 8px #00f0ff;' : (isOnline ? 'box-shadow: 0 0 6px #10b981;' : '')}"></span>
             </div>
             <div>
               <div class="admin-user-name">
@@ -694,7 +694,7 @@ function filterAndRenderUsers() {
                 ${isReiKatari ? '<span class="admin-owner-tag">Владелец</span>' : ''}
               </div>
               <div class="admin-user-email">${escapeHtml(u.email)}</div>
-              <div style="font-size:10.5px;color:var(--text-muted);margin-top:2px;">ID #${u.id} • Устройств: ${sessionsCnt}</div>
+              <div style="font-size:10.5px;color:var(--text-muted);margin-top:2px;">ID #${u.id} - Устройств: ${sessionsCnt}</div>
             </div>
           </div>
         </td>
@@ -702,11 +702,11 @@ function filterAndRenderUsers() {
         <td>
           ${isAdmin
             ? `<span class="storm-badge" style="background: rgba(245, 158, 11, 0.18); color: #f59e0b; border: 1px solid rgba(245, 158, 11, 0.45); display:inline-flex;align-items:center;gap:5px;">${SVG.shield} Администратор</span>`
-            : '<span class="storm-badge" style="background: rgba(255, 255, 255, 0.07); color: var(--text-secondary);">Пользователь</span>'}
+            : '<span class="storm-badge" style="background: var(--hyp-surf-2, var(--bg-tertiary)); color: var(--text-secondary);">Пользователь</span>'}
         </td>
 
         <td>
-          <div style="font-size: 12px; color: #e2e8f0; font-weight: 600; white-space: nowrap;">Рег.: ${regDate}</div>
+          <div style="font-size: 12px; color: var(--hyp-fg, var(--text-primary)); font-weight: 600; white-space: nowrap;">Рег.: ${regDate}</div>
           <div style="font-size: 11px; color: var(--text-muted); margin-top: 3px; white-space: nowrap;">Актив.: ${lastActDate}</div>
         </td>
 
@@ -784,8 +784,8 @@ function renderLiveSessionsView() {
 
   if (activeWatchers.length === 0 && authSessions.length === 0) {
     grid.innerHTML = `
-      <div style="grid-column: 1 / -1; text-align: center; padding: 48px 20px; color: var(--text-muted); background: var(--bg-tertiary); border-radius: 14px; border: 1px solid var(--border-subtle);">
-        <div style="font-size: 15px; font-weight: 700; color: var(--text-secondary);">В данный момент нет активных потоков или открытых сессий</div>
+      <div style="grid-column: 1 / -1; text-align: center; padding: 48px 20px; color: var(--text-muted); background: var(--hyp-surf-2, var(--bg-tertiary)); border-radius: 8px; border: 1px solid var(--hyp-border, var(--border-subtle));">
+        <div style="font-size: 15px; font-weight: 700; color: var(--hyp-fg, var(--text-secondary));">В данный момент нет активных потоков или открытых сессий</div>
         <div style="font-size: 12.5px; margin-top: 6px;">Здесь отображаются авторизованные устройства и запущенные видеоплееры в реальном времени</div>
       </div>
     `;
@@ -798,7 +798,7 @@ function renderLiveSessionsView() {
     const isMovie = !wn.media_type || wn.media_type === 'movie' || wn.media_type === 'cartoon' || wn.media_type === 'anime-movie';
     const epInfo = (!isMovie && wn.season && wn.episode) ? `Сезон ${wn.season}, Серия ${wn.episode}` : 'Полнометражный релиз';
     const posterSrc = wn.poster_url || wn.poster || 'assets/favicon.svg';
-    const avatarSrc = u.avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(u.username)}`;
+    const avatarSrc = u.avatar || 'assets/avatar_default.svg';
 
     return `
       <div class="admin-session-card" data-user-id="${u.id}">
@@ -807,7 +807,7 @@ function renderLiveSessionsView() {
             <img src="${avatarSrc}" alt="${escapeHtml(u.username)}" class="admin-session-avatar" onerror="this.src='assets/favicon.svg'">
             <div>
               <div class="admin-session-username">${escapeHtml(u.username)}</div>
-              <div class="admin-session-device">Видеопоток • Активный плеер</div>
+              <div class="admin-session-device">Видеопоток - Активный плеер</div>
             </div>
           </div>
           <span class="admin-session-live-badge">В ЭФИРЕ</span>
@@ -833,7 +833,7 @@ function renderLiveSessionsView() {
   });
 
   const authCards = authSessions.map(s => {
-    const avatarSrc = s.avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(s.username)}`;
+    const avatarSrc = s.avatar || 'assets/avatar_default.svg';
     return `
       <div class="admin-session-card">
         <div class="admin-session-header">
@@ -841,12 +841,12 @@ function renderLiveSessionsView() {
             <img src="${avatarSrc}" alt="${escapeHtml(s.username)}" class="admin-session-avatar" onerror="this.src='assets/favicon.svg'">
             <div>
               <div class="admin-session-username">${escapeHtml(s.username)}</div>
-              <div class="admin-session-device">${escapeHtml(s.device)} • IP: ${escapeHtml(s.ip)}</div>
+              <div class="admin-session-device">${escapeHtml(s.device)} - IP: ${escapeHtml(s.ip)}</div>
             </div>
           </div>
           <span class="storm-badge" style="background:rgba(16,185,129,0.16);color:#10b981;border:1px solid rgba(16,185,129,0.35);">Сессия активна</span>
         </div>
-        <div style="font-size:12px;color:var(--text-secondary);display:flex;justify-content:space-between;padding-top:8px;border-top:1px solid rgba(255,255,255,0.06);">
+        <div style="font-size:12px;color:var(--text-secondary);display:flex;justify-content:space-between;padding-top:8px;border-top:1px solid var(--hyp-border, var(--border-subtle));">
           <span>Токен: <code>${escapeHtml(s.token_prefix)}...</code></span>
           <span>До: ${formatDate(s.expires_at)}</span>
         </div>
@@ -874,8 +874,8 @@ function renderBalancersView() {
     return `
       <div class="admin-metric-card" style="flex-direction:column;align-items:stretch;gap:10px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
-          <span style="font-weight:800;font-size:14px;color:#fff;text-transform:uppercase;">${escapeHtml(b.name || b.id)}</span>
-          <span class="storm-badge" style="background:${color}22;color:${color};border:1px solid ${color}55;">${isOk ? 'Онлайн' : 'Ожидание'} • ${ping} мс</span>
+          <span style="font-weight:800;font-size:14px;color:var(--hyp-fg, var(--text-primary));text-transform:uppercase;">${escapeHtml(b.name || b.id)}</span>
+          <span class="storm-badge" style="background:${color}22;color:${color};border:1px solid ${color}55;">${isOk ? 'Онлайн' : 'Ожидание'} - ${ping} мс</span>
         </div>
         <div class="admin-bar-track">
           <div class="admin-bar-fill" style="width:${barPct}%;background:${color};"></div>
@@ -904,15 +904,15 @@ function renderSystemView() {
           <button type="button" class="storm-btn storm-btn-secondary storm-btn-xs" id="admin-clear-l1-btn">Очистить L1 кэш</button>
         </div>
         <div style="display:flex;flex-direction:column;gap:10px;font-size:12.5px;color:var(--text-secondary);">
-          <div style="display:flex;justify-content:space-between;padding:8px 12px;background:rgba(255,255,255,0.03);border-radius:8px;">
+          <div style="display:flex;justify-content:space-between;padding:8px 12px;background:var(--hyp-surf-2, var(--bg-tertiary));border:1px solid var(--hyp-border, var(--border-subtle));border-radius:8px;">
             <span>Кластер MariaDB 10:</span>
-            <strong style="color:#10b981;">${mdb.connected !== false ? 'Активен (' + escapeHtml(mdb.host || (window.location.hostname || 'localhost') + ':3306') + ')' : 'Локальный режим SQLite'}</strong>
+            <strong style="color:var(--ico-emerald, #047857);">${mdb.connected !== false ? 'Активен (' + escapeHtml(mdb.host || (window.location.hostname || 'localhost') + ':3306') + ')' : 'Локальный режим SQLite'}</strong>
           </div>
-          <div style="display:flex;justify-content:space-between;padding:8px 12px;background:rgba(255,255,255,0.03);border-radius:8px;">
+          <div style="display:flex;justify-content:space-between;padding:8px 12px;background:var(--hyp-surf-2, var(--bg-tertiary));border:1px solid var(--hyp-border, var(--border-subtle));border-radius:8px;">
             <span>Записей в памяти L1 LRU:</span>
-            <strong style="color:#fff;">${l1.entries || 0} объектов</strong>
+            <strong style="color:var(--hyp-fg, var(--text-primary));">${l1.entries || 0} объектов</strong>
           </div>
-          <div style="display:flex;justify-content:space-between;padding:8px 12px;background:rgba(255,255,255,0.03);border-radius:8px;">
+          <div style="display:flex;justify-content:space-between;padding:8px 12px;background:var(--hyp-surf-2, var(--bg-tertiary));border:1px solid var(--hyp-border, var(--border-subtle));border-radius:8px;">
             <span>Попаданий / Промахов L1:</span>
             <strong style="color:var(--accent);">${l1.hits || 0} hits / ${l1.misses || 0} misses</strong>
           </div>
@@ -927,7 +927,7 @@ function renderSystemView() {
         <div style="max-height:190px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;font-size:11.5px;font-family:monospace;">
           ${logs.length === 0
             ? '<div style="color:var(--text-muted);padding:12px;">Журнал событий чист</div>'
-            : logs.map(l => `<div style="padding:5px 8px;background:rgba(0,0,0,0.28);border-radius:6px;color:#cbd5e1;"><span style="color:var(--accent);">[${escapeHtml(l.level || 'INFO')}]</span> ${escapeHtml(l.message || JSON.stringify(l))}</div>`).join('')}
+            : logs.map(l => `<div style="padding:5px 8px;background:var(--hyp-surf-2, var(--bg-tertiary));border:1px solid var(--hyp-border, var(--border-subtle));border-radius:6px;color:var(--hyp-fg, var(--text-primary));"><span style="color:var(--accent);">[${escapeHtml(l.level || 'INFO')}]</span> ${escapeHtml(l.message || JSON.stringify(l))}</div>`).join('')}
         </div>
       </div>
     </div>
@@ -1020,9 +1020,9 @@ function openUserDetailsModal(user) {
   const hList = modal.querySelector('#aud-history-list');
   const bList = modal.querySelector('#aud-bookmarks-list');
 
-  if (avatar) avatar.src = user.avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(user.username)}`;
+  if (avatar) avatar.src = user.avatar || 'assets/avatar_default.svg';
   if (uname) uname.textContent = user.username;
-  if (uemail) uemail.textContent = `${user.email} • Зарегистрирован: ${formatDate(user.created_at)}`;
+  if (uemail) uemail.textContent = `${user.email} - Зарегистрирован: ${formatDate(user.created_at)}`;
   if (hCount) hCount.textContent = user.total_views || user.history_count || user.history?.length || 0;
   if (bCount) bCount.textContent = user.bookmarks_count || user.bookmarks?.length || 0;
 
@@ -1035,11 +1035,11 @@ function openUserDetailsModal(user) {
         const isMovie = h.media_type === 'movie' || h.media_type === 'cartoon' || h.media_type === 'anime-movie';
         const ep = (!isMovie && h.season && h.episode) ? `Сезон ${h.season}, Серия ${h.episode}` : '';
         return `
-          <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--bg-tertiary); border: 1px solid var(--border-subtle); border-radius: 8px;">
+          <div style="display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--hyp-surf-2, var(--bg-tertiary)); border: 1px solid var(--hyp-border, var(--border-subtle)); border-radius: 8px;">
             <div>
-              <div style="font-weight: 700; font-size: 13.5px; color: var(--text-primary);">${escapeHtml(h.title)}</div>
+              <div style="font-weight: 700; font-size: 13.5px; color: var(--hyp-fg, var(--text-primary));">${escapeHtml(h.title)}</div>
               <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
-                ${ep ? `${ep} • ` : ''}Прогресс: ${progress}% • Источник: ${escapeHtml(h.source)}
+                ${ep ? `${ep} - ` : ''}Прогресс: ${progress}% - Источник: ${escapeHtml(h.source)}
               </div>
             </div>
             <div style="text-align: right; font-size: 11.5px; color: var(--text-secondary);">
@@ -1069,7 +1069,7 @@ function openUserDetailsModal(user) {
       bList.innerHTML = user.bookmarks.map(b => {
         const statusLabel = statusMap[b.status] || b.status;
         return `
-          <div style="padding: 10px 12px; background: var(--bg-tertiary); border: 1px solid var(--border-subtle); border-radius: 10px;">
+          <div style="padding: 10px 12px; background: var(--hyp-surf-2, var(--bg-tertiary)); border: 1px solid var(--hyp-border, var(--border-subtle)); border-radius: 8px;">
             <div style="font-weight: 700; font-size: 13px; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(b.title)}">${escapeHtml(b.title)}</div>
             <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 6px;">
               <span class="storm-badge" style="font-size: 10.5px; padding: 2px 7px;">${statusLabel}</span>

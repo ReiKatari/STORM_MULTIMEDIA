@@ -3,7 +3,7 @@
    Генерация QR-кода (с автоопределением LAN IP) и управление ТВ/плеером
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.1';
+import { showToast } from './auth.js?v=1.9.2';
 
 let remoteSessionId = localStorage.getItem('storm_remote_session') || ('storm_' + Math.random().toString(36).substring(2, 8));
 localStorage.setItem('storm_remote_session', remoteSessionId);
@@ -459,45 +459,61 @@ export function handleIncomingRemoteAction(data) {
         showToast('⏯ Переключение воспроизведения', 'info');
       }
       break;
-    case 'seek_back':
+    case 'seek_back': {
+      const jogBack = document.getElementById('jog-step-back10');
       if (video) {
         video.currentTime = Math.max(0, video.currentTime - 10);
-        showToast('⏪ -10 сек', 'info');
-      } else {
-        document.getElementById('jog-step-back10')?.click();
-        showToast('⏪ -10 сек', 'info');
+      } else if (jogBack && jogBack.offsetParent !== null) {
+        jogBack.click();
+      } else if (iframe && iframe.contentWindow) {
+        try {
+          iframe.contentWindow.postMessage({ type: 'STORM_SEEK_DELTA', delta: -10 }, '*');
+        } catch (_) {}
+      } else if (jogBack) {
+        jogBack.click();
       }
+      showToast('⏪ -10 сек', 'info');
       break;
-    case 'seek_forward':
+    }
+    case 'seek_forward': {
+      const jogFwd = document.getElementById('jog-step-fwd10');
       if (video) {
         video.currentTime = Math.min(video.duration || 99999, video.currentTime + 10);
-        showToast('⏩ +10 сек', 'info');
-      } else {
-        document.getElementById('jog-step-fwd10')?.click();
-        showToast('⏩ +10 сек', 'info');
+      } else if (jogFwd && jogFwd.offsetParent !== null) {
+        jogFwd.click();
+      } else if (iframe && iframe.contentWindow) {
+        try {
+          iframe.contentWindow.postMessage({ type: 'STORM_SEEK_DELTA', delta: 10 }, '*');
+        } catch (_) {}
+      } else if (jogFwd) {
+        jogFwd.click();
       }
+      showToast('⏩ +10 сек', 'info');
       break;
+    }
     case 'next_ep':
-      import('./player.js?v=1.9.1').then(m => {
+      import('./player.js?v=1.9.2').then(m => {
         if (m.playInPlayerNextEpisode) m.playInPlayerNextEpisode();
       }).catch(() => {});
       break;
     case 'prev_ep':
-      import('./player.js?v=1.9.1').then(m => {
+      import('./player.js?v=1.9.2').then(m => {
         if (m.playInPlayerPrevEpisode) m.playInPlayerPrevEpisode();
       }).catch(() => {});
       break;
     case 'cycle_player': {
-      const sourcePills = Array.from(document.querySelectorAll('#player-sources-list .player-source-pill, #player-sources-list .source-btn'));
-      if (sourcePills.length > 1) {
-        const curIdx = sourcePills.findIndex(p => p.classList.contains('active'));
-        const nextPill = sourcePills[(curIdx + 1) % sourcePills.length];
-        if (nextPill) nextPill.click();
+      const sourceItems = Array.from(document.querySelectorAll('#player-source-list .player-dropdown-item'));
+      if (sourceItems.length > 1) {
+        const curIdx = sourceItems.findIndex(p => p.classList.contains('active'));
+        const nextItem = sourceItems[(curIdx + 1) % sourceItems.length];
+        if (nextItem) nextItem.click();
+      } else {
+        document.getElementById('player-fallback-btn')?.click();
       }
       break;
     }
     case 'toggle_tv_mode':
-      import('./gamepad-tv.js?v=1.9.1').then(m => {
+      import('./gamepad-tv.js?v=1.9.2').then(m => {
         if (m.toggleTvMode) m.toggleTvMode();
       }).catch(() => {});
       break;

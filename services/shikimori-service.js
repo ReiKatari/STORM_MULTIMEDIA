@@ -59,7 +59,7 @@ export async function getShikimoriCatalog(category = 'popular', page = 1) {
       const origTitle = isMov ? rawOrig : (normalizeAnimeFranchiseTitle(rawOrig, true) || rawOrig);
       const detectedSeason = isMov ? 1 : extractSeasonNumberFromTitle(rawTitle, true, rawOrig);
       const rawYear = item.aired_on ? item.aired_on.substring(0, 4) : (item.released_on ? item.released_on.substring(0, 4) : '');
-      const resolvedYear = resolveCanonicalYear(title, '', '', '', rawYear) || '2026';
+      const resolvedYear = resolveCanonicalYear(title, '', '', '', rawYear) || rawYear || '';
       const genres = resolveCanonicalGenres(title, 'anime', '', null);
       const mediaType = isMov ? 'anime-movie' : resolveCanonicalMediaType(title, '', 'anime-series', genres);
       const imgOrig = String(item.image?.original || item.image?.preview || '');
@@ -67,11 +67,12 @@ export async function getShikimoriCatalog(category = 'popular', page = 1) {
       const posterUrl = hasValidImg
         ? (imgOrig.startsWith('http') ? imgOrig : `${SHIKIMORI_BASE}${imgOrig}`)
         : `/api/media/image-proxy?title=${encodeURIComponent(title)}&orig=${encodeURIComponent(origTitle)}`;
-      const isShikiUpcoming = Boolean(
+      const hasAiredEps = Number(item.episodes_aired || 0) > 0;
+      const parsedShikiYear = parseInt(resolvedYear, 10) || 0;
+      const isShikiUpcoming = !hasAiredEps && Boolean(
         item.status === 'anons' ||
-        (parseInt(resolvedYear, 10) || 0) > new Date().getFullYear() ||
-        (item.aired_on && new Date(item.aired_on) > new Date()) ||
-        (item.status !== 'released' && Number(item.episodes_aired || 0) === 0 && (!item.aired_on || (parseInt(resolvedYear, 10) || 0) >= new Date().getFullYear()))
+        parsedShikiYear > new Date().getFullYear() ||
+        (item.aired_on && new Date(item.aired_on) > new Date())
       );
       return {
         id: String(item.id),
@@ -457,7 +458,7 @@ export async function getShikimoriCalendar() {
         title: cleanT,
         original_title: cleanO,
         poster,
-        year: d.anime.aired_on ? d.anime.aired_on.substring(0, 4) : '2026',
+        year: d.anime.aired_on ? d.anime.aired_on.substring(0, 4) : '',
         season: detectedS,
         episode: d.next_episode || 1,
         episode_title: `Серия ${d.next_episode || 1}`,
@@ -504,10 +505,10 @@ export async function getShikimoriDetails(animeId) {
     const rawOrig = String(data.name || '').trim();
     const kind = String(data.kind || '').toLowerCase().trim();
     const isMovie = kind === 'movie';
-    const isUpcoming = Boolean(
+    const hasAiredEps = Number(data.episodes_aired || 0) > 0;
+    const isUpcoming = !hasAiredEps && Boolean(
       data.status === 'anons' ||
-      (data.aired_on && new Date(data.aired_on) > new Date()) ||
-      (data.status !== 'released' && Number(data.episodes_aired || 0) === 0 && !data.aired_on)
+      (data.aired_on && new Date(data.aired_on) > new Date())
     );
     const title = (isMovie || isUpcoming) ? rawTitle : (normalizeAnimeFranchiseTitle(rawTitle, true) || rawTitle);
     const origTitle = (isMovie || isUpcoming) ? rawOrig : (normalizeAnimeFranchiseTitle(rawOrig, true) || rawOrig);

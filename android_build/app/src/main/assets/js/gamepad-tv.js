@@ -4,8 +4,8 @@
    Leanback HUD 2.0 с динамическим авто-затуханием и полной навигацией во всех меню
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.1';
-import { trackClientAction } from './achievements.js?v=1.9.1';
+import { showToast } from './auth.js?v=1.9.2';
+import { trackClientAction } from './achievements.js?v=1.9.2';
 
 let isTvModeActive = false;
 let gamepadLoopId = null;
@@ -267,7 +267,9 @@ function getTopmostOpenOverlay() {
     '#hypCmdOverlay.open',
     '#hypBPOverlay.open',
     '#hypHotkeysOverlay.open',
-    '#storm-unified-settings-modal.is-open'
+    '#storm-unified-settings-modal.is-open',
+    '#player-studio-modal-backdrop',
+    '#lift-download-modal'
   ].join(', ');
   const candidates = Array.from(document.querySelectorAll(selector)).filter(el => {
     const cs = window.getComputedStyle(el);
@@ -288,6 +290,41 @@ function getTopmostOpenOverlay() {
     }
   }
   return topEl;
+}
+
+function getModalScrollableContainer(modalEl, focusedEl = null) {
+  if (!modalEl) return null;
+  const scrollableSelector = [
+    '.storm-modal-body',
+    '.storm-settings-content',
+    '.storm-settings-body',
+    '.storm-settings-layout',
+    '.release-calendar-modal-dialog',
+    '.epg-grid-wrap',
+    '.epg-scroll-container',
+    '.profile-modal-dialog',
+    '.filter-sheet-body',
+    '.filter-sheet-container',
+    '.cinema-modal-dialog',
+    '.studio-drawer-body',
+    '.series-episodes-grid',
+    '.storm-modal'
+  ].join(', ');
+
+  if (focusedEl && modalEl.contains(focusedEl)) {
+    let cur = focusedEl.parentElement;
+    while (cur && cur !== modalEl) {
+      if (cur.matches(scrollableSelector) && cur.scrollHeight > cur.clientHeight + 4) {
+        return cur;
+      }
+      cur = cur.parentElement;
+    }
+  }
+
+  const candidates = Array.from(modalEl.querySelectorAll(scrollableSelector));
+  const scrollable = candidates.find(el => el.scrollHeight > el.clientHeight + 4);
+  if (scrollable) return scrollable;
+  return modalEl.querySelector('.storm-modal-body, .storm-settings-content, .filter-sheet-container, .studio-drawer-body, .storm-modal') || modalEl;
 }
 
 function detectTvHudContext() {
@@ -677,7 +714,9 @@ function handleGamepadInput(gp) {
     pokeTvHud();
   }
 
+  const topOverlay = getTopmostOpenOverlay();
   const isPlayerOpen = Boolean(document.body.classList.contains('cinema-open') || (document.getElementById('cinema-modal') || document.getElementById('cinema-modal-backdrop'))?.classList.contains('is-open'));
+  const isCinemaTopmost = isPlayerOpen && (!topOverlay || topOverlay.id === 'cinema-modal');
 
   // Проверяем, находится ли фокус прямо на видео или контейнере плеера
   const isDirectVideoFocus = currentFocusedElement && (
@@ -689,8 +728,8 @@ function handleGamepadInput(gp) {
     currentFocusedElement.id === 'cinema-modal'
   );
 
-  // 1. Управление в открытом плеере
-  if (isPlayerOpen) {
+  // 1. Управление в открытом плеере (только если поверх cinema-modal нет другого оверлея)
+  if (isCinemaTopmost) {
     // Аппаратные триггеры LT / RT (buttons 6 и 7) всегда перематывают видео
     if (gp.buttons[6]?.pressed && canTrigger('lt_seek', 300)) {
       handlePlayerTvSeek(-10);
@@ -768,8 +807,8 @@ function handleGamepadInput(gp) {
     return;
   }
 
-  // 2. Управление в окне профиля пользователя
-  const isProfileOpen = Boolean(document.getElementById('profile-modal')?.classList.contains('is-open'));
+  // 2. Управление в окне профиля пользователя (только когда профиль является верхним окном)
+  const isProfileOpen = Boolean(topOverlay && topOverlay.id === 'profile-modal');
   if (isProfileOpen) {
     if (gp.buttons[4]?.pressed && canTrigger(4, 250)) {
       switchAdjacentProfileTab(-1);
@@ -824,12 +863,14 @@ function handleGamepadInput(gp) {
     switchAdjacentTab(1);
   }
 
-  // Start + Select (Кнопки 9 + 8) - Переключение Big Picture
+  // Start + Select (Кнопки 9 + 8) - Командная палитра или переключение ТВ-режима
   if (gp.buttons[8]?.pressed && gp.buttons[9]?.pressed && canTrigger('start_select', 450)) {
-    if (typeof window.StormHyperion?.toggleBigPicture === 'function') {
-      window.StormHyperion.toggleBigPicture();
-      playTvSelectSound();
+    if (typeof window.StormHyperion?.openCommandPalette === 'function') {
+      window.StormHyperion.openCommandPalette();
+    } else {
+      toggleTvMode();
     }
+    playTvSelectSound();
     return;
   }
 
@@ -854,14 +895,16 @@ function handleSpatialKeyboard(e) {
     airMouseTimer = null;
   }
 
+  const topOverlay = getTopmostOpenOverlay();
   const isPlayerOpen = Boolean(document.body.classList.contains('cinema-open') || (document.getElementById('cinema-modal') || document.getElementById('cinema-modal-backdrop'))?.classList.contains('is-open'));
-  const isProfileOpen = Boolean(document.getElementById('profile-modal')?.classList.contains('is-open'));
+  const isCinemaTopmost = isPlayerOpen && (!topOverlay || topOverlay.id === 'cinema-modal');
+  const isProfileOpen = Boolean(topOverlay && topOverlay.id === 'profile-modal');
 
   if (e._stormEscHandled) return;
 
   // Захват Tab строго внутри самого верхнего активного модального окна / оверлея
   if (e.key === 'Tab') {
-    const activeOverlay = getTopmostOpenOverlay();
+    const activeOverlay = topOverlay;
     if (activeOverlay) {
       const focusables = getFocusableElements();
       if (focusables.length > 0) {
@@ -877,13 +920,11 @@ function handleSpatialKeyboard(e) {
     }
   }
 
-  // Alt+B - переключение Big Picture (если не обработано StormHyperion)
+  // Alt+B - переключение ТВ-режима
   if (e.altKey && (e.key === 'b' || e.key === 'B' || e.code === 'KeyB') && !e.defaultPrevented) {
-    if (typeof window.StormHyperion?.toggleBigPicture === 'function') {
-      e.preventDefault();
-      window.StormHyperion.toggleBigPicture();
-      return;
-    }
+    e.preventDefault();
+    toggleTvMode();
+    return;
   }
 
   // Проверяем, находится ли фокус прямо на текстовом поле ввода
@@ -960,12 +1001,12 @@ function handleSpatialKeyboard(e) {
   }
   if (k === 'MediaFastForward' || k === 'MediaTrackNext' || c === 228 || c === 176 || c === 90 || c === 87) {
     e.preventDefault();
-    if (isPlayerOpen) handlePlayerTvSeek(10);
+    if (isCinemaTopmost) handlePlayerTvSeek(10);
     return;
   }
   if (k === 'MediaRewind' || k === 'MediaTrackPrevious' || c === 227 || c === 177 || c === 89 || c === 88) {
     e.preventDefault();
-    if (isPlayerOpen) handlePlayerTvSeek(-10);
+    if (isCinemaTopmost) handlePlayerTvSeek(-10);
     return;
   }
 
@@ -989,7 +1030,7 @@ function handleSpatialKeyboard(e) {
   // Желтая кнопка (Yellow, 405): Озвучка / Плеер / Ambilight
   if (k === 'ColorF2Yellow' || c === 405) {
     e.preventDefault();
-    if (isPlayerOpen) {
+    if (isCinemaTopmost) {
       (document.getElementById('studio-tab-ambilight') || document.getElementById('toggle-ambilight-btn'))?.click();
     } else {
       const micBtn = document.getElementById('voice-search-btn');
@@ -1010,14 +1051,14 @@ function handleSpatialKeyboard(e) {
   if (k === 'ChannelUp' || k === 'PageUp' || c === 33 || c === 166) {
     e.preventDefault();
     if (isProfileOpen) switchAdjacentProfileTab(1);
-    else if (isPlayerOpen) switchAdjacentPlayerEpisode(1);
+    else if (isCinemaTopmost) switchAdjacentPlayerEpisode(1);
     else switchAdjacentTab(1);
     return;
   }
   if (k === 'ChannelDown' || k === 'PageDown' || c === 34 || c === 167) {
     e.preventDefault();
     if (isProfileOpen) switchAdjacentProfileTab(-1);
-    else if (isPlayerOpen) switchAdjacentPlayerEpisode(-1);
+    else if (isCinemaTopmost) switchAdjacentPlayerEpisode(-1);
     else switchAdjacentTab(-1);
     return;
   }
@@ -1025,7 +1066,7 @@ function handleSpatialKeyboard(e) {
   // 4. Кнопка меню ТВ-пульта (Menu / ContextMenu / KEYCODE_MENU 82)
   if (k === 'ContextMenu' || k === 'Menu' || c === 93 || c === 82 || c === 18) {
     e.preventDefault();
-    if (isPlayerOpen) {
+    if (isCinemaTopmost) {
       document.getElementById('player-source-trigger')?.click();
     } else {
       document.getElementById('mobile-filter-sheet-trigger')?.click();
@@ -1037,32 +1078,32 @@ function handleSpatialKeyboard(e) {
   // 5. Навигационные стрелки пульта и D-Pad (Вверх, Вниз, Влево, Вправо)
   if (k === 'ArrowUp' || k === 'Up' || c === 19 || c === 38) {
     e.preventDefault();
-    if (isPlayerOpen && isDirectVideoFocus) handlePlayerTvVolume(0.1);
+    if (isCinemaTopmost && isDirectVideoFocus) handlePlayerTvVolume(0.1);
     else moveFocus('up');
     return;
   }
   if (k === 'ArrowDown' || k === 'Down' || c === 20 || c === 40) {
     e.preventDefault();
-    if (isPlayerOpen && isDirectVideoFocus) handlePlayerTvVolume(-0.1);
+    if (isCinemaTopmost && isDirectVideoFocus) handlePlayerTvVolume(-0.1);
     else moveFocus('down');
     return;
   }
   if (k === 'ArrowLeft' || k === 'Left' || c === 21 || c === 37) {
     e.preventDefault();
-    if (isPlayerOpen && isDirectVideoFocus) handlePlayerTvSeek(-10);
+    if (isCinemaTopmost && isDirectVideoFocus) handlePlayerTvSeek(-10);
     else moveFocus('left');
     return;
   }
   if (k === 'ArrowRight' || k === 'Right' || c === 22 || c === 39) {
     e.preventDefault();
-    if (isPlayerOpen && isDirectVideoFocus) handlePlayerTvSeek(10);
+    if (isCinemaTopmost && isDirectVideoFocus) handlePlayerTvSeek(10);
     else moveFocus('right');
     return;
   }
 
   // 6. Пробел (Пауза в плеере)
   if (k === ' ' || c === 32) {
-    if (isPlayerOpen) {
+    if (isCinemaTopmost) {
       e.preventDefault();
       handlePlayerTvPlayPause();
       return;
@@ -1100,11 +1141,26 @@ function getFocusableElements() {
   const activeModal = getTopmostOpenOverlay();
   const root = activeModal || document;
 
-  // Если открыто выпадающее меню выбора плеера - ограничиваем фокус его элементами
-  const playerMenu = document.getElementById('player-source-menu');
-  if (playerMenu && playerMenu.style.display === 'block') {
-    const menuItems = Array.from(playerMenu.querySelectorAll('.player-dropdown-item'));
-    if (menuItems.length > 0) return menuItems;
+  const isVisibleEl = (el) => {
+    if (!el) return false;
+    const cs = window.getComputedStyle(el);
+    return el.offsetParent !== null && cs.display !== 'none' && cs.visibility !== 'hidden';
+  };
+
+  // Если открыто выпадающее меню выбора плеера, сезона, серии, озвучки или коллекций - ограничиваем фокус его элементами
+  const scopedMenus = [
+    { id: 'player-source-menu', itemSelector: '.player-dropdown-item, button:not([disabled])' },
+    { id: 'quick-season-menu', itemSelector: '.quick-dropdown-item, button:not([disabled]), [tabindex="0"]' },
+    { id: 'quick-episode-menu', itemSelector: '.quick-dropdown-item, button:not([disabled]), [tabindex="0"]' },
+    { id: 'quick-voiceover-menu', itemSelector: '.quick-dropdown-item, button:not([disabled]), [tabindex="0"]' },
+    { id: 'player-collection-menu', itemSelector: '.storm-dropdown-item, input:not([disabled]), button:not([disabled]), [tabindex="0"]' }
+  ];
+  for (const menuDef of scopedMenus) {
+    const menuEl = document.getElementById(menuDef.id);
+    if (menuEl && (!activeModal || activeModal.contains(menuEl)) && isVisibleEl(menuEl)) {
+      const menuItems = Array.from(menuEl.querySelectorAll(menuDef.itemSelector)).filter(isVisibleEl);
+      if (menuItems.length > 0) return menuItems;
+    }
   }
 
   const selector = `
@@ -1124,6 +1180,7 @@ function getFocusableElements() {
     .profile-avatar-preset-item,
     .action-sheet-btn,
     .cal-card,
+    .epg-show-card,
     .rail-card,
     .hero-slide,
     .hero-btn-play,
@@ -1135,6 +1192,7 @@ function getFocusableElements() {
     .player-dropdown-trigger,
     .player-dropdown-item,
     .player-fallback-btn,
+    #under-player-lift-download-btn,
     .storm-modal-tool-btn,
     .storm-modal-fullscreen-btn,
     .storm-modal-close,
@@ -1145,7 +1203,8 @@ function getFocusableElements() {
 
   return Array.from(root.querySelectorAll(selector)).filter(el => {
     if (el.classList.contains('media-card-menu-btn')) return false;
-    return el.offsetParent !== null && window.getComputedStyle(el).display !== 'none' && window.getComputedStyle(el).visibility !== 'hidden';
+    if (el.matches('.storm-inplayer-overlay:not(.controls-visible) .inplayer-ctrl-btn')) return false;
+    return isVisibleEl(el);
   });
 }
 
@@ -1153,7 +1212,7 @@ function moveFocus(direction) {
   const focusables = getFocusableElements();
   if (focusables.length === 0) return;
 
-  const isPlayerOpen = Boolean(document.body.classList.contains('cinema-open') || (document.getElementById('cinema-modal') || document.getElementById('cinema-modal-backdrop'))?.classList.contains('is-open'));
+  const topOverlay = getTopmostOpenOverlay();
 
   if (!currentFocusedElement || !document.body.contains(currentFocusedElement)) {
     focusInitialElement();
@@ -1209,65 +1268,70 @@ function moveFocus(direction) {
     });
   }
 
-  // 3. Умный переход между зонами экрана (Шапка/Тулбар/Подменю закладок <-> Основной контент)
+  // 3. Умный переход между зонами экрана (Шапка/Тулбар/Подменю закладок <-> Основной контент) или скролл активного модального окна
   if (!bestCandidate && direction === 'down') {
-    const mainArea = document.querySelector('.storm-main-container') || document.getElementById('media-render-container');
-    const isTopArea = currentFocusedElement.closest('.storm-navbar, .storm-sticky-header-container, .storm-header, .storm-tabs-bar, .storm-toolbar, .storm-filters-collapsible, .storm-quick-genres-container, .bookmarks-subnav-container, #bookmarks-subnav-container');
-
-    // Если фокус в тулбаре или вкладках, а ниже открыто подменю закладок - переходим в него
-    const bSubnav = document.getElementById('bookmarks-subnav-container');
-    const isInsideSubnav = currentFocusedElement.closest('.bookmarks-subnav-container, #bookmarks-subnav-container');
-    if (!isInsideSubnav && bSubnav && bSubnav.style.display !== 'none' && bSubnav.offsetHeight > 0) {
-      const subnavChips = focusables.filter(el => bSubnav.contains(el));
-      if (subnavChips.length > 0) {
-        const activeChip = subnavChips.find(c => c.classList.contains('active')) || subnavChips[0];
-        bestCandidate = activeChip;
-      }
-    }
-
-    if (!bestCandidate && mainArea && isTopArea) {
-      const candidates = focusables.filter(el => mainArea.contains(el));
-      if (candidates.length > 0) {
-        // Находим верхний видимый ряд контента (minTop + 60px)
-        let minTop = Infinity;
-        candidates.forEach(c => {
-          const t = c.getBoundingClientRect().top;
-          if (t < minTop) minTop = t;
-        });
-        const topRowCandidates = candidates.filter(c => c.getBoundingClientRect().top <= minTop + 60);
-        topRowCandidates.sort((a, b) => {
-          const ra = a.getBoundingClientRect();
-          const rb = b.getBoundingClientRect();
-          const aCenter = ra.left + ra.width / 2;
-          const bCenter = rb.left + rb.width / 2;
-          const currCenter = currentRect.left + currentRect.width / 2;
-          return Math.abs(aCenter - currCenter) - Math.abs(bCenter - currCenter);
-        });
-        bestCandidate = topRowCandidates[0];
-        if (typeof window.toggleFiltersCollapsible === 'function' && document.body.classList.contains('tv-mode')) {
-          window.toggleFiltersCollapsible(true);
-        }
-      }
-    } else if (mainArea && mainArea.contains(currentFocusedElement)) {
-      const belowCandidates = focusables.filter(el => mainArea.contains(el) && el.getBoundingClientRect().top > currentRect.top + 15);
-      if (belowCandidates.length > 0) {
-        belowCandidates.sort((a, b) => {
+    if (topOverlay) {
+      const modalScrollEl = getModalScrollableContainer(topOverlay, currentFocusedElement);
+      const modalBelow = focusables.filter(el => topOverlay.contains(el) && el.getBoundingClientRect().top > currentRect.top + 15);
+      if (modalBelow.length > 0) {
+        modalBelow.sort((a, b) => {
           const ra = a.getBoundingClientRect();
           const rb = b.getBoundingClientRect();
           return Math.hypot(ra.left - currentRect.left, ra.top - currentRect.top) - Math.hypot(rb.left - currentRect.left, rb.top - currentRect.top);
         });
-        bestCandidate = belowCandidates[0];
-      } else {
-        window.scrollBy({ top: 320, behavior: 'smooth' });
+        bestCandidate = modalBelow[0];
+      } else if (modalScrollEl) {
+        modalScrollEl.scrollBy({ top: 240, behavior: 'smooth' });
       }
-    } else if (isPlayerOpen) {
-      const modalBody = document.querySelector('#cinema-modal .storm-modal-body') || document.querySelector('#cinema-modal .cinema-modal-dialog');
-      if (modalBody) {
-        const modalBelow = focusables.filter(el => modalBody.contains(el) && el.getBoundingClientRect().top > currentRect.top + 15);
-        if (modalBelow.length > 0) {
-          bestCandidate = modalBelow[0];
+    } else {
+      const mainArea = document.querySelector('.storm-main-container') || document.getElementById('media-render-container');
+      const isTopArea = currentFocusedElement.closest('.storm-navbar, .storm-sticky-header-container, .storm-header, .storm-tabs-bar, .storm-toolbar, .storm-filters-collapsible, .storm-quick-genres-container, .bookmarks-subnav-container, #bookmarks-subnav-container');
+
+      // Если фокус в тулбаре или вкладках, а ниже открыто подменю закладок - переходим в него
+      const bSubnav = document.getElementById('bookmarks-subnav-container');
+      const isInsideSubnav = currentFocusedElement.closest('.bookmarks-subnav-container, #bookmarks-subnav-container');
+      if (!isInsideSubnav && bSubnav && bSubnav.style.display !== 'none' && bSubnav.offsetHeight > 0) {
+        const subnavChips = focusables.filter(el => bSubnav.contains(el));
+        if (subnavChips.length > 0) {
+          const activeChip = subnavChips.find(c => c.classList.contains('active')) || subnavChips[0];
+          bestCandidate = activeChip;
+        }
+      }
+
+      if (!bestCandidate && mainArea && isTopArea) {
+        const candidates = focusables.filter(el => mainArea.contains(el));
+        if (candidates.length > 0) {
+          // Находим верхний видимый ряд контента (minTop + 60px)
+          let minTop = Infinity;
+          candidates.forEach(c => {
+            const t = c.getBoundingClientRect().top;
+            if (t < minTop) minTop = t;
+          });
+          const topRowCandidates = candidates.filter(c => c.getBoundingClientRect().top <= minTop + 60);
+          topRowCandidates.sort((a, b) => {
+            const ra = a.getBoundingClientRect();
+            const rb = b.getBoundingClientRect();
+            const aCenter = ra.left + ra.width / 2;
+            const bCenter = rb.left + rb.width / 2;
+            const currCenter = currentRect.left + currentRect.width / 2;
+            return Math.abs(aCenter - currCenter) - Math.abs(bCenter - currCenter);
+          });
+          bestCandidate = topRowCandidates[0];
+          if (typeof window.toggleFiltersCollapsible === 'function' && document.body.classList.contains('tv-mode')) {
+            window.toggleFiltersCollapsible(true);
+          }
+        }
+      } else if (mainArea && mainArea.contains(currentFocusedElement)) {
+        const belowCandidates = focusables.filter(el => mainArea.contains(el) && el.getBoundingClientRect().top > currentRect.top + 15);
+        if (belowCandidates.length > 0) {
+          belowCandidates.sort((a, b) => {
+            const ra = a.getBoundingClientRect();
+            const rb = b.getBoundingClientRect();
+            return Math.hypot(ra.left - currentRect.left, ra.top - currentRect.top) - Math.hypot(rb.left - currentRect.left, rb.top - currentRect.top);
+          });
+          bestCandidate = belowCandidates[0];
         } else {
-          modalBody.scrollBy({ top: 240, behavior: 'smooth' });
+          window.scrollBy({ top: 320, behavior: 'smooth' });
         }
       }
     }
@@ -1275,7 +1339,20 @@ function moveFocus(direction) {
 
   if (!bestCandidate && direction === 'up') {
     const mainArea = document.querySelector('.storm-main-container') || document.getElementById('media-render-container');
-    if (mainArea && mainArea.contains(currentFocusedElement)) {
+    if (topOverlay) {
+      const modalScrollEl = getModalScrollableContainer(topOverlay, currentFocusedElement);
+      const modalAbove = focusables.filter(el => topOverlay.contains(el) && el.getBoundingClientRect().bottom < currentRect.bottom - 15);
+      if (modalAbove.length > 0) {
+        modalAbove.sort((a, b) => {
+          const ra = a.getBoundingClientRect();
+          const rb = b.getBoundingClientRect();
+          return Math.hypot(ra.left - currentRect.left, currentRect.bottom - ra.bottom) - Math.hypot(rb.left - currentRect.left, currentRect.bottom - rb.bottom);
+        });
+        bestCandidate = modalAbove[0];
+      } else if (modalScrollEl) {
+        modalScrollEl.scrollBy({ top: -240, behavior: 'smooth' });
+      }
+    } else if (mainArea && mainArea.contains(currentFocusedElement)) {
       const aboveCandidates = focusables.filter(el => mainArea.contains(el) && el.getBoundingClientRect().bottom < currentRect.bottom - 15);
       if (aboveCandidates.length > 0) {
         aboveCandidates.sort((a, b) => {
@@ -1321,16 +1398,6 @@ function moveFocus(direction) {
           }
         }
       }
-    } else if (isPlayerOpen) {
-      const modalBody = document.querySelector('#cinema-modal .storm-modal-body') || document.querySelector('#cinema-modal .cinema-modal-dialog');
-      if (modalBody) {
-        const modalAbove = focusables.filter(el => modalBody.contains(el) && el.getBoundingClientRect().bottom < currentRect.bottom - 15);
-        if (modalAbove.length > 0) {
-          bestCandidate = modalAbove[modalAbove.length - 1];
-        } else {
-          modalBody.scrollBy({ top: -240, behavior: 'smooth' });
-        }
-      }
     }
   }
 
@@ -1360,9 +1427,9 @@ function setFocusTo(element) {
   }
 
   // 2. Интеллектуальный вертикальный скролл экрана ТВ с защитой от обрезания обложек (Plex & Emby Style)
-  const isPlayerOpen = Boolean(document.body.classList.contains('cinema-open') || document.querySelector('.storm-modal-backdrop.is-open'));
-  if (isPlayerOpen) {
-    const modalBody = element.closest('.storm-modal-body, .cinema-modal-dialog, .profile-modal-dialog, .series-episodes-grid, .filter-sheet-container');
+  const topOverlay = getTopmostOpenOverlay();
+  if (topOverlay && topOverlay.contains(element)) {
+    const modalBody = getModalScrollableContainer(topOverlay, element);
     if (modalBody) {
       const mbRect = modalBody.getBoundingClientRect();
       const elRect = element.getBoundingClientRect();
@@ -1434,11 +1501,15 @@ function closeActiveModalOrBack() {
   const topOverlay = getTopmostOpenOverlay();
   if (topOverlay) {
     if (topOverlay.id === 'hypBPOverlay') {
-      if (typeof window.StormHyperion?.toggleBigPicture === 'function') {
-        window.StormHyperion.toggleBigPicture(false);
-      } else {
-        topOverlay.classList.remove('open');
-      }
+      topOverlay.classList.remove('open');
+      return;
+    }
+    if (topOverlay.id === 'player-studio-modal-backdrop') {
+      topOverlay.style.display = 'none';
+      return;
+    }
+    if (topOverlay.id === 'lift-download-modal') {
+      topOverlay.style.display = 'none';
       return;
     }
     if (topOverlay.id === 'hypCmdOverlay' || topOverlay.id === 'hypHotkeysOverlay') {

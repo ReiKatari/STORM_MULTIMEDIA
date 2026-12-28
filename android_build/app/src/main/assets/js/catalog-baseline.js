@@ -100,8 +100,10 @@ export const VERIFIED_CATALOG_BASELINE = {
     },
     {
       "id": "rhs_arcane2",
-      "title": "Аркейн (2 сезон)",
-      "original_title": "Arcane Season 2",
+      "title": "Аркейн",
+      "original_title": "Arcane",
+      "season": 2,
+      "seasons_count": 2,
       "poster": "https://image.tmdb.org/t/p/w500/kVioUjk1SXGWblJNaKsIJcBqUcY.jpg",
       "year": "2024",
       "rating": 9.1,
@@ -577,8 +579,10 @@ export const VERIFIED_CATALOG_BASELINE = {
     },
     {
       "id": "rhs_arcane2",
-      "title": "Аркейн (2 сезон)",
-      "original_title": "Arcane Season 2",
+      "title": "Аркейн",
+      "original_title": "Arcane",
+      "season": 2,
+      "seasons_count": 2,
       "poster": "https://image.tmdb.org/t/p/w500/kVioUjk1SXGWblJNaKsIJcBqUcY.jpg",
       "year": "2024",
       "rating": 9.1,
@@ -2283,8 +2287,10 @@ export const VERIFIED_CATALOG_BASELINE = {
   "cartoon-series": [
     {
       "id": "rhs_arcane2",
-      "title": "Аркейн (2 сезон)",
-      "original_title": "Arcane Season 2",
+      "title": "Аркейн",
+      "original_title": "Arcane",
+      "season": 2,
+      "seasons_count": 2,
       "poster": "https://image.tmdb.org/t/p/w500/kVioUjk1SXGWblJNaKsIJcBqUcY.jpg",
       "year": "2024",
       "rating": 9.1,
@@ -3647,10 +3653,24 @@ export const VERIFIED_CATALOG_BASELINE = {
   ]
 };
 
+function normalizeBaselineSeriesTitle(item) {
+  if (!item || typeof item !== 'object') return item;
+  const mt = String(item.media_type || '').toLowerCase();
+  if (mt !== 'series' && mt !== 'anime-series' && mt !== 'cartoon-series') return { ...item };
+  const stripSeason = (s) => String(s || '')
+    .replace(/\s*[\(\[]\s*(?:\d+\s*(?:-?[йяе]|ый|ой)?\s*сезон|сезон\s*\d+|season\s*\d+|\d+(?:nd|rd|th)\s*season|часть\s*\d+|part\s*\d+)\s*[\)\]]/gi, '')
+    .replace(/(?:\s*[:.\-/]\s*|\s+)(?:сезон|season|часть|part)\s*\d+\s*$/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  const cleanTitle = stripSeason(item.title) || item.title;
+  const cleanOrig = stripSeason(item.original_title) || item.original_title;
+  return { ...item, title: cleanTitle, original_title: cleanOrig };
+}
+
 export function getBaselineCatalog(category = 'popular') {
   const norm = category === 'home' ? 'popular' : category;
   const list = VERIFIED_CATALOG_BASELINE[norm] || VERIFIED_CATALOG_BASELINE.popular || [];
-  return [...list];
+  return list.map(normalizeBaselineSeriesTitle);
 }
 
 if (typeof window !== 'undefined') {

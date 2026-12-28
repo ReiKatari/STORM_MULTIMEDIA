@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS `sessions` (
   `created_at` BIGINT NULL,
   PRIMARY KEY (`token`),
   KEY `idx_sessions_user_id` (`user_id`),
+  KEY `idx_sessions_expires` (`expires_at`),
   CONSTRAINT `fk_sessions_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -77,6 +78,7 @@ CREATE TABLE IF NOT EXISTS `bookmarks` (
   `total_episodes` INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Всего серий',
   `progress_percent` DOUBLE NOT NULL DEFAULT 0.0 COMMENT 'Процент общего прогресса',
   `last_time_seconds` INT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'Последняя позиция просмотра в секундах',
+  `watched_episodes_json` LONGTEXT NULL COMMENT 'JSON карта просмотренных серий',
   `updated_at` BIGINT NOT NULL COMMENT 'Временная метка обновления (Unix ms)',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_bookmarks_user_media` (`user_id`, `media_id`, `source`),
@@ -96,9 +98,13 @@ CREATE TABLE IF NOT EXISTS `custom_lists` (
   `description` TEXT NULL,
   `color` VARCHAR(50) NOT NULL DEFAULT '#00d2ff',
   `is_public` TINYINT(1) NOT NULL DEFAULT 0,
+  `share_uuid` VARCHAR(64) NULL COMMENT 'Публичный UUID для ссылки /list/:uuid',
+  `cover_url` TEXT NULL COMMENT 'Обложка пользовательского списка',
+  `sort_order` INT NOT NULL DEFAULT 0 COMMENT 'Порядок сортировки списка',
   `created_at` BIGINT NOT NULL,
   PRIMARY KEY (`id`),
   KEY `idx_custom_lists_user` (`user_id`),
+  KEY `idx_custom_lists_share_uuid` (`share_uuid`),
   CONSTRAINT `fk_custom_lists_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -116,6 +122,7 @@ CREATE TABLE IF NOT EXISTS `custom_list_items` (
   `media_type` VARCHAR(50) NULL,
   `year` VARCHAR(20) NULL,
   `rating` DOUBLE NOT NULL DEFAULT 0.0,
+  `sort_order` INT NOT NULL DEFAULT 0 COMMENT 'Порядок сортировки элементов',
   `added_at` BIGINT NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_list_media` (`list_id`, `media_id`, `source`),
@@ -142,6 +149,7 @@ CREATE TABLE IF NOT EXISTS `watch_history` (
   `real_watched_seconds` INT UNSIGNED NOT NULL DEFAULT 0,
   `duration_seconds` INT UNSIGNED NOT NULL DEFAULT 0,
   `progress_percent` DOUBLE NOT NULL DEFAULT 0.0,
+  `device_name` VARCHAR(128) NULL,
   `updated_at` BIGINT NOT NULL,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uq_history_user_media` (`user_id`, `media_id`, `source`, `season`, `episode`),
@@ -257,6 +265,7 @@ CREATE TABLE IF NOT EXISTS `release_subscriptions` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uniq_user_media_sub` (`user_id`, `media_id`, `source`),
   KEY `idx_release_subs_user` (`user_id`),
+  KEY `idx_release_subs_user_state` (`user_id`, `last_notified_state`),
   CONSTRAINT `fk_release_subs_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

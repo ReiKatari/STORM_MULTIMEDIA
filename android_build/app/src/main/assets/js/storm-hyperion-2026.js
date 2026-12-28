@@ -4,7 +4,7 @@
    - 4 View Modes (flagship | compact | minimal | cybergrid)
    - 5 Navigation Structures (s1..s5, Alt+1..5) + Law 75 Bounded Resizable Sidebar
    - 5 Law-61 Multi-Color Icon Packs (zero inline SVG gradient ID collisions)
-   - 2-Layer Adaptive Background Shader Canvas (#hypShaderCanvas + Eco + reduced-motion)
+   - Static Theme Surfaces (zero background canvas shader overhead)
    - Command Palette (Ctrl+K) + Big Picture 10-Foot (Alt+B) + Hotkeys (?)
    - Opt-In Web Audio Tactile UI Sound Synthesizer (StormUiAudio)
    ============================================================================ */
@@ -118,7 +118,7 @@
      -------------------------------------------------------------------------- */
   let audioCtx = null;
   function playUiTone(kind) {
-    if (!state.soundOn) return;
+    return; // UI sound disabled on web showcase
     try {
       const AC = global.AudioContext || global.webkitAudioContext;
       if (!AC) return;
@@ -142,107 +142,6 @@
       osc.start(now);
       osc.stop(now + 0.095);
     } catch (_) {}
-  }
-
-  /* --------------------------------------------------------------------------
-     Team 26: 2-Layer Adaptive Background Shader Canvas (#hypShaderCanvas)
-     -------------------------------------------------------------------------- */
-  let shaderRaf = null;
-  let shaderParticles = [];
-  let reducedMotion = false;
-
-  function isReducedMotion() {
-    try {
-      return Boolean(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches);
-    } catch (_) {
-      return false;
-    }
-  }
-
-  function initShaderParticles(w, h) {
-    shaderParticles = [];
-    for (let i = 0; i < 24; i++) {
-      shaderParticles.push({
-        x: Math.random() * w,
-        y: Math.random() * h,
-        r: 1.5 + Math.random() * 3.2,
-        vx: (Math.random() - 0.5) * 0.32,
-        vy: (Math.random() - 0.5) * 0.28,
-        a: 0.14 + Math.random() * 0.24
-      });
-    }
-  }
-
-  function drawShaderFrame(ts) {
-    const canvas = document.getElementById('hypShaderCanvas');
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    const dpr = Math.min(1.5, global.devicePixelRatio || 1);
-    const w = Math.max(320, Math.floor(global.innerWidth || 1280));
-    const h = Math.max(240, Math.floor(global.innerHeight || 720));
-    if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) {
-      canvas.width = Math.floor(w * dpr);
-      canvas.height = Math.floor(h * dpr);
-      initShaderParticles(w, h);
-    }
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-
-    const th = HYPERION_THEMES.find(x => x.id === state.hyperionTheme) || HYPERION_THEMES[2];
-    const t = (ts || 0) * 0.00035;
-
-    if (state.viewMode !== 'minimal') {
-      const orbs = [
-        { cx: w * (0.22 + 0.08 * Math.sin(t * 1.1)), cy: h * (0.24 + 0.07 * Math.cos(t * 0.9)), r: Math.max(w, h) * 0.34, color: th.accent },
-        { cx: w * (0.78 + 0.07 * Math.cos(t * 0.8)), cy: h * (0.30 + 0.08 * Math.sin(t * 1.2)), r: Math.max(w, h) * 0.30, color: th.light ? '#38bdf8' : '#22d3ee' },
-        { cx: w * (0.50 + 0.09 * Math.sin(t * 0.6)), cy: h * (0.78 + 0.06 * Math.cos(t * 1.0)), r: Math.max(w, h) * 0.28, color: th.light ? '#c084fc' : '#6366f1' }
-      ];
-      for (const orb of orbs) {
-        const g = ctx.createRadialGradient(orb.cx, orb.cy, 0, orb.cx, orb.cy, orb.r);
-        g.addColorStop(0, orb.color + (th.light ? '26' : '30'));
-        g.addColorStop(1, orb.color + '00');
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, w, h);
-      }
-    }
-
-    if (state.viewMode === 'cybergrid') {
-      ctx.strokeStyle = th.light ? 'rgba(15, 23, 42, 0.08)' : 'rgba(56, 189, 248, 0.10)';
-      ctx.lineWidth = 1;
-      for (let x = 0; x < w; x += 44) {
-        ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke();
-      }
-      for (let y = 0; y < h; y += 44) {
-        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(w, y); ctx.stroke();
-      }
-    }
-
-    if (!state.lowPower && !reducedMotion && state.viewMode !== 'minimal') {
-      ctx.fillStyle = th.light ? 'rgba(37, 99, 235, 0.20)' : 'rgba(255, 255, 255, 0.22)';
-      for (const p of shaderParticles) {
-        p.x = (p.x + p.vx + w) % w;
-        p.y = (p.y + p.vy + h) % h;
-        ctx.globalAlpha = p.a;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-      shaderRaf = global.requestAnimationFrame(drawShaderFrame);
-    } else {
-      shaderRaf = null;
-    }
-  }
-
-  function startOrRefreshShader() {
-    reducedMotion = isReducedMotion();
-    if (shaderRaf) {
-      global.cancelAnimationFrame(shaderRaf);
-      shaderRaf = null;
-    }
-    drawShaderFrame(performance.now());
   }
 
   /* --------------------------------------------------------------------------
@@ -305,7 +204,6 @@
     syncAndroidSystemBars(th);
     syncControlsUi();
     renderNavigationShellIcons();
-    startOrRefreshShader();
     if (syncRemote) persistEcosystemProfile();
   }
 
@@ -319,11 +217,26 @@
     playUiTone('click');
   }
 
+  function dispatchLayoutChanged(reason) {
+    try {
+      window.dispatchEvent(new CustomEvent('storm:layout-changed', {
+        detail: {
+          reason: reason || 'layout',
+          structId: state.structId,
+          iconOnly: state.iconOnly,
+          sidebarWidth: state.sidebarWidth,
+          viewMode: state.viewMode
+        }
+      }));
+    } catch (_) {}
+  }
+
   function setViewMode(mode, opts) {
     if (!VIEW_MODES.some(v => v.id === mode)) return;
     state.viewMode = mode;
     writeStore('storm_hyp_view', mode);
     applyStateToDom(Boolean(opts && opts.fromUser));
+    dispatchLayoutChanged('viewMode');
     playUiTone('click');
   }
 
@@ -332,6 +245,7 @@
     state.structId = structId;
     writeStore('storm_hyp_struct', structId);
     applyStateToDom(Boolean(opts && opts.fromUser));
+    dispatchLayoutChanged('structure');
     playUiTone('click');
   }
 
@@ -367,6 +281,7 @@
     state.iconOnly = !state.iconOnly;
     writeStore('storm_hyp_icon_only', state.iconOnly ? '1' : '0');
     applyStateToDom(true);
+    dispatchLayoutChanged('iconOnly');
     playUiTone('click');
   }
 
@@ -378,6 +293,7 @@
     const sel = document.getElementById('profile-scale-select');
     if (sel) sel.value = String(next);
     syncControlsUi();
+    dispatchLayoutChanged('scale');
     playUiTone('click');
   }
 
@@ -393,6 +309,7 @@
     let dragging = false;
     let startX = 0;
     let startW = state.sidebarWidth;
+    let dragRaf = 0;
 
     const onMove = (e) => {
       if (!dragging) return;
@@ -402,15 +319,26 @@
       const clamped = Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(startW + dx)));
       state.sidebarWidth = clamped;
       document.documentElement.style.setProperty('--sidebar-width', clamped + 'px');
+      if (!dragRaf) {
+        dragRaf = requestAnimationFrame(() => {
+          dragRaf = 0;
+          dispatchLayoutChanged('sidebarDrag');
+        });
+      }
     };
 
     const onUp = () => {
       if (!dragging) return;
       dragging = false;
+      if (dragRaf) {
+        cancelAnimationFrame(dragRaf);
+        dragRaf = 0;
+      }
       resizer.classList.remove('dragging');
       document.body.style.userSelect = '';
       writeStore('storm_hyp_sidebar_w', state.sidebarWidth);
       persistEcosystemProfile();
+      dispatchLayoutChanged('sidebarResizeEnd');
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('mousemove', onMove);
@@ -436,6 +364,7 @@
       document.documentElement.style.setProperty('--sidebar-width', SIDEBAR_DEFAULT + 'px');
       writeStore('storm_hyp_sidebar_w', SIDEBAR_DEFAULT);
       persistEcosystemProfile();
+      dispatchLayoutChanged('sidebarReset');
       playUiTone('click');
     });
   }
@@ -474,9 +403,7 @@
     STRUCTURES.forEach(s => items.push({ label: `Структура: ${s.label}`, hint: s.key, run: () => setStructure(s.id, { fromUser: true }) }));
     HYPERION_THEMES.forEach(t => items.push({ label: `Тема: ${t.name}`, hint: t.light ? 'Светлая' : 'Темная', run: () => setHyperionTheme(t.id, { fromUser: true }) }));
     ICON_PACKS.forEach(p => items.push({ label: `Иконки: ${p.label}`, hint: p.id, run: () => setIconPack(p.id, { fromUser: true }) }));
-    items.push({ label: 'Режим Big Picture (10-футовый ТВ)', hint: 'Alt+B', run: () => toggleBigPicture() });
-    items.push({ label: 'Переключить Эко-режим шейдера', hint: 'Low-Power', run: () => toggleLowPower() });
-    items.push({ label: 'Переключить тактильный звук UI', hint: 'Web Audio', run: () => toggleSound() });
+
     items.push({ label: 'Открыть единые настройки', hint: 'Настройки', run: () => document.getElementById('desktop-unified-settings-btn')?.click() });
     return items;
   }
@@ -517,20 +444,9 @@
     playUiTone('open');
   }
 
-  function toggleBigPicture(forceState) {
+  function toggleBigPicture() {
     const ov = document.getElementById('hypBPOverlay');
-    if (!ov) return;
-    const next = typeof forceState === 'boolean' ? forceState : !ov.classList.contains('open');
-    if (next) {
-      closeAllOverlays();
-      ov.classList.add('open');
-      state.bpIndex = 0;
-      focusBigPictureTile(0);
-      playUiTone('open');
-    } else {
-      ov.classList.remove('open');
-      playUiTone('click');
-    }
+    if (ov) ov.classList.remove('open');
     syncControlsUi();
   }
 
@@ -711,11 +627,7 @@
         openCommandPalette();
         return;
       }
-      if (e.altKey && e.key.toLowerCase() === 'b') {
-        e.preventDefault();
-        toggleBigPicture();
-        return;
-      }
+
       if (e.altKey && ['1', '2', '3', '4', '5'].includes(e.key)) {
         e.preventDefault();
         setStructure('s' + e.key, { fromUser: true });
@@ -765,10 +677,6 @@
         closeAllOverlays();
       }
     }, true);
-
-    window.addEventListener('resize', () => {
-      if (state.lowPower || reducedMotion) drawShaderFrame(performance.now());
-    });
   }
 
   function syncStickyHeaderOffset() {

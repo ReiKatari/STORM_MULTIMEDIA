@@ -2,7 +2,7 @@
    STORM MULTIMEDIA - МОДУЛЬ АУТЕНТИФИКАЦИИ И ПРОФИЛЯ ПОЛЬЗОВАТЕЛЯ
    ========================================================================== */
 
-import { t, formatDate } from './i18n.js?v=1.9.1';
+import { t, formatDate } from './i18n.js?v=1.9.2';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -1149,18 +1149,18 @@ export function openProfileModal() {
   if (profileLangSelect) {
     profileLangSelect.value = localStorage.getItem('storm_lang') || 'ru';
     profileLangSelect.onchange = (e) => {
-      import('./i18n.js?v=1.9.1').then(m => m.setLanguage(e.target.value));
+      import('./i18n.js?v=1.9.2').then(m => m.setLanguage(e.target.value));
       showToast('🌐 Язык интерфейса обновлён', 'info');
     };
   }
 
   // Синхронизируем счётчик достижений на вкладке сразу при открытии профиля
-  import('./achievements.js?v=1.9.1').then(achMod => {
+  import('./achievements.js?v=1.9.2').then(achMod => {
     achMod.autoSyncAchievementsFromState?.();
   }).catch(() => {});
 
   // Тема оформления, акцент, шрифт и масштаб в настройках профиля
-  import('./theme.js?v=1.9.1').then(themeMod => {
+  import('./theme.js?v=1.9.2').then(themeMod => {
     const currentTheme = themeMod.getTheme ? themeMod.getTheme() : (localStorage.getItem('storm_theme') || 'midnight');
     const currentAccent = themeMod.getAccent ? themeMod.getAccent() : (localStorage.getItem('storm_accent') || 'default');
     const currentFont = themeMod.getFont ? themeMod.getFont() : (localStorage.getItem('storm_font') || 'Century Gothic');
@@ -1224,7 +1224,7 @@ export function openProfileModal() {
       const val = e.target.value || 'lift_adfree';
       localStorage.setItem('storm_default_player', val);
       localStorage.setItem('storm_default_player_v42_migrated', '1');
-      import('./player.js?v=1.9.1').then(m => {
+      import('./player.js?v=1.9.2').then(m => {
         if (m.setPreferredDefaultPlayerId) m.setPreferredDefaultPlayerId(val);
       }).catch(() => {});
       const selectedOptionText = defaultPlayerSelect.options[defaultPlayerSelect.selectedIndex]?.text || val;
@@ -1238,10 +1238,10 @@ export function openProfileModal() {
     adblockToggle.onchange = (e) => {
       const enabled = e.target.checked;
       localStorage.setItem('storm_adblock_enabled', enabled ? 'true' : 'false');
-      import('./player.js?v=1.9.1').then(m => {
+      import('./player.js?v=1.9.2').then(m => {
         if (m.setAdblockEnabled) m.setAdblockEnabled(enabled);
       }).catch(() => {});
-      import('./ad-shield.js?v=1.9.1').then(m => {
+      import('./ad-shield.js?v=1.9.2').then(m => {
         if (m.setAdShieldEnabled) m.setAdShieldEnabled(enabled);
       }).catch(() => {});
       showToast(enabled ? '🛡️ Защита от рекламы AdShield включена' : '⚪ Блокировка рекламы отключена', 'info');
@@ -1265,7 +1265,7 @@ export function openProfileModal() {
         parsed.watermarkMaskEnabled = enabled;
         localStorage.setItem('storm_cleanview_settings', JSON.stringify(parsed));
       } catch (_) {}
-      import('./ad-shield.js?v=1.9.1').then(m => {
+      import('./ad-shield.js?v=1.9.2').then(m => {
         if (m.setCleanViewMaskEnabled) m.setCleanViewMaskEnabled(enabled);
       }).catch(() => {});
       showToast(enabled ? '✂️ Маскирование водяных знаков CleanView включено' : '⚪ Маска водяных знаков выключена', 'info');
@@ -1278,7 +1278,7 @@ export function openProfileModal() {
     autoskipToggle.onchange = (e) => {
       const enabled = e.target.checked;
       localStorage.setItem('storm_autoskip_intro', enabled ? 'true' : 'false');
-      import('./smart-skip.js?v=1.9.1').then(m => {
+      import('./smart-skip.js?v=1.9.2').then(m => {
         if (m.setAutoSkipIntroEnabled) m.setAutoSkipIntroEnabled(enabled);
       }).catch(() => {});
       showToast(enabled ? '⏩ Автопропуск заставок и титров включен' : '⚪ Автопропуск заставок выключен', 'info');
@@ -1291,7 +1291,7 @@ export function openProfileModal() {
     autonextToggle.onchange = (e) => {
       const enabled = e.target.checked;
       localStorage.setItem('storm_autonext_enabled', enabled ? 'true' : 'false');
-      import('./player.js?v=1.9.1').then(m => {
+      import('./player.js?v=1.9.2').then(m => {
         if (m.setAutoNextEnabled) m.setAutoNextEnabled(enabled);
       }).catch(() => {});
       showToast(enabled ? '⏭ Автопереключение серий и резервный плеер включены' : '⚪ Автопереключение серий выключено', 'info');
@@ -1309,11 +1309,11 @@ export function openProfileModal() {
         ambiAura.classList.toggle('active', enabled);
         ambiAura.style.opacity = enabled ? '0.85' : '0';
       }
-      import('./player.js?v=1.9.1').then(m => {
+      import('./player.js?v=1.9.2').then(m => {
         if (m.setAmbilightEnabled) m.setAmbilightEnabled(enabled);
       }).catch(() => {});
       if (enabled) {
-        import('./achievements.js?v=1.9.1').then(m => m.trackClientAction?.('use_ambilight')).catch(() => {});
+        import('./achievements.js?v=1.9.2').then(m => m.trackClientAction?.('use_ambilight')).catch(() => {});
       }
       showToast(enabled ? '✨ Подсветка Ambilight включена' : '⚪ Подсветка Ambilight выключена', 'info');
     };
@@ -1436,25 +1436,29 @@ function renderAvatarPresets(selectedUrl) {
   if (!catBar && container.parentElement) {
     catBar = document.createElement('div');
     catBar.id = 'profile-avatar-cat-bar';
-    catBar.style.cssText = 'display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px;';
+    catBar.className = 'hyp-option-grid';
+    catBar.style.cssText = 'display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; margin-bottom: 10px;';
     container.parentElement.insertBefore(catBar, container);
   }
   if (catBar) {
     const cats = ['Все', 'Киберпанк', 'Аниме и Фэнтези', 'Космос', 'Кино и Игры', 'Тотемы', 'Семья и Уют'];
+    const activePillCss = 'background: color-mix(in srgb, var(--accent) 16%, var(--hyp-surf)); border: 1.5px solid var(--accent); color: var(--hyp-fg, var(--text-primary)); font-weight: 800;';
     catBar.innerHTML = cats.map((cat, idx) => `
-      <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm profile-avatar-cat-pill ${idx === 0 ? 'active' : ''}" data-cat="${cat}" style="font-size: 11px; padding: 4px 10px; border-radius: 999px; ${idx === 0 ? 'background: var(--accent); color: #090d16; font-weight: 800;' : ''}">${cat === 'Все' ? 'Все (60)' : cat}</button>
+      <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm profile-avatar-cat-pill ${idx === 0 ? 'active' : ''}" data-cat="${cat}" style="font-size: 11px; padding: 4px 10px; border-radius: 6px; justify-content: center; ${idx === 0 ? activePillCss : ''}">${cat === 'Все' ? 'Все (60)' : cat}</button>
     `).join('');
     catBar.querySelectorAll('.profile-avatar-cat-pill').forEach(btn => {
       btn.onclick = () => {
         catBar.querySelectorAll('.profile-avatar-cat-pill').forEach(b => {
           b.classList.remove('active');
           b.style.background = '';
+          b.style.border = '';
           b.style.color = '';
           b.style.fontWeight = '';
         });
         btn.classList.add('active');
-        btn.style.background = 'var(--accent)';
-        btn.style.color = '#090d16';
+        btn.style.background = 'color-mix(in srgb, var(--accent) 16%, var(--hyp-surf))';
+        btn.style.border = '1.5px solid var(--accent)';
+        btn.style.color = 'var(--hyp-fg, var(--text-primary))';
         btn.style.fontWeight = '800';
         const c = btn.dataset.cat;
         container.querySelectorAll('.avatar-preset-item').forEach(el => {
@@ -1465,8 +1469,8 @@ function renderAvatarPresets(selectedUrl) {
   }
 
   container.innerHTML = AVATAR_PRESETS.map(preset => `
-    <div class="avatar-preset-item ${selectedUrl === preset.url ? 'selected' : ''}" data-cat="${preset.cat || ''}" data-bg="${preset.bg || ''}" data-url="${preset.url}" title="${preset.name} (${preset.cat || ''})" style="background: ${preset.bg || 'var(--bg-secondary)'}; padding: 2px; border-radius: 14px;">
-      <img src="${preset.url}" alt="${preset.name}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 12px;">
+    <div class="avatar-preset-item ${selectedUrl === preset.url ? 'selected' : ''}" data-cat="${preset.cat || ''}" data-bg="${preset.bg || ''}" data-url="${preset.url}" title="${preset.name} (${preset.cat || ''})" style="background: ${preset.bg || 'var(--hyp-surf-2, var(--bg-secondary))'}; padding: 2px; border-radius: 8px;">
+      <img src="${preset.url}" alt="${preset.name}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 6px;">
     </div>
   `).join('');
 
@@ -1491,7 +1495,7 @@ function renderAvatarPresets(selectedUrl) {
   if (auraContainer) {
     const currentAura = localStorage.getItem('storm_profile_avatar_bg') || FAMILY_BG_GRADIENTS[0].bg;
     auraContainer.innerHTML = FAMILY_BG_GRADIENTS.map(g => `
-      <button type="button" class="family-bg-swatch ${g.bg === currentAura ? 'selected' : ''}" data-bg="${g.bg}" title="${g.label}" style="background: ${g.bg}; width: 34px; height: 34px; border-radius: 10px; border: 2px solid ${g.bg === currentAura ? '#ffffff' : 'rgba(255,255,255,0.18)'}; cursor: pointer;"></button>
+      <button type="button" class="family-bg-swatch ${g.bg === currentAura ? 'selected' : ''}" data-bg="${g.bg}" title="${g.label}" style="background: ${g.bg}; width: 34px; height: 34px; border-radius: 6px; border: 2px solid ${g.bg === currentAura ? 'var(--accent)' : 'var(--hyp-border, var(--border-subtle))'}; cursor: pointer;"></button>
     `).join('');
     auraContainer.querySelectorAll('.family-bg-swatch').forEach(sw => {
       sw.onclick = () => {
@@ -1499,10 +1503,10 @@ function renderAvatarPresets(selectedUrl) {
         localStorage.setItem('storm_profile_avatar_bg', bg);
         auraContainer.querySelectorAll('.family-bg-swatch').forEach(s => {
           s.classList.remove('selected');
-          s.style.borderColor = 'rgba(255,255,255,0.18)';
+          s.style.borderColor = 'var(--hyp-border, var(--border-subtle))';
         });
         sw.classList.add('selected');
-        sw.style.borderColor = '#ffffff';
+        sw.style.borderColor = 'var(--accent)';
         const profileAvatar = document.getElementById('profile-avatar');
         if (profileAvatar) {
           profileAvatar.style.background = bg;
@@ -1536,7 +1540,7 @@ export function switchProfileTab(tabName) {
   if (achievements) {
     achievements.style.display = tabName === 'achievements' ? 'block' : 'none';
     if (tabName === 'achievements') {
-      import('./achievements.js?v=1.9.1').then(m => m.renderProfileAchievements(achievements));
+      import('./achievements.js?v=1.9.2').then(m => m.renderProfileAchievements(achievements));
     }
   }
 }
@@ -1621,7 +1625,7 @@ export function initProfileHandlers() {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 2000);
-        import('./achievements.js?v=1.9.1').then(m => m.trackClientAction?.('sync_data')).catch(() => {});
+        import('./achievements.js?v=1.9.2').then(m => m.trackClientAction?.('sync_data')).catch(() => {});
         showToast('📥 Резервная копия базы успешно сохранена!', 'success');
       } catch (err) {
         showToast('Ошибка экспорта базы: ' + err.message, 'error');
@@ -1672,20 +1676,22 @@ export function initProfileHandlers() {
     });
   }
 
-  // Генерация случайного аватара
+  // Генерация случайного аватара из встроенных локальных SVG-пресетов
   const randomBtn = document.getElementById('random-avatar-btn');
   if (randomBtn) {
     randomBtn.addEventListener('click', () => {
-      const randomSeed = 'Storm-' + Math.random().toString(36).substring(2, 9);
-      const url = `https://api.dicebear.com/7.x/bottts/svg?seed=${randomSeed}`;
+      const pick = AVATAR_PRESETS[Math.floor(Math.random() * AVATAR_PRESETS.length)];
+      const url = pick ? pick.url : 'assets/avatar_default.svg';
       const input = document.getElementById('edit-avatar-url');
       if (input) input.value = url;
       const profileAvatar = document.getElementById('profile-avatar');
       if (profileAvatar) profileAvatar.src = url;
       const livePreview = document.getElementById('edit-avatar-live-preview');
       if (livePreview) livePreview.src = url;
-      document.querySelectorAll('.avatar-preset-item').forEach(el => el.classList.remove('selected'));
-      showToast('🎲 Сгенерирован новый уникальный аватар!', 'info');
+      document.querySelectorAll('.avatar-preset-item').forEach(el => {
+        el.classList.toggle('selected', el.dataset.url === url);
+      });
+      showToast('🎲 Выбран новый уникальный локальный аватар!', 'info');
     });
   }
 
@@ -2272,7 +2278,7 @@ export function openProfileSwitcherModal() {
       <div class="storm-modal family-profiles-modal-box" style="max-width: 820px; width: 95vw; text-align: center; display:flex; flex-direction:column; max-height: 88dvh; padding: 0; overflow: hidden;">
         <div class="storm-modal-header" style="justify-content: space-between; padding: 14px 16px;">
           <div style="display: flex; align-items: center; gap: 10px; text-align: left; min-width: 0; flex: 1 1 auto;">
-            <div style="width: 34px; height: 34px; flex-shrink: 0; border-radius: 10px; background: rgba(0, 210, 255, 0.14); border: 1px solid rgba(0, 210, 255, 0.35); display: flex; align-items: center; justify-content: center; color: var(--accent, #00d2ff);">
+            <div style="width: 34px; height: 34px; flex-shrink: 0; border-radius: 6px; background: color-mix(in srgb, var(--accent) 14%, var(--hyp-surf-2)); border: 1px solid var(--hyp-border, var(--border-subtle)); display: flex; align-items: center; justify-content: center; color: var(--accent, #00d2ff);">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4" stroke="var(--ico-cyan, #22d3ee)"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75" stroke="var(--ico-cyan, #22d3ee)"/></svg>
             </div>
             <div style="min-width: 0;">
@@ -2313,7 +2319,7 @@ export function openProfileSwitcherModal() {
         </div>
         <div style="text-align: left;">
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-            <span style="font-size: 14px; font-weight: 800; color: #ffffff;">Активен: ${escapeHtml(active.name)}</span>
+            <span style="font-size: 14px; font-weight: 800; color: var(--hyp-fg, var(--text-primary));">Активен: ${escapeHtml(active.name)}</span>
             <span class="family-profile-badge ${active.isKid ? 'kid-badge' : 'age-badge'}" style="margin: 0;">${active.isKid ? `🧸 Детский ${active.ageRating || '6+'}` : `🎬 Ценз ${active.ageRating || '18+'}`}</span>
           </div>
           <div style="font-size: 11.5px; color: var(--text-secondary); margin-top: 2px;">
@@ -2658,12 +2664,12 @@ export function openProfileEditorModal(profileId = null) {
         </div>
         <div style="flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 10px;">
           <div>
-            <label style="display: block; font-size: 12px; font-weight: 700; color: #ffffff; margin-bottom: 4px;">Имя профиля</label>
-            <input type="text" id="editor-profile-name-input" class="storm-input" value="${profile ? escapeHtml(profile.name) : ''}" placeholder="Например: Семейный просмотр, Детский профиль" maxlength="34" style="width: 100%; font-size: 14px; font-weight: 700; padding: 9px 13px; border-radius: 8px;">
+            <label style="display: block; font-size: 12px; font-weight: 700; color: var(--hyp-fg, var(--text-primary)); margin-bottom: 4px;">Имя профиля</label>
+            <input type="text" id="editor-profile-name-input" class="storm-input" value="${profile ? escapeHtml(profile.name) : ''}" placeholder="Например: Семейный просмотр, Детский профиль" maxlength="34" style="width: 100%; font-size: 14px; font-weight: 700; padding: 9px 13px; border-radius: 6px;">
           </div>
           <div>
-            <label style="display: block; font-size: 12px; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px;">Подпись или роль в семье</label>
-            <input type="text" id="editor-profile-subtitle-input" class="storm-input" value="${profile ? escapeHtml(profile.subtitle || '') : ''}" placeholder="Например: Общий кинозал, Добрая анимация без 18+" maxlength="48" style="width: 100%; font-size: 12.5px; padding: 8px 12px; border-radius: 8px;">
+            <label style="display: block; font-size: 12px; font-weight: 700; color: var(--text-muted); margin-bottom: 4px;">Подпись или роль в семье</label>
+            <input type="text" id="editor-profile-subtitle-input" class="storm-input" value="${profile ? escapeHtml(profile.subtitle || '') : ''}" placeholder="Например: Общий кинозал, Добрая анимация без 18+" maxlength="48" style="width: 100%; font-size: 12.5px; padding: 8px 12px; border-radius: 6px;">
           </div>
         </div>
       </div>
@@ -2671,51 +2677,51 @@ export function openProfileEditorModal(profileId = null) {
       <!-- Выбор аватарки и цветовой ауры -->
       <div>
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
-          <label style="font-size: 12.5px; font-weight: 700; color: #ffffff;">Выбор аватарки (60 стильных образов)</label>
+          <label style="font-size: 12.5px; font-weight: 700; color: var(--hyp-fg, var(--text-primary));">Выбор аватарки (60 стильных образов)</label>
           <div style="display: flex; gap: 6px;">
-            <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="editor-random-avatar-btn" style="font-size: 11px; padding: 4px 10px;">
+            <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="editor-random-avatar-btn" style="font-size: 11px; padding: 4px 10px; border-radius: 6px;">
               🎲 Случайный образ
             </button>
-            <label class="storm-btn storm-btn-secondary storm-btn-sm" style="font-size: 11px; padding: 4px 10px; margin: 0; cursor: pointer;">
+            <label class="storm-btn storm-btn-secondary storm-btn-sm" style="font-size: 11px; padding: 4px 10px; margin: 0; cursor: pointer; border-radius: 6px;">
               📁 Загрузить фото
               <input type="file" id="editor-avatar-file-input" accept="image/*" style="display: none;">
             </label>
           </div>
         </div>
-        <div id="family-avatar-category-tabs" style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px;">
+        <div id="family-avatar-category-tabs" class="hyp-option-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px; margin-bottom: 8px;">
           ${['Все', 'Киберпанк', 'Аниме и Фэнтези', 'Космос', 'Кино и Игры', 'Тотемы', 'Семья и Уют'].map((cat, idx) => `
-            <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm family-avatar-cat-btn ${idx === 0 ? 'active' : ''}" data-cat="${cat}" style="font-size: 11px; padding: 3px 9px; border-radius: 999px; ${idx === 0 ? 'background: var(--accent); color: #090d16; font-weight: 800;' : ''}">${cat === 'Все' ? 'Все (60)' : cat}</button>
+            <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm family-avatar-cat-btn ${idx === 0 ? 'active' : ''}" data-cat="${cat}" style="font-size: 11px; padding: 4px 9px; border-radius: 6px; justify-content: center; ${idx === 0 ? 'background: color-mix(in srgb, var(--accent) 16%, var(--hyp-surf)); border: 1.5px solid var(--accent); color: var(--hyp-fg, var(--text-primary)); font-weight: 800;' : ''}">${cat === 'Все' ? 'Все (60)' : cat}</button>
           `).join('')}
         </div>
-        <div class="family-avatar-picker-grid" id="family-avatar-presets-container" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 8px; max-height: 220px; overflow-y: auto; padding: 6px; background: rgba(0,0,0,0.22); border-radius: 12px; border: 1px solid var(--border-subtle);">
+        <div class="family-avatar-picker-grid" id="family-avatar-presets-container" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 8px; max-height: 220px; overflow-y: auto; padding: 6px; background: var(--hyp-surf-2, var(--bg-tertiary)); border-radius: 8px; border: 1px solid var(--hyp-border, var(--border-subtle));">
           ${FAMILY_AVATAR_PRESETS.map(preset => `
-            <button type="button" class="avatar-preset-btn ${preset.icon === selectedAvatar ? 'selected' : ''}" data-cat="${preset.cat}" data-icon="${preset.icon}" data-bg="${preset.bg}" title="${preset.label} (${preset.cat})" style="background: ${preset.bg}; padding: 0; overflow: hidden; width: 52px; height: 52px; border-radius: 14px; display: flex; align-items: center; justify-content: center;">
-              <img src="${preset.icon}" alt="${preset.label}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 12px; pointer-events: none;">
+            <button type="button" class="avatar-preset-btn ${preset.icon === selectedAvatar ? 'selected' : ''}" data-cat="${preset.cat}" data-icon="${preset.icon}" data-bg="${preset.bg}" title="${preset.label} (${preset.cat})" style="background: ${preset.bg}; padding: 0; overflow: hidden; width: 52px; height: 52px; border-radius: 8px; display: flex; align-items: center; justify-content: center;">
+              <img src="${preset.icon}" alt="${preset.label}" style="width: 100%; height: 100%; object-fit: cover; border-radius: 6px; pointer-events: none;">
             </button>
           `).join('')}
         </div>
 
         <!-- Палитра градиентов кольца аватара (20 цветовых аур) -->
         <div style="margin-top: 12px;">
-          <div style="font-size: 11.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 6px;">Цветовая аура аватара (20 стилей):</div>
+          <div style="font-size: 11.5px; font-weight: 700; color: var(--text-muted); margin-bottom: 6px;">Цветовая аура аватара (20 стилей):</div>
           <div class="family-bg-gradient-picker" id="family-bg-gradient-container" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(34px, 1fr)); gap: 8px;">
             ${FAMILY_BG_GRADIENTS.map(g => `
-              <button type="button" class="family-bg-swatch ${g.bg === selectedBg ? 'selected' : ''}" data-bg="${g.bg}" title="${g.label}" style="background: ${g.bg}; width: 34px; height: 34px; border-radius: 10px;"></button>
+              <button type="button" class="family-bg-swatch ${g.bg === selectedBg ? 'selected' : ''}" data-bg="${g.bg}" title="${g.label}" style="background: ${g.bg}; width: 34px; height: 34px; border-radius: 6px;"></button>
             `).join('')}
           </div>
         </div>
 
         <div style="margin-top: 10px; display: flex; gap: 8px; align-items: center;">
-          <input type="text" id="editor-custom-avatar-input" class="storm-input" placeholder="Или введите свой эмодзи или URL картинки" value="${selectedAvatar && (selectedAvatar.startsWith('http') || selectedAvatar.startsWith('data:')) ? selectedAvatar : ''}" style="flex: 1; font-size: 12px; padding: 7px 10px; border-radius: 8px;">
-          <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="apply-custom-avatar-btn">Применить</button>
+          <input type="text" id="editor-custom-avatar-input" class="storm-input" placeholder="Или введите свой эмодзи или URL картинки" value="${selectedAvatar && (selectedAvatar.startsWith('http') || selectedAvatar.startsWith('data:')) ? selectedAvatar : ''}" style="flex: 1; font-size: 12px; padding: 7px 10px; border-radius: 6px;">
+          <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="apply-custom-avatar-btn" style="border-radius: 6px;">Применить</button>
         </div>
       </div>
 
       <!-- Персональная тема оформления и стартовый раздел -->
-      <div style="background: var(--bg-card); padding: 14px; border-radius: 12px; border: 1px solid var(--border-subtle); display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
+      <div style="background: var(--hyp-surf, var(--bg-card)); padding: 14px; border-radius: 8px; border: 1px solid var(--hyp-border, var(--border-subtle)); display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
         <div>
-          <label style="display: block; font-size: 12px; font-weight: 700; color: #ffffff; margin-bottom: 5px;">🎨 Тема оформления профиля</label>
-          <select id="editor-theme-pref-select" class="storm-select" style="width: 100%; font-size: 12.5px; padding: 7px 10px; border-radius: 8px;">
+          <label style="display: block; font-size: 12px; font-weight: 700; color: var(--hyp-fg, var(--text-primary)); margin-bottom: 5px;">🎨 Тема оформления профиля</label>
+          <select id="editor-theme-pref-select" class="storm-select" style="width: 100%; font-size: 12.5px; padding: 7px 10px; border-radius: 6px;">
             <option value="auto" ${themePrefVal === 'auto' ? 'selected' : ''}>Синхронно с системой (Авто)</option>
             <option value="midnight" ${themePrefVal === 'midnight' ? 'selected' : ''}>MIDNIGHT (Аметистовая ночь)</option>
             <option value="night" ${themePrefVal === 'night' ? 'selected' : ''}>NIGHT (Черный OLED)</option>
@@ -2729,8 +2735,8 @@ export function openProfileEditorModal(profileId = null) {
           </select>
         </div>
         <div>
-          <label style="display: block; font-size: 12px; font-weight: 700; color: #ffffff; margin-bottom: 5px;">🧭 Стартовый раздел при входе</label>
-          <select id="editor-default-tab-select" class="storm-select" style="width: 100%; font-size: 12.5px; padding: 7px 10px; border-radius: 8px;">
+          <label style="display: block; font-size: 12px; font-weight: 700; color: var(--hyp-fg, var(--text-primary)); margin-bottom: 5px;">🧭 Стартовый раздел при входе</label>
+          <select id="editor-default-tab-select" class="storm-select" style="width: 100%; font-size: 12.5px; padding: 7px 10px; border-radius: 6px;">
             <option value="home" ${defaultTabVal === 'home' ? 'selected' : ''}>🎬 Главная витрина</option>
             <option value="movies" ${defaultTabVal === 'movies' ? 'selected' : ''}>🍿 Фильмы в 4K UHD</option>
             <option value="series" ${defaultTabVal === 'series' ? 'selected' : ''}>📺 Сериалы</option>
@@ -2741,18 +2747,20 @@ export function openProfileEditorModal(profileId = null) {
       </div>
 
       <!-- Детский режим, возрастной ценз и таймер экранного времени -->
-      <div style="background: var(--bg-card); padding: 14px; border-radius: 12px; border: 1px solid var(--border-subtle);">
-        <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
-          <input type="checkbox" class="hv-check" id="editor-kid-toggle" ${isKidMode ? 'checked' : ''} style="margin-top: 2px; flex-shrink: 0;">
-          <div>
-            <div style="font-weight: 700; font-size: 13px; color: var(--text);">Детский профиль и родительский контроль</div>
-            <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
-              Автоматически скрывает фильмы и аниме с ограничением 18+, эротику, жестокость и ужасы.
+      <div style="background: var(--hyp-surf, var(--bg-card)); padding: 14px; border-radius: 8px; border: 1px solid var(--hyp-border, var(--border-subtle)); display: flex; flex-direction: column; gap: 12px;">
+        <div class="hv-toggle-card" style="padding: 10px 12px; border-radius: 8px; background: var(--hyp-surf-2, var(--bg-tertiary)); border: 1px solid var(--hyp-border, var(--border-subtle));">
+          <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; margin: 0;">
+            <input type="checkbox" class="hv-check" id="editor-kid-toggle" ${isKidMode ? 'checked' : ''} style="margin-top: 2px; flex-shrink: 0;">
+            <div>
+              <div style="font-weight: 700; font-size: 13px; color: var(--hyp-fg, var(--text-primary));">Детский профиль и родительский контроль</div>
+              <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
+                Автоматически скрывает фильмы и аниме с ограничением 18+, эротику, жестокость и ужасы.
+              </div>
             </div>
-          </div>
-        </label>
+          </label>
+        </div>
 
-        <div style="margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; padding-left: 34px;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px;">
           <div>
             <label style="display: block; font-size: 11.5px; font-weight: 700; color: var(--accent); margin-bottom: 4px;">Возрастной ценз контента:</label>
             <select id="editor-age-rating-select" class="storm-select" style="width: 100%; font-size: 12px; padding: 6px 10px; border-radius: 6px;">
@@ -2764,7 +2772,7 @@ export function openProfileEditorModal(profileId = null) {
             </select>
           </div>
           <div>
-            <label style="display: block; font-size: 11.5px; font-weight: 700; color: var(--text-secondary); margin-bottom: 4px;">⏱️ Лимит экранного времени:</label>
+            <label style="display: block; font-size: 11.5px; font-weight: 700; color: var(--text-muted); margin-bottom: 4px;">⏱️ Лимит экранного времени:</label>
             <select id="editor-screentime-select" class="storm-select" style="width: 100%; font-size: 12px; padding: 6px 10px; border-radius: 6px;">
               <option value="0" ${screenTimeVal === 0 ? 'selected' : ''}>Без ограничений по времени</option>
               <option value="30" ${screenTimeVal === 30 ? 'selected' : ''}>30 минут за сеанс</option>
@@ -2777,20 +2785,22 @@ export function openProfileEditorModal(profileId = null) {
       </div>
 
       <!-- Защита паролем и PIN-кодом -->
-      <div style="background: var(--bg-card); padding: 14px; border-radius: 12px; border: 1px solid var(--border-subtle);">
-        <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
-          <input type="checkbox" class="hv-check" id="editor-pin-toggle" ${hasPinLock ? 'checked' : ''} style="margin-top: 2px; flex-shrink: 0;">
-          <div>
-            <div style="font-weight: 700; font-size: 13px; color: var(--text);">Защита профиля PIN-кодом (4 цифры)</div>
-            <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
-              Защищает профиль от входа другими членами семьи и блокирует самостоятельный выход из детского режима.
+      <div style="background: var(--hyp-surf, var(--bg-card)); padding: 14px; border-radius: 8px; border: 1px solid var(--hyp-border, var(--border-subtle)); display: flex; flex-direction: column; gap: 12px;">
+        <div class="hv-toggle-card" style="padding: 10px 12px; border-radius: 8px; background: var(--hyp-surf-2, var(--bg-tertiary)); border: 1px solid var(--hyp-border, var(--border-subtle));">
+          <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer; margin: 0;">
+            <input type="checkbox" class="hv-check" id="editor-pin-toggle" ${hasPinLock ? 'checked' : ''} style="margin-top: 2px; flex-shrink: 0;">
+            <div>
+              <div style="font-weight: 700; font-size: 13px; color: var(--hyp-fg, var(--text-primary));">Защита профиля PIN-кодом (4 цифры)</div>
+              <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
+                Защищает профиль от входа другими членами семьи и блокирует самостоятельный выход из детского режима.
+              </div>
             </div>
-          </div>
-        </label>
+          </label>
+        </div>
 
-        <div id="editor-pin-input-box" style="margin-top: 12px; display: ${hasPinLock ? 'flex' : 'none'}; align-items: center; gap: 10px; padding-left: 34px; flex-wrap: wrap;">
-          <input type="password" id="editor-pin-code-input" class="storm-input" value="${pinVal}" placeholder="4 цифры" maxlength="4" style="width: 110px; font-size: 16px; font-weight: 800; letter-spacing: 4px; text-align: center; padding: 8px 10px; border-radius: 8px;">
-          <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="toggle-pin-visibility-btn" style="font-size: 11px;">Показать</button>
+        <div id="editor-pin-input-box" style="display: ${hasPinLock ? 'flex' : 'none'}; align-items: center; gap: 10px; flex-wrap: wrap;">
+          <input type="password" id="editor-pin-code-input" class="storm-input" value="${pinVal}" placeholder="4 цифры" maxlength="4" style="width: 110px; font-size: 16px; font-weight: 800; letter-spacing: 4px; text-align: center; padding: 8px 10px; border-radius: 6px;">
+          <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="toggle-pin-visibility-btn" style="font-size: 11px; border-radius: 6px;">Показать</button>
           <span style="font-size: 11px; color: var(--text-muted);">(например: 1234, 0000)</span>
         </div>
       </div>
@@ -2849,12 +2859,14 @@ export function openProfileEditorModal(profileId = null) {
         catTabs.querySelectorAll('.family-avatar-cat-btn').forEach(b => {
           b.classList.remove('active');
           b.style.background = '';
+          b.style.border = '';
           b.style.color = '';
           b.style.fontWeight = '';
         });
         cBtn.classList.add('active');
-        cBtn.style.background = 'var(--accent)';
-        cBtn.style.color = '#090d16';
+        cBtn.style.background = 'color-mix(in srgb, var(--accent) 16%, var(--hyp-surf))';
+        cBtn.style.border = '1.5px solid var(--accent)';
+        cBtn.style.color = 'var(--hyp-fg, var(--text-primary))';
         cBtn.style.fontWeight = '800';
         const targetCat = cBtn.dataset.cat;
         presetsContainer.querySelectorAll('.avatar-preset-btn').forEach(item => {
@@ -2935,14 +2947,17 @@ export function openProfileEditorModal(profileId = null) {
 
   if (randomAvatarBtn) {
     randomAvatarBtn.onclick = () => {
-      const randomSeed = 'Storm-' + Math.random().toString(36).substring(2, 9);
-      selectedAvatar = `https://api.dicebear.com/7.x/bottts/svg?seed=${randomSeed}`;
-      if (customAvatarInput) customAvatarInput.value = selectedAvatar;
+      const pick = FAMILY_AVATAR_PRESETS[Math.floor(Math.random() * FAMILY_AVATAR_PRESETS.length)];
+      selectedAvatar = pick ? pick.icon : 'assets/avatar_default.svg';
+      if (pick && pick.bg) selectedBg = pick.bg;
+      if (customAvatarInput) customAvatarInput.value = '';
       if (presetsContainer) {
-        presetsContainer.querySelectorAll('.avatar-preset-btn').forEach(b => b.classList.remove('selected'));
+        presetsContainer.querySelectorAll('.avatar-preset-btn').forEach(b => {
+          b.classList.toggle('selected', b.dataset.icon === selectedAvatar);
+        });
       }
       updatePreview();
-      showToast('Сгенерирован уникальный аватар', 'info');
+      showToast('Выбран случайный локальный образ аватара', 'info');
     };
   }
 
@@ -3086,7 +3101,7 @@ export function openPinPromptModal(targetProfile, onSuccess, customTitle = null)
       <div class="family-profile-avatar-box" style="width: 64px; height: 64px; font-size: 30px; margin-bottom: 10px; background: ${targetProfile.avatarBg || 'linear-gradient(135deg, #f59e0b, #d97706)'};">
         ${renderAvatarElement(targetProfile)}
       </div>
-      <div style="font-size: 15px; font-weight: 800; color: #ffffff; margin-bottom: 4px;">${targetProfile.name}</div>
+      <div style="font-size: 15px; font-weight: 800; color: var(--hyp-fg, var(--text-primary)); margin-bottom: 4px;">${targetProfile.name}</div>
       <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 16px;">Введите 4-значный PIN-код профиля:</div>
 
       <div class="family-pin-display" id="family-pin-slots">
@@ -3344,29 +3359,29 @@ export function renderSavedAccountsLists() {
 
   if (profileListEl) {
     if (accounts.length === 0) {
-      profileListEl.innerHTML = `<div style="font-size: 12px; color: var(--text-muted); padding: 8px 10px; border-radius: 8px; background: rgba(15, 23, 42, 0.45);">Нет сохранённых сессий. Войдите в аккаунт или нажмите «➕ Добавить аккаунт».</div>`;
+      profileListEl.innerHTML = `<div style="font-size: 12px; color: var(--text-muted); padding: 8px 10px; border-radius: 8px; background: var(--hyp-surf-2, var(--bg-tertiary)); border: 1px solid var(--hyp-border, var(--border-subtle));">Нет сохранённых сессий. Войдите в аккаунт или нажмите «➕ Добавить аккаунт».</div>`;
     } else {
       profileListEl.innerHTML = accounts.map(acc => {
         const isCurr = Boolean(currentUser && Number(currentUser.id) === Number(acc.id));
         const roleBadge = (acc.role === 'admin' || String(acc.username || '').toLowerCase() === 'reikatari')
-          ? `<span style="padding: 2px 6px; border-radius: 5px; background: rgba(245, 158, 11, 0.2); color: #f59e0b; font-size: 10px; font-weight: 800; margin-left: 6px;">ADMIN</span>`
+          ? `<span style="padding: 2px 6px; border-radius: 5px; background: color-mix(in srgb, #f59e0b 18%, var(--hyp-surf)); color: var(--ico-amber, #d97706); border: 1px solid rgba(245, 158, 11, 0.45); font-size: 10px; font-weight: 800; margin-left: 6px;">ADMIN</span>`
           : '';
         return `
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 11px; background: ${isCurr ? 'rgba(0, 210, 255, 0.12)' : 'rgba(30, 41, 59, 0.65)'}; border: 1px solid ${isCurr ? 'rgba(0, 210, 255, 0.45)' : 'rgba(255, 255, 255, 0.08)'};">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; border-radius: 8px; background: ${isCurr ? 'color-mix(in srgb, var(--accent) 16%, var(--hyp-surf))' : 'var(--hyp-surf-2, var(--bg-tertiary))'}; border: ${isCurr ? '1.5px solid var(--accent)' : '1px solid var(--hyp-border, var(--border-subtle))'};">
             <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
-              <img src="${escapeHtml(acc.avatar || 'assets/avatar_default.svg')}" alt="" style="width: 34px; height: 34px; border-radius: 50%; object-fit: cover; border: 1px solid rgba(255,255,255,0.15);" onerror="this.src='assets/avatar_default.svg'">
+              <img src="${escapeHtml(acc.avatar || 'assets/avatar_default.svg')}" alt="" style="width: 34px; height: 34px; border-radius: 50%; object-fit: cover; border: 1px solid var(--hyp-border, var(--border-subtle));" onerror="this.src='assets/avatar_default.svg'">
               <div style="min-width: 0;">
-                <div style="font-size: 13px; font-weight: 700; color: var(--text-primary, #f8fafc); display: flex; align-items: center; flex-wrap: wrap;">
+                <div style="font-size: 13px; font-weight: 700; color: var(--hyp-fg, var(--text-primary)); display: flex; align-items: center; flex-wrap: wrap;">
                   <span>${escapeHtml(acc.username)}</span>
                   ${roleBadge}
-                  ${isCurr ? `<span style="padding: 2px 6px; border-radius: 5px; background: rgba(16, 185, 129, 0.2); color: #34d399; font-size: 10px; font-weight: 800; margin-left: 6px;">АКТИВЕН</span>` : ''}
+                  ${isCurr ? `<span style="padding: 2px 6px; border-radius: 5px; background: color-mix(in srgb, #10b981 18%, var(--hyp-surf)); color: var(--ico-emerald, #047857); border: 1px solid rgba(16, 185, 129, 0.45); font-size: 10px; font-weight: 800; margin-left: 6px;">АКТИВЕН</span>` : ''}
                 </div>
-                <div style="font-size: 11px; color: var(--text-muted, #94a3b8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(acc.email || '')}</div>
+                <div style="font-size: 11px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(acc.email || '')}</div>
               </div>
             </div>
             <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
-              ${!isCurr ? `<button type="button" class="storm-btn storm-btn-primary storm-btn-sm" data-switch-uid="${acc.id}" style="font-size: 11px; padding: 5px 10px;">⚡ Переключить</button>` : ''}
-              <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" data-remove-uid="${acc.id}" title="Удалить аккаунт из быстрого переключения" style="font-size: 11px; padding: 5px 8px; color: #f87171;">✕</button>
+              ${!isCurr ? `<button type="button" class="storm-btn storm-btn-primary storm-btn-sm" data-switch-uid="${acc.id}" style="font-size: 11px; padding: 5px 10px; border-radius: 6px;">⚡ Переключить</button>` : ''}
+              <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" data-remove-uid="${acc.id}" title="Удалить аккаунт из быстрого переключения" style="font-size: 11px; padding: 5px 8px; border-radius: 6px; color: #ef4444;">✕</button>
             </div>
           </div>
         `;
@@ -3406,17 +3421,17 @@ export function renderSavedAccountsLists() {
       authListEl.innerHTML = accounts.map(acc => {
         const isCurr = Boolean(currentUser && Number(currentUser.id) === Number(acc.id));
         return `
-          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; border-radius: 9px; background: rgba(30, 41, 59, 0.75); border: 1px solid rgba(255,255,255,0.08);">
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 10px; border-radius: 8px; background: var(--hyp-surf-2, var(--bg-tertiary)); border: 1px solid var(--hyp-border, var(--border-subtle));">
             <div style="display: flex; align-items: center; gap: 8px; min-width: 0;">
               <img src="${escapeHtml(acc.avatar || 'assets/avatar_default.svg')}" alt="" style="width: 28px; height: 28px; border-radius: 50%; object-fit: cover;" onerror="this.src='assets/avatar_default.svg'">
               <div style="min-width: 0;">
-                <div style="font-size: 12px; font-weight: 700; color: #f8fafc;">${escapeHtml(acc.username)} ${isCurr ? '<span style="color:#34d399;font-size:10px;">(активен)</span>' : ''}</div>
-                <div style="font-size: 10px; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(acc.email || '')}</div>
+                <div style="font-size: 12px; font-weight: 700; color: var(--hyp-fg, var(--text-primary));">${escapeHtml(acc.username)} ${isCurr ? '<span style="color:var(--ico-emerald, #047857);font-size:10px;">(активен)</span>' : ''}</div>
+                <div style="font-size: 10px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${escapeHtml(acc.email || '')}</div>
               </div>
             </div>
             <div style="display: flex; gap: 5px;">
-              <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" data-auth-switch-uid="${acc.id}" style="font-size: 11px; padding: 4px 10px;">⚡ Войти</button>
-              <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" data-auth-remove-uid="${acc.id}" title="Забыть аккаунт" style="font-size: 11px; padding: 4px 7px; color: #f87171;">✕</button>
+              <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" data-auth-switch-uid="${acc.id}" style="font-size: 11px; padding: 4px 10px; border-radius: 6px;">⚡ Войти</button>
+              <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" data-auth-remove-uid="${acc.id}" title="Забыть аккаунт" style="font-size: 11px; padding: 4px 7px; border-radius: 6px; color: #ef4444;">✕</button>
             </div>
           </div>
         `;
@@ -3538,7 +3553,7 @@ export async function loadProfileRecoveryConfigUI() {
       gridEl.innerHTML = `<div style="grid-column: 1 / -1; color: var(--text-muted);">Нет кодов</div>`;
       return;
     }
-    gridEl.innerHTML = codes.map(c => `<div style="padding: 6px 8px; border-radius: 7px; background: rgba(30, 41, 59, 0.85); border: 1px solid rgba(255,255,255,0.08); user-select: all;">${escapeHtml(c)}</div>`).join('');
+    gridEl.innerHTML = codes.map(c => `<div style="padding: 6px 8px; border-radius: 6px; background: var(--hyp-surf-2, var(--bg-tertiary)); border: 1px solid var(--hyp-border, var(--border-subtle)); color: var(--hyp-fg, var(--text-primary)); user-select: all;">${escapeHtml(c)}</div>`).join('');
   };
 
   try {
@@ -3620,16 +3635,16 @@ function requestStormTotpModal(promptMessage) {
     if (existing) existing.remove();
     const wrap = document.createElement('div');
     wrap.id = 'storm-totp-prompt-modal';
-    wrap.style.cssText = 'position:fixed;inset:0;z-index:10050;background:rgba(5,7,15,0.82);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:16px;';
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:10050;background:rgba(5,7,15,0.72);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:16px;';
     wrap.innerHTML = `
-      <div style="width:100%;max-width:360px;background:var(--bg-secondary,#141726);border:1px solid rgba(139,92,246,0.45);border-radius:16px;padding:20px;box-shadow:0 20px 50px rgba(0,0,0,0.7);color:#f8fafc;">
-        <div style="font-size:16px;font-weight:700;margin-bottom:8px;">Двухфакторная защита (2FA)</div>
-        <div style="font-size:13px;color:#cbd5e1;margin-bottom:14px;line-height:1.45;">${promptMessage}</div>
+      <div style="width:100%;max-width:360px;background:var(--hyp-surf, var(--bg-secondary));border:1px solid var(--hyp-border, var(--border-subtle));border-radius:8px;padding:20px;box-shadow:var(--hyp-shadow, 0 20px 50px rgba(0,0,0,0.55));color:var(--hyp-fg, var(--text-primary));">
+        <div style="font-size:16px;font-weight:700;margin-bottom:8px;color:var(--hyp-fg, var(--text-primary));">Двухфакторная защита (2FA)</div>
+        <div style="font-size:13px;color:var(--text-muted);margin-bottom:14px;line-height:1.45;">${promptMessage}</div>
         <input id="storm-totp-modal-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="000000"
-          style="width:100%;padding:12px 14px;font-size:20px;letter-spacing:6px;text-align:center;font-weight:700;border-radius:10px;border:1px solid rgba(255,255,255,0.18);background:rgba(8,10,18,0.9);color:#fff;outline:none;margin-bottom:16px;">
+          style="width:100%;padding:12px 14px;font-size:20px;letter-spacing:6px;text-align:center;font-weight:700;border-radius:6px;border:1px solid var(--hyp-border, var(--border-subtle));background:var(--hyp-surf-2, var(--bg-input));color:var(--hyp-fg, var(--text-primary));outline:none;margin-bottom:16px;">
         <div style="display:flex;gap:10px;justify-content:flex-end;">
-          <button type="button" id="storm-totp-cancel-btn" class="storm-btn storm-btn-secondary storm-btn-sm">Отмена</button>
-          <button type="button" id="storm-totp-confirm-btn" class="storm-btn storm-btn-primary storm-btn-sm">Подтвердить</button>
+          <button type="button" id="storm-totp-cancel-btn" class="storm-btn storm-btn-secondary storm-btn-sm" style="border-radius:6px;">Отмена</button>
+          <button type="button" id="storm-totp-confirm-btn" class="storm-btn storm-btn-primary storm-btn-sm" style="border-radius:6px;">Подтвердить</button>
         </div>
       </div>
     `;

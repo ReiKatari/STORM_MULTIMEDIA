@@ -49,7 +49,11 @@ export function createUserMediaRouter({ requireAuth }) {
       const userId = req.user.id;
       const result = db.prepare(`
         DELETE FROM watch_history
-        WHERE user_id = ? AND duration_seconds > 0 AND (progress_seconds * 1.0 / duration_seconds) >= 0.88
+        WHERE user_id = ?
+          AND (
+            (duration_seconds > 0 AND (time_seconds * 1.0 / duration_seconds) >= 0.88)
+            OR progress_percent >= 88.0
+          )
       `).run(userId);
       res.json({
         success: true,

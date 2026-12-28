@@ -49,7 +49,7 @@ function formatAniLibriaRelease(rel) {
 
   let rawYear = String(rel.year || rel.season?.year || '').trim();
   if (rawYear === '0') rawYear = '';
-  const resolvedYear = resolveCanonicalYear(normalizedTitle, '', '', rel.season?.year, rawYear) || rawYear || '2026';
+  const resolvedYear = resolveCanonicalYear(normalizedTitle, '', '', rel.season?.year, rawYear) || rawYear || '';
 
   let poster = 'assets/favicon.svg';
   const posterPath = rel.poster?.src || rel.poster?.preview || rel.poster?.thumbnail;

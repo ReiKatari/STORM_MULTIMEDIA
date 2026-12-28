@@ -93,6 +93,31 @@ export async function initMariaDb(force = false) {
               await candidatePool.query("ALTER TABLE watch_history ADD COLUMN real_watched_seconds INT DEFAULT 0");
               console.log('[MariaDB 10] Добавлена колонка watch_history.real_watched_seconds');
             }
+            const [whDevCols] = await candidatePool.query("SHOW COLUMNS FROM watch_history LIKE 'device_name'");
+            if (!whDevCols || whDevCols.length === 0) {
+              await candidatePool.query("ALTER TABLE watch_history ADD COLUMN device_name VARCHAR(128) NULL");
+              console.log('[MariaDB 10] Добавлена колонка watch_history.device_name');
+            }
+            const [clShareCols] = await candidatePool.query("SHOW COLUMNS FROM custom_lists LIKE 'share_uuid'");
+            if (!clShareCols || clShareCols.length === 0) {
+              await candidatePool.query("ALTER TABLE custom_lists ADD COLUMN share_uuid VARCHAR(64) NULL");
+              console.log('[MariaDB 10] Добавлена колонка custom_lists.share_uuid');
+            }
+            const [clCoverCols] = await candidatePool.query("SHOW COLUMNS FROM custom_lists LIKE 'cover_url'");
+            if (!clCoverCols || clCoverCols.length === 0) {
+              await candidatePool.query("ALTER TABLE custom_lists ADD COLUMN cover_url TEXT NULL");
+              console.log('[MariaDB 10] Добавлена колонка custom_lists.cover_url');
+            }
+            const [clSortCols] = await candidatePool.query("SHOW COLUMNS FROM custom_lists LIKE 'sort_order'");
+            if (!clSortCols || clSortCols.length === 0) {
+              await candidatePool.query("ALTER TABLE custom_lists ADD COLUMN sort_order INT NOT NULL DEFAULT 0");
+              console.log('[MariaDB 10] Добавлена колонка custom_lists.sort_order');
+            }
+            const [cliSortCols] = await candidatePool.query("SHOW COLUMNS FROM custom_list_items LIKE 'sort_order'");
+            if (!cliSortCols || cliSortCols.length === 0) {
+              await candidatePool.query("ALTER TABLE custom_list_items ADD COLUMN sort_order INT NOT NULL DEFAULT 0");
+              console.log('[MariaDB 10] Добавлена колонка custom_list_items.sort_order');
+            }
             const [sessCols] = await candidatePool.query("SHOW COLUMNS FROM sessions LIKE 'last_active_at'");
             if (!sessCols || sessCols.length === 0) {
               await candidatePool.query("ALTER TABLE sessions ADD COLUMN last_active_at BIGINT NULL");
@@ -118,9 +143,21 @@ export async function initMariaDb(force = false) {
                 notification_message TEXT NULL,
                 created_at BIGINT NOT NULL,
                 updated_at BIGINT NOT NULL,
-                UNIQUE KEY uniq_user_media_sub (user_id, media_id, source)
+                UNIQUE KEY uniq_user_media_sub (user_id, media_id, source),
+                KEY idx_release_subs_user_state (user_id, last_notified_state)
               ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
             `);
+            const ensureMariaIndex = async (table, indexName, columnsSql) => {
+              try {
+                const [idxRows] = await candidatePool.query(`SHOW INDEX FROM \`${table}\` WHERE Key_name = ?`, [indexName]);
+                if (!idxRows || idxRows.length === 0) {
+                  await candidatePool.query(`ALTER TABLE \`${table}\` ADD INDEX \`${indexName}\` (${columnsSql})`);
+                }
+              } catch (_) {}
+            };
+            await ensureMariaIndex('custom_lists', 'idx_custom_lists_share_uuid', 'share_uuid');
+            await ensureMariaIndex('sessions', 'idx_sessions_expires', 'expires_at');
+            await ensureMariaIndex('release_subscriptions', 'idx_release_subs_user_state', 'user_id, last_notified_state');
           } catch (migErr) {
             console.warn('[MariaDB 10] Проверка миграции таблиц:', migErr.message);
           }
@@ -180,11 +217,12 @@ export async function queryMariaDb(sql, params = []) {
       } catch (_) {}
     }
   }
-  if (!pool || !isConnected) return null;
+  const active = pool;
+  if (!active || !isConnected) return null;
 
   try {
     const cleanParams = params.map(p => (p === undefined ? null : p));
-    const [result] = await (pool || activePool).query(sql, cleanParams);
+    const [result] = await active.query(sql, cleanParams);
     return result;
   } catch (err) {
     console.error(`[MariaDB Error] Ошибка запроса (${err.code || err.message}):`, err.sqlMessage || err.message);
@@ -482,35 +520,62 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
     if (mLists) {
       const validListIds = new Set();
       const upsertList = sqliteDb.prepare(`
-        INSERT INTO custom_lists (id, user_id, title, description, color, is_public, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO custom_lists (id, user_id, title, description, color, is_public, share_uuid, cover_url, sort_order, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
           title = excluded.title,
           description = excluded.description,
           color = excluded.color,
-          is_public = excluded.is_public
+          is_public = excluded.is_public,
+          share_uuid = COALESCE(NULLIF(excluded.share_uuid, ''), custom_lists.share_uuid),
+          cover_url = COALESCE(NULLIF(excluded.cover_url, ''), custom_lists.cover_url),
+          sort_order = COALESCE(excluded.sort_order, custom_lists.sort_order)
       `);
       for (const l of mLists) {
         if (validUserIds.size > 0 && !validUserIds.has(Number(l.user_id))) continue;
         validListIds.add(Number(l.id));
-        upsertList.run(l.id, l.user_id, l.title, l.description || '', l.color || '#00d2ff', l.is_public ? 1 : 0, Number(l.created_at));
+        upsertList.run(
+          l.id,
+          l.user_id,
+          l.title,
+          l.description || '',
+          l.color || '#00d2ff',
+          l.is_public ? 1 : 0,
+          l.share_uuid || null,
+          l.cover_url || null,
+          Number(l.sort_order) || 0,
+          Number(l.created_at)
+        );
       }
 
       const [mItems] = await (pool || activePool).query('SELECT * FROM custom_list_items');
       if (mItems) {
         const upsertItem = sqliteDb.prepare(`
-          INSERT INTO custom_list_items (id, list_id, media_id, source, title, poster_url, media_type, year, rating, added_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          INSERT INTO custom_list_items (id, list_id, media_id, source, title, poster_url, media_type, year, rating, sort_order, added_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(id) DO UPDATE SET
             title = excluded.title,
             poster_url = excluded.poster_url,
             media_type = excluded.media_type,
             year = excluded.year,
-            rating = excluded.rating
+            rating = excluded.rating,
+            sort_order = COALESCE(excluded.sort_order, custom_list_items.sort_order)
         `);
         for (const i of mItems) {
           if (!validListIds.has(Number(i.list_id))) continue;
-          upsertItem.run(i.id, i.list_id, String(i.media_id), i.source, i.title, i.poster_url || '', i.media_type || 'movie', i.year || '', i.rating || 0.0, Number(i.added_at));
+          upsertItem.run(
+            i.id,
+            i.list_id,
+            String(i.media_id),
+            i.source,
+            i.title,
+            i.poster_url || '',
+            i.media_type || 'movie',
+            i.year || '',
+            i.rating || 0.0,
+            Number(i.sort_order) || 0,
+            Number(i.added_at)
+          );
         }
       }
     }
@@ -975,13 +1040,16 @@ export function mariaPurgeUserData(userId) {
 
 export function mariaSaveCustomList(list) {
   queryMariaDb(
-    `INSERT INTO custom_lists (id, user_id, title, description, color, is_public, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO custom_lists (id, user_id, title, description, color, is_public, share_uuid, cover_url, sort_order, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
        title = VALUES(title),
        description = VALUES(description),
        color = VALUES(color),
-       is_public = VALUES(is_public)`,
+       is_public = VALUES(is_public),
+       share_uuid = COALESCE(VALUES(share_uuid), custom_lists.share_uuid),
+       cover_url = COALESCE(VALUES(cover_url), custom_lists.cover_url),
+       sort_order = VALUES(sort_order)`,
     [
       list.id,
       list.user_id,
@@ -989,6 +1057,9 @@ export function mariaSaveCustomList(list) {
       list.description || '',
       list.color || '#00d2ff',
       list.is_public ? 1 : 0,
+      list.share_uuid || null,
+      list.cover_url || null,
+      Number(list.sort_order) || 0,
       list.created_at || Date.now()
     ]
   );
@@ -1000,14 +1071,15 @@ export function mariaDeleteCustomList(listId, userId) {
 
 export function mariaSaveCustomListItem(item) {
   queryMariaDb(
-    `INSERT INTO custom_list_items (id, list_id, media_id, source, title, poster_url, media_type, year, rating, added_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO custom_list_items (id, list_id, media_id, source, title, poster_url, media_type, year, rating, sort_order, added_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
        title = VALUES(title),
        poster_url = VALUES(poster_url),
        media_type = VALUES(media_type),
        year = VALUES(year),
-       rating = VALUES(rating)`,
+       rating = VALUES(rating),
+       sort_order = VALUES(sort_order)`,
     [
       item.id || null,
       item.list_id,
@@ -1018,6 +1090,7 @@ export function mariaSaveCustomListItem(item) {
       item.media_type || 'movie',
       item.year || '',
       item.rating || 0.0,
+      Number(item.sort_order) || 0,
       item.added_at || Date.now()
     ]
   );
@@ -1156,10 +1229,12 @@ export async function replayPendingMariaDbQueue(sqliteDb) {
     const delStmt = sqliteDb.prepare('DELETE FROM mariadb_sync_queue WHERE id = ?');
     const incStmt = sqliteDb.prepare('UPDATE mariadb_sync_queue SET attempts = attempts + 1 WHERE id = ?');
     for (const r of rows) {
+      const active = pool;
+      if (!active || !isConnected) break;
       try {
         const params = JSON.parse(r.params_json || '[]');
         const cleanParams = params.map(p => (p === undefined ? null : p));
-        await (pool || activePool).query(r.sql_query, cleanParams);
+        await active.query(r.sql_query, cleanParams);
         delStmt.run(r.id);
         replayed++;
       } catch (err) {

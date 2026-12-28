@@ -405,16 +405,16 @@
     const secs = String(Math.floor((handoff.progress_seconds || 0) % 60)).padStart(2, '0');
     const banner = document.createElement('div');
     banner.id = 'storm-handoff-banner';
-    banner.style.cssText = 'position:fixed;bottom:24px;right:24px;z-index:9990;background:rgba(15,23,42,0.95);border:1px solid rgba(0,210,255,0.45);border-radius:16px;padding:14px 18px;box-shadow:0 16px 40px rgba(0,0,0,0.65);backdrop-filter:blur(16px);display:flex;align-items:center;gap:14px;max-width:420px;animation:stormFadeInUp 0.35s cubic-bezier(0.22,1,0.36,1);';
+    banner.style.cssText = 'position:fixed;bottom:24px;right:24px;z-index:9990;background:var(--hyp-surf, var(--bg-secondary));color:var(--hyp-fg, var(--text-primary));border:1px solid var(--hyp-border, var(--border-subtle));border-radius:8px;padding:14px 16px;box-shadow:var(--hyp-shadow, 0 16px 40px rgba(0,0,0,0.45));backdrop-filter:blur(16px);display:flex;align-items:center;gap:14px;max-width:420px;animation:stormFadeInUp 0.35s cubic-bezier(0.22,1,0.36,1);';
     banner.innerHTML = `
       <div style="font-size:26px;">📲</div>
       <div style="flex:1;min-width:0;">
-        <div style="font-size:11px;font-weight:800;color:#00d2ff;text-transform:uppercase;letter-spacing:0.8px;">Эстафета просмотра • ${handoff.device_name || 'Другое устройство'}</div>
-        <div style="font-size:13px;font-weight:700;color:#f8fafc;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${handoff.title || 'Продолжить просмотр'}</div>
-        <div style="font-size:12px;color:#94a3b8;margin-top:2px;">Остановлено на ${mins}:${secs}${handoff.season_number ? ` • С${handoff.season_number}:Э${handoff.episode_number || 1}` : ''}</div>
+        <div style="font-size:11px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:0.8px;">Эстафета просмотра - ${handoff.device_name || 'Другое устройство'}</div>
+        <div style="font-size:13px;font-weight:700;color:var(--hyp-fg, var(--text-primary));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${handoff.title || 'Продолжить просмотр'}</div>
+        <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Остановлено на ${mins}:${secs}${handoff.season_number ? ` - С${handoff.season_number}:Э${handoff.episode_number || 1}` : ''}</div>
       </div>
-      <button type="button" id="storm-handoff-resume-btn" style="background:linear-gradient(135deg,#00d2ff,#3b82f6);color:#fff;border:none;border-radius:10px;padding:8px 14px;font-size:12px;font-weight:800;cursor:pointer;">▶ Смотреть</button>
-      <button type="button" id="storm-handoff-close-btn" style="background:transparent;color:#94a3b8;border:none;font-size:16px;cursor:pointer;padding:4px;">✕</button>
+      <button type="button" id="storm-handoff-resume-btn" class="storm-btn storm-btn-primary storm-btn-sm" style="border-radius:6px;padding:8px 14px;font-size:12px;font-weight:800;cursor:pointer;">▶ Смотреть</button>
+      <button type="button" id="storm-handoff-close-btn" style="background:transparent;color:var(--text-muted);border:none;font-size:16px;cursor:pointer;padding:4px;">✕</button>
     `;
     document.body.appendChild(banner);
     banner.querySelector('#storm-handoff-close-btn')?.addEventListener('click', () => banner.remove());
@@ -457,8 +457,8 @@
       const activeTag = (document.activeElement?.tagName || '').toLowerCase();
       const isTyping = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select' || document.activeElement?.isContentEditable;
 
-      // Быстрый вызов живого поиска по '/' или Ctrl+K
-      if ((e.key === '/' && !isTyping) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) {
+      // Быстрый вызов живого поиска по '/' (Ctrl+K зарезервирован за Command Palette HYPERION)
+      if (e.key === '/' && !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         const searchInput = document.getElementById('global-search-input') || document.querySelector('input[type="search"], .storm-search-input');
         if (searchInput) {
@@ -551,20 +551,20 @@
     const secBlock = document.createElement('div');
     secBlock.id = 'storm-security-sessions-panel';
     secBlock.className = 'profile-setting-block';
-    secBlock.style.cssText = 'margin-top:16px;padding:16px;border-radius:14px;background:rgba(15,23,42,0.55);border:1px solid rgba(139,92,246,0.28);';
+    secBlock.style.cssText = 'margin-top:16px;padding:16px;border-radius:8px;background:var(--hyp-surf, var(--bg-secondary));border:1px solid var(--hyp-border, var(--border-subtle));color:var(--hyp-fg, var(--text-primary));';
     secBlock.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
         <div>
-          <div style="font-size:14px;font-weight:800;color:#f8fafc;">🛡️ Центр безопасности: Активные устройства и 2FA TOTP</div>
-          <div style="font-size:12px;color:#94a3b8;">Контроль активных сессий в реальном времени и двухфакторная защита аккаунта</div>
+          <div style="font-size:14px;font-weight:800;color:var(--hyp-fg, var(--text-primary));">🛡️ Центр безопасности: Активные устройства и 2FA TOTP</div>
+          <div style="font-size:12px;color:var(--text-muted);">Контроль активных сессий в реальном времени и двухфакторная защита аккаунта</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" id="storm-setup-2fa-btn" class="storm-btn storm-btn-secondary" style="font-size:12px;padding:6px 12px;border-radius:8px;cursor:pointer;">🔐 Настроить 2FA TOTP</button>
-          <button type="button" id="storm-revoke-other-sessions-btn" class="storm-btn storm-btn-secondary" style="font-size:12px;padding:6px 12px;border-radius:8px;cursor:pointer;color:#f87171;">🚫 Завершить остальные сессии</button>
+          <button type="button" id="storm-setup-2fa-btn" class="storm-btn storm-btn-secondary" style="font-size:12px;padding:6px 12px;border-radius:6px;cursor:pointer;">🔐 Настроить 2FA TOTP</button>
+          <button type="button" id="storm-revoke-other-sessions-btn" class="storm-btn storm-btn-secondary" style="font-size:12px;padding:6px 12px;border-radius:6px;cursor:pointer;color:#ef4444;">🚫 Завершить остальные сессии</button>
         </div>
       </div>
-      <div id="storm-2fa-Interactive-box" style="display:none;margin-bottom:12px;padding:12px;border-radius:10px;background:rgba(0,210,255,0.08);border:1px solid rgba(0,210,255,0.3);"></div>
-      <div id="storm-active-sessions-list" style="display:flex;flex-direction:column;gap:8px;font-size:12px;color:#cbd5e1;">Загрузка списка устройств...</div>
+      <div id="storm-2fa-Interactive-box" style="display:none;margin-bottom:12px;padding:12px;border-radius:8px;background:var(--hyp-surf-2, var(--bg-tertiary));border:1px solid var(--hyp-border, var(--border-subtle));color:var(--hyp-fg, var(--text-primary));"></div>
+      <div id="storm-active-sessions-list" style="display:flex;flex-direction:column;gap:8px;font-size:12px;color:var(--text-muted);">Загрузка списка устройств...</div>
     `;
     profileModalBody.appendChild(secBlock);
 
@@ -572,7 +572,7 @@
       const listEl = secBlock.querySelector('#storm-active-sessions-list');
       if (!listEl) return;
       if (!isRealAuthenticatedSession()) {
-        listEl.innerHTML = '<div style="color:#94a3b8;">Войдите в аккаунт для просмотра активных устройств.</div>';
+        listEl.innerHTML = '<div style="color:var(--text-muted);">Войдите в аккаунт для просмотра активных устройств.</div>';
         return;
       }
       try {
@@ -580,23 +580,23 @@
         const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
         const res = await fetch('/api/auth/sessions', { headers, credentials: 'same-origin' });
         if (!res.ok) {
-          listEl.innerHTML = '<div style="color:#94a3b8;">Войдите в аккаунт для просмотра активных устройств.</div>';
+          listEl.innerHTML = '<div style="color:var(--text-muted);">Войдите в аккаунт для просмотра активных устройств.</div>';
           return;
         }
         const data = await res.json();
         const sessions = data.sessions || [];
         if (sessions.length === 0) {
-          listEl.innerHTML = '<div style="color:#94a3b8;">Активные сессии не найдены (войдите в аккаунт).</div>';
+          listEl.innerHTML = '<div style="color:var(--text-muted);">Активные сессии не найдены (войдите в аккаунт).</div>';
           return;
         }
         listEl.innerHTML = sessions.map(s => `
-          <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-radius:8px;background:rgba(30,41,59,0.65);border:1px solid rgba(255,255,255,0.08);">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-radius:8px;background:var(--hyp-surf-2, var(--bg-tertiary));border:1px solid var(--hyp-border, var(--border-subtle));">
             <div>
-              <span style="font-weight:700;color:#f8fafc;">${s.device_name || 'Устройство'}</span>
-              ${s.isCurrent ? '<span style="margin-left:8px;padding:2px 6px;border-radius:4px;background:rgba(16,185,129,0.2);color:#34d399;font-size:10px;font-weight:800;">ТЕКУЩИЙ СЕАНС</span>' : ''}
-              <div style="font-size:11px;color:#94a3b8;margin-top:2px;">IP: ${s.ip_address || 'LAN'} - Активность: ${s.last_active_at || s.created_at || 'сейчас'}</div>
+              <span style="font-weight:700;color:var(--hyp-fg, var(--text-primary));">${s.device_name || 'Устройство'}</span>
+              ${s.isCurrent ? '<span style="margin-left:8px;padding:2px 6px;border-radius:4px;background:color-mix(in srgb, #10b981 18%, var(--hyp-surf));color:#10b981;border:1px solid #10b981;font-size:10px;font-weight:800;">ТЕКУЩИЙ СЕАНС</span>' : ''}
+              <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">IP: ${s.ip_address || 'LAN'} - Активность: ${s.last_active_at || s.created_at || 'сейчас'}</div>
             </div>
-            ${!s.isCurrent ? `<button type="button" data-revoke-prefix="${s.token_prefix}" style="background:rgba(239,68,68,0.18);color:#f87171;border:1px solid rgba(239,68,68,0.35);border-radius:8px;padding:5px 10px;font-size:11px;cursor:pointer;">Отключить</button>` : ''}
+            ${!s.isCurrent ? `<button type="button" data-revoke-prefix="${s.token_prefix}" style="background:color-mix(in srgb, #ef4444 16%, var(--hyp-surf));color:#ef4444;border:1px solid rgba(239,68,68,0.45);border-radius:6px;padding:5px 10px;font-size:11px;cursor:pointer;">Отключить</button>` : ''}
           </div>
         `).join('');
 
@@ -614,7 +614,7 @@
           });
         });
       } catch (_) {
-        listEl.innerHTML = '<div style="color:#94a3b8;">Войдите в аккаунт для просмотра активных устройств.</div>';
+        listEl.innerHTML = '<div style="color:var(--text-muted);">Войдите в аккаунт для просмотра активных устройств.</div>';
       }
     }
 
@@ -647,11 +647,11 @@
           return;
         }
         box.innerHTML = `
-          <div style="font-size:12px;color:#f8fafc;font-weight:700;margin-bottom:6px;">Секретный ключ TOTP (Google Authenticator / Authy): <code style="color:#00d2ff;user-select:all;">${data.secret}</code></div>
-          <div style="font-size:11px;color:#94a3b8;margin-bottom:8px;">Резервные коды: ${(data.backupCodes || []).join(', ')}</div>
+          <div style="font-size:12px;color:var(--hyp-fg, var(--text-primary));font-weight:700;margin-bottom:6px;">Секретный ключ TOTP (Google Authenticator / Authy): <code style="color:var(--accent);user-select:all;">${data.secret}</code></div>
+          <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;">Резервные коды: ${(data.backupCodes || []).join(', ')}</div>
           <div style="display:flex;gap:8px;align-items:center;">
-            <input type="text" id="storm-2fa-code-input" placeholder="6-значный код" maxlength="8" style="padding:6px 10px;border-radius:8px;border:1px solid rgba(255,255,255,0.2);background:#0f172a;color:#fff;width:140px;font-size:12px;">
-            <button type="button" id="storm-2fa-confirm-btn" style="background:#10b981;color:#fff;border:none;border-radius:8px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;">Активировать 2FA</button>
+            <input type="text" id="storm-2fa-code-input" placeholder="6-значный код" maxlength="8" style="padding:6px 10px;border-radius:6px;border:1px solid var(--hyp-border, var(--border-subtle));background:var(--hyp-surf, var(--bg-input));color:var(--hyp-fg, var(--text-primary));width:140px;font-size:12px;">
+            <button type="button" id="storm-2fa-confirm-btn" style="background:#047857;color:#ffffff;border:none;border-radius:6px;padding:6px 12px;font-size:12px;font-weight:700;cursor:pointer;">Активировать 2FA</button>
           </div>
         `;
         box.querySelector('#storm-2fa-confirm-btn')?.addEventListener('click', async () => {
@@ -691,25 +691,25 @@
       }
       modal = document.createElement('div');
       modal.id = 'storm-external-tracks-modal';
-      modal.style.cssText = 'position:fixed;inset:0;z-index:10050;background:rgba(5,7,15,0.82);backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:center;padding:16px;';
+      modal.style.cssText = 'position:fixed;inset:0;z-index:10050;background:rgba(5,7,15,0.72);backdrop-filter:blur(12px);display:flex;align-items:center;justify-content:center;padding:16px;';
       modal.innerHTML = `
-        <div style="background:#0f172a;border:1px solid rgba(0,210,255,0.35);border-radius:18px;max-width:520px;width:100%;padding:22px;color:#f8fafc;box-shadow:0 24px 60px rgba(0,0,0,0.8);">
+        <div style="background:var(--hyp-surf, var(--bg-secondary));border:1px solid var(--hyp-border, var(--border-subtle));border-radius:8px;max-width:520px;width:100%;padding:20px;color:var(--hyp-fg, var(--text-primary));box-shadow:var(--hyp-shadow, 0 24px 60px rgba(0,0,0,0.65));">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
-            <div style="font-size:16px;font-weight:800;">📂 Внешние субтитры, аудиодорожки и 4K TorrServer</div>
-            <button type="button" id="storm-ext-tracks-close" style="background:none;border:none;color:#94a3b8;font-size:18px;cursor:pointer;">✕</button>
+            <div style="font-size:16px;font-weight:800;color:var(--hyp-fg, var(--text-primary));">📂 Внешние субтитры, аудиодорожки и 4K TorrServer</div>
+            <button type="button" id="storm-ext-tracks-close" style="background:none;border:none;color:var(--text-muted);font-size:18px;cursor:pointer;">✕</button>
           </div>
-          <div style="display:flex;flex-direction:column;gap:14px;font-size:13px;">
-            <div style="padding:12px;border-radius:12px;background:rgba(30,41,59,0.6);">
-              <div style="font-weight:700;margin-bottom:6px;">💬 Подключить файл субтитров (.vtt, .srt)</div>
-              <input type="file" id="storm-ext-sub-file" accept=".vtt,.srt,.ass" style="font-size:12px;color:#cbd5e1;width:100%;">
-              <div style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;">
-                <span>Сдвиг тайминга субтитров: <b id="storm-sub-offset-val">0 мс</b></span>
+          <div style="display:flex;flex-direction:column;gap:12px;font-size:13px;">
+            <div style="padding:12px;border-radius:8px;background:var(--hyp-surf-2, var(--bg-tertiary));border:1px solid var(--hyp-border, var(--border-subtle));">
+              <div style="font-weight:700;margin-bottom:6px;color:var(--hyp-fg, var(--text-primary));">💬 Подключить файл субтитров (.vtt, .srt)</div>
+              <input type="file" id="storm-ext-sub-file" accept=".vtt,.srt,.ass" style="font-size:12px;color:var(--hyp-fg, var(--text-primary));width:100%;">
+              <div style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;color:var(--text-muted);">
+                <span>Сдвиг тайминга субтитров: <b id="storm-sub-offset-val" style="color:var(--hyp-fg, var(--text-primary));">0 мс</b></span>
                 <input type="range" id="storm-sub-offset-range" min="-5000" max="5000" step="100" value="0" style="width:180px;">
               </div>
             </div>
-            <div style="padding:12px;border-radius:12px;background:rgba(30,41,59,0.6);">
-              <div style="font-weight:700;margin-bottom:6px;">🎙️ Подключить внешнюю аудиодорожку (.mp3, .m4a, .aac)</div>
-              <input type="file" id="storm-ext-audio-file" accept=".mp3,.m4a,.aac,.ogg,.wav" style="font-size:12px;color:#cbd5e1;width:100%;">
+            <div style="padding:12px;border-radius:8px;background:var(--hyp-surf-2, var(--bg-tertiary));border:1px solid var(--hyp-border, var(--border-subtle));">
+              <div style="font-weight:700;margin-bottom:6px;color:var(--hyp-fg, var(--text-primary));">🎙️ Подключить внешнюю аудиодорожку (.mp3, .m4a, .aac)</div>
+              <input type="file" id="storm-ext-audio-file" accept=".mp3,.m4a,.aac,.ogg,.wav" style="font-size:12px;color:var(--hyp-fg, var(--text-primary));width:100%;">
             </div>
           </div>
         </div>

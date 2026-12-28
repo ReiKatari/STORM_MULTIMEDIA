@@ -3,7 +3,7 @@
  * и интерактивным живым словарем (STORM Subtitles Studio 2.0)
  */
 
-import { showToast } from './auth.js?v=1.9.1';
+import { showToast } from './auth.js?v=1.9.2';
 
 let currentVideo = null;
 let parsedCues = [];

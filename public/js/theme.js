@@ -4,7 +4,7 @@
    SSOT: F:\STORM TEAM\standards\design_system_manifest.json
    ========================================================================== */
 
-import { trackClientAction } from './achievements.js?v=1.9.1';
+import { trackClientAction } from './achievements.js?v=1.9.2';
 
 export const THEME_ENTRIES = [
   { key: 'midnight',  name: 'MIDNIGHT',      color: '#8b5cf6' },
@@ -244,11 +244,6 @@ export function syncThemeControlsUI(themeKey = currentThemeKey) {
     profileThemeSelect.value = normKey;
   }
 
-  const headerThemeSelect = document.getElementById('header-theme-select');
-  if (headerThemeSelect && headerThemeSelect.value !== normKey) {
-    headerThemeSelect.value = normKey;
-  }
-
   document.querySelectorAll('.profile-theme-swatch-card, .drawer-theme-card').forEach(card => {
     const raw = card.getAttribute('data-theme-swatch') || card.getAttribute('data-drawer-theme') || card.dataset.themeName || '';
     const isMatch = normalizeThemeKey(raw) === normKey;
@@ -429,7 +424,7 @@ export function initTheme() {
           const nextKey = normalizeThemeKey(raw);
           setTheme(nextKey, { fromUser: true });
           triggerHapticFeedback(12);
-          import('./auth.js?v=1.9.1').then(m => m.showToast?.(`Тема оформления: ${THEME_NAME_BY_KEY[nextKey]}`, 'info')).catch(() => {});
+          import('./auth.js?v=1.9.2').then(m => m.showToast?.(`Тема оформления: ${THEME_NAME_BY_KEY[nextKey]}`, 'info')).catch(() => {});
         }
         return;
       }
@@ -441,7 +436,7 @@ export function initTheme() {
           const nextKey = normalizeThemeKey(raw);
           setTheme(nextKey, { fromUser: true });
           triggerHapticFeedback(12);
-          import('./auth.js?v=1.9.1').then(m => m.showToast?.(`Тема оформления: ${THEME_NAME_BY_KEY[nextKey]}`, 'info')).catch(() => {});
+          import('./auth.js?v=1.9.2').then(m => m.showToast?.(`Тема оформления: ${THEME_NAME_BY_KEY[nextKey]}`, 'info')).catch(() => {});
         }
         return;
       }
@@ -454,7 +449,7 @@ export function initTheme() {
           setAccent(norm, { fromUser: true });
           triggerHapticFeedback(12);
           const label = accentDot.getAttribute('title') || norm;
-          import('./auth.js?v=1.9.1').then(m => m.showToast?.(`Акцент подсветки: ${label}`, 'info')).catch(() => {});
+          import('./auth.js?v=1.9.2').then(m => m.showToast?.(`Акцент подсветки: ${label}`, 'info')).catch(() => {});
         }
       }
     });

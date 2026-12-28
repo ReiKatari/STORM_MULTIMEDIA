@@ -88,16 +88,17 @@ function formatAnimeRelease(rel) {
 
   let rawYear = String(rel.year || '').trim();
   if (rawYear === '0') rawYear = '';
-  const resolvedYear = resolveCanonicalYear(cleanTitle, '', '', '', rawYear) || '2026';
+  const resolvedYear = resolveCanonicalYear(cleanTitle, '', '', '', rawYear) || rawYear || '';
   const canonicalGenres = resolveCanonicalGenres(cleanTitle, 'anime', rel.description || '', rel.genres);
   const mediaType = rel.category?.name === 'Фильм' ? 'anime-movie' : resolveCanonicalMediaType(cleanTitle, '', 'anime-series', canonicalGenres);
 
   const rawStatusName = String(rel.status?.name || '').trim();
-  const isUpcomingAnix = Boolean(
+  const hasReleasedEpisodes = Number(rel.episodes_released || 0) > 0;
+  const parsedAnixYear = parseInt(resolvedYear, 10) || 0;
+  const isUpcomingAnix = !hasReleasedEpisodes && Boolean(
     rel.status?.id === 3 ||
     /анонс|ожидается|скоро|anons|upcoming/i.test(rawStatusName) ||
-    (parseInt(resolvedYear, 10) || 0) > new Date().getFullYear() ||
-    ((Number(rel.episodes_released || 0) === 0) && (Number(rel.voiceovers_count || 0) === 0) && rawStatusName !== 'Вышел' && (parseInt(resolvedYear, 10) || 0) >= new Date().getFullYear())
+    parsedAnixYear > new Date().getFullYear()
   );
 
   return {

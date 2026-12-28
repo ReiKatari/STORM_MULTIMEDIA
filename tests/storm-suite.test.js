@@ -36,7 +36,7 @@ import {
   db
 } from '../db.js';
 
-describe('STORM MULTIMEDIA 1.9.1 - Automated Quality & Security Suite', () => {
+describe('STORM MULTIMEDIA 1.9.2 - Automated Quality & Security Suite', () => {
   after(async () => {
     try { flushWatchProgressBatch(); } catch (_) {}
     try { await closeMariaDbPool(); } catch (_) {}
@@ -577,7 +577,7 @@ describe('Test 13: STORM HYPER VELVET 2.0.0 Design Parity, 16-Lang RTL & Rule #2
 });
 
 describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Remote Parity', () => {
-  it('enforces STORM HYPERION 2026 assets, Law 72/75 UI invariants, native AniXart REST, CSP hardening, and version 1.9.1 sync', async () => {
+  it('enforces STORM HYPERION 2026 assets, Law 72/75 UI invariants, native AniXart REST, CSP hardening, and version 1.9.2 sync', async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
     const root = process.cwd();
@@ -618,7 +618,12 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
       'Icon-Only sidebar mode must hide brand/meta/command labels and prevent horizontal overflow'
     );
     assert.ok(hypJs.includes('StormHyperion') && hypJs.includes('StormUiAudio'), 'Missing StormHyperion / StormUiAudio runtime');
-    assert.ok(indexHtml.includes('id="hypShaderCanvas"'), 'Missing #hypShaderCanvas');
+    assert.equal(indexHtml.includes('id="hypShaderCanvas"'), false, '#hypShaderCanvas must be removed');
+    assert.equal(indexHtml.includes('<footer class="storm-footer"'), false, '<footer class="storm-footer"> must be removed');
+    assert.equal(/<footer\b/i.test(remoteHtml), false, 'remote.html must not contain <footer>');
+    assert.equal(hypJs.includes('drawShaderFrame') || hypJs.includes('startOrRefreshShader'), false, 'Background shader drawing loop must be removed from storm-hyperion-2026.js');
+    assert.ok(indexHtml.includes('id="storm-pagination-host"'), 'Missing #storm-pagination-host');
+    assert.ok(hypCss.includes('.hyp-control-grid') && hypCss.includes('#hypViewGrid') && hypCss.includes('#hypStructGrid') && hypCss.includes('#hypIconPackGrid') && hypCss.includes('#hypThemeGrid'), 'Missing equal-column .hyp-control-grid CSS rules');
     assert.ok(indexHtml.includes('id="hypCmdOverlay"'), 'Missing #hypCmdOverlay');
     assert.ok(indexHtml.includes('id="hypBPOverlay"'), 'Missing #hypBPOverlay');
     assert.ok(indexHtml.includes('id="hypHotkeysOverlay"'), 'Missing #hypHotkeysOverlay');
@@ -628,9 +633,9 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     assert.equal(/\.storm-toggle-switch\s+\.slider\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide .storm-toggle-switch .slider');
     assert.equal(/input\[type="checkbox"\]:checked::after\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide checkbox ::after checkmark');
 
-    // 3. Version 1.9.1 parity & PWA precache
-    assert.ok(appJs.includes("STORM_ASSET_VER = '1.9.1'") || appJs.includes('STORM_ASSET_VER = "1.9.1"'), 'app.js STORM_ASSET_VER must be 1.9.1');
-    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '1.9.1'") || updaterJs.includes('CURRENT_APP_VERSION = "1.9.1"'), 'updater.js CURRENT_APP_VERSION must be 1.9.1');
+    // 3. Version 1.9.2 parity & PWA precache
+    assert.ok(appJs.includes("STORM_ASSET_VER = '1.9.2'") || appJs.includes('STORM_ASSET_VER = "1.9.2"'), 'app.js STORM_ASSET_VER must be 1.9.2');
+    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '1.9.2'") || updaterJs.includes('CURRENT_APP_VERSION = "1.9.2"'), 'updater.js CURRENT_APP_VERSION must be 1.9.2');
     assert.ok(swJs.includes('storm-hyperion-2026.css') && swJs.includes('storm-hyperion-2026.js'), 'sw.js must precache STORM HYPERION 2026 modules');
 
     // 4. GPL-2.0 anixapi removed; native REST exports preserved
@@ -698,5 +703,92 @@ describe('Test 15: Multi-Device HYPERION 2026 Unification, Zero Horizontal Scrol
     assert.ok(remoteHtml.includes('remote-chassis') && remoteHtml.includes('remote-oled') && remoteHtml.includes('remote-ir-led'), 'remote.html must include photorealistic chassis, OLED display, and IR LED');
     assert.ok(remoteHtml.includes('remote-vol-down') && remoteHtml.includes('remote-vol-up'), 'remote.html must include tactile volume buttons');
     assert.equal(/<linearGradient\s+[^>]*id\s*=/i.test(remoteHtml), false, 'remote.html must have zero inline SVG linearGradient IDs');
+  });
+});
+
+describe('Test 16: 1.9.2 Dynamic PC Rails, Smart Source Priority, SWR/SSE Calendar, Deduplication & Android/TV Parity (Rule #6)', () => {
+  it('enforces dynamic container-width rails, ResizeObserver, AniXart-for-anime & Lift4K-for-movies priority, zero false upcoming, SWR/SSE calendar, DB fixes, and 13-theme CNC remote', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const root = process.cwd();
+
+    const indexHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
+    const appJs = fs.readFileSync(path.join(root, 'public', 'js', 'app.js'), 'utf8');
+    const playerJs = fs.readFileSync(path.join(root, 'public', 'js', 'player.js'), 'utf8');
+    const calJs = fs.readFileSync(path.join(root, 'public', 'js', 'release-calendar.js'), 'utf8');
+    const calDataJs = fs.readFileSync(path.join(root, 'public', 'js', 'release-calendar-data.js'), 'utf8');
+    const gpJs = fs.readFileSync(path.join(root, 'public', 'js', 'gamepad-tv.js'), 'utf8');
+    const remoteJs = fs.readFileSync(path.join(root, 'public', 'js', 'storm-remote.js'), 'utf8');
+    const remoteHtml = fs.readFileSync(path.join(root, 'public', 'remote.html'), 'utf8');
+    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-hyperion-2026.css'), 'utf8');
+    const tvCss = fs.readFileSync(path.join(root, 'public', 'styles', 'tv-mode.css'), 'utf8');
+    const serverJs = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+    const dbJs = fs.readFileSync(path.join(root, 'db.js'), 'utf8');
+    const mariaJs = fs.readFileSync(path.join(root, 'mariadb.js'), 'utf8');
+    const userMediaRoutes = fs.readFileSync(path.join(root, 'routes', 'user-media.routes.js'), 'utf8');
+    const tmdbJs = fs.readFileSync(path.join(root, 'services', 'tmdb-service.js'), 'utf8');
+    const mainKt = fs.readFileSync(path.join(root, 'android_build', 'app', 'src', 'main', 'java', 'com', 'reikatari', 'stormmultimedia', 'MainActivity.kt'), 'utf8');
+
+    // 1. P0-101 & P1-101: Dynamic PC rail grid density & ResizeObserver
+    assert.equal(appJs.includes('if (w >= 1500) return isWide ? 4 : 6'), false, 'getRailCardsPerPage must not hard-cap desktop rails at 6 cards');
+    assert.ok(appJs.includes('ResizeObserver') && hypCss.includes('repeat(var(--rail-cols), minmax(0, 1fr))'), 'Rails must use ResizeObserver and full-width --rail-cols grid tracks');
+
+    // 2. P0-102 & P1-104/105: Shortcut & UI deduplication
+    assert.ok(indexHtml.includes('id="search-shortcut-hint"') && indexHtml.includes('>/</kbd>'), 'Search shortcut badge must use dedicated / shortcut');
+    assert.equal(indexHtml.includes('id="lift-curated-rails-container"'), false, 'Orphaned #lift-curated-rails-container must be removed');
+    assert.equal(appJs.includes('header-lang-select'), false, 'Dead #header-lang-select reference must be removed');
+
+    // 3. P0-105..P0-108 & P1-109..P1-112: No false upcoming, smart source priority, real ratings, poster validation
+    const canonMod = await import('../services/canonical-media-intel.js');
+    assert.equal(canonMod.isMediaUpcomingOrUnreleased({ title: 'Киберпанк: Бегущие по краю', year: '2026', episodes_released: 10, stream_verified: false }), false, 'Released anime with episodes must NEVER be marked upcoming');
+    assert.equal(canonMod.isMediaUpcomingOrUnreleased({ title: 'Вышедший фильм', year: '2025', stream_verified: false }), false, 'Released 2025 movie without Lift probe must NEVER be marked upcoming');
+    assert.equal(canonMod.isMediaUpcomingOrUnreleased({ title: 'Анонс будущего года', year: String(new Date().getFullYear() + 2), status: 'anons' }), true, 'Future unannounced release should remain upcoming');
+    assert.ok(serverJs.includes('/api/player/anixart-embed') && serverJs.includes('/api/player/resolve-working-sources'), 'Server must expose anixart-embed and resolve-working-sources');
+    assert.ok(playerJs.includes('/api/player/anixart-embed') && playerJs.includes('isAnimeMediaItem') && playerJs.includes('syncPlayerStatusIndicators'), 'Player must prioritize AniXart for anime and sync status badges');
+    assert.equal(playerJs.includes('do=search&subaction=search'), false, 'Player must not use raw FanFilm do=search HTML page as stream URL');
+    assert.equal(tmdbJs.includes('rawDate'), false, 'tmdb-service.js must not reference undeclared rawDate');
+    assert.equal(tmdbJs.includes('vote_average * 0.95'), false, 'tmdb-service.js must not synthesize fake KP ratings');
+    assert.ok(serverJs.includes('isValidPosterImageBuffer'), 'server.js image-proxy must validate poster variance/dimensions via sharp');
+    assert.ok(appJs.includes('seenHomeKeys'), 'app.js must deduplicate cards across home rails via seenHomeKeys');
+
+    // 4. P0-109, P0-110, P1-113, P1-114: Background incremental SWR/SSE Release Calendar
+    const schedMod = await import('../services/schedule-service.js');
+    for (const fn of ['getScheduleSnapshot', 'getAggregatedSchedule', 'triggerIncrementalScheduleRefresh', 'subscribeScheduleUpdates', 'startScheduleBackgroundScheduler', 'resolveLostFilmDateYear']) {
+      assert.equal(typeof schedMod[fn], 'function', `schedule-service.js must export ${fn}`);
+    }
+    const decStart = new Date(2026, 11, 28, 0, 0, 0);
+    const janEnd = new Date(2027, 0, 3, 23, 59, 59);
+    const resolvedLostFilm = schedMod.resolveLostFilmDateYear(2, 1, decStart, janEnd);
+    assert.equal(typeof resolvedLostFilm === 'object' ? resolvedLostFilm.year : resolvedLostFilm, 2027, 'LostFilm DD.MM across Dec->Jan week boundary must resolve to 2027');
+    assert.ok(serverJs.includes('/api/media/schedule/stream') && serverJs.includes('startScheduleBackgroundScheduler'), 'server.js must expose SSE schedule stream and background scheduler');
+    assert.ok(calJs.includes('EventSource') && calJs.includes('/api/media/schedule/stream') && calDataJs.length < 2000, 'Frontend calendar must use SSE incremental updates without 460KB stale static snapshot');
+
+    // 5. P0-111, P0-112, P1-116, P1-118: DB, MariaDB & SRE safety
+    assert.equal(userMediaRoutes.includes('progress_seconds'), false, 'user-media.routes.js must not query non-existent progress_seconds');
+    const queryFnBlock = mariaJs.slice(mariaJs.indexOf('export async function queryMariaDb'), mariaJs.indexOf('export async function syncFromMariaDbToSqlite'));
+    const replayFnBlock = mariaJs.slice(mariaJs.indexOf('async function replayPendingMariaDbQueue'));
+    assert.equal(queryFnBlock.includes('activePool'), false, 'queryMariaDb must not reference undeclared activePool');
+    assert.equal(replayFnBlock.includes('activePool'), false, 'replayPendingMariaDbQueue must not reference undeclared activePool');
+    assert.ok(dbJs.includes('getCacheStaleOk') && dbJs.includes('purgeExpiredCacheRows') && dbJs.includes('ON CONFLICT(user_id, media_id, source, season, episode)'), 'db.js must support SWR cache, purge, and multi-episode ON CONFLICT');
+    assert.ok(serverJs.includes('STORM_WATCHDOG_MANAGED') && !serverJs.includes('brotliCompressSync'), 'server.js must gate auto-reload on watchdog and avoid blocking brotliCompressSync');
+
+    // 6. P0-113..P0-115, P1-120..P1-127: Android PiP, TV D-Pad & STORM REMOTE 2.0 PRO
+    assert.ok(mainKt.includes('"StormAndroid"') && playerJs.includes('StormAndroidBridge'), 'Native Android PiP bridge names must match on both Kotlin and JS sides');
+    assert.equal(mainKt.includes('"1.9.0"'), false, 'MainActivity.kt must not contain stale 1.9.0 version fallbacks');
+    assert.ok(gpJs.includes('epg-show-card') && gpJs.includes('quick-season-menu'), 'gamepad-tv.js must support EPG cards and player quick menus');
+    assert.ok(tvCss.includes('body.tv-mode') && tvCss.includes('.sidebar'), 'tv-mode.css must hide duplicate sidebar in TV mode');
+    assert.ok(remoteJs.includes('#player-source-list .player-dropdown-item') && remoteJs.includes('STORM_SEEK_DELTA'), 'storm-remote.js must use live source dropdown selector and iframe seek bridge');
+    for (let i = 1; i <= 13; i++) {
+      const tid = `t${String(i).padStart(2, '0')}`;
+      assert.ok(remoteHtml.includes(`data-hyp-theme="${tid}"`), `remote.html must define PBR CNC tokens for ${tid}`);
+    }
+    assert.ok(remoteHtml.includes('visibilitychange') && remoteHtml.includes("addEventListener('storage'"), 'remote.html must support instant wake reconnect and live storage theme sync');
+
+    // 7. P2-101 & P2-102: Zero middots/em-dashes and zero season-in-title violations
+    const forbidden = /[\u2012-\u2015\u00B7\u2022]/;
+    for (const rel of ['public/js/release-calendar.js', 'public/js/neural-recommender.js', 'public/js/admin-dashboard.js', 'public/js/sync-service.js', 'public/js/offline-storage.js', 'public/js/watch-together.js', 'public/js/achievements.js', 'public/js/db-state-engine.js', 'public/js/auth.js']) {
+      assert.equal(forbidden.test(fs.readFileSync(path.join(root, rel), 'utf8')), false, `Forbidden Unicode middot/dash found in ${rel}`);
+    }
+    assert.equal(fs.readFileSync(path.join(root, 'services', 'catalog-fallback.js'), 'utf8').includes('Аркейн (2 сезон)'), false, 'catalog-fallback.js must not put season in title');
   });
 });

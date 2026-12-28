@@ -1,4 +1,5 @@
 import { db } from "../db.js";
+import { normalizeAnimeFranchiseTitle, extractSeasonNumberFromTitle } from "./canonical-media-intel.js";
 
 export const VERIFIED_CATALOG_FALLBACK = {
   "popular": [
@@ -99,8 +100,10 @@ export const VERIFIED_CATALOG_FALLBACK = {
     },
     {
       "id": "rhs_arcane2",
-      "title": "Аркейн (2 сезон)",
-      "original_title": "Arcane Season 2",
+      "title": "Аркейн",
+      "original_title": "Arcane",
+      "season": 2,
+      "seasons_count": 2,
       "poster": "https://image.tmdb.org/t/p/w500/kVioUjk1SXGWblJNaKsIJcBqUcY.jpg",
       "year": "2024",
       "rating": 9.1,
@@ -576,8 +579,10 @@ export const VERIFIED_CATALOG_FALLBACK = {
     },
     {
       "id": "rhs_arcane2",
-      "title": "Аркейн (2 сезон)",
-      "original_title": "Arcane Season 2",
+      "title": "Аркейн",
+      "original_title": "Arcane",
+      "season": 2,
+      "seasons_count": 2,
       "poster": "https://image.tmdb.org/t/p/w500/kVioUjk1SXGWblJNaKsIJcBqUcY.jpg",
       "year": "2024",
       "rating": 9.1,
@@ -2282,8 +2287,10 @@ export const VERIFIED_CATALOG_FALLBACK = {
   "cartoon-series": [
     {
       "id": "rhs_arcane2",
-      "title": "Аркейн (2 сезон)",
-      "original_title": "Arcane Season 2",
+      "title": "Аркейн",
+      "original_title": "Arcane",
+      "season": 2,
+      "seasons_count": 2,
       "poster": "https://image.tmdb.org/t/p/w500/kVioUjk1SXGWblJNaKsIJcBqUcY.jpg",
       "year": "2024",
       "rating": 9.1,
@@ -3646,6 +3653,24 @@ export const VERIFIED_CATALOG_FALLBACK = {
   ]
 };
 
+function normalizeFallbackFranchiseItem(item) {
+  if (!item || typeof item !== "object") return item;
+  const mt = String(item.media_type || "").toLowerCase();
+  const isSeriesType = mt === "series" || mt === "anime-series" || mt === "cartoon-series";
+  if (!isSeriesType) return { ...item };
+  const rawTitle = String(item.title || "").trim();
+  const rawOrig = String(item.original_title || "").trim();
+  const cleanTitle = normalizeAnimeFranchiseTitle(rawTitle, true) || rawTitle;
+  const cleanOrig = normalizeAnimeFranchiseTitle(rawOrig, true) || rawOrig;
+  const detectedSeason = Number(item.season || item.detected_season) || extractSeasonNumberFromTitle(rawTitle, true, rawOrig);
+  return {
+    ...item,
+    title: cleanTitle,
+    original_title: cleanOrig,
+    ...(detectedSeason > 1 ? { season: detectedSeason, seasons_count: Math.max(Number(item.seasons_count || 0), detectedSeason) } : {})
+  };
+}
+
 export function getCategoryFallback(category = "new") {
   const normCat = category === "home" ? "popular" : category;
 
@@ -3658,7 +3683,7 @@ export function getCategoryFallback(category = "new") {
       const parsed = JSON.parse(row.data_json);
       const items = Array.isArray(parsed) ? parsed : (parsed.items || []);
       if (Array.isArray(items) && items.length > 0) {
-        return items;
+        return items.map(normalizeFallbackFranchiseItem);
       }
     }
   } catch (err) {
@@ -3666,5 +3691,5 @@ export function getCategoryFallback(category = "new") {
   }
 
   const matched = VERIFIED_CATALOG_FALLBACK[normCat] || VERIFIED_CATALOG_FALLBACK["popular"] || [];
-  return [...matched];
+  return matched.map(normalizeFallbackFranchiseItem);
 }

@@ -1,21 +1,47 @@
 /**
  * Сервис актуального расписания выхода эпизодов (Schedule Service)
- * Мульти-источниковая подлинная база расписания, синхронизированная в реальном времени:
+ * Мульти-источниковая подлинная база расписания, синхронизированная в фоновом режиме (SWR + SSE):
  * 1. LostFilm.TV (официальное расписание выхода серий зарубежных сериалов в русской озвучке)
  * 2. AniLibria (недельное расписание онгоингов аниме)
  * 3. Shikimori (календарь трансляций аниме-онгоингов)
  * 4. TMDB Upcoming Movies (мировые и российские кинопремьеры)
  * 5. TMDB TV On The Air (популярные телесериалы в эфире)
  * 6. TVMaze (эфирное расписание премиальных сериалов США и Великобритании)
- * 
- * Фильтрует релизы строго по диапазону дат запрошенной недели
+ * 7. AniXart (онгоинги и студийные релизы аниме)
+ *
+ * Архитектура: L1 (память) + L2 (SQLite SWR getCacheStaleOk) + инкрементальное потоковое обновление по источникам.
  */
 
 import * as cheerio from 'cheerio';
-import { getCache, setCache } from '../db.js';
+import { getCache, getCacheStaleOk, setCache } from '../db.js';
 import { getAnixartDiscover } from './anixart-service.js';
 import { normalizeAnimeFranchiseTitle, extractSeasonNumberFromTitle } from './canonical-media-intel.js';
 import { tmdbFetch, TMDB_API_KEY } from './tmdb-service.js';
+
+export const SCHEDULE_SOURCES = [
+  'lostfilm',
+  'anilibria',
+  'shikimori',
+  'tmdb_movies',
+  'tmdb_tv',
+  'tvmaze',
+  'anixart'
+];
+
+export const SCHEDULE_STALE_MS = 15 * 60 * 1000;
+export const SCHEDULE_L2_TTL_SECONDS = 86400;
+export const SCHEDULE_COLD_FIRST_BATCH_WAIT_MS = 2500;
+export const MAX_LOSTFILM_POSTER_CACHE = 500;
+
+const SOURCE_TIMEOUT_MS = {
+  lostfilm: 5000,
+  anilibria: 6500,
+  shikimori: 6500,
+  tmdb_movies: 6000,
+  tmdb_tv: 5000,
+  tvmaze: 7000,
+  anixart: 7000
+};
 
 export function wrapPoster(url, title = '', orig = '') {
   const cleanTitle = (title || '').trim();
@@ -49,19 +75,80 @@ export const NEXT_WEEK_ITEMS = [];
 
 const lostFilmPosterCache = new Map();
 
+export function setLostFilmPosterCache(slug, url) {
+  if (!slug || !url) return;
+  if (lostFilmPosterCache.has(slug)) {
+    lostFilmPosterCache.delete(slug);
+  }
+  lostFilmPosterCache.set(slug, url);
+  while (lostFilmPosterCache.size > MAX_LOSTFILM_POSTER_CACHE) {
+    const oldestKey = lostFilmPosterCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    lostFilmPosterCache.delete(oldestKey);
+  }
+}
+
+export function getLostFilmPosterCacheSize() {
+  return lostFilmPosterCache.size;
+}
+
 /**
- * Получение прямой ссылки на постер сериала с LostFilm.TV с кэшированием в SQLite
+ * Разрешает год для даты DD.MM из таблицы LostFilm относительно границ weekStart..weekEnd
+ * (корректно обрабатывает переход Декабрь -> Январь +-1 год).
+ */
+export function resolveLostFilmDateYear(dayNum, monthNum, weekStart, weekEnd) {
+  const startMs = weekStart instanceof Date ? weekStart.getTime() : Date.now();
+  const endMs = weekEnd instanceof Date ? weekEnd.getTime() : startMs + 7 * 86400000;
+  const startDate = weekStart instanceof Date ? weekStart : new Date(startMs);
+  const endDate = weekEnd instanceof Date ? weekEnd : new Date(endMs);
+  const baseYear = startDate.getFullYear();
+  const endYear = endDate.getFullYear();
+  const candidateYears = Array.from(new Set([baseYear, endYear, baseYear - 1, baseYear + 1]));
+
+  const validCandidates = [];
+  for (const yr of candidateYears) {
+    const d = new Date(yr, monthNum - 1, dayNum, 21, 0, 0, 0);
+    if (d.getFullYear() === yr && d.getMonth() === monthNum - 1 && d.getDate() === dayNum) {
+      const ts = d.getTime();
+      if (ts >= startMs && ts <= endMs) {
+        return { year: yr, airDate: d };
+      }
+      validCandidates.push({ year: yr, airDate: d, ts });
+    }
+  }
+
+  const midMs = (startMs + endMs) / 2;
+  let best = validCandidates[0] || {
+    year: baseYear,
+    airDate: new Date(baseYear, monthNum - 1, dayNum, 21, 0, 0, 0),
+    ts: startMs
+  };
+  let bestDist = Math.abs(best.ts - midMs);
+  for (let i = 1; i < validCandidates.length; i++) {
+    const dist = Math.abs(validCandidates[i].ts - midMs);
+    if (dist < bestDist) {
+      best = validCandidates[i];
+      bestDist = dist;
+    }
+  }
+  return { year: best.year, airDate: best.airDate };
+}
+
+/**
+ * Получение прямой ссылки на постер сериала с LostFilm.TV с кэшированием в SQLite и ограниченным L1 кэшем
  */
 async function getLostFilmSeriesPoster(slug, title = '', origTitle = '') {
   if (!slug) {
     return wrapPoster(`/api/media/image-proxy?title=${encodeURIComponent(title)}&orig=${encodeURIComponent(origTitle)}`);
   }
   if (lostFilmPosterCache.has(slug)) {
-    return lostFilmPosterCache.get(slug);
+    const cached = lostFilmPosterCache.get(slug);
+    setLostFilmPosterCache(slug, cached);
+    return cached;
   }
   const dbCached = getCache('lostfilm_posters', slug);
   if (dbCached && typeof dbCached === 'string') {
-    lostFilmPosterCache.set(slug, dbCached);
+    setLostFilmPosterCache(slug, dbCached);
     return dbCached;
   }
 
@@ -79,7 +166,7 @@ async function getLostFilmSeriesPoster(slug, title = '', origTitle = '') {
       if (m) {
         const fullPosterUrl = `https://lostfilm.tv${m[1]}`;
         const wrapped = wrapPoster(fullPosterUrl);
-        lostFilmPosterCache.set(slug, wrapped);
+        setLostFilmPosterCache(slug, wrapped);
         setCache('lostfilm_posters', slug, wrapped, 86400 * 30);
         return wrapped;
       }
@@ -87,7 +174,7 @@ async function getLostFilmSeriesPoster(slug, title = '', origTitle = '') {
   } catch (_) {}
 
   const fallback = wrapPoster(`/api/media/image-proxy?title=${encodeURIComponent(title)}&orig=${encodeURIComponent(origTitle)}`);
-  lostFilmPosterCache.set(slug, fallback);
+  setLostFilmPosterCache(slug, fallback);
   return fallback;
 }
 
@@ -95,10 +182,13 @@ async function getLostFilmSeriesPoster(slug, title = '', origTitle = '') {
  * 1. LostFilm.TV Schedule Parser
  * Парсит https://lostfilm.tv/schedule/ и извлекает точные даты выхода серий в русской озвучке LostFilm
  */
-export async function getLostFilmSchedule(weekStart, weekEnd) {
+export async function getLostFilmSchedule(weekStart, weekEnd, options = {}) {
+  const force = Boolean(options?.force);
   const cacheKey = `lostfilm_schedule_${weekStart.getTime()}_${weekEnd.getTime()}_v121`;
-  const cached = getCache('lostfilm', cacheKey);
-  if (cached && Array.isArray(cached) && cached.length > 0) return cached;
+  if (!force) {
+    const cached = getCache('lostfilm', cacheKey);
+    if (cached && Array.isArray(cached) && cached.length > 0) return cached;
+  }
 
   let html = '';
   try {
@@ -121,7 +211,8 @@ export async function getLostFilmSchedule(weekStart, weekEnd) {
   }
 
   if (!html) {
-    html = getCache('lostfilm', 'last_raw_html') || '';
+    const staleHtml = getCacheStaleOk('lostfilm', 'last_raw_html');
+    html = (staleHtml && typeof staleHtml.value === 'string') ? staleHtml.value : '';
   }
   if (!html) return [];
 
@@ -143,10 +234,11 @@ export async function getLostFilmSchedule(weekStart, weekEnd) {
           const text = $(th).text().replace(/Сегодня/gi, '').trim();
           const m = text.match(/([А-Яа-я]+)\s*(\d{2})\.(\d{2})/);
           if (m) {
-            const currentYear = new Date().getFullYear();
-            const airDate = new Date(currentYear, parseInt(m[3], 10) - 1, parseInt(m[2], 10), 21, 0, 0);
-            const dayOfWeek = (idx + 1) % 7; // 0=ПН -> 1, ..., 6=ВС -> 0
-            const dateFormatted = `${m[2]}.${m[3]}.${currentYear}`;
+            const dayNum = parseInt(m[2], 10);
+            const monthNum = parseInt(m[3], 10);
+            const { year: resolvedYear, airDate } = resolveLostFilmDateYear(dayNum, monthNum, weekStart, weekEnd);
+            const dayOfWeek = airDate.getDay();
+            const dateFormatted = `${m[2]}.${m[3]}.${resolvedYear}`;
             currentWeekDates.push({
               airDate,
               dayOfWeek,
@@ -274,6 +366,9 @@ export async function getLostFilmSchedule(weekStart, weekEnd) {
     // Мгновенное назначение постеров из кэша либо умного прокси без блокировки
     const items = rawEntries.map(e => {
       const cached = (e.slug && lostFilmPosterCache.get(e.slug)) || (e.slug ? getCache('lostfilm_posters', e.slug) : null);
+      if (e.slug && cached && !lostFilmPosterCache.has(e.slug)) {
+        setLostFilmPosterCache(e.slug, cached);
+      }
       return {
         ...e,
         poster: cached || wrapPoster(`/api/media/image-proxy?title=${encodeURIComponent(e.title)}&orig=${encodeURIComponent(e.original_title)}`)
@@ -302,10 +397,13 @@ export async function getLostFilmSchedule(weekStart, weekEnd) {
 /**
  * 2. AniLibria Schedule API (текущее недельное расписание онгоингов аниме)
  */
-export async function getAniLibriaSchedule(weekStart, weekEnd) {
-  const cacheKey = 'anilibria_live_schedule_v121';
-  const cached = getCache('anilibria', cacheKey);
-  if (cached && Array.isArray(cached) && cached.length > 0) return cached;
+export async function getAniLibriaSchedule(weekStart, weekEnd, options = {}) {
+  const force = Boolean(options?.force);
+  const cacheKey = `anilibria_live_schedule_${weekStart.getTime()}_${weekEnd.getTime()}_v121`;
+  if (!force) {
+    const cached = getCache('anilibria', cacheKey);
+    if (cached && Array.isArray(cached) && cached.length > 0) return cached;
+  }
 
   try {
     const res = await fetch('https://anilibria.top/api/v1/anime/schedule/week', {
@@ -377,10 +475,13 @@ export async function getAniLibriaSchedule(weekStart, weekEnd) {
 /**
  * 3. Shikimori Calendar API (живой календарь выхода аниме-онгоингов)
  */
-export async function getShikimoriSchedule(weekStart, weekEnd) {
+export async function getShikimoriSchedule(weekStart, weekEnd, options = {}) {
+  const force = Boolean(options?.force);
   const cacheKey = `shikimori_schedule_${weekStart.getTime()}_${weekEnd.getTime()}_v121`;
-  const cached = getCache('shikimori', cacheKey);
-  if (cached && Array.isArray(cached) && cached.length > 0) return cached;
+  if (!force) {
+    const cached = getCache('shikimori', cacheKey);
+    if (cached && Array.isArray(cached) && cached.length > 0) return cached;
+  }
 
   try {
     const shikiMirrors = ['https://shikimori.one/api/calendar', 'https://shikimori.io/api/calendar'];
@@ -468,10 +569,13 @@ export async function getShikimoriSchedule(weekStart, weekEnd) {
 /**
  * 4. TMDB Upcoming Movies (актуальные мировые кинопремьеры)
  */
-export async function getTmdbUpcomingMovies(weekStart, weekEnd) {
+export async function getTmdbUpcomingMovies(weekStart, weekEnd, options = {}) {
+  const force = Boolean(options?.force);
   const cacheKey = `tmdb_upcoming_${weekStart.getTime()}_${weekEnd.getTime()}_v121`;
-  const cached = getCache('tmdb', cacheKey);
-  if (cached && Array.isArray(cached) && cached.length > 0) return cached;
+  if (!force) {
+    const cached = getCache('tmdb', cacheKey);
+    if (cached && Array.isArray(cached) && cached.length > 0) return cached;
+  }
 
   try {
     const startStr = `${weekStart.getFullYear()}-${String(weekStart.getMonth() + 1).padStart(2, '0')}-${String(weekStart.getDate()).padStart(2, '0')}`;
@@ -550,10 +654,13 @@ export async function getTmdbUpcomingMovies(weekStart, weekEnd) {
 /**
  * 5. TMDB TV On The Air (мировые телесериалы в эфире текущей недели)
  */
-export async function getTmdbTvSchedule(weekStart, weekEnd) {
+export async function getTmdbTvSchedule(weekStart, weekEnd, options = {}) {
+  const force = Boolean(options?.force);
   const cacheKey = `tmdb_tv_${weekStart.getTime()}_${weekEnd.getTime()}_v121`;
-  const cached = getCache('tmdb', cacheKey);
-  if (cached && Array.isArray(cached) && cached.length > 0) return cached;
+  if (!force) {
+    const cached = getCache('tmdb', cacheKey);
+    if (cached && Array.isArray(cached) && cached.length > 0) return cached;
+  }
 
   try {
     const tmdbKey = process.env.TMDB_API_KEY || TMDB_API_KEY || '';
@@ -611,10 +718,13 @@ export async function getTmdbTvSchedule(weekStart, weekEnd) {
 /**
  * 6. TVMaze Global TV Schedule (премиальный эфир телеканалов HBO, Apple TV+, Netflix, AMC)
  */
-export async function getTvMazeSchedule(weekStart, weekEnd) {
+export async function getTvMazeSchedule(weekStart, weekEnd, options = {}) {
+  const force = Boolean(options?.force);
   const cacheKey = `tvmaze_schedule_${weekStart.getTime()}_${weekEnd.getTime()}_v121`;
-  const cached = getCache('tvmaze', cacheKey);
-  if (cached && Array.isArray(cached) && cached.length > 0) return cached;
+  if (!force) {
+    const cached = getCache('tvmaze', cacheKey);
+    if (cached && Array.isArray(cached) && cached.length > 0) return cached;
+  }
 
   try {
     const datesToFetch = [];
@@ -688,10 +798,13 @@ export async function getTvMazeSchedule(weekStart, weekEnd) {
 /**
  * 7. AniXart Ongoing & Studio Dub Releases
  */
-export async function getAnixartSchedule(weekStart, weekEnd) {
+export async function getAnixartSchedule(weekStart, weekEnd, options = {}) {
+  const force = Boolean(options?.force);
   const cacheKey = `anixart_schedule_${weekStart.getTime()}_${weekEnd.getTime()}_v121`;
-  const cached = getCache('anixart', cacheKey);
-  if (cached && Array.isArray(cached) && cached.length > 0) return cached;
+  if (!force) {
+    const cached = getCache('anixart', cacheKey);
+    if (cached && Array.isArray(cached) && cached.length > 0) return cached;
+  }
 
   try {
     const discoverRes = await getAnixartDiscover('popular', 0);
@@ -743,99 +856,639 @@ export async function getAnixartSchedule(weekStart, weekEnd) {
       setCache('anixart', cacheKey, items, 1800);
     }
     return items;
-  } catch (e) {
+  } catch (_) {
     return [];
   }
 }
 
-/**
- * Агрегирует расписание серий из всех поддерживаемых источников с дедупликацией
- * Источники: LostFilm.TV, AniLibria, Shikimori, TMDB Movies, TMDB TV, TVMaze, AniXart
- */
-export async function getAggregatedSchedule(week = 'current') {
-  const cacheKey = `storm_live_schedule_${week}_v121`;
-  const cached = getCache('schedule', cacheKey);
-  if (cached && Array.isArray(cached) && cached.length > 0) {
-    return {
-      week,
-      weekLabel: week === 'next' ? 'Следующая неделя' : 'Текущая неделя',
-      items: cached
-    };
-  }
+// ============================================================================
+// BACKGROUND INCREMENTAL PER-SOURCE SWR + SSE SNAPSHOT ENGINE (P0-109)
+// ============================================================================
 
-  // Расчет границ запрошенной недели (понедельник 00:00:00 - воскресенье 23:59:59)
+function normalizeWeekKey(week = 'current') {
+  return week === 'next' ? 'next' : 'current';
+}
+
+function getScheduleSnapshotCacheKey(week) {
+  return `storm_schedule_snapshot_${normalizeWeekKey(week)}_v2`;
+}
+
+function getLegacyScheduleCacheKey(week) {
+  return `storm_live_schedule_${normalizeWeekKey(week)}_v121`;
+}
+
+export function getWeekBounds(week = 'current') {
+  const normalizedWeek = normalizeWeekKey(week);
   const now = new Date();
   const day = now.getDay();
   const diffToMonday = (day === 0 ? -6 : 1) - day;
   const weekStart = new Date(now);
-  weekStart.setDate(now.getDate() + diffToMonday + (week === 'next' ? 7 : 0));
+  weekStart.setDate(now.getDate() + diffToMonday + (normalizedWeek === 'next' ? 7 : 0));
   weekStart.setHours(0, 0, 0, 0);
 
   const weekEnd = new Date(weekStart);
   weekEnd.setDate(weekStart.getDate() + 7);
   weekEnd.setMilliseconds(-1);
 
-  // Параллельный опрос всех подключенных источников с изоляцией сбоев
-  const [
-    lostFilmResult,
-    aniLibriaResult,
-    shikimoriResult,
-    tmdbMoviesResult,
-    tmdbTvResult,
-    tvMazeResult,
-    anixartResult
-  ] = await Promise.allSettled([
-    getLostFilmSchedule(weekStart, weekEnd),
-    getAniLibriaSchedule(weekStart, weekEnd),
-    getShikimoriSchedule(weekStart, weekEnd),
-    getTmdbUpcomingMovies(weekStart, weekEnd),
-    getTmdbTvSchedule(weekStart, weekEnd),
-    getTvMazeSchedule(weekStart, weekEnd),
-    getAnixartSchedule(weekStart, weekEnd)
-  ]);
+  return {
+    week: normalizedWeek,
+    weekLabel: normalizedWeek === 'next' ? 'Следующая неделя' : 'Текущая неделя',
+    weekStart,
+    weekEnd
+  };
+}
 
-  const liveItems = [];
+function createInitialSourcesStatus() {
+  const out = {};
+  for (const src of SCHEDULE_SOURCES) {
+    out[src] = { status: 'idle', count: 0, updatedAt: 0, error: null };
+  }
+  return out;
+}
+
+function createInitialSourceSlices() {
+  const out = {};
+  for (const src of SCHEDULE_SOURCES) {
+    out[src] = [];
+  }
+  return out;
+}
+
+function cloneSourcesStatus(sourcesStatus) {
+  const out = {};
+  for (const src of SCHEDULE_SOURCES) {
+    const st = sourcesStatus?.[src];
+    out[src] = st
+      ? {
+          status: st.status || 'idle',
+          count: Number(st.count) || 0,
+          updatedAt: Number(st.updatedAt) || 0,
+          error: st.error || null
+        }
+      : { status: 'idle', count: 0, updatedAt: 0, error: null };
+  }
+  return out;
+}
+
+function createWeekState(week) {
+  const w = normalizeWeekKey(week);
+  return {
+    week: w,
+    weekLabel: w === 'next' ? 'Следующая неделя' : 'Текущая неделя',
+    revision: 0,
+    updatedAt: 0,
+    refreshing: false,
+    lastFullSyncAt: 0,
+    weekStartTs: 0,
+    hydrated: false,
+    sourceSlices: createInitialSourceSlices(),
+    sourcesStatus: createInitialSourcesStatus(),
+    items: []
+  };
+}
+
+const scheduleStore = {
+  current: createWeekState('current'),
+  next: createWeekState('next')
+};
+
+const scheduleSubscribers = {
+  current: new Set(),
+  next: new Set()
+};
+
+const inFlightSourceLocks = new Map();
+const inFlightWeekSyncs = new Map();
+const firstBatchWaiters = {
+  current: new Set(),
+  next: new Set()
+};
+
+function syncLegacyExportedWeekArray(week, items) {
+  const target = normalizeWeekKey(week) === 'next' ? NEXT_WEEK_ITEMS : CURRENT_WEEK_ITEMS;
+  target.splice(0, target.length, ...(Array.isArray(items) ? items : []));
+}
+
+/**
+ * Нормализация названия для канонической дедупликации расписания:
+ * снимает суффиксы `(N сезон)`, `Сезон N`, `Season N`, `Часть N`, `Part N` для сериалов/аниме.
+ */
+export function normalizeScheduleCanonicalTitle(rawTitle = '', mediaType = 'series') {
+  let s = String(rawTitle || '').trim();
+  if (!s) return '';
+  const typeNorm = String(mediaType || 'series').toLowerCase().trim();
+  const isEpisodic = typeNorm !== 'movie' && typeNorm !== 'anime-movie' && typeNorm !== 'cartoon';
+  if (isEpisodic) {
+    s = s.replace(
+      /\s*[\(\[]\s*(?:\d+\s*(?:-?[йяе]|ый|ой)?\s*сезон|сезон\s*\d+|season\s*\d+|\d+(?:nd|rd|th)\s*season|часть\s*\d+|part\s*\d+|тв[\s-]*\d+|tv[\s-]*\d+)\s*[\)\]]/gi,
+      ''
+    );
+    s = s.replace(
+      /(?:\s*[:.\-/|]\s*|\s+)(?:\d+\s*(?:-?[йяе]|ый|ой)?\s*сезон|сезон\s*\d+|season\s*\d+|\d+(?:nd|rd|th)\s*season|часть\s*\d+|part\s*\d+)(?:\s*[:.\-/|].*)?$/gi,
+      ''
+    );
+    s = normalizeAnimeFranchiseTitle(s, true) || s;
+  }
+  return s
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function mergeAndDeduplicateScheduleSlices(sourceSlices) {
+  const merged = [];
   const seenKeys = new Set();
 
-  const addUniqueItems = (arr) => {
-    if (!Array.isArray(arr)) return;
-    arr.forEach(it => {
-      if (!it || !it.title) return;
-      const key = `${(it.title || '').toLowerCase().trim()}_s${it.season || 1}e${it.episode || 1}`;
+  for (const src of SCHEDULE_SOURCES) {
+    const arr = sourceSlices?.[src];
+    if (!Array.isArray(arr)) continue;
+    for (const it of arr) {
+      if (!it || !it.title) continue;
+      const mediaTypeNorm = String(it.media_type || 'series').toLowerCase().trim();
+      const seasonNum = Number(it.season) || 1;
+      const episodeNum = Number(it.episode) || 1;
+      const dayOfWeek = Number.isInteger(Number(it.day_of_week)) ? Number(it.day_of_week) : -1;
+      const canonTitle = normalizeScheduleCanonicalTitle(it.title, mediaTypeNorm);
+      if (!canonTitle) continue;
+      const key = `${canonTitle}|${mediaTypeNorm}|s${seasonNum}e${episodeNum}|d${dayOfWeek}`;
       if (!seenKeys.has(key)) {
         seenKeys.add(key);
-        liveItems.push(it);
+        merged.push(it);
       }
-    });
-  };
-
-  // Порядок приоритета объединения:
-  // 1. LostFilm (официальная студийная озвучка сериалов)
-  if (lostFilmResult.status === 'fulfilled') addUniqueItems(lostFilmResult.value);
-  // 2. AniLibria (официальная студийная озвучка аниме)
-  if (aniLibriaResult.status === 'fulfilled') addUniqueItems(aniLibriaResult.value);
-  // 3. Shikimori (календарь онгоингов аниме)
-  if (shikimoriResult.status === 'fulfilled') addUniqueItems(shikimoriResult.value);
-  // 4. TMDB Премьеры кино
-  if (tmdbMoviesResult.status === 'fulfilled') addUniqueItems(tmdbMoviesResult.value);
-  // 5. TMDB Сериалы в эфире
-  if (tmdbTvResult.status === 'fulfilled') addUniqueItems(tmdbTvResult.value);
-  // 6. TVMaze (эфир США и Великобритании)
-  if (tvMazeResult.status === 'fulfilled') addUniqueItems(tvMazeResult.value);
-  // 7. AniXart (аниме-онгоинги и студии озвучки)
-  if (anixartResult.status === 'fulfilled') addUniqueItems(anixartResult.value);
-
-  // Сортировка по времени выхода
-  liveItems.sort((a, b) => (a.air_timestamp || 0) - (b.air_timestamp || 0));
-
-  // Кэшируем результат на 30 минут
-  if (liveItems.length > 0) {
-    setCache('schedule', cacheKey, liveItems, 1800);
+    }
   }
 
+  merged.sort((a, b) => (Number(a.air_timestamp) || 0) - (Number(b.air_timestamp) || 0));
+  return merged;
+}
+
+function classifyItemSourceBucket(item) {
+  const src = String(item?.source || '').toLowerCase().trim();
+  if (src === 'lostfilm' || src === 'anilibria' || src === 'shikimori' || src === 'tvmaze' || src === 'anixart') {
+    return src;
+  }
+  if (src === 'tmdb') {
+    return String(item?.media_type || '').toLowerCase() === 'movie' ? 'tmdb_movies' : 'tmdb_tv';
+  }
+  if (src === 'tmdb_movies' || src === 'tmdb_tv') return src;
+  return 'tmdb_tv';
+}
+
+function isSnapshotStale(state) {
+  if (!state) return true;
+  if (!Array.isArray(state.items) || state.items.length === 0) return true;
+  const updatedAt = Number(state.updatedAt) || 0;
+  if (!updatedAt) return true;
+  if ((Date.now() - updatedAt) > SCHEDULE_STALE_MS) return true;
+  const bounds = getWeekBounds(state.week);
+  if (state.weekStartTs && state.weekStartTs !== bounds.weekStart.getTime()) return true;
+  return false;
+}
+
+function buildPublicSnapshot(state) {
   return {
-    week,
-    weekLabel: week === 'next' ? 'Следующая неделя' : 'Текущая неделя',
-    items: liveItems
+    week: state.week,
+    weekLabel: state.weekLabel,
+    revision: state.revision,
+    updatedAt: state.updatedAt,
+    stale: isSnapshotStale(state),
+    refreshing: Boolean(state.refreshing),
+    sourcesStatus: cloneSourcesStatus(state.sourcesStatus),
+    items: state.items
   };
+}
+
+function persistScheduleSnapshot(state) {
+  try {
+    const payload = {
+      week: state.week,
+      weekLabel: state.weekLabel,
+      revision: state.revision,
+      updatedAt: state.updatedAt,
+      lastFullSyncAt: state.lastFullSyncAt,
+      weekStartTs: state.weekStartTs,
+      sourceSlices: state.sourceSlices,
+      sourcesStatus: cloneSourcesStatus(state.sourcesStatus),
+      items: state.items
+    };
+    setCache('schedule', getScheduleSnapshotCacheKey(state.week), payload, SCHEDULE_L2_TTL_SECONDS);
+  } catch (err) {
+    console.warn('[Schedule] Persist L2 snapshot notice:', err.message);
+  }
+}
+
+function ensureWeekHydrated(week = 'current') {
+  const w = normalizeWeekKey(week);
+  const state = scheduleStore[w];
+  if (state.hydrated) return state;
+  state.hydrated = true;
+
+  try {
+    const entry = getCacheStaleOk('schedule', getScheduleSnapshotCacheKey(w));
+    if (entry && entry.value && typeof entry.value === 'object') {
+      const v = entry.value;
+      if (v.sourceSlices && typeof v.sourceSlices === 'object') {
+        for (const src of SCHEDULE_SOURCES) {
+          state.sourceSlices[src] = Array.isArray(v.sourceSlices[src]) ? v.sourceSlices[src] : [];
+        }
+      }
+      if (v.sourcesStatus && typeof v.sourcesStatus === 'object') {
+        for (const src of SCHEDULE_SOURCES) {
+          const st = v.sourcesStatus[src];
+          if (st && typeof st === 'object') {
+            state.sourcesStatus[src] = {
+              status: st.status === 'loading' ? 'idle' : (st.status || 'idle'),
+              count: Number(st.count) || (state.sourceSlices[src]?.length || 0),
+              updatedAt: Number(st.updatedAt) || 0,
+              error: st.error || null
+            };
+          }
+        }
+      }
+      const rebuilt = mergeAndDeduplicateScheduleSlices(state.sourceSlices);
+      state.items = rebuilt.length > 0 ? rebuilt : (Array.isArray(v.items) ? v.items : []);
+      state.revision = Math.max(1, Number(v.revision) || 1);
+      state.updatedAt = Number(v.updatedAt) || Number(entry.updatedAt) || 0;
+      state.lastFullSyncAt = Number(v.lastFullSyncAt) || 0;
+      state.weekStartTs = Number(v.weekStartTs) || 0;
+      state.weekLabel = v.weekLabel || state.weekLabel;
+      syncLegacyExportedWeekArray(w, state.items);
+      return state;
+    }
+
+    // Фолбэк гидрации из устаревшего формата кэша (plain items array)
+    const legacy = getCacheStaleOk('schedule', getLegacyScheduleCacheKey(w));
+    if (legacy && Array.isArray(legacy.value) && legacy.value.length > 0) {
+      for (const item of legacy.value) {
+        const bucket = classifyItemSourceBucket(item);
+        state.sourceSlices[bucket].push(item);
+      }
+      const legacyTs = Number(legacy.updatedAt) || 0;
+      for (const src of SCHEDULE_SOURCES) {
+        const count = state.sourceSlices[src].length;
+        if (count > 0) {
+          state.sourcesStatus[src] = { status: 'ok', count, updatedAt: legacyTs, error: null };
+        }
+      }
+      state.items = mergeAndDeduplicateScheduleSlices(state.sourceSlices);
+      state.revision = 1;
+      state.updatedAt = legacyTs;
+      state.lastFullSyncAt = legacyTs;
+      syncLegacyExportedWeekArray(w, state.items);
+    }
+  } catch (err) {
+    console.warn('[Schedule] Hydrate L1 from L2 notice:', err.message);
+  }
+
+  return state;
+}
+
+function notifyScheduleSubscribers(week, event) {
+  const w = normalizeWeekKey(week);
+  const listeners = scheduleSubscribers[w];
+  if (!listeners || listeners.size === 0) return;
+  for (const fn of Array.from(listeners)) {
+    try {
+      fn(event);
+    } catch (_) {}
+  }
+}
+
+function resolveFirstBatchWaiters(week) {
+  const w = normalizeWeekKey(week);
+  const waiters = firstBatchWaiters[w];
+  if (!waiters || waiters.size === 0) return;
+  for (const resolve of Array.from(waiters)) {
+    waiters.delete(resolve);
+    try { resolve(); } catch (_) {}
+  }
+}
+
+function waitForFirstNonEmptyBatch(week, timeoutMs = SCHEDULE_COLD_FIRST_BATCH_WAIT_MS) {
+  const w = normalizeWeekKey(week);
+  const state = scheduleStore[w];
+  if (state.items.length > 0) return Promise.resolve();
+
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      firstBatchWaiters[w].delete(finish);
+      if (timer) clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(finish, Math.max(0, Number(timeoutMs) || SCHEDULE_COLD_FIRST_BATCH_WAIT_MS));
+    if (typeof timer.unref === 'function') timer.unref();
+    firstBatchWaiters[w].add(finish);
+  });
+}
+
+function runWithSourceTimeout(promiseFactory, timeoutMs, sourceName) {
+  return new Promise((resolve, reject) => {
+    let done = false;
+    const timer = setTimeout(() => {
+      if (done) return;
+      done = true;
+      reject(new Error(`Source ${sourceName} timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+    if (typeof timer.unref === 'function') timer.unref();
+
+    Promise.resolve()
+      .then(promiseFactory)
+      .then(val => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(val);
+      })
+      .catch(err => {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        reject(err);
+      });
+  });
+}
+
+const SOURCE_FETCHERS = {
+  lostfilm: (weekStart, weekEnd, opts) => getLostFilmSchedule(weekStart, weekEnd, opts),
+  anilibria: (weekStart, weekEnd, opts) => getAniLibriaSchedule(weekStart, weekEnd, opts),
+  shikimori: (weekStart, weekEnd, opts) => getShikimoriSchedule(weekStart, weekEnd, opts),
+  tmdb_movies: (weekStart, weekEnd, opts) => getTmdbUpcomingMovies(weekStart, weekEnd, opts),
+  tmdb_tv: (weekStart, weekEnd, opts) => getTmdbTvSchedule(weekStart, weekEnd, opts),
+  tvmaze: (weekStart, weekEnd, opts) => getTvMazeSchedule(weekStart, weekEnd, opts),
+  anixart: (weekStart, weekEnd, opts) => getAnixartSchedule(weekStart, weekEnd, opts)
+};
+
+/**
+ * Подписка на инкрементальные события обновления расписания (`source_batch`, `sync_complete`)
+ */
+export function subscribeScheduleUpdates(week = 'current', listener) {
+  if (typeof listener !== 'function') {
+    return () => {};
+  }
+  if (week === 'all') {
+    scheduleSubscribers.current.add(listener);
+    scheduleSubscribers.next.add(listener);
+    return () => {
+      scheduleSubscribers.current.delete(listener);
+      scheduleSubscribers.next.delete(listener);
+    };
+  }
+  const w = normalizeWeekKey(week);
+  scheduleSubscribers[w].add(listener);
+  return () => {
+    scheduleSubscribers[w].delete(listener);
+  };
+}
+
+/**
+ * Мгновенный снимок расписания из L1/L2 без блокирующих сетевых вызовов
+ */
+export function getScheduleSnapshot(week = 'current') {
+  const state = ensureWeekHydrated(week);
+  return buildPublicSnapshot(state);
+}
+
+/**
+ * Фоновое инкрементальное обновление всех 7 источников с single-flight блокировкой по (week, source),
+ * изолированными таймаутами и немедленной публикацией каждого готового батча через SSE-подписчиков.
+ */
+export function triggerIncrementalScheduleRefresh(week = 'current', { force = false } = {}) {
+  const w = normalizeWeekKey(week);
+  const state = ensureWeekHydrated(w);
+
+  if (!force && inFlightWeekSyncs.has(w)) {
+    return inFlightWeekSyncs.get(w);
+  }
+  if (!force && !isSnapshotStale(state) && state.items.length > 0 && state.lastFullSyncAt > 0) {
+    return Promise.resolve(buildPublicSnapshot(state));
+  }
+
+  const bounds = getWeekBounds(w);
+  const weekRolledOver = Boolean(state.weekStartTs && state.weekStartTs !== bounds.weekStart.getTime());
+  state.weekLabel = bounds.weekLabel;
+  state.refreshing = true;
+
+  const syncPromise = (async () => {
+    const sourcePromises = SCHEDULE_SOURCES.map(source => {
+      const lockKey = `${w}:${source}`;
+      if (inFlightSourceLocks.has(lockKey)) {
+        return inFlightSourceLocks.get(lockKey);
+      }
+
+      const prevStatus = state.sourcesStatus[source] || { status: 'idle', count: 0, updatedAt: 0, error: null };
+      state.sourcesStatus[source] = {
+        status: 'loading',
+        count: Number(prevStatus.count) || (state.sourceSlices[source]?.length || 0),
+        updatedAt: Number(prevStatus.updatedAt) || 0,
+        error: null
+      };
+
+      const fetcher = SOURCE_FETCHERS[source];
+      const timeoutMs = SOURCE_TIMEOUT_MS[source] || 6000;
+
+      const task = (async () => {
+        try {
+          const rawSlice = await runWithSourceTimeout(
+            () => fetcher(bounds.weekStart, bounds.weekEnd, { force }),
+            timeoutMs,
+            source
+          );
+          const slice = Array.isArray(rawSlice) ? rawSlice : [];
+          const now = Date.now();
+          const prevSlice = Array.isArray(state.sourceSlices[source]) ? state.sourceSlices[source] : [];
+
+          if (slice.length > 0 || weekRolledOver || prevSlice.length === 0) {
+            state.sourceSlices[source] = slice;
+          }
+
+          const activeSlice = state.sourceSlices[source];
+          state.sourcesStatus[source] = {
+            status: 'ok',
+            count: activeSlice.length,
+            updatedAt: now,
+            error: null
+          };
+
+          state.weekStartTs = bounds.weekStart.getTime();
+          state.items = mergeAndDeduplicateScheduleSlices(state.sourceSlices);
+          state.revision += 1;
+          state.updatedAt = now;
+          syncLegacyExportedWeekArray(w, state.items);
+          persistScheduleSnapshot(state);
+
+          if (state.items.length > 0) {
+            resolveFirstBatchWaiters(w);
+          }
+
+          notifyScheduleSubscribers(w, {
+            type: 'source_batch',
+            week: state.week,
+            weekLabel: state.weekLabel,
+            revision: state.revision,
+            updatedAt: state.updatedAt,
+            source,
+            sourceCount: activeSlice.length,
+            refreshing: state.refreshing,
+            sourcesStatus: cloneSourcesStatus(state.sourcesStatus),
+            items: state.items
+          });
+        } catch (err) {
+          const prevSliceCount = Array.isArray(state.sourceSlices[source]) ? state.sourceSlices[source].length : 0;
+          state.sourcesStatus[source] = {
+            status: 'error',
+            count: prevSliceCount,
+            updatedAt: Number(prevStatus.updatedAt) || 0,
+            error: err?.message || 'Fetch error'
+          };
+          state.revision += 1;
+
+          notifyScheduleSubscribers(w, {
+            type: 'source_batch',
+            week: state.week,
+            weekLabel: state.weekLabel,
+            revision: state.revision,
+            updatedAt: state.updatedAt,
+            source,
+            sourceCount: prevSliceCount,
+            refreshing: state.refreshing,
+            sourcesStatus: cloneSourcesStatus(state.sourcesStatus),
+            items: state.items
+          });
+        } finally {
+          inFlightSourceLocks.delete(lockKey);
+        }
+      })();
+
+      inFlightSourceLocks.set(lockKey, task);
+      return task;
+    });
+
+    await Promise.allSettled(sourcePromises);
+
+    const finishedAt = Date.now();
+    state.refreshing = false;
+    state.lastFullSyncAt = finishedAt;
+    state.weekStartTs = bounds.weekStart.getTime();
+    if (state.items.length > 0 || !state.updatedAt) {
+      state.updatedAt = finishedAt;
+    }
+    state.revision += 1;
+    syncLegacyExportedWeekArray(w, state.items);
+    persistScheduleSnapshot(state);
+    resolveFirstBatchWaiters(w);
+
+    notifyScheduleSubscribers(w, {
+      type: 'sync_complete',
+      week: state.week,
+      weekLabel: state.weekLabel,
+      revision: state.revision,
+      updatedAt: state.updatedAt,
+      refreshing: false,
+      sourcesStatus: cloneSourcesStatus(state.sourcesStatus),
+      items: state.items
+    });
+
+    return buildPublicSnapshot(state);
+  })().finally(() => {
+    if (inFlightWeekSyncs.get(w) === syncPromise) {
+      inFlightWeekSyncs.delete(w);
+    }
+  });
+
+  inFlightWeekSyncs.set(w, syncPromise);
+  return syncPromise;
+}
+
+/**
+ * Возвращает агрегированное расписание в режиме Stale-While-Revalidate (< 5 мс при наличии L1/L2 кэша).
+ * При устаревших или пустых данных запускает неблокирующее фоновое обновление.
+ * При абсолютно холодном старте (0 записей и !options.nonBlocking) ждет до 2500 мс первый непустой батч.
+ */
+export async function getAggregatedSchedule(week = 'current', options = {}) {
+  const w = normalizeWeekKey(week);
+  const state = ensureWeekHydrated(w);
+  const nonBlocking = Boolean(options?.nonBlocking);
+  const force = Boolean(options?.force);
+  const stale = isSnapshotStale(state);
+
+  if (state.items.length > 0) {
+    if ((stale || force) && !state.refreshing) {
+      triggerIncrementalScheduleRefresh(w, { force }).catch(() => {});
+    }
+    return buildPublicSnapshot(state);
+  }
+
+  // Холодная база (0 элементов): запускаем фоновый инкрементальный сбор
+  triggerIncrementalScheduleRefresh(w, { force: true }).catch(() => {});
+
+  if (nonBlocking) {
+    return buildPublicSnapshot(state);
+  }
+
+  const coldWaitMs = Number.isFinite(Number(options?.coldWaitMs))
+    ? Number(options.coldWaitMs)
+    : SCHEDULE_COLD_FIRST_BATCH_WAIT_MS;
+  await waitForFirstNonEmptyBatch(w, coldWaitMs);
+
+  return buildPublicSnapshot(state);
+}
+
+const schedulerState = {
+  started: false,
+  timers: []
+};
+
+function trackUnrefTimer(timer) {
+  if (timer && typeof timer.unref === 'function') {
+    timer.unref();
+  }
+  schedulerState.timers.push(timer);
+  return timer;
+}
+
+/**
+ * Запускает фоновый планировщик прогрева расписания (со сдвигом +3500 мс для current,
+ * +12000 мс для next и повтором каждые 15 минут с force: true). Все таймеры unref().
+ */
+export function startScheduleBackgroundScheduler() {
+  if (schedulerState.started) return;
+  schedulerState.started = true;
+
+  // Немедленная гидрация L1 из L2 при старте
+  ensureWeekHydrated('current');
+  ensureWeekHydrated('next');
+
+  trackUnrefTimer(setTimeout(() => {
+    triggerIncrementalScheduleRefresh('current', { force: true }).catch(() => {});
+  }, 3500));
+
+  trackUnrefTimer(setTimeout(() => {
+    triggerIncrementalScheduleRefresh('next', { force: true }).catch(() => {});
+  }, 12000));
+
+  const intervalId = setInterval(() => {
+    triggerIncrementalScheduleRefresh('current', { force: true }).catch(() => {});
+    const staggeredNext = setTimeout(() => {
+      triggerIncrementalScheduleRefresh('next', { force: true }).catch(() => {});
+    }, 8500);
+    if (typeof staggeredNext.unref === 'function') staggeredNext.unref();
+  }, SCHEDULE_STALE_MS);
+
+  trackUnrefTimer(intervalId);
+}
+
+export function stopScheduleBackgroundScheduler() {
+  for (const t of schedulerState.timers) {
+    try {
+      clearTimeout(t);
+      clearInterval(t);
+    } catch (_) {}
+  }
+  schedulerState.timers = [];
+  schedulerState.started = false;
 }

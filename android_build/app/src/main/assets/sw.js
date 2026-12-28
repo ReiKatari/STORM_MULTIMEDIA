@@ -2,7 +2,7 @@
    STORM MULTIMEDIA - SERVICE WORKER v4 (БЫСТРЫЙ КЭШ И БЕЗОПАСНЫЕ ES-МОДУЛИ)
    ========================================================================== */
 
-const APP_VERSION = '1.9.1';
+const APP_VERSION = '1.9.2';
 const CACHE_NAME = `storm-multimedia-v5-${APP_VERSION}`;
 
 // Минимальная оболочка при установке (< 70 КБ), чтобы не нагружать сеть и процессор при старте
@@ -13,13 +13,13 @@ const SHELL_ASSETS = [
   '/assets/favicon.svg',
   '/assets/avatar_default.svg',
   '/manifest.json',
-  '/styles/storm-hyper-velvet.css?v=1.9.1',
-  '/styles/storm-theme.css?v=1.9.1',
-  '/styles/storm-hyperion-2026.css?v=1.9.1',
-  '/styles/components.css?v=1.9.1',
-  '/styles/main.css?v=1.9.1',
-  '/js/storm-uniform-icon-grid.js?v=1.9.1',
-  '/js/storm-hyperion-2026.js?v=1.9.1'
+  '/styles/storm-hyper-velvet.css?v=1.9.2',
+  '/styles/storm-theme.css?v=1.9.2',
+  '/styles/storm-hyperion-2026.css?v=1.9.2',
+  '/styles/components.css?v=1.9.2',
+  '/styles/main.css?v=1.9.2',
+  '/js/storm-uniform-icon-grid.js?v=1.9.2',
+  '/js/storm-hyperion-2026.js?v=1.9.2'
 ];
 
 self.addEventListener('install', (event) => {
@@ -129,7 +129,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Версионированные скрипты и стили (?v=1.9.1): мгновенный Cache-First СТРОГО по точному URL (без ignoreSearch и без фейковых заглушек!)
+  // 3. Версионированные скрипты и стили (?v=1.9.2): мгновенный Cache-First СТРОГО по точному URL (без ignoreSearch и без фейковых заглушек!)
   if (url.pathname.endsWith('.js') || url.pathname.endsWith('.css')) {
     const hasVersionTag = url.searchParams.has('v') && !url.searchParams.has('retry');
     if (!hasVersionTag) {

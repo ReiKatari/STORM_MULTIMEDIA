@@ -4,10 +4,10 @@
    настроения, компании и семантического запроса зрителя
    ========================================================================== */
 
-import { fetchUserBookmarks, fetchContinueWatching, saveBookmarkStatus } from './bookmarks.js?v=1.9.1';
+import { fetchUserBookmarks, fetchContinueWatching, saveBookmarkStatus } from './bookmarks.js?v=1.9.2';
 const openPlayerModal = (...args) => (typeof window !== 'undefined' && window.openPlayerModal ? window.openPlayerModal(...args) : console.warn('Player modal not ready'));
-import { showToast } from './auth.js?v=1.9.1';
-import { getBaselineCatalog } from './catalog-baseline.js?v=1.9.1';
+import { showToast } from './auth.js?v=1.9.2';
+import { getBaselineCatalog } from './catalog-baseline.js?v=1.9.2';
 
 let advisorState = {
   mood: 'personal',
@@ -94,7 +94,7 @@ function getSafePoster(url, title = '') {
 function extractItemGenres(item) {
   if (!item) return [];
   const raw = item.genres || item.genre || '';
-  const list = Array.isArray(raw) ? raw : String(raw).split(/[,/•|]/);
+  const list = Array.isArray(raw) ? raw : String(raw).split(/[,/\u2022|]/);
   return list
     .map(g => String(g).trim().toLowerCase())
     .filter(g => g.length > 2 && g !== 'фильмы' && g !== 'сериалы' && g !== 'кино' && g !== 'hd' && g !== '4k');
@@ -357,7 +357,7 @@ export async function generateNeuralRecommendations(options = {}) {
     if (matchedUserGenres.length > 0) {
       const gList = matchedUserGenres.slice(0, 2).map(g => g.charAt(0).toUpperCase() + g.slice(1)).join(', ');
       if (profile.favoriteTitles.length > 0) {
-        reasons.push(`В духе ваших закладок («${profile.favoriteTitles[0]}») • жанр: ${gList}`);
+        reasons.push(`В духе ваших закладок («${profile.favoriteTitles[0]}») - жанр: ${gList}`);
       } else {
         reasons.push(`Высокое совпадение с вашими любимыми жанрами (${gList})`);
       }
@@ -376,7 +376,7 @@ export async function generateNeuralRecommendations(options = {}) {
       ...item,
       score,
       matchPercent,
-      reason: reasons.join(' • ')
+      reason: reasons.join(' - ')
     };
   });
 
@@ -426,39 +426,40 @@ async function renderNeuralAdvisorModal() {
   body.innerHTML = `
     <div style="text-align: center; padding: 36px 20px; color: var(--text-muted);">
       <div class="storm-spinner" style="width: 36px; height: 36px; margin: 0 auto 12px;"></div>
-      <div style="font-weight: 700; color: #fff; font-size: 14px;">ИИ-Советник анализирует ваш профиль и каталог...</div>
+      <div style="font-weight: 700; color: var(--hyp-fg, var(--text-primary)); font-size: 14px;">ИИ-Советник анализирует ваш профиль и каталог...</div>
       <div style="font-size: 12px; margin-top: 4px;">Расчёт весов жанров, истории просмотров и семантических связей</div>
     </div>
   `;
 
   try {
     const { profile, recommendations } = await generateNeuralRecommendations();
+    const activeOptStyle = 'background: color-mix(in srgb, var(--accent) 16%, var(--hyp-surf)); border: 1.5px solid var(--accent); color: var(--hyp-fg, var(--text-primary)); font-weight: 700;';
 
     body.innerHTML = `
       <!-- 1. Аналитическая сводка вкусов пользователя -->
-      <div style="background: rgba(0, 210, 255, 0.06); border: 1px solid rgba(0, 210, 255, 0.22); border-radius: 14px; padding: 14px 16px; margin-bottom: 16px;">
+      <div style="background: color-mix(in srgb, var(--accent) 8%, var(--hyp-surf)); border: 1px solid var(--hyp-border, var(--border-subtle)); border-radius: 8px; padding: 14px 16px; margin-bottom: 16px;">
         <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px;">
-          <div style="display: flex; align-items: center; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <span style="font-size: 18px;">📊</span>
-            <span style="font-weight: 800; font-size: 13.5px; color: #fff;">Ваш нейро-профиль зрителя</span>
-            <span style="font-size: 11px; padding: 2px 8px; border-radius: 20px; background: rgba(0, 210, 255, 0.16); color: var(--accent); font-weight: 700;">
+            <span style="font-weight: 800; font-size: 13.5px; color: var(--hyp-fg, var(--text-primary));">Ваш нейро-профиль зрителя</span>
+            <span style="font-size: 11px; padding: 2px 8px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 16%, var(--hyp-surf-2)); border: 1px solid var(--accent); color: var(--hyp-fg, var(--text-primary)); font-weight: 700;">
               Проанализировано тайтлов: ${profile.totalAnalyzed}
             </span>
           </div>
-          <div style="font-size: 11.5px; color: var(--text-secondary);">
-            Средний рейтинг вкуса: <strong style="color: #fbbf24;">★ ${profile.avgRating}</strong> • Формат: <strong style="color: #fff;">${profile.preferredFormat}</strong>
+          <div style="font-size: 11.5px; color: var(--text-muted);">
+            Средний рейтинг вкуса: <strong style="color: var(--ico-amber, #d97706);">★ ${profile.avgRating}</strong> - Формат: <strong style="color: var(--hyp-fg, var(--text-primary));">${profile.preferredFormat}</strong>
           </div>
         </div>
 
         <!-- Прогресс-бары любимых жанров -->
-        <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 8px;">
           ${profile.topGenres.map(g => `
-            <div style="flex: 1; min-width: 130px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 7px 10px;">
-              <div style="display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 700; margin-bottom: 4px;">
+            <div style="background: var(--hyp-surf-2, var(--bg-tertiary)); border: 1px solid var(--hyp-border, var(--border-subtle)); border-radius: 8px; padding: 7px 10px;">
+              <div style="display: flex; justify-content: space-between; font-size: 11.5px; font-weight: 700; color: var(--hyp-fg, var(--text-primary)); margin-bottom: 4px;">
                 <span>${escapeHtml(g.name)}</span>
                 <span style="color: var(--accent);">${g.percent}%</span>
               </div>
-              <div style="height: 4px; background: rgba(255,255,255,0.08); border-radius: 4px; overflow: hidden;">
+              <div style="height: 4px; background: var(--hyp-border, var(--border-subtle)); border-radius: 4px; overflow: hidden;">
                 <div style="width: ${g.percent}%; height: 100%; background: var(--accent, #00d2ff); border-radius: 4px;"></div>
               </div>
             </div>
@@ -467,50 +468,56 @@ async function renderNeuralAdvisorModal() {
       </div>
 
       <!-- 2. Интерактивные параметры подбора (Настроение, Компания, Формат, Свободный запрос) -->
-      <div style="display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; background: rgba(255,255,255,0.02); border: 1px solid var(--border-subtle); border-radius: 14px; padding: 14px;">
+      <div style="display: flex; flex-direction: column; gap: 12px; margin-bottom: 16px; background: var(--hyp-surf-2, var(--bg-tertiary)); border: 1px solid var(--hyp-border, var(--border-subtle)); border-radius: 8px; padding: 14px;">
         <!-- Поле свободного вопроса к ИИ -->
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-          <input type="text" id="neural-custom-prompt" class="storm-input" value="${escapeHtml(advisorState.customPrompt)}" placeholder="Опишите, что хочется посмотреть (например: космос и выживание, мрачный детектив, киберпанк)..." style="flex: 1; min-width: 220px; font-size: 13px; padding: 9px 12px;">
-          <button type="button" class="storm-btn storm-btn-primary" id="neural-ask-btn" style="padding: 9px 16px; font-weight: 700;">
+          <input type="text" id="neural-custom-prompt" class="storm-input" value="${escapeHtml(advisorState.customPrompt)}" placeholder="Опишите, что хочется посмотреть (например: космос и выживание, мрачный детектив, киберпанк)..." style="flex: 1; min-width: 220px; font-size: 13px; padding: 9px 12px; border-radius: 6px;">
+          <button type="button" class="storm-btn storm-btn-primary" id="neural-ask-btn" style="padding: 9px 16px; font-weight: 700; border-radius: 6px;">
             ✨ Подобрать с ИИ
           </button>
-          ${advisorState.customPrompt ? `<button type="button" class="storm-btn storm-btn-secondary" id="neural-clear-prompt-btn" style="padding: 9px 12px;">Сбросить</button>` : ''}
+          ${advisorState.customPrompt ? `<button type="button" class="storm-btn storm-btn-secondary" id="neural-clear-prompt-btn" style="padding: 9px 12px; border-radius: 6px;">Сбросить</button>` : ''}
         </div>
 
         <!-- Настроение -->
-        <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
-          <span style="font-size: 11.5px; color: var(--text-muted); margin-right: 4px; font-weight: 600;">Настроение:</span>
-          ${Object.entries(MOOD_PRESETS).map(([key, cfg]) => `
-            <button type="button" class="storm-btn storm-btn-sm neural-mood-btn ${advisorState.mood === key ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-mood="${key}" style="font-size: 11.5px; padding: 5px 10px;">
-              ${cfg.label}
-            </button>
-          `).join('')}
-        </div>
-
-        <!-- Компания и Формат -->
-        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: center; padding-top: 6px; border-top: 1px solid rgba(255,255,255,0.06);">
-          <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
-            <span style="font-size: 11.5px; color: var(--text-muted); margin-right: 4px; font-weight: 600;">Компания:</span>
-            ${Object.entries(COMPANY_PRESETS).map(([key, cfg]) => `
-              <button type="button" class="storm-btn storm-btn-sm neural-company-btn ${advisorState.company === key ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-company="${key}" style="font-size: 11.5px; padding: 4px 9px;">
+        <div style="display: flex; flex-direction: column; gap: 6px;">
+          <span style="font-size: 11.5px; color: var(--text-muted); font-weight: 700;">Настроение:</span>
+          <div class="hyp-option-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px;">
+            ${Object.entries(MOOD_PRESETS).map(([key, cfg]) => `
+              <button type="button" class="storm-btn storm-btn-sm storm-btn-secondary neural-mood-btn ${advisorState.mood === key ? 'is-active' : ''}" data-mood="${key}" style="font-size: 11.5px; padding: 6px 10px; border-radius: 6px; justify-content: center; ${advisorState.mood === key ? activeOptStyle : ''}">
                 ${cfg.label}
               </button>
             `).join('')}
           </div>
+        </div>
 
-          <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
-            <span style="font-size: 11.5px; color: var(--text-muted); margin-right: 4px; font-weight: 600;">Формат:</span>
-            <button type="button" class="storm-btn storm-btn-sm neural-format-btn ${advisorState.format === 'all' ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-format="all" style="font-size: 11.5px; padding: 4px 9px;">Все</button>
-            <button type="button" class="storm-btn storm-btn-sm neural-format-btn ${advisorState.format === 'movies' ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-format="movies" style="font-size: 11.5px; padding: 4px 9px;">🎬 Фильмы</button>
-            <button type="button" class="storm-btn storm-btn-sm neural-format-btn ${advisorState.format === 'series' ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-format="series" style="font-size: 11.5px; padding: 4px 9px;">📺 Сериалы</button>
-            <button type="button" class="storm-btn storm-btn-sm neural-format-btn ${advisorState.format === 'anime' ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-format="anime" style="font-size: 11.5px; padding: 4px 9px;">⛩️ Аниме</button>
+        <!-- Компания и Формат -->
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; padding-top: 8px; border-top: 1px solid var(--hyp-border, var(--border-subtle));">
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <span style="font-size: 11.5px; color: var(--text-muted); font-weight: 700;">Компания:</span>
+            <div class="hyp-option-grid" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;">
+              ${Object.entries(COMPANY_PRESETS).map(([key, cfg]) => `
+                <button type="button" class="storm-btn storm-btn-sm storm-btn-secondary neural-company-btn ${advisorState.company === key ? 'is-active' : ''}" data-company="${key}" style="font-size: 11.5px; padding: 6px 9px; border-radius: 6px; justify-content: center; ${advisorState.company === key ? activeOptStyle : ''}">
+                  ${cfg.label}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 6px;">
+            <span style="font-size: 11.5px; color: var(--text-muted); font-weight: 700;">Формат:</span>
+            <div class="hyp-option-grid" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;">
+              <button type="button" class="storm-btn storm-btn-sm storm-btn-secondary neural-format-btn ${advisorState.format === 'all' ? 'is-active' : ''}" data-format="all" style="font-size: 11.5px; padding: 6px 9px; border-radius: 6px; justify-content: center; ${advisorState.format === 'all' ? activeOptStyle : ''}">Все</button>
+              <button type="button" class="storm-btn storm-btn-sm storm-btn-secondary neural-format-btn ${advisorState.format === 'movies' ? 'is-active' : ''}" data-format="movies" style="font-size: 11.5px; padding: 6px 9px; border-radius: 6px; justify-content: center; ${advisorState.format === 'movies' ? activeOptStyle : ''}">🎬 Фильмы</button>
+              <button type="button" class="storm-btn storm-btn-sm storm-btn-secondary neural-format-btn ${advisorState.format === 'series' ? 'is-active' : ''}" data-format="series" style="font-size: 11.5px; padding: 6px 9px; border-radius: 6px; justify-content: center; ${advisorState.format === 'series' ? activeOptStyle : ''}">📺 Сериалы</button>
+              <button type="button" class="storm-btn storm-btn-sm storm-btn-secondary neural-format-btn ${advisorState.format === 'anime' ? 'is-active' : ''}" data-format="anime" style="font-size: 11.5px; padding: 6px 9px; border-radius: 6px; justify-content: center; ${advisorState.format === 'anime' ? activeOptStyle : ''}">⛩️ Аниме</button>
+            </div>
           </div>
         </div>
       </div>
 
       <!-- 3. Сетка персональных рекомендаций -->
       <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-        <div style="font-size: 13px; font-weight: 700; color: var(--text-secondary);">
+        <div style="font-size: 13px; font-weight: 700; color: var(--hyp-fg, var(--text-primary));">
           🎯 Персональная подборка (${recommendations.length} лучших совпадений):
         </div>
       </div>
@@ -520,30 +527,30 @@ async function renderNeuralAdvisorModal() {
           const posterUrl = getSafePoster(rec.poster, rec.title);
           const encodedTitle = encodeURIComponent(rec.title || '').replace(/'/g, '%27');
           return `
-            <div class="storm-card neural-rec-card" data-idx="${idx}" style="display: flex; gap: 12px; padding: 12px; border-radius: 12px; cursor: pointer; position: relative; border: 1px solid rgba(255,255,255,0.08); background: rgba(255,255,255,0.025);">
-              <div style="position: relative; width: 84px; height: 124px; flex-shrink: 0; border-radius: 8px; overflow: hidden; background: #0f172a;">
+            <div class="storm-card neural-rec-card" data-idx="${idx}" style="display: flex; gap: 12px; padding: 12px; border-radius: 8px; cursor: pointer; position: relative; border: 1px solid var(--hyp-border, var(--border-subtle)); background: var(--hyp-surf, var(--bg-secondary));">
+              <div style="position: relative; width: 84px; height: 124px; flex-shrink: 0; border-radius: 6px; overflow: hidden; background: var(--hyp-surf-2, var(--bg-tertiary));">
                 <img src="${posterUrl}" alt="${escapeHtml(rec.title)}" style="width: 100%; height: 100%; object-fit: cover;" loading="lazy" onerror="if(!this.dataset.triedTitle){ this.dataset.triedTitle='1'; this.src='/api/media/image-proxy?title=${encodedTitle}'; } else { this.onerror=null; this.src='assets/favicon.svg'; }">
-                <span style="position: absolute; top: 4px; left: 4px; background: rgba(0, 210, 255, 0.92); color: #000; font-size: 10px; font-weight: 800; padding: 2px 5px; border-radius: 5px;">
+                <span style="position: absolute; top: 4px; left: 4px; background: color-mix(in srgb, var(--accent) 16%, var(--hyp-surf)); border: 1.5px solid var(--accent); color: var(--hyp-fg, var(--text-primary)); font-size: 10px; font-weight: 800; padding: 2px 5px; border-radius: 5px; backdrop-filter: blur(6px);">
                   ${rec.matchPercent}%
                 </span>
               </div>
               <div style="flex: 1; display: flex; flex-direction: column; justify-content: space-between; min-width: 0;">
                 <div>
-                  <div style="font-weight: 800; font-size: 14px; color: #fff; margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(rec.title)}">
+                  <div style="font-weight: 800; font-size: 14px; color: var(--hyp-fg, var(--text-primary)); margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(rec.title)}">
                     ${escapeHtml(rec.title)}
                   </div>
                   <div style="font-size: 11px; color: var(--accent); font-weight: 600; margin-bottom: 6px;">
-                    ${rec.year || '2025'} • ★ ${rec.rating || '8.2'} • ${escapeHtml(rec.quality || '4K UHD')}
+                    ${rec.year || '2025'} - ★ ${rec.rating || '8.2'} - ${escapeHtml(rec.quality || '4K UHD')}
                   </div>
-                  <div style="font-size: 11.5px; color: var(--text-secondary); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;">
+                  <div style="font-size: 11.5px; color: var(--text-muted); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;">
                     💡 ${escapeHtml(rec.reason)}
                   </div>
                 </div>
                 <div style="display: flex; gap: 8px; margin-top: 8px;">
-                  <button type="button" class="storm-btn storm-btn-primary storm-btn-sm neural-play-btn" data-idx="${idx}" style="padding: 5px 12px; font-size: 11.5px;">
+                  <button type="button" class="storm-btn storm-btn-primary storm-btn-sm neural-play-btn" data-idx="${idx}" style="padding: 5px 12px; font-size: 11.5px; border-radius: 6px;">
                     ▶ Смотреть в 4K
                   </button>
-                  <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm neural-bookmark-btn" data-idx="${idx}" style="padding: 5px 10px; font-size: 11.5px;" title="Сохранить в закладки «Буду смотреть»">
+                  <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm neural-bookmark-btn" data-idx="${idx}" style="padding: 5px 10px; font-size: 11.5px; border-radius: 6px;" title="Сохранить в закладки «Буду смотреть»">
                     🔖 В закладки
                   </button>
                 </div>

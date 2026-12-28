@@ -5,31 +5,56 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
   <title>STORM REMOTE 2.0 PRO - Пульт управления</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="styles/storm-hyper-velvet.css?v=1.9.1">
-  <link rel="stylesheet" href="styles/storm-theme.css?v=1.9.1">
-  <link rel="stylesheet" href="styles/storm-hyperion-2026.css?v=1.9.1">
-  <link rel="stylesheet" href="styles/main.css?v=1.9.1">
+  <link rel="stylesheet" href="styles/storm-hyper-velvet.css?v=1.9.2">
+  <link rel="stylesheet" href="styles/storm-theme.css?v=1.9.2">
+  <link rel="stylesheet" href="styles/storm-hyperion-2026.css?v=1.9.2">
+  <link rel="stylesheet" href="styles/main.css?v=1.9.2">
   <script>
     (function () {
-      try {
-        var hypLightMap = {
-          t01: 'day', t02: 'night', t03: 'midnight', t04: 'day', t05: 'day',
-          t06: 'midnight', t07: 'storm', t08: 'dark', t09: 'elemental',
-          t10: 'fantasy', t11: 'cyberpunk', t12: 'warhammer', t13: 'day'
-        };
-        var hypTheme = localStorage.getItem('storm_hyp_theme') || '';
-        var storedTheme = localStorage.getItem('storm_theme') || '';
-        var theme = storedTheme || (hypTheme && hypLightMap[hypTheme]) || 'midnight';
-        var accent = localStorage.getItem('storm_accent') || '';
-        var lang = localStorage.getItem('storm_lang') || 'ru';
-        var root = document.documentElement;
-        root.setAttribute('data-theme', theme);
-        if (hypTheme) root.setAttribute('data-hyp-theme', hypTheme);
-        if (accent) root.setAttribute('data-accent', accent);
-        root.lang = lang;
-        root.dir = (lang === 'ar' || lang === 'ur') ? 'rtl' : 'ltr';
-        window.__STORM_REMOTE_THEME__ = theme;
-      } catch (_) {}
+      var hypThemeMap = {
+        t01: 'day', t02: 'night', t03: 'midnight', t04: 'day', t05: 'day',
+        t06: 'midnight', t07: 'storm', t08: 'dark', t09: 'elemental',
+        t10: 'fantasy', t11: 'cyberpunk', t12: 'warhammer', t13: 'day'
+      };
+      var validLegacyThemes = {
+        day: 1, night: 1, midnight: 1, dark: 1, storm: 1,
+        elemental: 1, fantasy: 1, cyberpunk: 1, warhammer: 1
+      };
+      function syncRemoteAppearance() {
+        try {
+          var hypTheme = (localStorage.getItem('storm_hyp_theme') || '').trim();
+          var hasValidHyp = Boolean(hypTheme && hypThemeMap[hypTheme]);
+          var storedTheme = (localStorage.getItem('storm_theme') || '').trim();
+          var theme = (hasValidHyp ? hypThemeMap[hypTheme] : '') ||
+            (validLegacyThemes[storedTheme] ? storedTheme : '') ||
+            'midnight';
+          var accent = (localStorage.getItem('storm_accent') || '').trim();
+          var lang = (localStorage.getItem('storm_lang') || 'ru').trim() || 'ru';
+          var root = document.documentElement;
+          root.setAttribute('data-theme', theme);
+          if (hasValidHyp) {
+            root.setAttribute('data-hyp-theme', hypTheme);
+          } else {
+            root.removeAttribute('data-hyp-theme');
+          }
+          if (accent) {
+            root.setAttribute('data-accent', accent);
+          } else {
+            root.removeAttribute('data-accent');
+          }
+          root.lang = lang;
+          root.dir = (lang === 'ar' || lang === 'ur') ? 'rtl' : 'ltr';
+          window.__STORM_REMOTE_THEME__ = theme;
+          if (document.body) {
+            Array.from(document.body.classList).forEach(function (cls) {
+              if (cls.indexOf('theme-') === 0) document.body.classList.remove(cls);
+            });
+            document.body.classList.add('theme-' + theme);
+          }
+        } catch (_) {}
+      }
+      window.__syncStormRemoteAppearance = syncRemoteAppearance;
+      syncRemoteAppearance();
     })();
   </script>
   <style>
@@ -107,50 +132,189 @@
       --rm-grille-lip: rgba(255, 255, 255, 0.16);
     }
 
-    /* Subtle Material Tinting for Signature Dark Themes */
-    html[data-hyp-theme="t11"],
-    body.theme-cyberpunk,
-    [data-theme="cyberpunk"] {
+    /* ==========================================================================
+       Distinct PBR CNC Chassis/Bezel/Edge Tokens for ALL 13 STORM HYPERION 2026 Themes
+       Legacy body.theme-* / [data-theme] fallbacks yield cleanly to [data-hyp-theme]
+       ========================================================================== */
+
+    /* t02: STORM NIGHT - Obsidian Matte Anodized Aluminum */
+    html[data-theme="night"]:not([data-hyp-theme]),
+    html:not([data-hyp-theme]) body.theme-night,
+    html[data-hyp-theme="t02"] {
+      --rm-desk-top: #090b10;
+      --rm-desk-mid: #050609;
+      --rm-desk-bot: #020305;
+      --rm-chassis-top: #1a1d24;
+      --rm-chassis-mid: #111318;
+      --rm-chassis-deep: #0b0d11;
+      --rm-chassis-bot: #06070a;
+      --rm-chassis-edge: rgba(148, 163, 184, 0.24);
+      --rm-bezel-hi: #3a404f;
+      --rm-bezel-mid: #1e222b;
+      --rm-bezel-lo: #0a0c10;
+      --rm-key-top: #21252f;
+      --rm-key-mid: #171a22;
+      --rm-key-bot: #0f1117;
+    }
+
+    /* t03: STORM MIDNIGHT - Deep Indigo Anodized Aluminum */
+    html[data-theme="midnight"]:not([data-hyp-theme]),
+    html:not([data-hyp-theme]) body.theme-midnight,
+    html[data-hyp-theme="t03"] {
+      --rm-desk-top: #12102a;
+      --rm-desk-mid: #0a091c;
+      --rm-desk-bot: #050410;
+      --rm-chassis-top: #272356;
+      --rm-chassis-mid: #1a173d;
+      --rm-chassis-deep: #12102c;
+      --rm-chassis-bot: #0b091d;
+      --rm-chassis-edge: rgba(167, 139, 250, 0.34);
+      --rm-bezel-hi: #5e5696;
+      --rm-bezel-mid: #2f2a5e;
+      --rm-bezel-lo: #12102b;
+      --rm-key-top: #2e2a5c;
+      --rm-key-mid: #201d45;
+      --rm-key-bot: #151230;
+    }
+
+    /* t06: STORM GOTHIC - Smoked Slate Iron */
+    html[data-hyp-theme="t06"] {
+      --rm-desk-top: #16111c;
+      --rm-desk-mid: #0e0a12;
+      --rm-desk-bot: #07050a;
+      --rm-chassis-top: #2b2432;
+      --rm-chassis-mid: #1e1824;
+      --rm-chassis-deep: #15111a;
+      --rm-chassis-bot: #0d0a11;
+      --rm-chassis-edge: rgba(196, 181, 214, 0.28);
+      --rm-bezel-hi: #5b5266;
+      --rm-bezel-mid: #312b38;
+      --rm-bezel-lo: #141119;
+      --rm-key-top: #312a39;
+      --rm-key-mid: #231e2a;
+      --rm-key-bot: #17131c;
+    }
+
+    /* t07: STORM ENERGY - Brushed Carbon Amber/Violet */
+    html[data-theme="storm"]:not([data-hyp-theme]),
+    html:not([data-hyp-theme]) body.theme-storm,
+    html[data-hyp-theme="t07"] {
+      --rm-desk-top: #141120;
+      --rm-desk-mid: #0c0a16;
+      --rm-desk-bot: #06050c;
+      --rm-chassis-top: #262235;
+      --rm-chassis-mid: #1a1726;
+      --rm-chassis-deep: #12101b;
+      --rm-chassis-bot: #0b0911;
+      --rm-chassis-edge: rgba(245, 158, 11, 0.34);
+      --rm-bezel-hi: #6d558a;
+      --rm-bezel-mid: #332a46;
+      --rm-bezel-lo: #141020;
+      --rm-key-top: #2d273d;
+      --rm-key-mid: #201c2d;
+      --rm-key-bot: #15121f;
+    }
+
+    /* t08: STORM BLADE - Gunmetal Crimson Steel */
+    html[data-theme="dark"]:not([data-hyp-theme]),
+    html:not([data-hyp-theme]) body.theme-dark,
+    html[data-hyp-theme="t08"] {
+      --rm-desk-top: #15171c;
+      --rm-desk-mid: #0d0f13;
+      --rm-desk-bot: #07080b;
+      --rm-chassis-top: #2b3038;
+      --rm-chassis-mid: #1e2229;
+      --rm-chassis-deep: #15181e;
+      --rm-chassis-bot: #0e1014;
+      --rm-chassis-edge: rgba(244, 63, 94, 0.34);
+      --rm-bezel-hi: #665864;
+      --rm-bezel-mid: #323741;
+      --rm-bezel-lo: #14171c;
+      --rm-key-top: #323842;
+      --rm-key-mid: #242931;
+      --rm-key-bot: #171b21;
+    }
+
+    /* t09: STORM ELECTRO - Deep Cobalt Electric */
+    html[data-theme="elemental"]:not([data-hyp-theme]),
+    html:not([data-hyp-theme]) body.theme-elemental,
+    html[data-hyp-theme="t09"] {
+      --rm-desk-top: #091a2c;
+      --rm-desk-mid: #061220;
+      --rm-desk-bot: #030a14;
+      --rm-chassis-top: #183654;
+      --rm-chassis-mid: #10263d;
+      --rm-chassis-deep: #0b1b2d;
+      --rm-chassis-bot: #071220;
+      --rm-chassis-edge: rgba(34, 211, 238, 0.36);
+      --rm-bezel-hi: #387da3;
+      --rm-bezel-mid: #1a4161;
+      --rm-bezel-lo: #0a1b2c;
+      --rm-key-top: #1d3f61;
+      --rm-key-mid: #142e48;
+      --rm-key-bot: #0d2033;
+    }
+
+    /* t10: STORM FANTASY - Royal Violet Gold */
+    html[data-theme="fantasy"]:not([data-hyp-theme]),
+    html:not([data-hyp-theme]) body.theme-fantasy,
+    html[data-hyp-theme="t10"] {
+      --rm-desk-top: #191330;
+      --rm-desk-mid: #110d22;
+      --rm-desk-bot: #090614;
+      --rm-chassis-top: #2c2448;
+      --rm-chassis-mid: #1e1834;
+      --rm-chassis-deep: #161126;
+      --rm-chassis-bot: #0f0c1b;
+      --rm-chassis-edge: rgba(234, 197, 114, 0.34);
+      --rm-bezel-hi: #7a6896;
+      --rm-bezel-mid: #3b3058;
+      --rm-bezel-lo: #161126;
+    }
+
+    /* t11: STORM CYBERPUNK 2077 - Neon Obsidian Violet */
+    html[data-theme="cyberpunk"]:not([data-hyp-theme]),
+    html:not([data-hyp-theme]) body.theme-cyberpunk,
+    html[data-hyp-theme="t11"] {
+      --rm-desk-top: #180d22;
+      --rm-desk-mid: #0e0715;
+      --rm-desk-bot: #06030a;
       --rm-chassis-top: #261b34;
       --rm-chassis-mid: #191224;
       --rm-chassis-deep: #120c1a;
       --rm-chassis-bot: #0b0711;
-      --rm-chassis-edge: rgba(0, 240, 255, 0.32);
-      --rm-bezel-hi: #4f4668;
+      --rm-chassis-edge: rgba(0, 240, 255, 0.34);
+      --rm-bezel-hi: #5c4678;
+      --rm-bezel-mid: #2f2042;
+      --rm-bezel-lo: #120a1c;
     }
 
-    html[data-hyp-theme="t12"],
-    body.theme-warhammer,
-    [data-theme="warhammer"] {
+    /* t12: STORM WARHAMMER 40K - Imperial Bronze Titanium */
+    html[data-theme="warhammer"]:not([data-hyp-theme]),
+    html:not([data-hyp-theme]) body.theme-warhammer,
+    html[data-hyp-theme="t12"] {
+      --rm-desk-top: #18120e;
+      --rm-desk-mid: #100c0a;
+      --rm-desk-bot: #080605;
       --rm-chassis-top: #2e251f;
       --rm-chassis-mid: #201915;
       --rm-chassis-deep: #17120f;
       --rm-chassis-bot: #0f0c0a;
-      --rm-chassis-edge: rgba(218, 175, 68, 0.36);
+      --rm-chassis-edge: rgba(218, 175, 68, 0.38);
       --rm-bezel-hi: #705b38;
       --rm-bezel-mid: #3a2e22;
+      --rm-bezel-lo: #17120e;
       --rm-key-top: #342b24;
       --rm-key-mid: #261f1a;
       --rm-key-bot: #1a1511;
     }
 
-    html[data-hyp-theme="t10"],
-    body.theme-fantasy,
-    [data-theme="fantasy"] {
-      --rm-chassis-top: #2c2448;
-      --rm-chassis-mid: #1e1834;
-      --rm-chassis-deep: #161126;
-      --rm-chassis-bot: #0f0c1b;
-      --rm-chassis-edge: rgba(234, 197, 114, 0.32);
-      --rm-bezel-hi: #665884;
-    }
-
     /* ==========================================================================
        Light Themes (CNC-Milled Brushed Silver Anodized Aluminum Chassis)
-       Supports body.theme-day, [data-theme="day"], and HYPERION t01/t04/t05/t13
+       Supports legacy day and HYPERION t01 / t04 / t05 / t13
        ========================================================================== */
-    body.theme-day,
-    html[data-theme="day"],
+    html:not([data-hyp-theme]) body.theme-day,
+    html[data-theme="day"]:not([data-hyp-theme]),
     html[data-hyp-theme="t01"],
     html[data-hyp-theme="t04"],
     html[data-hyp-theme="t05"],
@@ -217,12 +381,22 @@
       --rm-grille-lip: rgba(255, 255, 255, 0.85);
     }
 
+    /* t04: STORM DREAM - Iridescent Lilac-Pearl Aluminum */
     html[data-hyp-theme="t04"] {
       --rm-desk-top: #e8dafc;
       --rm-desk-mid: #d7c0f8;
       --rm-desk-bot: #c7acf0;
+      --rm-chassis-top: #f6efff;
+      --rm-chassis-mid: #e6d7fa;
+      --rm-chassis-deep: #d6c2f2;
+      --rm-chassis-bot: #c3aae7;
+      --rm-chassis-edge: rgba(124, 58, 237, 0.36);
+      --rm-bezel-hi: #ffffff;
+      --rm-bezel-mid: #cdb7ec;
+      --rm-bezel-lo: #8d73b8;
     }
 
+    /* t05: STORM ELEMENTS - Warm Sand-Titanium Ceramic */
     html[data-hyp-theme="t05"] {
       --rm-desk-top: #f2f0e8;
       --rm-desk-mid: #e4e1d4;
@@ -231,12 +405,25 @@
       --rm-chassis-mid: #e3dfd5;
       --rm-chassis-deep: #d4cfc3;
       --rm-chassis-bot: #c3bdb0;
+      --rm-chassis-edge: rgba(15, 118, 110, 0.30);
+      --rm-bezel-hi: #fdfcf8;
+      --rm-bezel-mid: #cdc7b8;
+      --rm-bezel-lo: #8f897a;
     }
 
+    /* t13: STORM CITY - Brushed Concrete Steel Aluminum */
     html[data-hyp-theme="t13"] {
       --rm-desk-top: #c6d0dd;
       --rm-desk-mid: #b3c0d1;
       --rm-desk-bot: #9fb0c5;
+      --rm-chassis-top: #dfe6ef;
+      --rm-chassis-mid: #cbd4e1;
+      --rm-chassis-deep: #b8c3d3;
+      --rm-chassis-bot: #a4b1c4;
+      --rm-chassis-edge: rgba(51, 65, 85, 0.34);
+      --rm-bezel-hi: #eef3f8;
+      --rm-bezel-mid: #aebbc9;
+      --rm-bezel-lo: #6f7d90;
     }
 
     /* ==========================================================================
@@ -284,7 +471,7 @@
       position: relative;
       width: min(352px, 100%);
       max-width: 100%;
-      padding: 10px 14px 12px;
+      padding: 10px 14px 14px;
       border-radius: 26px;
       display: flex;
       flex-direction: column;
@@ -346,7 +533,7 @@
       top: 72px;
       bottom: 72px;
       width: 2px;
-      border-radius: 999px;
+      border-radius: 5px;
       pointer-events: none;
       opacity: 0.45;
       background: linear-gradient(
@@ -378,7 +565,7 @@
     .remote-ir-groove {
       flex: 1;
       height: 2px;
-      border-radius: 999px;
+      border-radius: 5px;
       background: linear-gradient(90deg, transparent, var(--rm-well-border), transparent);
       box-shadow: 0 1px 0 var(--rm-recess-lip);
       opacity: 0.65;
@@ -388,7 +575,7 @@
       position: relative;
       width: 72px;
       height: 9px;
-      border-radius: 999px;
+      border-radius: 5px;
       background:
         linear-gradient(125deg, rgba(255, 255, 255, 0.22) 0%, transparent 42%),
         linear-gradient(180deg, #040207 0%, #1d0816 58%, #09030b 100%);
@@ -405,7 +592,7 @@
     .remote-ir-diode {
       width: 24px;
       height: 3px;
-      border-radius: 999px;
+      border-radius: 5px;
       background: radial-gradient(circle, rgba(168, 28, 72, 0.55) 0%, transparent 72%);
       transition: background 0.08s ease, box-shadow 0.08s ease;
     }
@@ -526,7 +713,7 @@
       font-size: 10.5px;
       font-weight: 700;
       padding: 3px 8px;
-      border-radius: 999px;
+      border-radius: 5px;
       border: 1px solid rgba(255, 255, 255, 0.16);
       background: rgba(15, 23, 42, 0.85);
       color: #cbd5e1;
@@ -656,8 +843,8 @@
 
     .remote-mode-btn {
       position: relative;
-      min-height: 32px;
-      padding: 6px 8px;
+      min-height: 44px;
+      padding: 8px 8px;
       border-radius: 7px;
       border: 1px solid transparent;
       background: transparent;
@@ -729,8 +916,8 @@
         0 1.5px 0 var(--rm-recess-lip);
     }
 
-    body.theme-day .dpad-well,
-    html[data-theme="day"] .dpad-well,
+    html:not([data-hyp-theme]) body.theme-day .dpad-well,
+    html[data-theme="day"]:not([data-hyp-theme]) .dpad-well,
     html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .dpad-well {
       background: radial-gradient(circle at 50% 50%, #64748b 56%, #94a3b8 100%);
       box-shadow:
@@ -739,8 +926,8 @@
         0 1.5px 0 rgba(255, 255, 255, 0.95);
     }
 
-    body.theme-day .dpad-center-moat,
-    html[data-theme="day"] .dpad-center-moat,
+    html:not([data-hyp-theme]) body.theme-day .dpad-center-moat,
+    html[data-theme="day"]:not([data-hyp-theme]) .dpad-center-moat,
     html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .dpad-center-moat {
       background: radial-gradient(circle, #334155 62%, #64748b 100%);
       border-color: rgba(var(--accent-rgb, 37, 99, 235), 0.72);
@@ -858,7 +1045,7 @@
     .dpad-pip {
       position: absolute;
       pointer-events: none;
-      border-radius: 999px;
+      border-radius: 5px;
       background: var(--rm-pip);
       box-shadow: 0 1px 1px rgba(0, 0, 0, 0.55);
       z-index: 2;
@@ -912,10 +1099,10 @@
       filter: drop-shadow(0 0 6px rgba(var(--accent-rgb, 139, 92, 246), 0.85));
     }
 
-    .dpad-up { top: 14px; left: 69px; width: 80px; height: 46px; border-radius: 40px 40px 10px 10px; }
-    .dpad-down { bottom: 14px; left: 69px; width: 80px; height: 46px; border-radius: 10px 10px 40px 40px; }
-    .dpad-left { top: 69px; left: 14px; width: 46px; height: 80px; border-radius: 40px 10px 10px 40px; }
-    .dpad-right { top: 69px; right: 14px; width: 46px; height: 80px; border-radius: 10px 40px 40px 10px; }
+    .dpad-up { top: 14px; left: 69px; width: 80px; height: 46px; border-radius: 6px; }
+    .dpad-down { bottom: 14px; left: 69px; width: 80px; height: 46px; border-radius: 6px; }
+    .dpad-left { top: 69px; left: 14px; width: 46px; height: 80px; border-radius: 6px; }
+    .dpad-right { top: 69px; right: 14px; width: 46px; height: 80px; border-radius: 6px; }
 
     .dpad-up:active svg { transform: translateY(-1.5px) scale(0.95); }
     .dpad-down:active svg { transform: translateY(1.5px) scale(0.95); }
@@ -962,8 +1149,8 @@
       text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
     }
 
-    body.theme-day .dpad-center,
-    html[data-theme="day"] .dpad-center,
+    html:not([data-hyp-theme]) body.theme-day .dpad-center,
+    html[data-theme="day"]:not([data-hyp-theme]) .dpad-center,
     html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .dpad-center {
       text-shadow: 0 1px 0 rgba(255, 255, 255, 0.90);
       border-color: rgba(255, 255, 255, 0.92);
@@ -1103,8 +1290,10 @@
     }
 
     .remote-vol-btn {
-      width: 36px;
-      height: 32px;
+      min-width: 44px;
+      min-height: 44px;
+      width: 44px;
+      height: 44px;
       flex-shrink: 0;
       border-radius: 8px;
       border: 1px solid var(--rm-key-edge);
@@ -1150,7 +1339,7 @@
       width: 100%;
       height: 7px;
       margin: 0;
-      border-radius: 999px;
+      border-radius: 5px;
       background:
         linear-gradient(90deg, var(--s-btn-top, #7c3aed) 0%, var(--accent, #8b5cf6) 65%, var(--ico-cyan, #22d3ee) 100%)
           0 0 / var(--slider-pct, 80%) 100% no-repeat,
@@ -1240,7 +1429,7 @@
       position: relative;
       min-height: 54px;
       padding: 8px 2px 6px;
-      border-radius: 9px;
+      border-radius: 6px;
       border: 1px solid var(--rm-key-edge);
       background: linear-gradient(180deg, var(--rm-key-top) 0%, var(--rm-key-mid) 52%, var(--rm-key-bot) 100%);
       color: var(--rm-etched-ink);
@@ -1277,7 +1466,7 @@
       width: 14px;
       height: 2px;
       transform: translateX(-50%);
-      border-radius: 999px;
+      border-radius: 5px;
       pointer-events: none;
     }
 
@@ -1306,8 +1495,8 @@
       filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.42));
     }
 
-    body.theme-day .remote-ctrl-btn svg,
-    html[data-theme="day"] .remote-ctrl-btn svg,
+    html:not([data-hyp-theme]) body.theme-day .remote-ctrl-btn svg,
+    html[data-theme="day"]:not([data-hyp-theme]) .remote-ctrl-btn svg,
     html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .remote-ctrl-btn svg {
       filter: none;
     }
@@ -1345,7 +1534,8 @@
     body.remote-page .remote-chassis .remote-search-input {
       flex: 1;
       min-width: 0;
-      height: 36px;
+      min-height: 44px;
+      height: 44px;
       padding: 0 11px;
       border-radius: 8px;
       font-family: inherit;
@@ -1365,8 +1555,10 @@
     }
 
     body.remote-page .remote-chassis .remote-action-btn {
-      width: 38px;
-      height: 36px;
+      min-width: 44px;
+      min-height: 44px;
+      width: 44px;
+      height: 44px;
       padding: 0;
       flex-shrink: 0;
       border-radius: 8px;
@@ -1391,7 +1583,8 @@
     body.remote-page .remote-chassis .remote-action-btn.is-primary {
       --ico-cyan: #a5f3fc;
       --ico-amber: #fde047;
-      width: 42px;
+      min-width: 44px;
+      width: 46px;
       border-color: rgba(255, 255, 255, 0.30);
       box-shadow:
         inset 0 1px 0 rgba(255, 255, 255, 0.36),
@@ -1405,41 +1598,6 @@
       box-shadow:
         0 0 14px rgba(244, 63, 94, 0.72),
         inset 0 1px 0 rgba(255, 255, 255, 0.35);
-    }
-
-    /* Bottom Industrial Serial Imprint & Acoustic Micro-Grille Perforations */
-    .remote-footer-plate {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      padding: 2px 8px 0;
-    }
-
-    .remote-grille {
-      display: grid;
-      grid-template-columns: repeat(4, 3px);
-      gap: 3px;
-      pointer-events: none;
-    }
-
-    .remote-grille i {
-      display: block;
-      width: 3px;
-      height: 3px;
-      border-radius: 50%;
-      background: var(--rm-grille-hole);
-      box-shadow: 0 1px 0 var(--rm-grille-lip);
-    }
-
-    .remote-serial-mark {
-      font-size: 9px;
-      font-weight: 800;
-      letter-spacing: 0.22em;
-      text-transform: uppercase;
-      color: var(--rm-brand-ink);
-      white-space: nowrap;
-      text-shadow: 0 1px 0 var(--rm-recess-lip);
     }
 
     /* Accessible Focus Rings */
@@ -1460,7 +1618,7 @@
         padding: 8px 8px 10px;
       }
       .remote-chassis {
-        padding: 9px 11px 11px;
+        padding: 9px 11px 13px;
         gap: 8px;
         border-radius: 24px;
       }
@@ -1477,7 +1635,7 @@
     @media (max-height: 760px) {
       .remote-chassis {
         gap: 7px;
-        padding: 8px 13px 10px;
+        padding: 8px 13px 12px;
       }
       .remote-ctrl-btn {
         min-height: 48px;
@@ -1490,8 +1648,12 @@
   <script>
     (function () {
       try {
-        var t = window.__STORM_REMOTE_THEME__ || 'midnight';
-        document.body.classList.add('theme-' + t);
+        if (typeof window.__syncStormRemoteAppearance === 'function') {
+          window.__syncStormRemoteAppearance();
+        } else {
+          var t = window.__STORM_REMOTE_THEME__ || 'midnight';
+          document.body.classList.add('theme-' + t);
+        }
       } catch (_) {}
     })();
   </script>
@@ -1763,19 +1925,6 @@
         </svg>
       </button>
     </div>
-
-    <!-- Bottom Chassis Acoustic Micro-Grilles & Laser-Etched Serial Mark -->
-    <footer class="remote-footer-plate" aria-hidden="true">
-      <span class="remote-grille">
-        <i></i><i></i><i></i><i></i>
-        <i></i><i></i><i></i><i></i>
-      </span>
-      <span class="remote-serial-mark">STORM HYPERION 2026</span>
-      <span class="remote-grille">
-        <i></i><i></i><i></i><i></i>
-        <i></i><i></i><i></i><i></i>
-      </span>
-    </footer>
   </main>
 
   <script>
@@ -1786,7 +1935,16 @@
     let reconnectTimer = null;
     let reconnectDelay = 1000;
     let irPulseTimer = null;
+    let heartbeatTimer = null;
+    let pongTimeoutTimer = null;
+    let serverSupportsPong = false;
+    let lastHeartbeatTick = 0;
+    let hiddenAt = 0;
+    let connectStartedAt = 0;
     const MAX_RECONNECT_DELAY = 15000;
+    const HEARTBEAT_INTERVAL_MS = 20000;
+    const PONG_TIMEOUT_MS = 8000;
+    const SLEEP_DRIFT_THRESHOLD_MS = 40000;
 
     const irLedEl = document.getElementById('remote-ir-led');
     const irWindowEl = document.getElementById('remote-ir-window');
@@ -1815,6 +1973,77 @@
       if (textEl) textEl.textContent = labelText;
     }
 
+    function stopHeartbeat() {
+      if (heartbeatTimer) {
+        clearInterval(heartbeatTimer);
+        heartbeatTimer = null;
+      }
+      if (pongTimeoutTimer) {
+        clearTimeout(pongTimeoutTimer);
+        pongTimeoutTimer = null;
+      }
+    }
+
+    function forceReconnectWs() {
+      stopHeartbeat();
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      const oldWs = ws;
+      ws = null;
+      if (oldWs) {
+        try {
+          oldWs.onopen = null;
+          oldWs.onmessage = null;
+          oldWs.onerror = null;
+          oldWs.onclose = null;
+          oldWs.close();
+        } catch (_) {}
+      }
+      reconnectDelay = 1000;
+      connectWs();
+    }
+
+    function sendHeartbeatPing() {
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        forceReconnectWs();
+        return;
+      }
+      if (ws.bufferedAmount > 4096) {
+        forceReconnectWs();
+        return;
+      }
+      try {
+        ws.send(JSON.stringify({ type: 'ping' }));
+        if (serverSupportsPong) {
+          if (pongTimeoutTimer) clearTimeout(pongTimeoutTimer);
+          pongTimeoutTimer = setTimeout(() => {
+            pongTimeoutTimer = null;
+            forceReconnectWs();
+          }, PONG_TIMEOUT_MS);
+        }
+      } catch (_) {
+        forceReconnectWs();
+      }
+    }
+
+    function startHeartbeat() {
+      stopHeartbeat();
+      lastHeartbeatTick = Date.now();
+      heartbeatTimer = setInterval(() => {
+        const now = Date.now();
+        const elapsed = now - lastHeartbeatTick;
+        lastHeartbeatTick = now;
+        if (document.visibilityState === 'hidden') return;
+        if (elapsed > SLEEP_DRIFT_THRESHOLD_MS) {
+          forceReconnectWs();
+          return;
+        }
+        sendHeartbeatPing();
+      }, HEARTBEAT_INTERVAL_MS);
+    }
+
     function scheduleReconnect() {
       if (reconnectTimer) return;
       const delay = reconnectDelay;
@@ -1830,43 +2059,121 @@
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
       }
-      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
         return;
       }
+      if (ws && ws.readyState === WebSocket.CONNECTING) {
+        if (Date.now() - connectStartedAt < 8000) {
+          return;
+        }
+        try {
+          ws.onopen = null;
+          ws.onmessage = null;
+          ws.onerror = null;
+          ws.onclose = null;
+          ws.close();
+        } catch (_) {}
+        ws = null;
+      }
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      try {
-        ws = new WebSocket(`${proto}//${window.location.host}/ws/rooms?code=${encodeURIComponent(session)}`);
-      } catch (_) {
+      connectStartedAt = Date.now();
+      const socket = (() => {
+        try {
+          return new WebSocket(`${proto}//${window.location.host}/ws/rooms?code=${encodeURIComponent(session)}`);
+        } catch (_) {
+          return null;
+        }
+      })();
+      if (!socket) {
         setConnectionStatus(false, 'Переподключение...');
         scheduleReconnect();
         return;
       }
+      ws = socket;
 
-      ws.onopen = () => {
+      socket.onopen = () => {
+        if (ws !== socket) return;
         reconnectDelay = 1000;
         setConnectionStatus(true, 'В сети');
         try {
-          ws.send(JSON.stringify({
+          socket.send(JSON.stringify({
             type: 'join_remote_session',
             session,
             role: 'controller'
           }));
         } catch (_) {}
+        startHeartbeat();
       };
 
-      ws.onerror = () => {
-        setConnectionStatus(false, 'Ошибка связи...');
+      socket.onmessage = (event) => {
+        if (ws !== socket) return;
         try {
-          if (ws && ws.readyState === WebSocket.OPEN) ws.close();
+          const msg = JSON.parse(event.data);
+          if (msg && msg.type === 'pong') {
+            serverSupportsPong = true;
+            if (pongTimeoutTimer) {
+              clearTimeout(pongTimeoutTimer);
+              pongTimeoutTimer = null;
+            }
+          }
         } catch (_) {}
       };
 
-      ws.onclose = () => {
+      socket.onerror = () => {
+        if (ws !== socket) return;
+        setConnectionStatus(false, 'Ошибка связи...');
+        try {
+          if (socket.readyState === WebSocket.OPEN) socket.close();
+        } catch (_) {}
+      };
+
+      socket.onclose = () => {
+        if (ws !== socket) return;
         ws = null;
+        stopHeartbeat();
         setConnectionStatus(false, 'Переподключение...');
         scheduleReconnect();
       };
     }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now();
+        return;
+      }
+      const hiddenDuration = hiddenAt ? (Date.now() - hiddenAt) : 0;
+      hiddenAt = 0;
+      reconnectDelay = 1000;
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        connectWs();
+      } else if (hiddenDuration > 15000 || ws.bufferedAmount > 0) {
+        forceReconnectWs();
+      } else {
+        sendHeartbeatPing();
+      }
+    });
+
+    window.addEventListener('online', () => {
+      reconnectDelay = 1000;
+      if (!ws || ws.readyState !== WebSocket.OPEN) {
+        connectWs();
+      } else {
+        forceReconnectWs();
+      }
+    });
+
+    window.addEventListener('offline', () => {
+      stopHeartbeat();
+      setConnectionStatus(false, 'Нет сети');
+    });
+
+    window.addEventListener('storage', (e) => {
+      if (!e || !e.key || e.key === 'storm_hyp_theme' || e.key === 'storm_theme' || e.key === 'storm_accent' || e.key === 'storm_lang') {
+        if (typeof window.__syncStormRemoteAppearance === 'function') {
+          window.__syncStormRemoteAppearance();
+        }
+      }
+    });
 
     function sendRemoteAction(action, extra = {}) {
       triggerIrPulse();

@@ -388,7 +388,6 @@ html {
 
 .storm-sticky-header-container,
 main,
-.storm-footer,
 .storm-bottom-nav,
 #storm-mobile-drawer {
   zoom: var(--storm-ui-scale, 1);

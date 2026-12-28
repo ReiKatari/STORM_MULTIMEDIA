@@ -3,7 +3,7 @@
  * аналитики «Кино-итоги STORM Rewind» и сканера локальной медиатеки (ПК / NAS)
  */
 
-import { showToast, getUser, getToken } from './auth.js?v=1.9.1';
+import { showToast, getUser, getToken } from './auth.js?v=1.9.2';
 
 function getAuthHeaders() {
   const token = (typeof getToken === 'function' ? getToken() : '') || localStorage.getItem('storm_token') || localStorage.getItem('storm_auth_token');
@@ -140,7 +140,7 @@ export async function renderSyncModalContent(body = document.getElementById('syn
 
       <!-- ВКЛАДКА 3: СКАНЕР ЛОКАЛЬНОЙ МЕДИАТЕКИ (ПК И NAS) -->
       <div id="sync-pane-local" style="display: none; flex-direction: column; gap: 14px;">
-        <div style="background: var(--bg-tertiary); padding: 16px; border-radius: 12px; border: 1px solid var(--border-color);">
+        <div style="background: var(--hyp-surf-2, var(--bg-tertiary)); padding: 16px; border-radius: 8px; border: 1px solid var(--hyp-border, var(--border-color));">
           <div style="font-weight: 800; font-size: 14px; margin-bottom: 4px;">📂 Сканер домашней видеотеки (ПК / NAS / Внешний диск)</div>
           <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px;">
             Укажите путь к папке с фильмами или сериалами (.mp4, .mkv, .webm, .avi). STORM автоматически распознает названия, загрузит постеры 4K и позволит смотреть их во встроенном плеере с эквалайзером и Ambilight.
@@ -237,63 +237,63 @@ async function loadStormRewindStats(container) {
     if (!data || !data.success) throw new Error('Не удалось загрузить статистику');
 
     const decadesHtml = Object.entries(data.decades || {}).map(([dec, cnt]) => `
-      <div style="background:rgba(255,255,255,0.04);padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.07);display:flex;justify-content:space-between;align-items:center;">
-        <span style="font-size:12px;color:var(--text-secondary);">${dec}</span>
+      <div style="background:var(--hyp-surf, var(--bg-secondary));padding:8px 12px;border-radius:6px;border:1px solid var(--hyp-border, var(--border-subtle));display:flex;justify-content:space-between;align-items:center;">
+        <span style="font-size:12px;color:var(--text-muted);">${dec}</span>
         <strong style="color:var(--accent);font-size:13px;">${cnt} релизов</strong>
       </div>
     `).join('');
 
     container.innerHTML = `
-      <div style="background: linear-gradient(135deg, rgba(0,210,255,0.14), rgba(168,85,247,0.14)); border: 1px solid var(--accent); border-radius: 14px; padding: 18px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
+      <div style="background: color-mix(in srgb, var(--accent) 12%, var(--hyp-surf)); border: 1px solid var(--accent); border-radius: 8px; padding: 18px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
         <div>
           <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--accent); font-weight: 800;">🏆 Ваш персональный ранг киномана</div>
-          <div style="font-size: 20px; font-weight: 900; color: #fff; margin-top: 2px;">${data.cinephileRank}</div>
-          <div style="font-size: 12px; color: var(--text-secondary); margin-top: 4px;">Любимый формат: <b>${data.preferredQuality}</b> • Озвучка: <b>${data.favoriteVoiceover}</b></div>
+          <div style="font-size: 20px; font-weight: 900; color: var(--hyp-fg, var(--text-primary)); margin-top: 2px;">${data.cinephileRank}</div>
+          <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">Любимый формат: <b style="color: var(--hyp-fg, var(--text-primary));">${data.preferredQuality}</b> - Озвучка: <b style="color: var(--hyp-fg, var(--text-primary));">${data.favoriteVoiceover}</b></div>
         </div>
         <div style="text-align: right;">
-          <div style="font-size: 28px; font-weight: 900; color: #10b981;">${data.totalHours} ч</div>
+          <div style="font-size: 28px; font-weight: 900; color: var(--ico-emerald, #10b981);">${data.totalHours} ч</div>
           <div style="font-size: 11px; color: var(--text-muted);">Всего проведено в кинозале</div>
         </div>
       </div>
 
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 10px;">
-        <div style="background: var(--bg-tertiary); padding: 12px; border-radius: 10px; border: 1px solid var(--border-color); text-align: center;">
-          <div style="font-size: 22px; font-weight: 900; color: #38bdf8;">${data.totalCompleted}</div>
+        <div style="background: var(--hyp-surf-2, var(--bg-tertiary)); padding: 12px; border-radius: 8px; border: 1px solid var(--hyp-border, var(--border-color)); text-align: center;">
+          <div style="font-size: 22px; font-weight: 900; color: var(--ico-sky, #0369a1);">${data.totalCompleted}</div>
           <div style="font-size: 11px; color: var(--text-muted);">Просмотрено целиком</div>
         </div>
-        <div style="background: var(--bg-tertiary); padding: 12px; border-radius: 10px; border: 1px solid var(--border-color); text-align: center;">
-          <div style="font-size: 22px; font-weight: 900; color: #a855f7;">${data.totalEpisodes}</div>
+        <div style="background: var(--hyp-surf-2, var(--bg-tertiary)); padding: 12px; border-radius: 8px; border: 1px solid var(--hyp-border, var(--border-color)); text-align: center;">
+          <div style="font-size: 22px; font-weight: 900; color: var(--ico-violet, #6d28d9);">${data.totalEpisodes}</div>
           <div style="font-size: 11px; color: var(--text-muted);">Серий просмотрено</div>
         </div>
-        <div style="background: var(--bg-tertiary); padding: 12px; border-radius: 10px; border: 1px solid var(--border-color); text-align: center;">
-          <div style="font-size: 22px; font-weight: 900; color: #10b981;">${data.totalWatching}</div>
+        <div style="background: var(--hyp-surf-2, var(--bg-tertiary)); padding: 12px; border-radius: 8px; border: 1px solid var(--hyp-border, var(--border-color)); text-align: center;">
+          <div style="font-size: 22px; font-weight: 900; color: var(--ico-emerald, #047857);">${data.totalWatching}</div>
           <div style="font-size: 11px; color: var(--text-muted);">Смотрю сейчас</div>
         </div>
-        <div style="background: var(--bg-tertiary); padding: 12px; border-radius: 10px; border: 1px solid var(--border-color); text-align: center;">
-          <div style="font-size: 22px; font-weight: 900; color: #f59e0b;">${data.totalPlanned}</div>
+        <div style="background: var(--hyp-surf-2, var(--bg-tertiary)); padding: 12px; border-radius: 8px; border: 1px solid var(--hyp-border, var(--border-color)); text-align: center;">
+          <div style="font-size: 22px; font-weight: 900; color: var(--ico-amber, #b45309);">${data.totalPlanned}</div>
           <div style="font-size: 11px; color: var(--text-muted);">В планах</div>
         </div>
       </div>
 
-      <div style="background: var(--bg-tertiary); padding: 14px; border-radius: 12px; border: 1px solid var(--border-color);">
-        <div style="font-weight: 800; font-size: 13px; margin-bottom: 10px;">🎭 Любимые жанры</div>
+      <div style="background: var(--hyp-surf-2, var(--bg-tertiary)); padding: 14px; border-radius: 8px; border: 1px solid var(--hyp-border, var(--border-color));">
+        <div style="font-weight: 800; font-size: 13px; color: var(--hyp-fg, var(--text-primary)); margin-bottom: 10px;">🎭 Любимые жанры</div>
         <div style="display: flex; flex-direction: column; gap: 8px;">
           ${(data.topGenres || []).map(g => `
             <div>
-              <div style="display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 3px;">
+              <div style="display: flex; justify-content: space-between; font-size: 12px; color: var(--hyp-fg, var(--text-primary)); margin-bottom: 3px;">
                 <span>${g.genre}</span>
                 <b>${g.percent}% (${g.count})</b>
               </div>
-              <div style="height: 6px; background: rgba(255,255,255,0.08); border-radius: 4px; overflow: hidden;">
-                <div style="width: ${g.percent}%; height: 100%; background: linear-gradient(90deg, var(--accent), #a855f7);"></div>
+              <div style="height: 6px; background: var(--hyp-border, var(--border-subtle)); border-radius: 4px; overflow: hidden;">
+                <div style="width: ${g.percent}%; height: 100%; background: var(--accent);"></div>
               </div>
             </div>
           `).join('')}
         </div>
       </div>
 
-      <div style="background: var(--bg-tertiary); padding: 14px; border-radius: 12px; border: 1px solid var(--border-color);">
-        <div style="font-weight: 800; font-size: 13px; margin-bottom: 8px;">🕰️ Любимые эпохи кинематографа</div>
+      <div style="background: var(--hyp-surf-2, var(--bg-tertiary)); padding: 14px; border-radius: 8px; border: 1px solid var(--hyp-border, var(--border-color));">
+        <div style="font-weight: 800; font-size: 13px; color: var(--hyp-fg, var(--text-primary)); margin-bottom: 8px;">🕰️ Любимые эпохи кинематографа</div>
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px;">
           ${decadesHtml}
         </div>
@@ -321,15 +321,15 @@ function renderLocalLibraryCards(container, items) {
   }
 
   container.innerHTML = items.map((it, idx) => `
-    <div class="storm-card local-media-card" data-idx="${idx}" style="display:flex;gap:10px;padding:10px;border-radius:10px;background:var(--bg-tertiary);border:1px solid var(--border-color);cursor:pointer;">
+    <div class="storm-card local-media-card" data-idx="${idx}" style="display:flex;gap:10px;padding:10px;border-radius:8px;background:var(--hyp-surf-2, var(--bg-tertiary));border:1px solid var(--hyp-border, var(--border-color));cursor:pointer;">
       <img src="${it.poster}" alt="${it.title}" style="width:52px;height:76px;object-fit:cover;border-radius:6px;flex-shrink:0;" onerror="this.src='assets/favicon.svg'">
       <div style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;">
         <div>
-          <div style="font-size:13px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${it.title}">${it.title}</div>
-          <div style="font-size:11px;color:var(--text-muted);">${it.year || ''} • ${it.sizeFormatted}</div>
+          <div style="font-size:13px;font-weight:800;color:var(--hyp-fg, var(--text-primary));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${it.title}">${it.title}</div>
+          <div style="font-size:11px;color:var(--text-muted);">${it.year || ''} - ${it.sizeFormatted}</div>
           <div style="font-size:10.5px;color:var(--accent);margin-top:2px;">${it.quality}</div>
         </div>
-        <span style="font-size:11px;font-weight:700;color:#10b981;">▶ Запустить в плеере</span>
+        <span style="font-size:11px;font-weight:700;color:var(--ico-emerald, #047857);">▶ Запустить в плеере</span>
       </div>
     </div>
   `).join('');
@@ -339,7 +339,7 @@ function renderLocalLibraryCards(container, items) {
       const item = items[parseInt(card.dataset.idx, 10)];
       if (!item) return;
       document.getElementById('sync-modal')?.classList.remove('is-open');
-      import('./player.js?v=1.9.1').then(m => {
+      import('./player.js?v=1.9.2').then(m => {
         if (m.openPlayerModal) {
           m.openPlayerModal({
             ...item,

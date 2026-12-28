@@ -1,8 +1,8 @@
 /* ============================================================================
    STORM HYPERION 2026 - Flagship Unified Interface Layer for STORM MULTIMEDIA
-   2026 Liquid Glass + 3D PBR + 13 HYPERION Themes + 4 View Modes + 5 Structures
+   2026 Liquid Glass + 13 HYPERION Themes + 4 View Modes + 5 Structures
    + Law 75 Bounded Resizable Sidebar (224..420px) + 2-Layer Adaptive Shader
-   + Command Palette (Ctrl+K) + Big Picture 10-Foot (Alt+B) + Hotkeys (?)
+   + Command Palette (Ctrl+K) + Hotkeys (?)
    ============================================================================ */
 
 :root {
@@ -298,32 +298,80 @@ html[data-hyp-theme="t13"] body {
 }
 
 /* ============================================================================
-   2. 2-LAYER ADAPTIVE BACKGROUND SHADER CANVAS (#hypShaderCanvas)
+   2. HEADER, WORKSPACE STACKING & DROPDOWN OVERLAYS (STATIC THEME SURFACES)
    ============================================================================ */
-#hypShaderCanvas.hyp-shader-layer {
-  position: fixed;
-  inset: 0;
-  width: 100vw;
-  height: 100vh;
-  z-index: 0;
-  pointer-events: none;
-  opacity: 0.72;
-  transition: opacity 0.25s ease;
+.storm-sticky-header-container {
+  position: sticky;
+  top: 0;
+  z-index: 1100 !important;
+  overflow: visible !important;
 }
 
-html[data-low-power-pref="true"] #hypShaderCanvas.hyp-shader-layer {
-  opacity: 0.30;
+.storm-search-suggestions {
+  z-index: 9600 !important;
+  border-radius: 8px !important;
 }
 
-.storm-sticky-header-container,
-.hyp-workspace-shell,
-.storm-footer {
+.filter-sheet-backdrop {
+  z-index: 10050 !important;
+}
+
+/* Deduplicate Ctrl+K button: hide top toolbar Ctrl+K when expanded desktop sidebar already displays it */
+@media (min-width: 901px) {
+  html:is([data-hyp-struct="s1"], [data-hyp-struct="s4"]):not([data-hyp-icon-only="true"]) body:not(.tv-mode):not(.form-factor-mobile) #hypTopTools [data-hyp-act="openCmd"] {
+    display: none !important;
+  }
+}
+
+/* Unify mobile/dock navigation: hide legacy #storm-bottom-nav when HYPERION dock is active or on <= 1024px */
+html:is([data-hyp-struct="s3"], [data-hyp-struct="s5"]) #storm-bottom-nav,
+html:is([data-hyp-struct="s3"], [data-hyp-struct="s5"]) .storm-bottom-nav {
+  display: none !important;
+}
+
+@media (max-width: 1024px) {
+  #storm-bottom-nav,
+  .storm-bottom-nav {
+    display: none !important;
+  }
+}
+
+.hyp-workspace-shell {
   position: relative;
   z-index: 2;
 }
 
+.storm-toolbar,
+.storm-toolbar-left,
+.storm-filters-collapsible,
+.storm-custom-dropdown {
+  overflow: visible !important;
+}
+
+.storm-custom-dropdown.is-open {
+  z-index: 9500 !important;
+}
+
+.storm-dropdown-menu,
+#catalog-source-menu,
+#filter-genre-menu,
+#filter-country-menu,
+#filter-year-menu,
+#filter-rating-menu,
+#filter-status-menu,
+#filter-sort-menu {
+  z-index: 9500 !important;
+}
+
+#hypBPOverlay,
+#hypBPBtn,
+#hypEcoBtn,
+#hypSoundBtn {
+  display: none !important;
+}
+
 /* ============================================================================
-   3. LIQUID GLASS + 3D PBR SURFACES (.hyp-glass)
+   3. LIQUID GLASS SURFACES (.hyp-glass)
    ============================================================================ */
 .hyp-glass {
   background: color-mix(in srgb, var(--hyp-surf, var(--surface)) 82%, transparent);
@@ -364,10 +412,6 @@ html[data-hyp-view="minimal"] .media-card {
   -webkit-backdrop-filter: none !important;
 }
 
-html[data-hyp-view="minimal"] #hypShaderCanvas.hyp-shader-layer {
-  opacity: 0.14;
-}
-
 html[data-hyp-view="cybergrid"] .hyp-glass,
 html[data-hyp-view="cybergrid"] .media-card,
 html[data-hyp-view="cybergrid"] .hv-panel,
@@ -378,7 +422,7 @@ html[data-hyp-view="cybergrid"] .hv-facet-field {
 }
 
 /* ============================================================================
-   5. HYPERION TOP COMMAND TOOLS (Ctrl+K, Big Picture Alt+B, Scale, Eco, Sound, ?)
+   5. HYPERION TOP COMMAND TOOLS (Ctrl+K, Scale, ?)
    ============================================================================ */
 .hyp-tb-tools {
   display: inline-flex;
@@ -411,9 +455,10 @@ html[data-hyp-view="cybergrid"] .hv-facet-field {
 }
 
 .hyp-tb-btn.active {
-  background: linear-gradient(145deg, var(--s-btn-top, #7c3aed), var(--s-btn-bot, #6d28d9));
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.28);
+  background: color-mix(in srgb, var(--accent, #8b5cf6) 16%, var(--hyp-surf, var(--surface)));
+  color: var(--hyp-fg, var(--text));
+  border: 1.5px solid var(--accent, #8b5cf6);
+  box-shadow: none;
 }
 
 .hyp-kbd {
@@ -663,16 +708,10 @@ html:not([data-hyp-struct="s1"]):not([data-hyp-struct="s4"]) .sidebar-resizer {
 }
 
 .hyp-nav-btn.is-active {
-  background: linear-gradient(145deg, var(--s-btn-top, #7c3aed), var(--s-btn-bot, #6d28d9));
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.22);
-}
-
-.hyp-nav-btn.is-active svg path,
-.hyp-nav-btn.is-active svg circle,
-.hyp-nav-btn.is-active svg polyline,
-.hyp-nav-btn.is-active svg polygon {
-  stroke: #ffffff !important;
+  background: color-mix(in srgb, var(--accent, #8b5cf6) 16%, var(--hyp-surf, var(--surface)));
+  color: var(--hyp-fg, var(--text));
+  border: 1.5px solid var(--accent, #8b5cf6);
+  box-shadow: none;
 }
 
 .hyp-sidebar-footer {
@@ -804,7 +843,7 @@ html[data-hyp-struct="s5"] body {
 }
 
 /* ============================================================================
-   7. COMMAND PALETTE (Ctrl+K), BIG PICTURE 10-FOOT (Alt+B), HOTKEYS (?)
+   7. COMMAND PALETTE (Ctrl+K) & HOTKEYS (?)
    ============================================================================ */
 .hyp-overlay {
   position: fixed;
@@ -948,15 +987,40 @@ html[data-hyp-struct="s5"] body {
 /* HYPERION Settings Control Grids inside Profile & Unified Settings */
 .hyp-control-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 8px;
   width: 100%;
+  align-self: stretch;
+}
+
+#hypViewGrid {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+#hypStructGrid,
+#hypIconPackGrid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+#hypThemeGrid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 640px) {
+  #hypViewGrid,
+  #hypStructGrid,
+  #hypIconPackGrid,
+  #hypThemeGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 .hyp-choice-btn {
-  min-height: 34px;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
   padding: 6px 10px;
-  border-radius: 7px;
+  border-radius: 6px;
   border: 1px solid var(--hyp-border);
   background: color-mix(in srgb, var(--hyp-surf-2, var(--surface-2)) 84%, transparent);
   color: var(--hyp-fg, var(--text));
@@ -968,12 +1032,14 @@ html[data-hyp-struct="s5"] body {
   justify-content: center;
   gap: 6px;
   text-align: center;
+  line-height: 1.25;
 }
 
 .hyp-choice-btn.is-active {
-  background: linear-gradient(145deg, var(--s-btn-top, #7c3aed), var(--s-btn-bot, #6d28d9));
-  color: #ffffff;
-  border-color: rgba(255, 255, 255, 0.28);
+  background: color-mix(in srgb, var(--accent, #8b5cf6) 16%, var(--hyp-surf, var(--surface)));
+  color: var(--hyp-fg, var(--text));
+  border: 1.5px solid var(--accent, #8b5cf6);
+  box-shadow: none;
 }
 
 .hyp-hotkeys-grid {
@@ -1032,6 +1098,10 @@ body,
 }
 
 /* 8.2 Modest Architectural Radii (<= 8px) Across Controls, Cards, Panels & Badges */
+#storm-search-box {
+  min-width: 0;
+}
+
 .storm-search-input {
   border-radius: 6px !important;
   height: 32px;
@@ -1041,7 +1111,7 @@ body,
 
 @media (max-width: 768px) {
   .storm-search-input {
-    padding: 0 60px 0 30px !important;
+    padding: 0 74px 0 30px !important;
   }
 }
 
@@ -1076,8 +1146,44 @@ body,
 .series-episode-card,
 .episode-pill,
 .player-fallback-btn,
-.cinema-actor-chip {
+.cinema-actor-chip,
+.bookmarks-subnav-chip,
+.storm-uset-pill,
+.drawer-sleep-pill,
+.drawer-theme-card,
+.storm-settings-nav-btn,
+.storm-uset-layout-card,
+.profile-status-pill,
+.profile-rank-pill,
+.profile-level-pill,
+.profile-rank-xp-badge,
+.profile-xp-pill,
+.profile-ach-jump-link,
+.franchise-autowatch-toggle,
+.inplayer-episode-nav-btn,
+.storm-skip-btn,
+.reviews-rec-badge,
+.reviews-chip,
+.review-sentiment-badge,
+.review-rating-badge,
+.review-like-btn,
+.ach-category-pill,
+.xray-scene-music,
+.admin-user-count-badge,
+.storm-unmute-btn,
+.inplayer-telemetry-pill,
+.player-touch-gesture-pill,
+.cal-day-pill,
+.cal-week-btn,
+.achievement-toast-icon,
+.series-episode-thumb-box,
+.season-status-select-wrap,
+.family-profile-quick-edit-btn {
   border-radius: 6px !important;
+}
+
+.bookmarks-subnav-chip .chip-count {
+  border-radius: 4px !important;
 }
 
 .storm-btn-secondary {
@@ -1139,7 +1245,17 @@ body,
 .sync-modal-dialog,
 .rooms-modal-dialog,
 .person-modal-dialog,
-.admin-chart-card {
+.admin-chart-card,
+.cal-card,
+.cal-week-switcher,
+.release-calendar-modal-dialog,
+.epg-show-card,
+.family-profile-card,
+.family-profiles-summary-bar,
+.storm-dynamic-media-island,
+.storm-search-suggestions,
+.player-automation-card,
+.series-season-info-box {
   border-radius: 8px !important;
 }
 
@@ -1164,7 +1280,14 @@ body,
 .storm-mobile-filter-badge,
 .filter-count-badge,
 .admin-cluster-pill,
-.tv-mode-badge {
+.tv-mode-badge,
+.cal-day-count-badge,
+.profile-xp-bar-track,
+.profile-rank-progress-track,
+.profile-xp-bar-fill,
+.profile-rank-progress-fill,
+.admin-bar-track,
+.admin-bar-fill {
   border-radius: 4px !important;
 }
 
@@ -1310,21 +1433,41 @@ body,
   box-shadow: none !important;
 }
 
-.storm-tab-btn.active {
-  background: linear-gradient(145deg, var(--s-btn-top, var(--accent)), var(--s-btn-bot, var(--accent))) !important;
-  color: #ffffff !important;
-  border-color: rgba(255, 255, 255, 0.32) !important;
-  box-shadow: 0 0 0 2px rgba(var(--accent-rgb, 139, 92, 246), 0.35) !important;
-  text-shadow: none !important;
-}
-
+.storm-tab-btn.active,
 .storm-tab-btn.storm-tab-continue.active,
 .storm-tab-btn.storm-tab-bookmarks.active,
 .storm-tab-btn.storm-tab-offline.active {
-  color: #ffffff !important;
-  border-color: rgba(255, 255, 255, 0.36) !important;
-  box-shadow: 0 0 0 2px rgba(var(--accent-rgb, 139, 92, 246), 0.35) !important;
+  background: color-mix(in srgb, var(--accent, #8b5cf6) 16%, var(--hyp-surf, var(--surface))) !important;
+  color: var(--hyp-fg, var(--text)) !important;
+  border: 1.5px solid var(--accent, #8b5cf6) !important;
+  box-shadow: none !important;
   text-shadow: none !important;
+}
+
+.bookmarks-subnav-container {
+  overflow: visible !important;
+  flex-wrap: wrap !important;
+  padding: 12px 6px 16px 6px !important;
+}
+
+.bookmarks-subnav-chip.active,
+.storm-uset-pill.is-active,
+.drawer-sleep-pill.is-active,
+.storm-uset-layout-card.is-active,
+.drawer-theme-card.active,
+.drawer-theme-card.is-active,
+.storm-settings-nav-btn.is-active,
+.storm-page-btn.active,
+.filter-chip.is-active {
+  background: color-mix(in srgb, var(--accent, #8b5cf6) 16%, var(--hyp-surf, var(--surface))) !important;
+  color: var(--hyp-fg, var(--text)) !important;
+  border: 1.5px solid var(--accent, #8b5cf6) !important;
+  box-shadow: none !important;
+}
+
+.bookmarks-subnav-chip.active .chip-count {
+  background: color-mix(in srgb, var(--accent, #8b5cf6) 22%, transparent) !important;
+  color: var(--hyp-fg, var(--text)) !important;
 }
 
 /* 8.5 Grouped Architectural Filter & Tools Toolbar */
@@ -1408,14 +1551,10 @@ body,
   }
 
   body:not(.form-factor-mobile) .storm-toolbar-right .view-mode-btn.active {
-    background: linear-gradient(145deg, var(--s-btn-top, var(--accent)), var(--s-btn-bot, var(--accent))) !important;
-    color: #ffffff !important;
+    background: color-mix(in srgb, var(--accent, #8b5cf6) 16%, var(--hyp-surf, var(--surface))) !important;
+    color: var(--hyp-fg, var(--text)) !important;
+    border: 1.5px solid var(--accent, #8b5cf6) !important;
     box-shadow: none !important;
-  }
-
-  body:not(.form-factor-mobile) .storm-toolbar-right .view-mode-btn.active svg,
-  body:not(.form-factor-mobile) .storm-toolbar-right .view-mode-btn.active svg * {
-    stroke: #ffffff !important;
   }
 }
 
@@ -1474,9 +1613,13 @@ body.tv-mode .mobile-filter-sheet-trigger {
 
 /* 8.6 Desktop Home Rails Zero Horizontal Scroll Grid & Inline Rail Pager */
 @media (min-width: 769px) {
+  body:not(.form-factor-mobile) #storm-quick-catalog-bar .quick-catalog-genre-strip {
+    display: none !important;
+  }
+
   body:not(.form-factor-mobile) .rail-carousel {
     display: grid !important;
-    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)) !important;
+    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)) !important;
     gap: 14px !important;
     overflow: visible !important;
     padding: 4px 0 8px 0 !important;
@@ -1485,7 +1628,14 @@ body.tv-mode .mobile-filter-sheet-trigger {
 
   body:not(.form-factor-mobile) .storm-media-rail[data-rail="continue"] .rail-carousel,
   body:not(.form-factor-mobile) .rail-carousel:has(.rail-item-wide) {
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)) !important;
+    grid-template-columns: repeat(auto-fill, minmax(275px, 1fr)) !important;
+  }
+
+  body:not(.form-factor-mobile) .rail-carousel[style*="--rail-cols"],
+  body:not(.form-factor-mobile) .storm-media-rail[data-rail="continue"] .rail-carousel[style*="--rail-cols"],
+  body:not(.form-factor-mobile) .rail-carousel.is-wide-rail[style*="--rail-cols"],
+  body:not(.form-factor-mobile) .rail-carousel:has(.rail-item-wide)[style*="--rail-cols"] {
+    grid-template-columns: repeat(var(--rail-cols), minmax(0, 1fr)) !important;
   }
 
   body:not(.form-factor-mobile) .rail-item,
@@ -1497,6 +1647,46 @@ body.tv-mode .mobile-filter-sheet-trigger {
 
   body:not(.form-factor-mobile) .rail-nav-btn {
     display: none !important;
+  }
+}
+
+@media (max-width: 768px) {
+  body:not(.tv-mode) .rail-carousel[style*="--rail-cols"],
+  body:not(.tv-mode) .storm-media-rail[data-rail="continue"] .rail-carousel[style*="--rail-cols"],
+  body:not(.tv-mode) .rail-carousel.is-wide-rail[style*="--rail-cols"],
+  body:not(.tv-mode) .rail-carousel:has(.rail-item-wide)[style*="--rail-cols"] {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+
+  body:not(.tv-mode) .storm-media-rail[data-rail="continue"] .rail-carousel[style*="--rail-cols"],
+  body:not(.tv-mode) .rail-carousel.is-wide-rail[style*="--rail-cols"],
+  body:not(.tv-mode) .rail-carousel:has(.rail-item-wide)[style*="--rail-cols"],
+  body[data-mobile-cols="2"]:not(.tv-mode) .rail-carousel[style*="--rail-cols"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  body:not(.tv-mode) .media-card-mobile-strip {
+    font-size: 9.5px !important;
+    padding: 2px 3px !important;
+    letter-spacing: -0.01em !important;
+  }
+}
+
+@media (max-width: 374px) {
+  body:not(.tv-mode):not([data-mobile-cols="3"]) .rail-carousel[style*="--rail-cols"],
+  body:not(.tv-mode):not([data-mobile-cols="3"]) .media-container.view-grid:not(.home-rails-active) {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 560px) {
+  .home-rails-bar-head {
+    flex-wrap: wrap !important;
+    gap: 6px 8px !important;
+  }
+  .home-rails-top-label {
+    overflow: visible !important;
+    text-overflow: clip !important;
   }
 }
 
@@ -1601,14 +1791,54 @@ html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], 
   color: #000000 !important;
 }
 
-html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-toast {
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-toast,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .achievement-toast,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .achievement-unlock-toast,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-dynamic-media-island,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-search-suggestions,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-mobile-overflow-menu,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-settings-center-dialog,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-mobile-drawer,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .watch-together-mini-pill {
   background: var(--hyp-surf) !important;
   color: #000000 !important;
   border-color: var(--hyp-border-hi) !important;
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22) !important;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18) !important;
+}
+
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .series-season-desc,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .cinema-modal-desc,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .achievement-toast-title,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .achievement-toast-desc,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .admin-bar-val,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-settings-nav-btn,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-mobile-overflow-item,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .mobile-drawer-cat-btn,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-uset-layout-card,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-uset-pill,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .drawer-theme-card {
+  color: #000000 !important;
+  text-shadow: none !important;
+}
+
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .season-status-select-wrap,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .series-episode-card,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .player-automation-card,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .family-profile-card,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .family-profiles-summary-bar,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-settings-sidebar,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .mobile-drawer-footer,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) #lift-download-external-bar {
+  background: var(--hyp-surf-2) !important;
+  color: #000000 !important;
+  border-color: var(--hyp-border) !important;
 }
 
 html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-tab-btn.active,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .bookmarks-subnav-chip.active {
+  color: #000000 !important;
+}
+
 html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-btn-primary,
 html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-btn-primary > span,
 html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-btn-primary > div {
@@ -1638,4 +1868,130 @@ html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], 
 
 .storm-page-btn {
   white-space: nowrap !important;
+  border-radius: 6px !important;
+}
+
+.storm-settings-center-dialog {
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
+.storm-settings-layout {
+  overflow: visible !important;
+  min-height: 0 !important;
+}
+
+.storm-settings-compact-group {
+  overflow: visible !important;
+  border-color: var(--hyp-border, rgba(255, 255, 255, 0.12)) !important;
+}
+
+.storm-settings-compact-group .storm-settings-card-row {
+  border-bottom: 1px solid var(--hyp-border, rgba(255, 255, 255, 0.08)) !important;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.storm-settings-compact-group .storm-settings-card-row:last-child {
+  border-bottom: none !important;
+}
+
+.storm-settings-compact-group .storm-settings-card-row-stack {
+  align-items: stretch !important;
+}
+
+#uset-lang-pills,
+#uset-lang-select {
+  max-width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+}
+
+@media (max-width: 768px) {
+  .storm-settings-sidebar {
+    flex-wrap: wrap !important;
+    overflow: visible !important;
+    gap: 6px !important;
+    border-bottom: 1px solid var(--hyp-border, rgba(255, 255, 255, 0.12)) !important;
+  }
+
+  .storm-settings-nav-btn {
+    flex: 1 1 auto !important;
+    justify-content: center !important;
+    padding: 6px 9px !important;
+    font-size: 11.5px !important;
+    border-radius: 6px !important;
+  }
+
+  .storm-pagination-host {
+    margin-bottom: 16px !important;
+  }
+}
+
+html:is([data-hyp-struct="s3"], [data-hyp-struct="s5"]) .storm-pagination-host {
+  margin-bottom: 76px !important;
+}
+
+.storm-settings-row-info strong,
+.storm-settings-row-info label strong {
+  color: var(--hyp-fg, var(--text-primary, #f8fafc));
+}
+
+.storm-pagination-container {
+  background: var(--hyp-surf, var(--surface)) !important;
+  border: 1px solid var(--hyp-border, var(--border-color)) !important;
+  color: var(--hyp-fg, var(--text-primary)) !important;
+  border-radius: 8px !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14) !important;
+}
+
+.storm-pagination-badge {
+  background: color-mix(in srgb, var(--accent, #8b5cf6) 14%, var(--hyp-surf-2, var(--surface-2))) !important;
+  border: 1px solid color-mix(in srgb, var(--accent, #8b5cf6) 35%, var(--hyp-border)) !important;
+  color: var(--hyp-fg, var(--text-primary)) !important;
+  border-radius: 6px !important;
+}
+
+.storm-pagination-badge strong,
+.storm-pagination-count strong {
+  color: var(--hyp-fg, var(--text-primary)) !important;
+}
+
+.storm-page-btn {
+  background: var(--hyp-surf-2, var(--bg-tertiary)) !important;
+  color: var(--hyp-fg, var(--text-primary)) !important;
+  border: 1px solid var(--hyp-border, var(--border-subtle)) !important;
+  box-shadow: none !important;
+}
+
+.storm-page-btn.active {
+  background: color-mix(in srgb, var(--accent, #8b5cf6) 16%, var(--hyp-surf, var(--surface))) !important;
+  border: 1.5px solid var(--accent, #8b5cf6) !important;
+  color: var(--hyp-fg, var(--text-primary)) !important;
+  box-shadow: none !important;
+}
+
+/* DEF-017: Guaranteed High-Contrast Solid Brand Title & Color-Scheme Sync Across All 13 Themes */
+html[data-hyp-theme] {
+  color-scheme: only dark;
+}
+
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"], [data-theme="day"], [data-theme="STORM DAY"]) {
+  color-scheme: only light;
+}
+
+.storm-brand-title,
+.storm-navbar .storm-brand-title {
+  background: none !important;
+  background-image: none !important;
+  -webkit-background-clip: border-box !important;
+  background-clip: border-box !important;
+  -webkit-text-fill-color: currentColor !important;
+  color: var(--hyp-fg, #ffffff) !important;
+  filter: none !important;
+}
+
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"], [data-theme="day"], [data-theme="STORM DAY"]) .storm-brand-title,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"], [data-theme="day"], [data-theme="STORM DAY"]) .storm-navbar .storm-brand-title {
+  color: var(--hyp-fg, #000000) !important;
 }

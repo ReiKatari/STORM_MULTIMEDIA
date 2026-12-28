@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.view.ViewCompat
 import android.graphics.Color
 import android.net.Uri
@@ -38,7 +39,10 @@ import java.net.URLEncoder
 import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
@@ -341,17 +345,66 @@ class MainActivity : ComponentActivity() {
         if (isActivityDestroyed.get()) return
         val loaderThread = Thread {
             if (isActivityDestroyed.get()) return@Thread
-            var wanOk = false
-            var lanOk = false
-            var devOk = false
-            val tWan = Thread { wanOk = probeUrlHealth("https://stormmultimedia.ru/api/health", 2200) }
-            val tLan = Thread { lanOk = probeUrlHealth("http://192.168.1.154:3900/api/health", 1400) }
-            val tDev = Thread { devOk = probeUrlHealth("http://192.168.1.191:3900/api/health", 1200) }
+            val wanOk = AtomicBoolean(false)
+            val lanOk = AtomicBoolean(false)
+            val devOk = AtomicBoolean(false)
+            val lanDone = AtomicBoolean(false)
+            val firstSuccessLatch = CountDownLatch(1)
+            val lanDoneLatch = CountDownLatch(1)
+            val remainingPrimary = AtomicInteger(2)
+            val startMs = System.currentTimeMillis()
+            val lanPreferenceWindowMs = 350L
+
+            val tWan = Thread {
+                try {
+                    val ok = probeUrlHealth("https://stormmultimedia.ru/api/health", 2200)
+                    wanOk.set(ok)
+                    if (ok) firstSuccessLatch.countDown()
+                } finally {
+                    if (remainingPrimary.decrementAndGet() == 0) {
+                        firstSuccessLatch.countDown()
+                    }
+                }
+            }.apply { isDaemon = true }
+
+            val tLan = Thread {
+                try {
+                    val ok = probeUrlHealth("http://192.168.1.154:3900/api/health", 1400)
+                    lanOk.set(ok)
+                    if (ok) firstSuccessLatch.countDown()
+                } finally {
+                    lanDone.set(true)
+                    lanDoneLatch.countDown()
+                    if (remainingPrimary.decrementAndGet() == 0) {
+                        firstSuccessLatch.countDown()
+                    }
+                }
+            }.apply { isDaemon = true }
+
+            val tDev = Thread {
+                devOk.set(probeUrlHealth("http://192.168.1.191:3900/api/health", 1200))
+            }.apply { isDaemon = true }
+
             activeProbeThreads.addAll(listOf(tWan, tLan, tDev))
             tWan.start(); tLan.start(); tDev.start()
-            try { tLan.join(1450) } catch (_: Throwable) {}
+
+            try {
+                firstSuccessLatch.await(2250, TimeUnit.MILLISECONDS)
+            } catch (_: Throwable) {}
             if (isActivityDestroyed.get()) return@Thread
-            if (lanOk) {
+
+            // Prefer LAN immediately if it resolves within the 350ms preference window
+            if (!lanOk.get() && !lanDone.get()) {
+                val lanGraceRemaining = lanPreferenceWindowMs - (System.currentTimeMillis() - startMs)
+                if (lanGraceRemaining > 0L) {
+                    try {
+                        lanDoneLatch.await(lanGraceRemaining, TimeUnit.MILLISECONDS)
+                    } catch (_: Throwable) {}
+                }
+            }
+            if (isActivityDestroyed.get()) return@Thread
+
+            if (lanOk.get()) {
                 isRemoteServerOnline = true
                 activeServerBaseUrl = "http://192.168.1.154:3900"
                 runOnUiThread {
@@ -361,9 +414,7 @@ class MainActivity : ComponentActivity() {
                 }
                 return@Thread
             }
-            try { tWan.join(2250) } catch (_: Throwable) {}
-            if (isActivityDestroyed.get()) return@Thread
-            if (wanOk) {
+            if (wanOk.get()) {
                 isRemoteServerOnline = true
                 activeServerBaseUrl = "https://stormmultimedia.ru"
                 runOnUiThread {
@@ -375,7 +426,7 @@ class MainActivity : ComponentActivity() {
             }
             try { tDev.join(400) } catch (_: Throwable) {}
             if (isActivityDestroyed.get()) return@Thread
-            if (devOk) {
+            if (devOk.get()) {
                 isRemoteServerOnline = true
                 activeServerBaseUrl = "http://192.168.1.191:3900"
                 runOnUiThread {
@@ -434,17 +485,28 @@ class MainActivity : ComponentActivity() {
         settings.builtInZoomControls = false
         settings.displayZoomControls = false
         settings.setSupportZoom(false)
-        val pkgVersion = try {
-            packageManager.getPackageInfo(packageName, 0).versionName ?: "1.9.0"
+        val pkgInfo = try {
+            packageManager.getPackageInfo(packageName, 0)
         } catch (_: Throwable) {
-            "1.9.0"
+            null
         }
+        val pkgVersion = pkgInfo?.versionName ?: "1.9.2"
+        val versionCode = if (pkgInfo != null) {
+            try {
+                PackageInfoCompat.getLongVersionCode(pkgInfo)
+            } catch (_: Throwable) {
+                0L
+            }
+        } else {
+            0L
+        }
+        val cacheVersionKey = "$pkgVersion+$versionCode"
         settings.userAgentString = "${settings.userAgentString} StormMultimediaApp/$pkgVersion"
         try {
             val prefs = getSharedPreferences("storm_webview_prefs", MODE_PRIVATE)
-            if (prefs.getString("last_version", "") != pkgVersion) {
+            if (prefs.getString("last_version", "") != cacheVersionKey) {
                 webView.clearCache(true)
-                prefs.edit().putString("last_version", pkgVersion).apply()
+                prefs.edit().putString("last_version", cacheVersionKey).apply()
             }
         } catch (_: Throwable) {}
 
@@ -461,6 +523,7 @@ class MainActivity : ComponentActivity() {
         val bridge = StormAndroidBridge()
         webView.addJavascriptInterface(bridge, "StormAndroidBridge")
         webView.addJavascriptInterface(bridge, "StormNativeApp")
+        webView.addJavascriptInterface(bridge, "StormAndroid")
     }
 
     private fun corsHeaders(contentType: String = "application/json; charset=UTF-8", cacheControl: String = "no-cache"): Map<String, String> {
@@ -474,11 +537,19 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun createJsonResponse(jsonStr: String, statusCode: Int = 200): WebResourceResponse {
+        val reason = when (statusCode) {
+            200 -> "OK"
+            204 -> "No Content"
+            400 -> "Bad Request"
+            404 -> "Not Found"
+            503 -> "Service Unavailable"
+            else -> "OK"
+        }
         return WebResourceResponse(
             "application/json",
             "UTF-8",
             statusCode,
-            "OK",
+            reason,
             corsHeaders("application/json; charset=UTF-8"),
             ByteArrayInputStream(jsonStr.toByteArray(Charsets.UTF_8))
         )
@@ -1371,7 +1442,7 @@ class MainActivity : ComponentActivity() {
         val path = uri.path ?: "/api/"
 
         if (path == "/api/health" || path == "/api/player/health") {
-            return createJsonResponse("""{"status":"ok","native_android":true,"version":"1.9.0"}""")
+            return createJsonResponse("""{"status":"ok","native_android":true,"version":"1.9.2"}""")
         }
 
         if (path == "/api/media/image-proxy") {
@@ -1555,10 +1626,27 @@ class MainActivity : ComponentActivity() {
             ): WebResourceResponse? {
                 val url = request?.url ?: return super.shouldInterceptRequest(view, request)
                 val method = request.method ?: "GET"
+                val host = url.host?.lowercase()
+                val reqPath = url.path ?: "/"
                 if (!method.equals("GET", ignoreCase = true)) {
+                    if (!isRemoteServerOnline &&
+                        (host == "stormmultimedia.ru" || host == "www.stormmultimedia.ru" || isLanOrLoopbackHost(host)) &&
+                        reqPath.startsWith("/api/")
+                    ) {
+                        if (method.equals("OPTIONS", ignoreCase = true)) {
+                            return WebResourceResponse(
+                                "text/plain",
+                                "UTF-8",
+                                204,
+                                "No Content",
+                                corsHeaders("text/plain; charset=UTF-8"),
+                                ByteArrayInputStream(ByteArray(0))
+                            )
+                        }
+                        return createJsonResponse("""{"ok":false,"offline":true}""", 503)
+                    }
                     return super.shouldInterceptRequest(view, request)
                 }
-                val host = url.host?.lowercase()
 
                 if (!isRemoteServerOnline && (host == "stormmultimedia.ru" || host == "www.stormmultimedia.ru")) {
                     val path = url.path ?: "/"
@@ -2012,9 +2100,9 @@ class MainActivity : ComponentActivity() {
         @android.webkit.JavascriptInterface
         fun getAppVersion(): String {
             return try {
-                packageManager.getPackageInfo(packageName, 0).versionName ?: "1.9.0"
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "1.9.2"
             } catch (_: Throwable) {
-                "1.9.0"
+                "1.9.2"
             }
         }
 
@@ -2105,6 +2193,7 @@ class MainActivity : ComponentActivity() {
                 webView.setDownloadListener(null)
                 webView.removeJavascriptInterface("StormAndroidBridge")
                 webView.removeJavascriptInterface("StormNativeApp")
+                webView.removeJavascriptInterface("StormAndroid")
                 if (::rootLayout.isInitialized) {
                     rootLayout.removeView(webView)
                 }

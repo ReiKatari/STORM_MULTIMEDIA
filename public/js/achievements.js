@@ -3,7 +3,7 @@
    Гибридный движок: 100% поддержка Гостевого (локального) и Облачного режимов
    ========================================================================== */
 
-import { getUser } from './auth.js?v=1.9.1';
+import { getUser } from './auth.js?v=1.9.2';
 
 export const ACHIEVEMENTS_CATALOG = [
   // 1. Киномарафон (Фильмы и сериалы)
@@ -329,33 +329,33 @@ export function showAchievementToast(achievement) {
   toast.className = `achievement-toast achievement-unlock-toast rarity-${achievement.rarity || 'bronze'}`;
   toast.style.cssText = `
     pointer-events: auto !important;
-    background: linear-gradient(145deg, rgba(16, 14, 34, 0.985) 0%, rgba(8, 7, 18, 0.995) 100%) !important;
-    border: 2px solid ${borderColor} !important;
-    border-radius: 16px !important;
-    padding: 14px 18px !important;
+    background: var(--hyp-surf, var(--bg-secondary)) !important;
+    border: 1.5px solid ${borderColor} !important;
+    border-radius: 8px !important;
+    padding: 14px 16px !important;
     display: flex !important;
     align-items: center !important;
     gap: 14px !important;
     min-width: 310px !important;
     max-width: min(400px, calc(100vw - 32px)) !important;
-    color: #ffffff !important;
-    backdrop-filter: blur(24px) !important;
-    -webkit-backdrop-filter: blur(24px) !important;
-    box-shadow: 0 22px 50px rgba(0, 0, 0, 0.96), 0 0 32px ${borderColor}88, inset 0 1px 0 rgba(255, 255, 255, 0.22) !important;
+    color: var(--hyp-fg, var(--text-primary)) !important;
+    backdrop-filter: blur(16px) !important;
+    -webkit-backdrop-filter: blur(16px) !important;
+    box-shadow: var(--hyp-shadow, 0 18px 44px -16px rgba(0, 0, 0, 0.45)), 0 0 22px ${borderColor}44 !important;
     cursor: pointer !important;
     transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1) !important;
   `;
 
   toast.innerHTML = `
-    <div class="achievement-toast-icon" style="width:48px;height:48px;min-width:48px;border-radius:12px;background:rgba(255,255,255,0.09);border:1.5px solid ${borderColor};box-shadow:0 0 18px ${borderColor}66;display:flex;align-items:center;justify-content:center;font-size:26px;flex-shrink:0;">
+    <div class="achievement-toast-icon" style="width:48px;height:48px;min-width:48px;border-radius:6px;background:var(--hyp-surf-2, var(--bg-tertiary));border:1.5px solid ${borderColor};box-shadow:0 0 14px ${borderColor}44;display:flex;align-items:center;justify-content:center;font-size:26px;flex-shrink:0;">
       ${achievement.icon || '🏆'}
     </div>
     <div class="achievement-toast-body" style="display:flex;flex-direction:column;gap:3px;min-width:0;flex:1;">
-      <div class="achievement-toast-label" style="color:${borderColor};font-size:10.5px;font-weight:900;text-transform:uppercase;letter-spacing:0.9px;text-shadow:0 1px 6px rgba(0,0,0,0.9);">🏆 ${rarityLabel}</div>
-      <div class="achievement-toast-title" style="color:#ffffff;font-size:15px;font-weight:800;line-height:1.25;text-shadow:0 2px 6px rgba(0,0,0,0.9);">${achievement.title}</div>
-      <div class="achievement-toast-desc" style="color:#e2e8f0;font-size:12px;font-weight:600;line-height:1.35;text-shadow:0 1px 4px rgba(0,0,0,0.9);">${achievement.desc}</div>
+      <div class="achievement-toast-label" style="color:${borderColor};font-size:10.5px;font-weight:900;text-transform:uppercase;letter-spacing:0.9px;">🏆 ${rarityLabel}</div>
+      <div class="achievement-toast-title" style="color:var(--hyp-fg, var(--text-primary));font-size:15px;font-weight:800;line-height:1.25;">${achievement.title}</div>
+      <div class="achievement-toast-desc" style="color:var(--text-muted);font-size:12px;font-weight:600;line-height:1.35;">${achievement.desc}</div>
     </div>
-    <button type="button" class="ach-toast-close" style="background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.16);color:#cbd5e1;width:26px;height:26px;border-radius:8px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0;" title="Закрыть">✕</button>
+    <button type="button" class="ach-toast-close" style="background:var(--hyp-surf-2, var(--bg-tertiary));border:1px solid var(--hyp-border, var(--border-subtle));color:var(--hyp-fg, var(--text-primary));width:26px;height:26px;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:12px;flex-shrink:0;" title="Закрыть">✕</button>
   `;
 
   toast.onclick = (e) => {

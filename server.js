@@ -8,8 +8,76 @@ import fs from 'node:fs';
 import path from 'node:path';
 import * as nodeZlib from 'node:zlib';
 import * as nodeCrypto from 'node:crypto';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+
+const brotliCompressAsync = promisify(nodeZlib.brotliCompress);
+const gzipAsync = promisify(nodeZlib.gzip);
+
+class BoundedLruMap extends Map {
+  constructor(maxEntries = 1000, maxBytes = 0) {
+    super();
+    this._maxEntries = Math.max(1, Number(maxEntries) || 1000);
+    this._maxBytes = Math.max(0, Number(maxBytes) || 0);
+    this._bytes = 0;
+    this._sizes = new Map();
+  }
+
+  _estimateBytes(val) {
+    if (!this._maxBytes || val === null || val === undefined) return 0;
+    if (Buffer.isBuffer(val)) return val.length;
+    if (val && Buffer.isBuffer(val.buffer)) return val.buffer.length + 64;
+    if (typeof val === 'string') return val.length * 2;
+    return 256;
+  }
+
+  get(key) {
+    if (!super.has(key)) return undefined;
+    const val = super.get(key);
+    super.delete(key);
+    super.set(key, val);
+    return val;
+  }
+
+  set(key, value) {
+    if (super.has(key)) {
+      this.delete(key);
+    }
+    const sz = this._estimateBytes(value);
+    if (this._maxBytes > 0 && sz > this._maxBytes) {
+      return this;
+    }
+    super.set(key, value);
+    if (this._maxBytes > 0) {
+      this._sizes.set(key, sz);
+      this._bytes += sz;
+    }
+    while (
+      this.size > this._maxEntries ||
+      (this._maxBytes > 0 && this._bytes > this._maxBytes && this.size > 1)
+    ) {
+      const oldestKey = this.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.delete(oldestKey);
+    }
+    return this;
+  }
+
+  delete(key) {
+    if (this._maxBytes > 0 && this._sizes.has(key)) {
+      this._bytes = Math.max(0, this._bytes - (this._sizes.get(key) || 0));
+      this._sizes.delete(key);
+    }
+    return super.delete(key);
+  }
+
+  clear() {
+    this._bytes = 0;
+    this._sizes.clear();
+    return super.clear();
+  }
+}
 const IS_TEST_RUNTIME = Boolean(
   process.env.NODE_ENV === 'test' ||
   process.env.NODE_TEST_CONTEXT ||
@@ -90,7 +158,8 @@ import {
   getSavedAccountsByTokens,
   closeMariaDbPool
 } from './db.js';
-import { l1Cache } from './services/lru-cache.js';
+import * as dbModule from './db.js';
+import { l1Cache, StormLruCache } from './services/lru-cache.js';
 import { logger, requestTracingMiddleware } from './services/logger.js';
 import {
   startBalancerDaemons,
@@ -158,12 +227,13 @@ import {
 } from './services/anilibria-service.js';
 
 import {
-  getAvailablePlayers
+  getAvailablePlayers,
+  getKinoboxPlayers,
+  getPlayerPriorityRank
 } from './services/kinobox-service.js';
 
-import {
-  getAggregatedSchedule
-} from './services/schedule-service.js';
+import * as scheduleService from './services/schedule-service.js';
+const getAggregatedSchedule = (...args) => scheduleService.getAggregatedSchedule(...args);
 
 import {
   resolveFanFilmUrl
@@ -296,6 +366,17 @@ function registerRemoteSocket(sessionCode, ws, role = 'client') {
       if (c !== ws && c.readyState === 1) {
         c.send(connectedMsg);
       }
+    }
+  } else if (role === 'host') {
+    const hasActiveRemote = Array.from(clients).some(
+      c => c !== ws && c.readyState === 1 && c.__remoteRole === 'remote'
+    );
+    if (hasActiveRemote && ws.readyState === 1) {
+      ws.send(JSON.stringify({
+        type: 'remote_connected',
+        session: code,
+        timestamp: Date.now()
+      }));
     }
   }
 }
@@ -909,12 +990,13 @@ const STATIC_MIME_MAP = {
   '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon'
 };
-const memoryStaticAssetCache = new Map();
+const memoryStaticAssetCache = new BoundedLruMap(300, 64 * 1024 * 1024);
+const inflightStaticAssetBuilds = new Map();
 
-function getOrBuildStaticAssetEntry(fullPath, ext) {
+async function getOrBuildStaticAssetEntry(fullPath, ext) {
   let stat;
   try {
-    stat = fs.statSync(fullPath);
+    stat = await fs.promises.stat(fullPath);
   } catch {
     return null;
   }
@@ -925,49 +1007,72 @@ function getOrBuildStaticAssetEntry(fullPath, ext) {
     return cached;
   }
 
-  const raw = fs.readFileSync(fullPath);
-  const etag = `W/"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
-  const compressible = raw.length >= 256 && ext !== '.ico';
-  const br = compressible
-    ? nodeZlib.brotliCompressSync(raw, {
-        params: {
-          [nodeZlib.constants.BROTLI_PARAM_QUALITY]: 5,
-          [nodeZlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length
-        }
-      })
-    : null;
-  const gzip = compressible ? nodeZlib.gzipSync(raw, { level: 6 }) : null;
+  const inflightKey = `${fullPath}|${stat.mtimeMs}|${stat.size}`;
+  if (inflightStaticAssetBuilds.has(inflightKey)) {
+    return await inflightStaticAssetBuilds.get(inflightKey);
+  }
 
-  const entry = {
-    mtimeMs: stat.mtimeMs,
-    size: stat.size,
-    etag,
-    contentType: STATIC_MIME_MAP[ext] || 'application/octet-stream',
-    raw,
-    br,
-    gzip
-  };
-  memoryStaticAssetCache.set(fullPath, entry);
-  return entry;
+  const buildPromise = (async () => {
+    const raw = await fs.promises.readFile(fullPath);
+    const etag = `W/"${stat.size.toString(16)}-${Math.trunc(stat.mtimeMs).toString(16)}"`;
+    const compressible = raw.length >= 256 && ext !== '.ico';
+    let br = null;
+    let gzip = null;
+    if (compressible) {
+      [br, gzip] = await Promise.all([
+        brotliCompressAsync(raw, {
+          params: {
+            [nodeZlib.constants.BROTLI_PARAM_QUALITY]: 5,
+            [nodeZlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length
+          }
+        }).catch(() => null),
+        gzipAsync(raw, { level: 6 }).catch(() => null)
+      ]);
+    }
+
+    const entry = {
+      mtimeMs: stat.mtimeMs,
+      size: stat.size,
+      etag,
+      contentType: STATIC_MIME_MAP[ext] || 'application/octet-stream',
+      raw,
+      br,
+      gzip
+    };
+    memoryStaticAssetCache.set(fullPath, entry);
+    return entry;
+  })();
+
+  inflightStaticAssetBuilds.set(inflightKey, buildPromise);
+  try {
+    return await buildPromise;
+  } finally {
+    inflightStaticAssetBuilds.delete(inflightKey);
+  }
 }
 
-// Фоновый прогрев RAM-кэша статики сразу при старте сервера
-if (!IS_TEST_RUNTIME) setImmediate(() => {
+// Неблокирующий асинхронный фоновый прогрев RAM-кэша статики сразу при старте сервера
+if (!IS_TEST_RUNTIME) setImmediate(async () => {
   try {
     const warmDirs = [STATIC_PUBLIC_DIR, path.join(STATIC_PUBLIC_DIR, 'js'), path.join(STATIC_PUBLIC_DIR, 'styles'), path.join(STATIC_PUBLIC_DIR, 'assets')];
     for (const dir of warmDirs) {
-      if (!fs.existsSync(dir)) continue;
-      for (const name of fs.readdirSync(dir)) {
+      let names = [];
+      try {
+        names = await fs.promises.readdir(dir);
+      } catch {
+        continue;
+      }
+      for (const name of names) {
         const ext = path.extname(name).toLowerCase();
         if (STATIC_MIME_MAP[ext]) {
-          getOrBuildStaticAssetEntry(path.join(dir, name), ext);
+          await getOrBuildStaticAssetEntry(path.join(dir, name), ext).catch(() => {});
         }
       }
     }
   } catch (_) {}
 });
 
-app.use((req, res, next) => {
+app.use(async (req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return next();
   if (req.path.startsWith('/api/') || req.path.startsWith('/ws/')) return next();
 
@@ -986,7 +1091,12 @@ app.use((req, res, next) => {
     return next();
   }
 
-  const entry = getOrBuildStaticAssetEntry(fullPath, ext);
+  let entry = null;
+  try {
+    entry = await getOrBuildStaticAssetEntry(fullPath, ext);
+  } catch {
+    return next();
+  }
   if (!entry) return next();
 
   const isHtmlOrSw = ext === '.html' || decodedRel === '/sw.js';
@@ -1420,7 +1530,7 @@ function setSessionCookie(res, token, req = null, extraVaultTokens = []) {
 // ==========================================
 // ИНТЕЛЛЕКТУАЛЬНАЯ ЗАЩИТА ОТ БРУТФОРСА И СПАМА (RATE LIMITING)
 // ==========================================
-const rateLimitBuckets = new Map();
+const rateLimitBuckets = new BoundedLruMap(5000);
 
 function createRateLimiter(options = { maxRequests: 10, windowMs: 60000, message: 'Слишком много запросов. Пожалуйста, подождите.' }) {
   const prefix = options.prefix || 'rl';
@@ -1748,7 +1858,7 @@ app.get('/api/health', (req, res) => {
     status: 'ok',
     uptime: Math.floor(process.uptime()),
     timestamp: Date.now(),
-    version: '1.9.1',
+    version: '1.9.2',
     l1Cache: l1Cache.getStats(),
     database: {
       connected: isMariaDbActive()
@@ -2148,7 +2258,92 @@ app.use(createAdminRouter({ requireAdmin }));
 // ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ ОБЛОЖЕК И ПРОКСИ
 // ==========================================
 
-const imageBinaryCache = new Map();
+const imageBinaryCache = new BoundedLruMap(800, 64 * 1024 * 1024);
+
+async function isValidPosterImageBuffer(buffer, contentType = '') {
+  if (!buffer || buffer.length < 512) return false;
+  if (String(contentType || '').toLowerCase().includes('svg')) return true;
+  if (!sharp) return true;
+  try {
+    const img = sharp(buffer, { failOnError: false });
+    const [meta, stats] = await Promise.all([img.metadata(), img.stats()]);
+    const w = Number(meta?.width || 0);
+    const h = Number(meta?.height || 0);
+    if (w < 120 || h < 160) return false;
+    const rgbChannels = Array.isArray(stats?.channels) ? stats.channels.slice(0, 3) : [];
+    if (rgbChannels.length >= 3) {
+      const maxStdev = Math.max(...rgbChannels.map(ch => Number(ch?.stdev || 0)));
+      if (maxStdev < 11) {
+        return false;
+      }
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+async function trimImageDiskCache({ maxBytes = 500 * 1024 * 1024, maxFiles = 4000 } = {}) {
+  try {
+    const names = await fs.promises.readdir(IMAGE_CACHE_DIR);
+    if (!Array.isArray(names) || names.length === 0) return;
+    const entries = [];
+    let totalBytes = 0;
+    for (const name of names) {
+      const fullPath = path.join(IMAGE_CACHE_DIR, name);
+      try {
+        const st = await fs.promises.stat(fullPath);
+        if (!st.isFile()) continue;
+        totalBytes += st.size;
+        entries.push({ fullPath, size: st.size, mtimeMs: st.mtimeMs });
+      } catch (_) {}
+    }
+    if (entries.length <= maxFiles && totalBytes <= maxBytes) return;
+    entries.sort((a, b) => a.mtimeMs - b.mtimeMs);
+    let remainingFiles = entries.length;
+    for (const entry of entries) {
+      if (remainingFiles <= maxFiles && totalBytes <= maxBytes) break;
+      try {
+        await fs.promises.unlink(entry.fullPath);
+        totalBytes = Math.max(0, totalBytes - entry.size);
+        remainingFiles--;
+      } catch (_) {}
+    }
+  } catch (_) {}
+}
+
+function runPeriodicCacheMaintenance() {
+  trimImageDiskCache().catch(() => {});
+  try {
+    if (typeof dbModule.purgeExpiredCacheRows === 'function') {
+      dbModule.purgeExpiredCacheRows();
+    }
+  } catch (_) {}
+  try {
+    const now = Date.now();
+    if (dbModule.userLastActiveMap instanceof Map) {
+      for (const [uid, ts] of dbModule.userLastActiveMap.entries()) {
+        const numTs = typeof ts === 'number' ? ts : Number(ts?.timestamp || ts?.ts || 0);
+        if ((numTs && now - numTs > 24 * 60 * 60 * 1000) || dbModule.userLastActiveMap.size > 5000) {
+          dbModule.userLastActiveMap.delete(uid);
+        }
+      }
+    }
+    if (dbModule.livePlaybackTracker instanceof Map) {
+      for (const [uid, rec] of dbModule.livePlaybackTracker.entries()) {
+        const numTs = Number(rec?.updatedAt || rec?.timestamp || 0);
+        if ((numTs && now - numTs > 2 * 60 * 60 * 1000) || dbModule.livePlaybackTracker.size > 2000) {
+          dbModule.livePlaybackTracker.delete(uid);
+        }
+      }
+    }
+  } catch (_) {}
+}
+
+if (!IS_TEST_RUNTIME) {
+  setTimeout(() => runPeriodicCacheMaintenance(), 60 * 1000).unref();
+  setInterval(() => runPeriodicCacheMaintenance(), 30 * 60 * 1000).unref();
+}
 
 let faviconBuffer = null;
 try {
@@ -2333,7 +2528,12 @@ async function fetchImageBuffer(url, timeoutMs = 4500) {
     }
 
     if (buffer && buffer.length > 100 && (rawType.startsWith('image/') || rawType.includes('octet-stream'))) {
-      return { buffer, contentType: rawType.startsWith('image/') ? rawType : 'image/jpeg' };
+      const contentType = rawType.startsWith('image/') ? rawType : 'image/jpeg';
+      const validPoster = await isValidPosterImageBuffer(buffer, contentType);
+      if (!validPoster) {
+        throw new Error('Rejected placeholder or solid-color poster image');
+      }
+      return { buffer, contentType };
     }
     throw new Error('Empty or invalid image');
   };
@@ -2342,9 +2542,6 @@ async function fetchImageBuffer(url, timeoutMs = 4500) {
     try {
       const item = await Promise.any(candidateUrls.map(c => fetchSingleCandidate(c, Math.min(timeoutMs, 3400))));
       if (item) {
-        if (imageBinaryCache.size > 1000) {
-          Array.from(imageBinaryCache.keys()).slice(0, 150).forEach(k => imageBinaryCache.delete(k));
-        }
         imageBinaryCache.set(normalized, item);
         return item;
       }
@@ -2354,9 +2551,6 @@ async function fetchImageBuffer(url, timeoutMs = 4500) {
       try {
         const item = await fetchSingleCandidate(candidate, Math.min(timeoutMs, 3200));
         if (item) {
-          if (imageBinaryCache.size > 1000) {
-            Array.from(imageBinaryCache.keys()).slice(0, 150).forEach(k => imageBinaryCache.delete(k));
-          }
           imageBinaryCache.set(normalized, item);
           return item;
         }
@@ -2382,8 +2576,8 @@ async function fetchImageBuffer(url, timeoutMs = 4500) {
             const freshRes = await fetch(freshUrl, { headers, signal: AbortSignal.timeout(4500) });
             if (freshRes.ok) {
               let buffer = Buffer.from(await freshRes.arrayBuffer());
-              if (buffer.length > 100) {
-                let contentType = freshRes.headers.get('content-type') || 'image/jpeg';
+              let contentType = freshRes.headers.get('content-type') || 'image/jpeg';
+              if (buffer.length > 100 && await isValidPosterImageBuffer(buffer, contentType)) {
                 if (sharp) {
                   try {
                     buffer = await sharp(buffer).webp({ quality: 82, effort: 3 }).toBuffer();
@@ -2945,14 +3139,11 @@ app.get(['/api/media/image-proxy', '/api/proxy/image'], async (req, res) => {
       diskCacheFilePath = path.join(IMAGE_CACHE_DIR, `${diskHash}.${ext}`);
 
       const ifNoneMatch = req.headers['if-none-match'];
-      if (ifNoneMatch && (ifNoneMatch === `"${diskHash}"` || ifNoneMatch === diskHash)) {
-        if (hotImageBufferCache.has(diskHash) || (diskCacheFilePath && fs.existsSync(diskCacheFilePath))) {
-          return res.status(304).end();
-        }
-      }
-
       const hot = getHotImage(diskHash);
       if (hot) {
+        if (ifNoneMatch && (ifNoneMatch === `"${diskHash}"` || ifNoneMatch === diskHash)) {
+          return res.status(304).end();
+        }
         res.setHeader('Content-Type', hot.contentType);
         res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400, immutable');
         res.setHeader('ETag', `"${diskHash}"`);
@@ -2964,48 +3155,60 @@ app.get(['/api/media/image-proxy', '/api/proxy/image'], async (req, res) => {
         try {
           const fileBuf = await fs.promises.readFile(diskCacheFilePath);
           const cType = extMimeMap[ext] || `image/${ext}`;
-          setHotImage(diskHash, fileBuf, cType);
-          res.setHeader('Content-Type', cType);
-          res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400, immutable');
-          res.setHeader('ETag', `"${diskHash}"`);
-          res.setHeader('X-Storm-Image-Cache', 'HIT-DISK');
-          return res.send(fileBuf);
+          const validCached = await isValidPosterImageBuffer(fileBuf, cType);
+          if (!validCached) {
+            fs.promises.unlink(diskCacheFilePath).catch(() => {});
+          } else {
+            setHotImage(diskHash, fileBuf, cType);
+            if (ifNoneMatch && (ifNoneMatch === `"${diskHash}"` || ifNoneMatch === diskHash)) {
+              return res.status(304).end();
+            }
+            res.setHeader('Content-Type', cType);
+            res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400, immutable');
+            res.setHeader('ETag', `"${diskHash}"`);
+            res.setHeader('X-Storm-Image-Cache', 'HIT-DISK');
+            return res.send(fileBuf);
+          }
         } catch (_) {}
       }
     }
 
     // 1. Если передана прямая ссылка (включая static.anixart.tv / tmdb / kinopoisk / shikimori):
-    // Сервер загружает бинарный буфер, оптимизирует через Sharp (WebP/AVIF) и отдаёт браузеру напрямую
+    // Сервер загружает бинарный буфер, валидирует от заглушек/одноцветных плиток, оптимизирует через Sharp и отдаёт браузеру
     if (normalizedUrl && !isPlaceholderImage(normalizedUrl) && isSafeExternalHttpUrl(normalizedUrl)) {
       const img = await fetchImageBuffer(normalizedUrl, 5000);
-      if (img) {
+      if (img && await isValidPosterImageBuffer(img.buffer, img.contentType)) {
         const optimized = await transformImageWithSharp(img, req);
-        setHotImage(diskHash, optimized.buffer, optimized.contentType);
-        res.set('Content-Type', optimized.contentType);
-        res.set('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400, immutable');
-        if (diskHash) res.set('ETag', `"${diskHash}"`);
-        res.set('X-Storm-Image-Cache', 'MISS');
-        if (optimized.buffer && diskCacheFilePath) {
-          fs.promises.writeFile(diskCacheFilePath, optimized.buffer).catch(() => {});
+        if (optimized?.buffer && await isValidPosterImageBuffer(optimized.buffer, optimized.contentType)) {
+          setHotImage(diskHash, optimized.buffer, optimized.contentType);
+          res.set('Content-Type', optimized.contentType);
+          res.set('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400, immutable');
+          if (diskHash) res.set('ETag', `"${diskHash}"`);
+          res.set('X-Storm-Image-Cache', 'MISS');
+          if (diskCacheFilePath) {
+            fs.promises.writeFile(diskCacheFilePath, optimized.buffer).catch(() => {});
+          }
+          return res.send(optimized.buffer);
         }
-        return res.send(optimized.buffer);
       }
     }
 
-    // 2. Если по переданной ссылке получить обложку не удалось - подключаем многоуровневый интеллектуальный каскад
+    // 2. Если по переданной ссылке получить обложку не удалось или она оказалась одноцветной заглушкой - подключаем интеллектуальный каскад
     if (title || orig) {
       const resolvedImg = await resolveUniversalMediaPosterBuffer(title, orig);
-      if (resolvedImg) {
+      if (resolvedImg && await isValidPosterImageBuffer(resolvedImg.buffer, resolvedImg.contentType)) {
         const optimized = await transformImageWithSharp(resolvedImg, req);
-        setHotImage(diskHash, optimized.buffer, optimized.contentType);
-        res.set('Content-Type', optimized.contentType);
-        res.set('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400, immutable');
-        if (diskHash) res.set('ETag', `"${diskHash}"`);
-        res.set('X-Storm-Image-Cache', 'MISS');
-        if (optimized.buffer && diskCacheFilePath) {
-          fs.promises.writeFile(diskCacheFilePath, optimized.buffer).catch(() => {});
+        if (optimized?.buffer && await isValidPosterImageBuffer(optimized.buffer, optimized.contentType)) {
+          setHotImage(diskHash, optimized.buffer, optimized.contentType);
+          res.set('Content-Type', optimized.contentType);
+          res.set('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400, immutable');
+          if (diskHash) res.set('ETag', `"${diskHash}"`);
+          res.set('X-Storm-Image-Cache', 'MISS');
+          if (diskCacheFilePath) {
+            fs.promises.writeFile(diskCacheFilePath, optimized.buffer).catch(() => {});
+          }
+          return res.send(optimized.buffer);
         }
-        return res.send(optimized.buffer);
       }
     }
 
@@ -3143,8 +3346,8 @@ function isAnimeMediaItem(item) {
 
 const memoryCatalogCache = new Map();
 const MAX_CATALOG_CACHE_ENTRIES = 200;
-const catalogLookupByNormTitle = new Map();
-const catalogLookupById = new Map();
+const catalogLookupByNormTitle = new BoundedLruMap(5000);
+const catalogLookupById = new BoundedLruMap(5000);
 
 function setMemoryCatalogEntry(key, value) {
   if (!key || !value) return;
@@ -3185,41 +3388,24 @@ function normalizeStreamProbeKey(title = '', originalTitle = '', year = '', isSe
   return `probe_v2_${isSeries ? 'tv' : 'mv'}_${base}_${year || '0'}`;
 }
 
-function recordNegativeStreamAvailability({ title = '', original_title = '', year = '', is_series = false } = {}) {
+function recordNegativeStreamAvailability({ title = '', original_title = '', year = '', is_series = false, release_date = '', status = '', upcoming = false } = {}) {
   try {
     if (!title && !original_title) return;
+    const genuinelyUnreleased = isGenuinelyUnreleasedRequest({
+      title,
+      original_title,
+      year,
+      upcoming,
+      is_series,
+      release_date,
+      status
+    });
+    if (!genuinelyUnreleased) {
+      // Никогда не помечаем уже вышедшие релизы как «Ожидается» в кэше каталога из-за сбоя одного балансера
+      return;
+    }
     const key = normalizeStreamProbeKey(title, original_title, year, is_series);
-    setCache('stream_probe', key, { hasStream: false, checkedAt: Date.now() }, 7200); // 2 часа TTL
-
-    const normMatch = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, '').trim();
-    const tTarget = normMatch(title);
-    const oTarget = normMatch(original_title);
-
-    const patchItemList = (list) => {
-      if (!Array.isArray(list)) return;
-      for (const it of list) {
-        if (!it) continue;
-        const itT = normMatch(it.title);
-        const itO = normMatch(it.original_title);
-        const sameTitle = (tTarget && itT && itT === tTarget) || (oTarget && itO && itO === oTarget);
-        const sameYear = !year || !it.year || String(it.year) === String(year);
-        if (sameTitle && sameYear && !it.lift_id && !it.fanfilm_4k_url) {
-          it.stream_verified = false;
-          it.is_upcoming = true;
-          it.is4K = false;
-          it.quality = 'Ожидается';
-        }
-      }
-    };
-
-    for (const entry of memoryCatalogCache.values()) {
-      if (entry && Array.isArray(entry.items)) patchItemList(entry.items);
-    }
-    if (typeof memorySearchCache !== 'undefined') {
-      for (const entry of memorySearchCache.values()) {
-        if (entry && Array.isArray(entry.items)) patchItemList(entry.items);
-      }
-    }
+    setCache('stream_probe', key, { hasStream: false, checkedAt: Date.now() }, 7200);
   } catch (_) {}
 }
 
@@ -3388,9 +3574,14 @@ async function verifyItemsDigitalStreamAvailability(items, { concurrency = 6 } =
           }
         } else {
           it.stream_verified = false;
-          it.is_upcoming = true;
-          it.is4K = false;
-          it.quality = 'Ожидается';
+          const genuinelyUpcoming = isMediaUpcomingOrUnreleased(it);
+          it.is_upcoming = genuinelyUpcoming;
+          if (genuinelyUpcoming) {
+            it.is4K = false;
+            it.quality = 'Ожидается';
+          } else if (!it.quality || /ожидается|скоро|анонс/i.test(String(it.quality))) {
+            it.quality = it.is4K ? '4K Ultra HD' : '1080p FHD';
+          }
         }
       } catch (_) {}
     }
@@ -3798,11 +3989,33 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
       if (!item || !item.title) continue;
       const isAnimeOrSer = item.media_type === 'anime-series' || item.media_type === 'series' || item.media_type === 'cartoon-series';
       const baseKey = normCatalogKey(item.title, isAnimeOrSer) || normCatalogKey(item.original_title, isAnimeOrSer) || `id_${item.id}`;
-      const k = (!isAnimeOrSer && item.year) ? `${baseKey}_movie_${item.year}` : baseKey;
+      const origKey = normCatalogKey(item.original_title, isAnimeOrSer);
+      const itemYrNum = parseInt(item.year, 10) || 0;
+
+      let k = (!isAnimeOrSer && item.year) ? `${baseKey}_movie_${item.year}` : baseKey;
+      for (const [existingKey, ex] of catalogDedupMap.entries()) {
+        const exIsSeries = ex.media_type === 'anime-series' || ex.media_type === 'series' || ex.media_type === 'cartoon-series';
+        const exBaseKey = normCatalogKey(ex.title, exIsSeries) || normCatalogKey(ex.original_title, exIsSeries);
+        const exOrigKey = normCatalogKey(ex.original_title, exIsSeries);
+        const exYrNum = parseInt(ex.year, 10) || 0;
+        const yearDiffOk = isAnimeOrSer || exIsSeries || !exYrNum || !itemYrNum || Math.abs(exYrNum - itemYrNum) <= 1;
+        const sameId = Boolean(
+          (ex.tmdb_id && item.tmdb_id && String(ex.tmdb_id) === String(item.tmdb_id)) ||
+          (ex.kp_id && item.kp_id && String(ex.kp_id) === String(item.kp_id)) ||
+          (ex.lift_id && item.lift_id && String(ex.lift_id) === String(item.lift_id))
+        );
+        const sameTitle = Boolean(baseKey && exBaseKey && baseKey === exBaseKey);
+        const sameOrig = Boolean(origKey && exOrigKey && origKey.length >= 4 && origKey === exOrigKey);
+        if (sameId || ((sameTitle || sameOrig) && yearDiffOk)) {
+          k = existingKey;
+          break;
+        }
+      }
+
       const raw4k = item.fanfilm_4k_url || (item.source === 'fanfilm4k' ? (item.link || item.url) : '') || resolveFanFilmUrl(item.title, item.year) || '';
       const resolved4k = (raw4k && !String(raw4k).includes('do=search')) ? raw4k : '';
       const itemHasStream = Boolean(resolved4k || item.lift_id || ['lift', 'fanfilm4k', 'anilibria'].includes(item.source) || item.stream_verified === true);
-      const isItemUpcoming = !itemHasStream && Boolean(item.is_upcoming || isMediaUpcomingOrUnreleased(item));
+      const isItemUpcoming = !itemHasStream && isMediaUpcomingOrUnreleased(item);
       if (!catalogDedupMap.has(k)) {
         catalogDedupMap.set(k, {
           ...item,
@@ -3822,6 +4035,8 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
         const merged = preferNew ? { ...prev, ...item } : { ...item, ...prev };
         merged.fanfilm_4k_url = combined4k;
         merged.lift_id = combinedLift;
+        merged.tmdb_id = prev.tmdb_id || item.tmdb_id || undefined;
+        merged.kp_id = prev.kp_id || item.kp_id || undefined;
         merged.rating_kp = prev.rating_kp || item.rating_kp;
         merged.rating_imdb = prev.rating_imdb || item.rating_imdb;
         merged.countries = (prev.countries && prev.countries.length > 0) ? prev.countries : item.countries;
@@ -3834,7 +4049,7 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
         if (mergedHasStream) {
           merged.stream_verified = true;
         }
-        const isMergedUpcoming = !mergedHasStream && Boolean(prev.is_upcoming || item.is_upcoming || isMediaUpcomingOrUnreleased(merged));
+        const isMergedUpcoming = !mergedHasStream && isMediaUpcomingOrUnreleased(merged);
         const has4K = !isMergedUpcoming && Boolean(prev.is4K || item.is4K || combined4k);
         merged.is_upcoming = isMergedUpcoming;
         merged.is4K = has4K;
@@ -4058,29 +4273,25 @@ if (!IS_TEST_RUNTIME) setTimeout(async () => {
   }
 }, 500);
 
-// Фоновый прогрев расписания релизов (LostFilm, AniLibria, Shikimori, TMDB, TVMaze)
-if (!IS_TEST_RUNTIME) setTimeout(async () => {
-  try {
-    console.log('[Schedule Warmup] Запуск фонового прогрева расписания релизов...');
-    await Promise.allSettled([
-      getAggregatedSchedule('current'),
-      getAggregatedSchedule('next')
-    ]);
-    console.log('[Schedule Warmup] Расписание текущей и следующей недели успешно прогрето в кэш');
-  } catch (err) {
-    console.warn('[Schedule Warmup] Ошибка фонового прогрева:', err.message);
+// Фоновый планировщик SWR-расписания релизов (LostFilm, AniLibria, Shikimori, TMDB, TVMaze, AniXart)
+if (!IS_TEST_RUNTIME) {
+  if (typeof scheduleService.startScheduleBackgroundScheduler === 'function') {
+    scheduleService.startScheduleBackgroundScheduler();
+  } else {
+    setTimeout(async () => {
+      try {
+        console.log('[Schedule Warmup] Запуск фонового прогрева расписания релизов...');
+        await Promise.allSettled([
+          getAggregatedSchedule('current'),
+          getAggregatedSchedule('next')
+        ]);
+        console.log('[Schedule Warmup] Расписание текущей и следующей недели успешно прогрето в кэш');
+      } catch (err) {
+        console.warn('[Schedule Warmup] Ошибка фонового прогрева:', err.message);
+      }
+    }, 800).unref();
   }
-}, 800);
-
-// Периодическое фоновое обновление расписания серий раз в 30 минут
-if (!IS_TEST_RUNTIME) setInterval(async () => {
-  try {
-    await Promise.allSettled([
-      getAggregatedSchedule('current'),
-      getAggregatedSchedule('next')
-    ]);
-  } catch (_) {}
-}, 30 * 60 * 1000).unref();
+}
 
 // Кэш подборок Lift на стороне сервера с поддержкой stale-while-revalidate (<5 мс отдача)
 let cachedServerLiftHomeRails = null;
@@ -4091,42 +4302,61 @@ async function refreshLiftHomeRailsServer(limit = 16) {
   try {
     const rawRails = await getLiftHomeRails(limit);
     if (!rawRails) return cachedServerLiftHomeRails;
-    // Кросс-слияние с memoryCatalogCache, чтобы фильмы вроде «Одиссея» (82459 и lift_87624) имели и lift_id, и fanfilm_4k_url
-    const mergeItemWithCatalog = (it) => {
-      if (!it) return it;
-      const tNorm = String(it.title || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, '').trim();
-      const yr = String(it.year || '').trim();
-      for (const entry of memoryCatalogCache.values()) {
-        if (entry && Array.isArray(entry.items)) {
-          const match = entry.items.find(catIt => {
-            if (!catIt) return false;
-            const cNorm = String(catIt.title || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, '').trim();
-            const cYr = String(catIt.year || '').trim();
-            return (tNorm && cNorm && tNorm === cNorm && (!yr || !cYr || yr === cYr));
-          });
-          if (match) {
-            it.fanfilm_4k_url = match.fanfilm_4k_url || (match.source === 'fanfilm4k' ? (match.link || match.url) : it.fanfilm_4k_url);
-            if (it.fanfilm_4k_url) {
-              it.is4K = true;
-              it.is_4k = true;
-              it.quality = '4K Ultra HD';
+
+    const normalizeAndMergeRail = (railList, railCategoryHint) => {
+      if (!Array.isArray(railList)) return [];
+      return railList
+        .filter(it => it && !isTrailerMedia(it))
+        .map(rawIt => {
+          const it = { ...rawIt };
+          const preType = resolveCanonicalMediaType(it.title, it.link || it.url || '', railCategoryHint, it.genres || '', it);
+          const isSeriesRail = preType === 'series' || preType === 'anime-series' || preType === 'cartoon-series';
+          const detectedSeason = isSeriesRail ? (it.detected_season || extractSeasonNumberFromTitle(it.raw_release_title || it.title || '', true, it.original_title || '')) : 1;
+          it.title = isSeriesRail ? (normalizeAnimeFranchiseTitle(it.title, true) || it.title) : it.title;
+          it.original_title = isSeriesRail ? (normalizeAnimeFranchiseTitle(it.original_title || '', true) || it.original_title || '') : (it.original_title || '');
+          it.detected_season = detectedSeason;
+          it.year = resolveCanonicalYear(it.title, it.link || it.url || '', it.poster || '', it.release_date || it.premiere || '', it.year || '') || it.year || '';
+          it.genres = resolveCanonicalGenres(it.title, railCategoryHint, it.description || '', it.genres);
+          it.media_type = resolveCanonicalMediaType(it.title, it.link || it.url || '', railCategoryHint, it.genres, it);
+          it.is_series = ['series', 'anime-series', 'cartoon-series'].includes(it.media_type);
+
+          const tNorm = String(it.title || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, '').trim();
+          const yrNum = parseInt(it.year, 10) || 0;
+          for (const entry of memoryCatalogCache.values()) {
+            if (entry && Array.isArray(entry.items)) {
+              const match = entry.items.find(catIt => {
+                if (!catIt) return false;
+                const cNorm = String(catIt.title || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, '').trim();
+                const cYrNum = parseInt(catIt.year, 10) || 0;
+                return (tNorm && cNorm && tNorm === cNorm && (!yrNum || !cYrNum || Math.abs(yrNum - cYrNum) <= 1));
+              });
+              if (match) {
+                const candidateFf = match.fanfilm_4k_url || (match.source === 'fanfilm4k' ? (match.link || match.url) : it.fanfilm_4k_url);
+                if (candidateFf && !String(candidateFf).includes('do=search')) {
+                  it.fanfilm_4k_url = candidateFf;
+                  it.is4K = true;
+                  it.is_4k = true;
+                  it.quality = '4K Ultra HD';
+                }
+                if (match.id && String(match.id) !== String(it.id)) {
+                  it._mergedIds = [String(it.id), String(match.id)];
+                }
+                break;
+              }
             }
-            if (match.id && String(match.id) !== String(it.id)) {
-              it._mergedIds = [String(it.id), String(match.id)];
-            }
-            break;
           }
-        }
-      }
-      return it;
+          return it;
+        });
     };
 
-    if (rawRails.foreignFilms) rawRails.foreignFilms.forEach(mergeItemWithCatalog);
-    if (rawRails.foreignSeries) rawRails.foreignSeries.forEach(mergeItemWithCatalog);
-    if (rawRails.ruFilms) rawRails.ruFilms.forEach(mergeItemWithCatalog);
-    if (rawRails.ruSeries) rawRails.ruSeries.forEach(mergeItemWithCatalog);
+    const normalizedRails = {
+      foreignFilms: normalizeAndMergeRail(rawRails.foreignFilms, 'movies'),
+      foreignSeries: normalizeAndMergeRail(rawRails.foreignSeries, 'series'),
+      ruFilms: normalizeAndMergeRail(rawRails.ruFilms, 'movies'),
+      ruSeries: normalizeAndMergeRail(rawRails.ruSeries, 'series')
+    };
 
-    cachedServerLiftHomeRails = rawRails;
+    cachedServerLiftHomeRails = normalizedRails;
     lastLiftHomeRailsFetchTs = Date.now();
     return cachedServerLiftHomeRails;
   } catch (e) {
@@ -4309,17 +4539,126 @@ app.get('/api/media/catalog', async (req, res) => {
 });
 
 // ==========================================
-// КАЛЕНДАРЬ РЕЛИЗОВ И РАСПИСАНИЕ СЕРИЙ (RELEASE CALENDAR & SCHEDULE API)
-// Интеграция с Shikimori, AniLibria, TMDB Upcoming и новинками
+// КАЛЕНДАРЬ РЕЛИЗОВ И РАСПИСАНИЕ СЕРИЙ (RELEASE CALENDAR & SCHEDULE API + SWR + SSE)
+// Интеграция с LostFilm, AniLibria, Shikimori, TMDB, TVMaze и AniXart
 // ==========================================
 app.get('/api/media/schedule', async (req, res) => {
   try {
     const week = req.query.week === 'next' ? 'next' : 'current';
-    const schedule = await getAggregatedSchedule(week);
-    res.json(schedule);
+    const nonBlocking = req.query.instant === '1' || req.query.instant === 'true';
+    const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+
+    const data = await getAggregatedSchedule(week, { nonBlocking });
+    const etag = `"sched-${week}-rev${data?.revision || 0}"`;
+
+    if (forceRefresh && typeof scheduleService.triggerIncrementalScheduleRefresh === 'function') {
+      scheduleService.triggerIncrementalScheduleRefresh(week, { force: true }).catch(() => {});
+    }
+
+    res.setHeader('ETag', etag);
+    res.setHeader('Cache-Control', 'no-cache');
+    if (req.headers['if-none-match'] === etag && !forceRefresh) {
+      return res.status(304).end();
+    }
+    res.json(data);
   } catch (err) {
     console.error('[API Schedule] Ошибка получения расписания:', err.message);
     res.status(500).json({ error: 'Ошибка получения расписания', message: err.message, items: [] });
+  }
+});
+
+app.get('/api/media/schedule/stream', async (req, res) => {
+  const week = req.query.week === 'next' ? 'next' : 'current';
+  const sinceRev = parseInt(req.query.since_rev, 10) || 0;
+  const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+
+  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no');
+  res.flushHeaders?.();
+
+  const sendEvent = (eventName, payload) => {
+    if (res.writableEnded || res.destroyed) return;
+    try {
+      res.write(`event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`);
+    } catch (_) {}
+  };
+
+  let closed = false;
+  let unsubscribe = null;
+  const heartbeat = setInterval(() => {
+    if (closed || res.writableEnded || res.destroyed) return;
+    try {
+      res.write(': ping\n\n');
+    } catch (_) {}
+  }, 15000);
+  heartbeat.unref?.();
+
+  const cleanup = () => {
+    if (closed) return;
+    closed = true;
+    clearInterval(heartbeat);
+    if (typeof unsubscribe === 'function') {
+      try { unsubscribe(); } catch (_) {}
+      unsubscribe = null;
+    }
+  };
+  req.on('close', cleanup);
+  req.on('error', cleanup);
+
+  try {
+    let snapshot = null;
+    if (typeof scheduleService.getScheduleSnapshot === 'function') {
+      snapshot = scheduleService.getScheduleSnapshot(week);
+    } else {
+      snapshot = await getAggregatedSchedule(week, { nonBlocking: true }).catch(() => null);
+    }
+
+    const snapRev = Number(snapshot?.revision || 0);
+    if (snapshot && (sinceRev === 0 || snapRev > sinceRev)) {
+      sendEvent('snapshot', snapshot);
+    }
+
+    if (typeof scheduleService.subscribeScheduleUpdates === 'function') {
+      unsubscribe = scheduleService.subscribeScheduleUpdates(week, (evt) => {
+        if (closed || !evt) return;
+        const evtType = evt.type === 'sync_complete' ? 'sync_complete' : (evt.type === 'snapshot' ? 'snapshot' : 'source_batch');
+        sendEvent(evtType, evt);
+      });
+    }
+
+    const needsRefresh = Boolean(
+      forceRefresh ||
+      !snapshot ||
+      snapshot.isStale ||
+      snapshot.stale ||
+      !Array.isArray(snapshot.items) ||
+      snapshot.items.length === 0
+    );
+
+    if (needsRefresh) {
+      if (typeof scheduleService.triggerIncrementalScheduleRefresh === 'function') {
+        scheduleService.triggerIncrementalScheduleRefresh(week, { force: forceRefresh }).catch(() => {});
+      } else {
+        getAggregatedSchedule(week)
+          .then((fresh) => {
+            if (!closed && fresh) {
+              sendEvent('snapshot', fresh);
+              sendEvent('sync_complete', {
+                type: 'sync_complete',
+                week,
+                revision: Number(fresh.revision || 1),
+                total: Array.isArray(fresh.items) ? fresh.items.length : 0,
+                syncedAt: Date.now()
+              });
+            }
+          })
+          .catch(() => {});
+      }
+    }
+  } catch (err) {
+    sendEvent('sync_complete', { type: 'sync_complete', week, error: err.message, syncedAt: Date.now() });
   }
 });
 
@@ -4832,7 +5171,7 @@ async function executeUnifiedSearch(query, source = 'all') {
     }
 
     it.players = unifiedPlayers;
-    const isUpSearch = Boolean(it.stream_verified === false || (!it.stream_verified && (it.is_upcoming || isMediaUpcomingOrUnreleased(it))));
+    const isUpSearch = Boolean(!it.stream_verified && isMediaUpcomingOrUnreleased(it));
     it.is_upcoming = isUpSearch;
     it.is4K = isUpSearch ? false : (it.source === 'anilibria' ? false : true);
     it.quality = isUpSearch ? 'Ожидается' : (it.source === 'anilibria' ? '1080p FHD' : '4K Ultra HD');
@@ -5461,7 +5800,8 @@ app.get('/api/play/options/:id/', async (req, res) => {
     const r = await fetch(ruUrl, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-      }
+      },
+      signal: AbortSignal.timeout(5000)
     });
     const data = await r.json();
     res.json(data);
@@ -5470,7 +5810,7 @@ app.get('/api/play/options/:id/', async (req, res) => {
   }
 });
 
-const itemDetailsCache = new Map();
+const itemDetailsCache = new BoundedLruMap(250);
 
 app.get('/api/media/item', async (req, res) => {
   try {
@@ -6369,13 +6709,25 @@ app.get('/api/media/item', async (req, res) => {
       return false;
     };
 
-    // Гарантируем многоканальные рейтинги для всех релизов
-    const baseRating = parseFloat(mediaDetails.rating || mediaDetails.rating_kp || mediaDetails.rating_tmdb) || 7.8;
-    mediaDetails.rating_kp = mediaDetails.rating_kp || baseRating.toFixed(1);
-    mediaDetails.rating_imdb = mediaDetails.rating_imdb || Math.max(1.0, (baseRating - 0.1)).toFixed(1);
-    mediaDetails.rating_tmdb = mediaDetails.rating_tmdb || baseRating.toFixed(1);
-    mediaDetails.rating_rotten = mediaDetails.rating_rotten || Math.min(99, Math.round(baseRating * 10.6));
-    mediaDetails.rating_metacritic = mediaDetails.rating_metacritic || Math.min(98, Math.round(baseRating * 10.1));
+    // Сохраняем только подлинные рейтинги платформ без синтетической генерации (P1-110)
+    const cleanPlatformRating = (val) => {
+      const n = parseFloat(val);
+      return Number.isFinite(n) && n > 0 ? Number(n.toFixed(1)) : 0;
+    };
+    const realKp = cleanPlatformRating(mediaDetails.rating_kp);
+    const realImdb = cleanPlatformRating(mediaDetails.rating_imdb);
+    const realTmdb = cleanPlatformRating(mediaDetails.rating_tmdb);
+    if (realKp > 0) mediaDetails.rating_kp = realKp; else delete mediaDetails.rating_kp;
+    if (realImdb > 0) mediaDetails.rating_imdb = realImdb; else delete mediaDetails.rating_imdb;
+    if (realTmdb > 0) mediaDetails.rating_tmdb = realTmdb; else delete mediaDetails.rating_tmdb;
+    const realRotten = parseInt(mediaDetails.rating_rotten, 10);
+    if (Number.isFinite(realRotten) && realRotten > 0) mediaDetails.rating_rotten = realRotten; else delete mediaDetails.rating_rotten;
+    const realMeta = parseInt(mediaDetails.rating_metacritic, 10);
+    if (Number.isFinite(realMeta) && realMeta > 0) mediaDetails.rating_metacritic = realMeta; else delete mediaDetails.rating_metacritic;
+    const bestRealRating = cleanPlatformRating(mediaDetails.rating) || realKp || realImdb || realTmdb || 0;
+    if (bestRealRating > 0) {
+      mediaDetails.rating = bestRealRating;
+    }
 
     // Автоматический поиск и привязка FanFilm 4K и HD потоков при их отсутствии
     let fanfilmStreamUrl = mediaDetails.players?.find(p => p.id === 'fanfilm4k_uhd' || p.id === 'fanfilm_4k')?.url || mediaDetails.fanfilm_4k_url;
@@ -6561,12 +6913,15 @@ app.get('/api/media/item', async (req, res) => {
       } catch (_) {}
     }
 
-    // Собираем расширенный список плееров (Lift Ad-Free 4K, FanFilm 4K, HD, Kodik, RHS, LostFilm, Kinobox, Vidsrc, VK, RuTube)
+    // Собираем расширенный список плееров с умным приоритетом по типу контента (P0-107)
     mediaDetails.media_type = resolveCanonicalMediaType(mediaDetails.title, mediaDetails.fanfilm_4k_url || mediaDetails.link || '', mediaDetails.category || req.query.media_type || '', mediaDetails.genres, mediaDetails);
     const kinoboxPlayers = getAvailablePlayers({
+      id: mediaDetails.id || id,
       kp_id: mediaDetails.kp_id,
       imdb_id: mediaDetails.imdb_id,
       lift_id: mediaDetails.lift_id,
+      anixart_id: mediaDetails.anixart_id || (mediaDetails.source === 'anixart' ? mediaDetails.id : ''),
+      shikimori_id: mediaDetails.shikimori_id || (mediaDetails.source === 'shikimori' ? mediaDetails.id : ''),
       title: mediaDetails.title,
       original_title: mediaDetails.original_title,
       year: mediaDetails.year,
@@ -6602,8 +6957,16 @@ app.get('/api/media/item', async (req, res) => {
       }
     });
 
-    // 100% исключение любых промо-трейлеров и тизеров из списка плееров
-    allPlayers = allPlayers.filter(p => p && !p.is_trailer && p.id !== 'official_trailer' && p.id !== 'official_trailer_fallback' && !/трейлер|тизер|trailer|teaser/i.test(p.name || '') && !/трейлер|тизер|trailer|teaser/i.test(p.badge || ''));
+    // 100% исключение любых промо-трейлеров, тизеров и сырых do=search ссылок FanFilm4K из списка плееров
+    allPlayers = allPlayers.filter(p =>
+      p &&
+      !p.is_trailer &&
+      p.id !== 'official_trailer' &&
+      p.id !== 'official_trailer_fallback' &&
+      !((p.id === 'fanfilm4k_uhd' || p.id === 'fanfilm_4k') && String(p.url || '').includes('do=search')) &&
+      !/трейлер|тизер|trailer|teaser/i.test(p.name || '') &&
+      !/трейлер|тизер|trailer|teaser/i.test(p.badge || '')
+    );
     const isWorkingStream = p => p && p.status === 'working' && !p.status_label?.includes('Недоступен') && p.url && !p.is_trailer && p.id !== 'webtorrent';
     let hasVerifiedOnlineStream = Boolean(
       (mediaDetails.fanfilm_4k_url && !String(mediaDetails.fanfilm_4k_url).includes('do=search')) ||
@@ -6614,7 +6977,7 @@ app.get('/api/media/item', async (req, res) => {
       ['lift', 'fanfilm4k', 'anilibria'].includes(mediaDetails.source) ||
       (Array.isArray(mediaDetails.episodes) && mediaDetails.episodes.some(ep => ep && (ep.hls_1080 || ep.hls_720 || ep.embed_url)))
     );
-    if (!hasVerifiedOnlineStream && !isKnownUnreleased && !mediaDetails.is_upcoming && mediaDetails.status !== 'Анонс') {
+    if (!hasVerifiedOnlineStream && !isKnownUnreleased && !isMediaUpcomingOrUnreleased(mediaDetails)) {
       const detailProbe = await probeSingleItemDigitalStream(mediaDetails);
       if (detailProbe && detailProbe.hasStream) {
         hasVerifiedOnlineStream = true;
@@ -6627,11 +6990,10 @@ app.get('/api/media/item', async (req, res) => {
     } else if (hasVerifiedOnlineStream) {
       mediaDetails.stream_verified = true;
     }
-    const finalUpcomingState = Boolean(
-      isKnownUnreleased ||
-      mediaDetails.status === 'Анонс' ||
-      (!hasVerifiedOnlineStream && (mediaDetails.stream_verified === false || isFutureRelease || isMediaUpcomingOrUnreleased(mediaDetails)))
-    );
+
+    // Определяем is_upcoming строго по реальной дате релиза / статусу (isMediaUpcomingOrUnreleased),
+    // никогда не помечая уже вышедший тайтл как «Ожидается» и не стирая сезоны/плееры из-за промаха пробы!
+    const finalUpcomingState = !hasVerifiedOnlineStream && isMediaUpcomingOrUnreleased(mediaDetails);
     mediaDetails.is_upcoming = finalUpcomingState;
     if (finalUpcomingState) {
       mediaDetails.is4K = false;
@@ -6639,6 +7001,9 @@ app.get('/api/media/item', async (req, res) => {
       mediaDetails.seasons = [];
       mediaDetails.episodes = [];
       allPlayers = [];
+    } else if (mediaDetails.quality === 'Ожидается') {
+      mediaDetails.is4K = Boolean(mediaDetails.is4K || (mediaDetails.fanfilm_4k_url && !String(mediaDetails.fanfilm_4k_url).includes('do=search')) || mediaDetails.lift_id);
+      mediaDetails.quality = mediaDetails.is4K ? '4K Ultra HD' : '1080p FHD';
     }
     if (mediaDetails.media_type === 'anime-movie' || mediaDetails.media_type === 'movie' || mediaDetails.media_type === 'cartoon' || req.query.media_type === 'anime-movie') {
       if (req.query.media_type === 'anime-movie' || mediaDetails.media_type === 'anime-movie') {
@@ -6647,32 +7012,20 @@ app.get('/api/media/item', async (req, res) => {
       }
       mediaDetails.seasons = [];
       mediaDetails.episodes = [];
-    } else if (hasVerifiedOnlineStream && mediaDetails.quality === 'Ожидается') {
-      mediaDetails.is4K = mediaDetails.source !== 'anilibria';
-      mediaDetails.quality = mediaDetails.is4K ? '4K Ultra HD' : '1080p FHD';
     }
 
-    // 🌟 СТРОГИЙ ПРИОРИТЕТ #1: Lift 4K Ad-Free и 4K Ultra HD Плеер (FanFilm4K) по умолчанию на первом месте везде СРЕДИ РАБОЧИХ ПЛЕЕРОВ (кроме прямых аниме-источников)!
-    const isAnimeDirect = p => p && isWorkingStream(p) && p.id === 'anilibria_hls' && String(p.url || '').includes('.m3u8');
-    const isLiftAdFree = p => p && isWorkingStream(p) && p.id === 'lift_adfree';
+    // Умная сортировка источников строго по типу контента (P0-107):
+    // Аниме: AniXart (#1) -> AniLibria HLS (#2) -> Kodik (#3) -> Kinobox (#4) -> Lift 4K (#5) -> HDRezka/Alloha/Collaps -> WebTorrent
+    // Кино/Сериалы: Lift 4K (#1) -> Alloha (#2) -> Collaps (#3) -> HDRezka (#4) -> FanFilm4K (direct) -> VideoCDN -> Kinobox -> VK/RuTube -> WebTorrent
+    const isAnimeItem = isAnimeMediaItem(mediaDetails);
     const isReal4kStream = p => p && isWorkingStream(p) && !String(p.url || '').includes('do=search') && (p.id === 'lift_adfree' || p.id === 'fanfilm4k_uhd' || p.id === 'fanfilm_4k' || p.quality === '4K UHD' || p.badge === 'FANFILM 4K' || p.badge === 'LIFT БЕЗ РЕКЛАМЫ');
     allPlayers.sort((a, b) => {
       const aWorking = isWorkingStream(a);
       const bWorking = isWorkingStream(b);
       if (aWorking && !bWorking) return -1;
       if (!aWorking && bWorking) return 1;
-      const aAnime = isAnimeDirect(a);
-      const bAnime = isAnimeDirect(b);
-      if (aAnime && !bAnime) return -1;
-      if (!aAnime && bAnime) return 1;
-      const aLift = isLiftAdFree(a);
-      const bLift = isLiftAdFree(b);
-      if (aLift && !bLift) return -1;
-      if (!aLift && bLift) return 1;
-      const aIs4k = isReal4kStream(a);
-      const bIs4k = isReal4kStream(b);
-      if (aIs4k && !bIs4k) return -1;
-      if (!aIs4k && bIs4k) return 1;
+      const rankDiff = getPlayerPriorityRank(a, { isAnime: isAnimeItem }) - getPlayerPriorityRank(b, { isAnime: isAnimeItem });
+      if (rankDiff !== 0) return rankDiff;
       return 0;
     });
 
@@ -7165,7 +7518,8 @@ app.get('/api/media/soundtrack', async (req, res) => {
       try {
         const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(q)}&entity=song&limit=12`;
         const resp = await fetch(itunesUrl, {
-          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
+          headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
+          signal: AbortSignal.timeout(5000)
         });
         if (resp.ok) {
           const data = await resp.json();
@@ -7303,7 +7657,8 @@ async function resolveCastForMedia(source, id, title = '', origTitle = '', year 
         const shikiQueries = [cleanTitle, origTitle].filter(Boolean);
         for (const sq of shikiQueries) {
           const sRes = await fetch(`https://shikimori.io/api/animes?search=${encodeURIComponent(sq)}&limit=5`, {
-            headers: { 'User-Agent': 'STORM-MULTIMEDIA/1.0 (+https://github.com/ReiKatari)' }
+            headers: { 'User-Agent': 'STORM-MULTIMEDIA/1.0 (+https://github.com/ReiKatari)' },
+            signal: AbortSignal.timeout(8000)
           });
           if (sRes.ok) {
             const list = await sRes.json();
@@ -7320,7 +7675,8 @@ async function resolveCastForMedia(source, id, title = '', origTitle = '', year 
 
       if (shikimoriId) {
         const rRes = await fetch(`https://shikimori.io/api/animes/${shikimoriId}/roles`, {
-          headers: { 'User-Agent': 'STORM-MULTIMEDIA/1.0 (+https://github.com/ReiKatari)' }
+          headers: { 'User-Agent': 'STORM-MULTIMEDIA/1.0 (+https://github.com/ReiKatari)' },
+          signal: AbortSignal.timeout(8000)
         });
         if (rRes.ok) {
           const roles = await rRes.json();
@@ -7633,7 +7989,7 @@ app.post('/api/search/visual', visualSearchRateLimiter, express.json({ limit: '2
 // ==========================================
 // 4.9.3 P2P SMART-CACHE И СКОРОСТНОЕ ПРОКСИРОВАНИЕ ЧАНКОВ (4K HDR STREAM ACCELERATOR)
 // ==========================================
-const streamChunkCache = new Map();
+const streamChunkCache = new BoundedLruMap(120, 64 * 1024 * 1024);
 
 app.get('/api/stream/chunk-proxy', chunkProxyRateLimiter, async (req, res) => {
   try {
@@ -8267,7 +8623,7 @@ async function resolveBestRuTubeId(title = '', year = '', season = '', episode =
   return '';
 }
 
-const _officialTrailerCache = new Map();
+const _officialTrailerCache = new BoundedLruMap(500);
 async function resolveOfficialTrailerSource({ title = '', original_title = '', year = '' } = {}) {
   const cleanTitle = String(title || '').replace(/\s*\(\d{4}\)\s*$/i, '').trim();
   const cleanOrig = String(original_title || '').replace(/\s*\(\d{4}\)\s*$/i, '').trim();
@@ -8364,16 +8720,60 @@ function escapeServerHtml(s = '') {
     .replace(/'/g, '&#39;');
 }
 
-function renderPremiereOrTrailerFallbackHtml({ title = '', original_title = '', year = '', trailer = null } = {}) {
-  recordNegativeStreamAvailability({ title, original_title, year });
-  const displayTitle = escapeServerHtml(title || original_title || 'Премьера');
+function isGenuinelyUnreleasedRequest({
+  title = '',
+  original_title = '',
+  year = '',
+  upcoming = '',
+  is_series = false,
+  episodes_released = 0,
+  media_type = '',
+  release_date = '',
+  status = ''
+} = {}) {
+  if (Number(episodes_released || 0) > 0) return false;
+  const currentYear = new Date().getFullYear();
+  const numYear = parseInt(String(year || '').trim(), 10) || 0;
+  if (numYear > currentYear) return true;
+
+  if (release_date) {
+    const iso = String(release_date).trim();
+    let parsed = null;
+    if (/^\d{4}-\d{2}-\d{2}/.test(iso) && iso.substring(0, 10) !== `${numYear}-01-01`) {
+      parsed = new Date(`${iso.substring(0, 10)}T23:59:59`);
+    } else if (/^\d{2}\.\d{2}\.\d{4}$/.test(iso)) {
+      const [dd, mm, yyyy] = iso.split('.');
+      parsed = new Date(`${yyyy}-${mm}-${dd}T23:59:59`);
+    }
+    if (parsed && !isNaN(parsed.getTime()) && parsed > new Date()) {
+      return true;
+    }
+  }
+
+  const statusLow = String(status || '').toLowerCase().trim();
+  if (statusLow && ['anons', 'анонс', 'planned', 'announced', 'in production', 'post production', 'rumored', 'ожидается', 'not yet aired', 'unreleased', 'upcoming'].includes(statusLow)) {
+    return true;
+  }
+
+  const explicitUpcoming = upcoming === '1' || upcoming === 'true' || upcoming === true;
+  if (explicitUpcoming && (numYear === 0 || numYear > currentYear) && !is_series && !String(media_type || '').toLowerCase().includes('anime')) {
+    return true;
+  }
+
+  return false;
+}
+
+function renderSourceSwitchFallbackHtml({ title = '', original_title = '', year = '', balancer = 'auto', trailer = null } = {}) {
+  const displayTitle = escapeServerHtml(title || original_title || 'Видеопоток');
   const subParts = [];
   if (original_title && original_title.trim().toLowerCase() !== String(title || '').trim().toLowerCase()) {
     subParts.push(escapeServerHtml(original_title.trim()));
   }
   if (year) subParts.push(escapeServerHtml(String(year).trim()));
-  const displaySub = subParts.join(' • ');
-
+  const displaySub = subParts.join(' - ');
+  const safeBalancer = escapeServerHtml(String(balancer || 'auto'));
+  const jsBalancer = JSON.stringify(String(balancer || 'auto'));
+  const jsTitle = JSON.stringify(String(title || original_title || ''));
   const durFormatted = trailer && trailer.durationSec
     ? `${Math.floor(trailer.durationSec / 60)}:${String(trailer.durationSec % 60).padStart(2, '0')}`
     : '';
@@ -8385,17 +8785,211 @@ function renderPremiereOrTrailerFallbackHtml({ title = '', original_title = '', 
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>${displayTitle} - Переключение источника</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      background: #0a0e1a;
+      color: #ffffff;
+      font-family: 'Century Gothic', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      overflow: hidden;
+    }
+    .switch-stage {
+      width: 100%; height: 100%;
+      display: flex; align-items: center; justify-content: center;
+      padding: 18px;
+    }
+    .switch-card {
+      max-width: 580px; width: 100%;
+      padding: 24px 22px;
+      border-radius: 8px;
+      background: #111827;
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.62);
+      text-align: center;
+    }
+    .switch-badge {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 5px 11px; border-radius: 6px;
+      background: rgba(0, 210, 255, 0.14);
+      border: 1px solid rgba(0, 210, 255, 0.42);
+      color: #38bdf8;
+      font-size: 12px; font-weight: 700; letter-spacing: 0.03em;
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+    .switch-title {
+      margin: 0 0 6px;
+      font-size: clamp(18px, 3vw, 24px);
+      font-weight: 700; color: #ffffff; line-height: 1.25;
+    }
+    .switch-sub {
+      color: #94a3b8; font-size: 13.5px; font-weight: 600;
+      margin-bottom: 12px;
+    }
+    .switch-desc {
+      margin: 0 auto 18px; max-width: 500px;
+      color: #cbd5e1; font-size: 13.5px; line-height: 1.5;
+    }
+    .switch-actions {
+      display: flex; flex-wrap: wrap; gap: 8px;
+      justify-content: center;
+    }
+    .h-btn {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 9px 15px; border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.34);
+      background: #1e293b;
+      color: #ffffff; font-size: 13px; font-weight: 700;
+      cursor: pointer; transition: border-color 0.15s ease, transform 0.12s ease;
+    }
+    .h-btn:hover { border-color: #38bdf8; }
+    .h-btn:active { transform: scale(0.96); }
+    .h-btn.primary {
+      background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
+      border-color: rgba(125, 211, 252, 0.6);
+      color: #ffffff;
+    }
+    #trailer-layer {
+      display: none; position: fixed; inset: 0; background: #000000; z-index: 20;
+    }
+    #trailer-layer iframe {
+      width: 100%; height: 100%; border: 0;
+    }
+    .trailer-topbar {
+      position: fixed; top: 10px; left: 10px; right: 10px; z-index: 30;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      pointer-events: none;
+    }
+    .trailer-pill {
+      pointer-events: auto;
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 6px 10px; border-radius: 6px;
+      background: rgba(10, 14, 26, 0.88);
+      border: 1px solid rgba(0, 210, 255, 0.45);
+      color: #38bdf8; font-size: 12px; font-weight: 700;
+      max-width: 72%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .trailer-back {
+      pointer-events: auto;
+      padding: 6px 12px; border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.4);
+      background: rgba(17, 24, 39, 0.9);
+      color: #ffffff; font-size: 12.5px; font-weight: 700; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="switch-stage" id="switch-stage">
+    <div class="switch-card">
+      <div class="switch-badge">Источник ${safeBalancer} - Автопереключение</div>
+      <h1 class="switch-title">${displayTitle}</h1>
+      ${displaySub ? `<div class="switch-sub">${displaySub}</div>` : ''}
+      <p class="switch-desc">
+        Текущий балансер (${safeBalancer}) не вернул рабочий видеопоток для этого релиза. Плеер автоматически переходит к следующему доступному источнику.
+      </p>
+      <div class="switch-actions">
+        <button type="button" class="h-btn primary" onclick="switchNextSource(true)">Переключить источник</button>
+        <button type="button" class="h-btn" onclick="openWebTorrent()">Открыть P2P WebTorrent</button>
+        <button type="button" class="h-btn" onclick="openOfficialTrailer()">Смотреть трейлер${durFormatted ? ` (${durFormatted})` : ''}</button>
+      </div>
+    </div>
+  </div>
+  <div id="trailer-layer">
+    <div class="trailer-topbar">
+      <div class="trailer-pill" title="${safeTrailerTitle || displayTitle}">Трейлер - ${safeTrailerTitle || displayTitle}</div>
+      <button type="button" class="trailer-back" onclick="closeOfficialTrailer()">Назад</button>
+    </div>
+    <div id="trailer-mount" style="width:100%;height:100%;"></div>
+  </div>
+  <script>
+    function switchNextSource(userInitiated) {
+      try {
+        window.parent.postMessage({
+          type: 'STORM_SWITCH_NEXT_SOURCE',
+          reason: 'SOURCE_NO_STREAM',
+          balancer: ${jsBalancer},
+          user_initiated: Boolean(userInitiated)
+        }, '*');
+      } catch (_) {}
+    }
+    function openWebTorrent() {
+      try { window.parent.postMessage({ type: 'STORM_SELECT_PLAYER_ID', playerId: 'webtorrent' }, '*'); } catch (_) {}
+    }
+    function openOfficialTrailer() {
+      var st = document.getElementById('switch-stage');
+      var ly = document.getElementById('trailer-layer');
+      var mt = document.getElementById('trailer-mount');
+      if (!ly || !mt) return;
+      if (st) st.style.display = 'none';
+      ly.style.display = 'block';
+      mt.innerHTML = '';
+      var fr = document.createElement('iframe');
+      fr.setAttribute('allow', 'autoplay; fullscreen; picture-in-picture; encrypted-media');
+      fr.setAttribute('allowfullscreen', 'true');
+      fr.src = '${safeTrailerUrl}' || ('/api/player/rutube-search-embed?title=' + encodeURIComponent(${jsTitle} + ' официальный русский трейлер'));
+      mt.appendChild(fr);
+    }
+    function closeOfficialTrailer() {
+      var st = document.getElementById('switch-stage');
+      var ly = document.getElementById('trailer-layer');
+      var mt = document.getElementById('trailer-mount');
+      if (mt) mt.innerHTML = '';
+      if (ly) ly.style.display = 'none';
+      if (st) st.style.display = 'flex';
+    }
+    switchNextSource(false);
+  </script>
+</body>
+</html>`;
+}
+
+function renderPremiereOrTrailerFallbackHtml({ title = '', original_title = '', year = '', trailer = null, balancer = 'auto', upcoming = '', is_series = false, episodes_released = 0, media_type = '', release_date = '', status = '' } = {}) {
+  const genuinelyUnreleased = isGenuinelyUnreleasedRequest({
+    title,
+    original_title,
+    year,
+    upcoming,
+    is_series,
+    episodes_released,
+    media_type,
+    release_date,
+    status
+  });
+  if (!genuinelyUnreleased) {
+    return renderSourceSwitchFallbackHtml({ title, original_title, year, balancer, trailer });
+  }
+
+  recordNegativeStreamAvailability({ title, original_title, year, is_series, release_date, status, upcoming: true });
+  const displayTitle = escapeServerHtml(title || original_title || 'Премьера');
+  const subParts = [];
+  if (original_title && original_title.trim().toLowerCase() !== String(title || '').trim().toLowerCase()) {
+    subParts.push(escapeServerHtml(original_title.trim()));
+  }
+  if (year) subParts.push(escapeServerHtml(String(year).trim()));
+  const displaySub = subParts.join(' - ');
+
+  const durFormatted = trailer && trailer.durationSec
+    ? `${Math.floor(trailer.durationSec / 60)}:${String(trailer.durationSec % 60).padStart(2, '0')}`
+    : '';
+  const safeTrailerUrl = trailer && trailer.embedUrl ? escapeServerHtml(trailer.embedUrl) : '';
+  const safeTrailerTitle = trailer && trailer.trailerTitle ? escapeServerHtml(trailer.trailerTitle) : displayTitle;
+  const jsDisplayTitle = JSON.stringify(String(title || original_title || 'Премьера'));
+
+  return `<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>${displayTitle} - Ожидание цифрового релиза</title>
   <style>
     * { box-sizing: border-box; }
     html, body {
       margin: 0; padding: 0; width: 100%; height: 100%;
-      background:
-        radial-gradient(circle at 50% 15%, rgba(0, 210, 255, 0.16) 0%, transparent 55%),
-        radial-gradient(circle at 80% 85%, rgba(168, 85, 247, 0.14) 0%, transparent 50%),
-        #080b14;
-      color: #f8fafc;
-      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: #080b14;
+      color: #ffffff;
+      font-family: 'Century Gothic', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       overflow: hidden;
     }
     .premiere-stage {
@@ -8404,36 +8998,36 @@ function renderPremiereOrTrailerFallbackHtml({ title = '', original_title = '', 
       padding: 20px;
     }
     .premiere-card {
-      max-width: 620px; width: 100%;
-      padding: 28px 26px;
-      border-radius: 20px;
-      background: linear-gradient(165deg, rgba(22, 29, 49, 0.92), rgba(11, 15, 27, 0.95));
-      border: 1px solid rgba(56, 189, 248, 0.28);
-      box-shadow: 0 22px 55px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      max-width: 600px; width: 100%;
+      padding: 26px 24px;
+      border-radius: 8px;
+      background: #111827;
+      border: 1px solid rgba(56, 189, 248, 0.34);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
       text-align: center;
     }
     .premiere-badge {
       display: inline-flex; align-items: center; gap: 7px;
-      padding: 6px 14px; border-radius: 999px;
-      background: rgba(0, 210, 255, 0.13);
-      border: 1px solid rgba(0, 210, 255, 0.38);
+      padding: 5px 12px; border-radius: 6px;
+      background: rgba(0, 210, 255, 0.14);
+      border: 1px solid rgba(0, 210, 255, 0.42);
       color: #38bdf8;
-      font-size: 12px; font-weight: 800; letter-spacing: 0.04em;
+      font-size: 12px; font-weight: 700; letter-spacing: 0.04em;
       text-transform: uppercase;
       margin-bottom: 14px;
     }
     .premiere-title {
       margin: 0 0 6px;
       font-size: clamp(20px, 3.2vw, 28px);
-      font-weight: 800; color: #ffffff; line-height: 1.2;
+      font-weight: 700; color: #ffffff; line-height: 1.2;
     }
     .premiere-sub {
       color: #94a3b8; font-size: 14px; font-weight: 600;
       margin-bottom: 14px;
     }
     .premiere-desc {
-      margin: 0 auto 22px; max-width: 520px;
-      color: #cbd5e1; font-size: 13.8px; line-height: 1.58;
+      margin: 0 auto 20px; max-width: 520px;
+      color: #cbd5e1; font-size: 13.8px; line-height: 1.55;
     }
     .premiere-actions {
       display: flex; flex-wrap: wrap; gap: 10px;
@@ -8441,27 +9035,20 @@ function renderPremiereOrTrailerFallbackHtml({ title = '', original_title = '', 
     }
     .p-btn {
       display: inline-flex; align-items: center; gap: 8px;
-      padding: 11px 18px; border-radius: 11px;
-      border: 1px solid rgba(148, 163, 184, 0.28);
-      background: linear-gradient(180deg, rgba(30, 41, 59, 0.9), rgba(15, 23, 42, 0.92));
-      color: #f1f5f9; font-size: 13.5px; font-weight: 700;
-      cursor: pointer; transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
-      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38);
+      padding: 10px 16px; border-radius: 6px;
+      border: 1px solid rgba(148, 163, 184, 0.34);
+      background: #1e293b;
+      color: #ffffff; font-size: 13.5px; font-weight: 700;
+      cursor: pointer; transition: transform 0.14s ease, border-color 0.15s ease;
     }
-    .p-btn:hover {
-      transform: translateY(-1.5px);
-      border-color: rgba(56, 189, 248, 0.55);
-      color: #ffffff;
-    }
-    .p-btn:active { transform: translateY(1px) scale(0.985); }
+    .p-btn:hover { border-color: #38bdf8; }
+    .p-btn:active { transform: scale(0.96); }
     .p-btn.hero {
-      background: linear-gradient(135deg, #00d2ff 0%, #3b82f6 55%, #6366f1 100%);
+      background: linear-gradient(135deg, #0284c7 0%, #2563eb 100%);
       color: #ffffff; border-color: rgba(125, 211, 252, 0.65);
-      box-shadow: 0 8px 24px rgba(0, 210, 255, 0.34);
-      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
     }
     #trailer-layer {
-      display: none; position: fixed; inset: 0; background: #000; z-index: 20;
+      display: none; position: fixed; inset: 0; background: #000000; z-index: 20;
     }
     #trailer-layer iframe {
       width: 100%; height: 100%; border: 0;
@@ -8474,43 +9061,41 @@ function renderPremiereOrTrailerFallbackHtml({ title = '', original_title = '', 
     .trailer-pill {
       pointer-events: auto;
       display: inline-flex; align-items: center; gap: 7px;
-      padding: 6px 12px; border-radius: 9px;
-      background: rgba(8, 11, 20, 0.84);
+      padding: 6px 12px; border-radius: 6px;
+      background: rgba(8, 11, 20, 0.88);
       border: 1px solid rgba(0, 210, 255, 0.45);
-      backdrop-filter: blur(8px);
-      color: #38bdf8; font-size: 12px; font-weight: 800;
+      color: #38bdf8; font-size: 12px; font-weight: 700;
       max-width: 72%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .trailer-back {
       pointer-events: auto;
-      padding: 6px 13px; border-radius: 9px;
+      padding: 6px 13px; border-radius: 6px;
       border: 1px solid rgba(148, 163, 184, 0.38);
-      background: rgba(15, 23, 42, 0.86);
-      backdrop-filter: blur(8px);
-      color: #f8fafc; font-size: 12.5px; font-weight: 700; cursor: pointer;
+      background: rgba(15, 23, 42, 0.9);
+      color: #ffffff; font-size: 12.5px; font-weight: 700; cursor: pointer;
     }
   </style>
 </head>
 <body>
   <div class="premiere-stage" id="premiere-stage">
     <div class="premiere-card">
-      <div class="premiere-badge">🎬 Кинотеатральная премьера • Ожидается цифровой релиз</div>
+      <div class="premiere-badge">Премьера - Ожидается цифровой релиз</div>
       <h1 class="premiere-title">${displayTitle}</h1>
       ${displaySub ? `<div class="premiere-sub">${displaySub}</div>` : ''}
       <p class="premiere-desc">
-        Полная цифровая версия этого релиза в 4K / Full HD ещё не вышла в онлайн-кинотеатрах и базах балансеров (Lift, Alloha, Collaps, HDRezka, VideoCDN). Как только состоится цифровой релиз, фильм автоматически станет доступен здесь без рекламы.
+        Полная цифровая версия этого релиза ещё не вышла. Как только состоится цифровой релиз, видеопоток автоматически станет доступен в плеере.
       </p>
       <div class="premiere-actions">
-        <button type="button" class="p-btn hero" onclick="openOfficialTrailer()">▶ Смотреть официальный трейлер${durFormatted ? ` (${durFormatted})` : ''}</button>
-        <button type="button" class="p-btn" onclick="checkTorrent()">🧲 Проверить P2P WebTorrent</button>
-        <button type="button" class="p-btn" id="planned-btn" onclick="markPlanned(this)">📌 В список «В планах»</button>
+        <button type="button" class="p-btn hero" onclick="openOfficialTrailer()">Смотреть официальный трейлер${durFormatted ? ` (${durFormatted})` : ''}</button>
+        <button type="button" class="p-btn" onclick="checkTorrent()">Проверить P2P WebTorrent</button>
+        <button type="button" class="p-btn" id="planned-btn" onclick="markPlanned(this)">В список «В планах»</button>
       </div>
     </div>
   </div>
   <div id="trailer-layer">
     <div class="trailer-topbar">
-      <div class="trailer-pill" title="${safeTrailerTitle || displayTitle}">🎞 ОФИЦИАЛЬНЫЙ ТРЕЙЛЕР • ${safeTrailerTitle || displayTitle}</div>
-      <button type="button" class="trailer-back" onclick="closeOfficialTrailer()">← Назад к релизу</button>
+      <div class="trailer-pill" title="${safeTrailerTitle || displayTitle}">ОФИЦИАЛЬНЫЙ ТРЕЙЛЕР - ${safeTrailerTitle || displayTitle}</div>
+      <button type="button" class="trailer-back" onclick="closeOfficialTrailer()">Назад к релизу</button>
     </div>
     <div id="trailer-mount" style="width:100%;height:100%;"></div>
   </div>
@@ -8526,10 +9111,10 @@ function renderPremiereOrTrailerFallbackHtml({ title = '', original_title = '', 
       var fr = document.createElement('iframe');
       fr.setAttribute('allow', 'autoplay; fullscreen; picture-in-picture; encrypted-media');
       fr.setAttribute('allowfullscreen', 'true');
-      fr.src = '${safeTrailerUrl}' || ('/api/player/rutube-search-embed?title=' + encodeURIComponent('${displayTitle} официальный русский трейлер'));
+      fr.src = '${safeTrailerUrl}' || ('/api/player/rutube-search-embed?title=' + encodeURIComponent(${jsDisplayTitle} + ' официальный русский трейлер'));
       mt.appendChild(fr);
     }
-    try { window.parent.postMessage({ type: 'STORM_PREMIERE_PLACEHOLDER_LOADED', title: '${displayTitle}' }, '*'); } catch (_) {}
+    try { window.parent.postMessage({ type: 'STORM_PREMIERE_PLACEHOLDER_LOADED', title: ${jsDisplayTitle} }, '*'); } catch (_) {}
     function closeOfficialTrailer() {
       var st = document.getElementById('premiere-stage');
       var ly = document.getElementById('trailer-layer');
@@ -8544,7 +9129,7 @@ function renderPremiereOrTrailerFallbackHtml({ title = '', original_title = '', 
     function markPlanned(btn) {
       try {
         window.parent.postMessage({ type: 'STORM_BOOKMARK_PLANNED' }, '*');
-        if (btn) btn.textContent = '✅ Добавлено в «В планах»';
+        if (btn) btn.textContent = 'Добавлено в «В планах»';
       } catch (_) {}
     }
   </script>
@@ -8552,7 +9137,7 @@ function renderPremiereOrTrailerFallbackHtml({ title = '', original_title = '', 
 </html>`;
 }
 
-const _fanFilmIframeCache = new Map();
+const _fanFilmIframeCache = new BoundedLruMap(1000);
 async function verifyStraversIframeLive(straversUrl) {
   if (!straversUrl || !straversUrl.includes('stravers.live')) return Boolean(straversUrl);
   try {
@@ -8639,7 +9224,7 @@ async function resolveFanFilmDirectIframe(cleanTitle = '', preferHd = false, yea
   return '';
 }
 
-const _kodikDirectCache = new Map();
+const _kodikDirectCache = new BoundedLruMap(1000);
 async function resolveKodikDirectIframe({ cleanTitle = '', original_title = '', shikimori_id = '', season = '', episode = '' } = {}) {
   const cacheKey = `${cleanTitle}_${original_title}_${shikimori_id}_${season}_${episode}`.toLowerCase();
   const cached = _kodikDirectCache.get(cacheKey);
@@ -8767,19 +9352,448 @@ app.get('/api/player/rutube-search-embed', async (req, res) => {
 
     const trailer = await resolveOfficialTrailerSource({ title, original_title, year });
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    return res.status(200).send(renderPremiereOrTrailerFallbackHtml({ title, original_title, year, trailer }));
+    return res.status(200).send(renderPremiereOrTrailerFallbackHtml({
+      title,
+      original_title,
+      year,
+      trailer,
+      balancer: 'rutube',
+      upcoming: req.query.upcoming || '',
+      is_series: Boolean(season),
+      media_type: req.query.media_type || ''
+    }));
   } catch (err) {
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     return res.status(200).send(renderPremiereOrTrailerFallbackHtml({
       title: req.query.title || '',
       original_title: req.query.original_title || '',
       year: req.query.year || '',
+      trailer: null,
+      balancer: 'rutube',
+      upcoming: req.query.upcoming || '',
+      media_type: req.query.media_type || ''
+    }));
+  }
+});
+
+const _anixartResolveCache = new BoundedLruMap(400);
+async function resolveAnixartPlayableSource({ anixart_id = '', title = '', original_title = '', season = 1, episode = 1, voice = '', timeoutMs = 2400 } = {}) {
+  const cleanId = String(anixart_id || '').replace(/^anix_/i, '').trim();
+  const cleanTitle = String(title || '').replace(/\s*\(\d{4}\)\s*$/i, '').trim();
+  const cleanOrig = String(original_title || '').replace(/\s*\(\d{4}\)\s*$/i, '').trim();
+  const reqSeason = Math.max(1, parseInt(season, 10) || 1);
+  const reqEpisode = Math.max(1, parseInt(episode, 10) || 1);
+  const voiceNorm = String(voice || '').toLowerCase().trim();
+
+  if (!cleanId && !cleanTitle && !cleanOrig) return null;
+
+  const cacheKey = `${cleanId}|${cleanTitle.toLowerCase()}|${cleanOrig.toLowerCase()}|s${reqSeason}e${reqEpisode}|${voiceNorm}`;
+  const cached = _anixartResolveCache.get(cacheKey);
+  if (cached && (Date.now() - cached.ts < 10 * 60 * 1000)) {
+    return cached.data;
+  }
+
+  try {
+    let targetReleaseId = /^\d+$/.test(cleanId) ? cleanId : '';
+    let details = null;
+
+    if (targetReleaseId) {
+      details = await Promise.race([
+        getAnixartReleaseDetails(targetReleaseId),
+        new Promise(r => setTimeout(() => r(null), timeoutMs))
+      ]);
+    }
+
+    if (!details && (cleanTitle || cleanOrig)) {
+      const searchQ = normalizeAnimeFranchiseTitle(cleanTitle || cleanOrig, true) || cleanTitle || cleanOrig;
+      const searchRes = await Promise.race([
+        searchAnixart(searchQ, 0),
+        new Promise(r => setTimeout(() => r({ items: [] }), timeoutMs))
+      ]);
+      const items = Array.isArray(searchRes?.items) ? searchRes.items : [];
+      if (items.length > 0) {
+        const normTarget = searchQ.toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+        const normOrigTarget = cleanOrig.toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+        const matched = items.find(it => {
+          const itNorm = String(it.title || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+          const itOrig = String(it.original_title || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+          const titleOk = (normTarget && itNorm && (itNorm === normTarget || itNorm.includes(normTarget) || normTarget.includes(itNorm))) ||
+            (normOrigTarget && itOrig && (itOrig === normOrigTarget || itOrig.includes(normOrigTarget)));
+          if (!titleOk) return false;
+          if (reqSeason > 1 && Number(it.detected_season || 1) === reqSeason) return true;
+          return reqSeason === 1;
+        }) || items.find(it => {
+          const itNorm = String(it.title || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+          return normTarget && itNorm && (itNorm === normTarget || itNorm.includes(normTarget) || normTarget.includes(itNorm));
+        }) || items[0];
+
+        if (matched && matched.id) {
+          targetReleaseId = String(matched.id);
+          details = await Promise.race([
+            getAnixartReleaseDetails(targetReleaseId),
+            new Promise(r => setTimeout(() => r(null), timeoutMs))
+          ]);
+        }
+      }
+    }
+
+    if (details && reqSeason > 1 && details.anixart_season_ids && details.anixart_season_ids[reqSeason]) {
+      const seasonRelId = String(details.anixart_season_ids[reqSeason]);
+      if (seasonRelId && seasonRelId !== String(details.id)) {
+        const seasonDetails = await Promise.race([
+          getAnixartReleaseDetails(seasonRelId),
+          new Promise(r => setTimeout(() => r(null), timeoutMs))
+        ]);
+        if (seasonDetails) {
+          details = seasonDetails;
+          targetReleaseId = seasonRelId;
+        }
+      }
+    }
+
+    if (!details || !Array.isArray(details.voiceovers) || details.voiceovers.length === 0) {
+      _anixartResolveCache.set(cacheKey, { data: null, ts: Date.now() });
+      return null;
+    }
+
+    const sortedVoiceovers = [...details.voiceovers].sort((a, b) => {
+      if (voiceNorm) {
+        const aMatch = String(a.name || '').toLowerCase().includes(voiceNorm) ? 1 : 0;
+        const bMatch = String(b.name || '').toLowerCase().includes(voiceNorm) ? 1 : 0;
+        if (aMatch !== bMatch) return bMatch - aMatch;
+      }
+      const aSub = a.is_sub ? 1 : 0;
+      const bSub = b.is_sub ? 1 : 0;
+      if (aSub !== bSub) return aSub - bSub;
+      return (Number(b.episodes_count) || 0) - (Number(a.episodes_count) || 0);
+    });
+
+    for (const vo of sortedVoiceovers.slice(0, 3)) {
+      const episodes = await Promise.race([
+        getAnixartEpisodes(targetReleaseId || details.id, vo.id),
+        new Promise(r => setTimeout(() => r([]), Math.min(timeoutMs, 2200)))
+      ]);
+      if (!Array.isArray(episodes) || episodes.length === 0) continue;
+      const chosenEp = episodes.find(ep => Number(ep.position) === reqEpisode && ep.url)
+        || episodes.find(ep => ep && ep.url);
+      if (chosenEp && chosenEp.url) {
+        const result = {
+          release_id: String(targetReleaseId || details.id),
+          title: details.title || cleanTitle,
+          voiceover: vo,
+          voiceovers: details.voiceovers,
+          episode: chosenEp,
+          episodes,
+          url: chosenEp.url,
+          is_iframe: Boolean(chosenEp.is_iframe)
+        };
+        _anixartResolveCache.set(cacheKey, { data: result, ts: Date.now() });
+        return result;
+      }
+    }
+  } catch (_) {}
+
+  _anixartResolveCache.set(cacheKey, { data: null, ts: Date.now() });
+  return null;
+}
+
+// Специализированный шлюз AniXart (#1 приоритет для аниме) с автофоллбэком на AniLibria / Kodik
+app.get('/api/player/anixart-embed', async (req, res) => {
+  try {
+    const {
+      anixart_id = '',
+      shikimori_id = '',
+      title = '',
+      original_title = '',
+      year = '',
+      season = '1',
+      episode = '1',
+      voice = '',
+      format = '',
+      upcoming = '',
+      media_type = 'anime-series'
+    } = req.query;
+
+    const cleanTitle = String(title || '').replace(/\s*\(\d{4}\)\s*$/i, '').trim();
+    const anixRes = await resolveAnixartPlayableSource({
+      anixart_id,
+      title: cleanTitle,
+      original_title,
+      season,
+      episode,
+      voice,
+      timeoutMs: 2400
+    });
+
+    if (format === 'json') {
+      if (anixRes) {
+        return res.json({
+          success: true,
+          source: 'anixart',
+          ...anixRes,
+          embed_url: `/api/player/adblock-proxy?url=${encodeURIComponent(anixRes.url)}&fallback_title=${encodeURIComponent(cleanTitle)}&fallback_year=${encodeURIComponent(year)}`
+        });
+      }
+      return res.json({ success: false, source: 'anixart', episodes: [], voiceovers: [] });
+    }
+
+    if (anixRes && anixRes.url) {
+      return res.redirect(302, `/api/player/adblock-proxy?url=${encodeURIComponent(anixRes.url)}&fallback_title=${encodeURIComponent(cleanTitle)}&fallback_year=${encodeURIComponent(year)}`);
+    }
+
+    // Автофоллбэк #1: проверяем прямой поток Kodik API
+    const kodikDirect = await resolveKodikDirectIframe({ cleanTitle, original_title, shikimori_id, season, episode });
+    if (kodikDirect) {
+      return res.redirect(302, `/api/player/adblock-proxy?url=${encodeURIComponent(kodikDirect)}&fallback_title=${encodeURIComponent(cleanTitle)}&fallback_year=${encodeURIComponent(year)}`);
+    }
+
+    // Автофоллбэк #2: проверяем наличие релиза в AniLibria (переключаем плеер на anilibria_hls или следующий доступный источник)
+    if (cleanTitle) {
+      try {
+        const libriaSearch = await Promise.race([
+          searchAniLibria(cleanTitle),
+          new Promise(r => setTimeout(() => r({ items: [] }), 1800))
+        ]);
+        const libriaMatch = (libriaSearch?.items || [])[0];
+        if (libriaMatch && libriaMatch.id) {
+          res.setHeader('Content-Type', 'text/html; charset=utf-8');
+          return res.status(200).send(renderSourceSwitchFallbackHtml({
+            title: cleanTitle,
+            original_title,
+            year,
+            balancer: 'anixart',
+            trailer: null
+          }));
+        }
+      } catch (_) {}
+    }
+
+    const trailer = await resolveOfficialTrailerSource({ title: cleanTitle, original_title, year });
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.status(200).send(renderPremiereOrTrailerFallbackHtml({
+      title: cleanTitle,
+      original_title,
+      year,
+      trailer,
+      balancer: 'anixart',
+      upcoming,
+      is_series: String(media_type || '').includes('series') || Boolean(season),
+      media_type
+    }));
+  } catch (err) {
+    console.warn('[AniXart Embed Error]:', err.message);
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    return res.status(200).send(renderSourceSwitchFallbackHtml({
+      title: req.query.title || '',
+      original_title: req.query.original_title || '',
+      year: req.query.year || '',
+      balancer: 'anixart',
       trailer: null
     }));
   }
 });
 
-// Универсальный мульти-балансерный шлюз Kinobox / HDRezka / Collaps / Alloha / VideoCDN / RHS / Bazon / Kodik / Vidsrc
+// Быстрый резолвер реально работающих источников (бюджет <= 2.5 сек, приоритет по типу контента P0-107/P0-108)
+const _workingSourcesCache = new BoundedLruMap(500);
+app.get('/api/player/resolve-working-sources', async (req, res) => {
+  const startedAt = Date.now();
+  try {
+    const {
+      title = '',
+      original_title = '',
+      year = '',
+      media_type = '',
+      source = '',
+      kp_id = '',
+      imdb_id = '',
+      lift_id = '',
+      anixart_id = '',
+      shikimori_id = '',
+      fanfilm_4k_url = '',
+      season = '1',
+      episode = '1'
+    } = req.query;
+
+    const cleanTitle = String(title || '').replace(/\s*\(\d{4}\)\s*$/i, '').trim();
+    const isAnime = Boolean(
+      String(media_type || '').toLowerCase().includes('anime') ||
+      ['anixart', 'anilibria', 'shikimori'].includes(String(source || '').toLowerCase()) ||
+      anixart_id ||
+      shikimori_id
+    );
+    const isSeries = ['series', 'cartoon-series', 'anime-series'].includes(String(media_type || '').toLowerCase());
+
+    const cacheKey = `${isAnime ? 'anime' : 'video'}|${cleanTitle.toLowerCase()}|${String(original_title || '').toLowerCase()}|${year}|${kp_id}|${imdb_id}|${lift_id}|${anixart_id}`;
+    const cached = _workingSourcesCache.get(cacheKey);
+    if (cached && (Date.now() - cached.ts < 5 * 60 * 1000)) {
+      return res.json({ ...cached.payload, cached: true, elapsed_ms: Date.now() - startedAt });
+    }
+
+    const BUDGET_MS = 2500;
+    const withBudget = (promise, fallbackVal) => {
+      const remaining = Math.max(250, BUDGET_MS - (Date.now() - startedAt));
+      return Promise.race([
+        promise.catch(() => fallbackVal),
+        new Promise(r => setTimeout(() => r(fallbackVal), remaining))
+      ]);
+    };
+
+    const safeTitle = encodeURIComponent(cleanTitle);
+    const origParam = original_title ? `&original_title=${encodeURIComponent(original_title)}` : '';
+    const yrParam = year ? `&year=${encodeURIComponent(year)}` : '';
+    const kpParam = kp_id ? `&kp_id=${encodeURIComponent(kp_id)}` : '';
+    const imdbParam = imdb_id ? `&imdb_id=${encodeURIComponent(imdb_id)}` : '';
+    const epParam = isSeries ? `&is_series=1&season=${encodeURIComponent(season)}&episode=${encodeURIComponent(episode)}` : '';
+    const mtParam = media_type ? `&media_type=${encodeURIComponent(media_type)}` : '';
+
+    const checkedSources = [];
+
+    if (isAnime) {
+      const [anixRes, libriaRes, kodikUrl, kbPlayers, matchedLiftId] = await Promise.all([
+        withBudget(resolveAnixartPlayableSource({ anixart_id, title: cleanTitle, original_title, season, episode, timeoutMs: 2200 }), null),
+        withBudget((async () => {
+          if (!cleanTitle) return null;
+          const sr = await searchAniLibria(cleanTitle);
+          const first = (sr?.items || [])[0];
+          if (!first?.id) return null;
+          const det = await getAniLibriaDetails(first.id, first.title || cleanTitle);
+          const ep0 = det?.episodes?.[0];
+          return (ep0 && (ep0.hls_1080 || ep0.hls_720)) ? { id: first.id, url: ep0.hls_1080 || ep0.hls_720 } : null;
+        })(), null),
+        withBudget(resolveKodikDirectIframe({ cleanTitle, original_title, shikimori_id, season, episode }), ''),
+        withBudget(getKinoboxPlayers({ kp_id, imdb_id, title: cleanTitle, original_title, year, timeoutMs: 2200 }), []),
+        withBudget(lift_id ? Promise.resolve(String(lift_id).replace(/^lift_/i, '')) : resolveLiftMatch({ title: cleanTitle, original_title, year, is_series: isSeries }), '')
+      ]);
+
+      checkedSources.push({
+        id: 'anixart_stream',
+        balancer: 'anixart',
+        available: Boolean(anixRes && anixRes.url),
+        url: `/api/player/anixart-embed?title=${safeTitle}${origParam}${yrParam}${anixRes?.release_id ? `&anixart_id=${encodeURIComponent(anixRes.release_id)}` : ''}${mtParam}${epParam}`,
+        direct_iframe: anixRes?.url || ''
+      });
+      checkedSources.push({
+        id: 'anilibria_hls',
+        balancer: 'anilibria',
+        available: Boolean(libriaRes && libriaRes.url),
+        url: libriaRes?.url || ''
+      });
+      const kbKodik = (kbPlayers || []).find(p => p.balancer === 'kodik');
+      checkedSources.push({
+        id: 'kodik_direct',
+        balancer: 'kodik',
+        available: Boolean(kodikUrl || kbKodik?.iframeUrl),
+        url: `/api/player/kinobox-embed?balancer=kodik&title=${safeTitle}${origParam}${yrParam}${kpParam}${imdbParam}${mtParam}${epParam}`,
+        direct_iframe: kodikUrl || kbKodik?.iframeUrl || ''
+      });
+      checkedSources.push({
+        id: 'kinobox_universal',
+        balancer: 'kinobox',
+        available: Array.isArray(kbPlayers) && kbPlayers.length > 0,
+        url: `/api/player/kinobox-embed?balancer=kinobox&title=${safeTitle}${origParam}${yrParam}${kpParam}${imdbParam}${mtParam}${epParam}`,
+        direct_iframe: kbPlayers?.[0]?.iframeUrl || ''
+      });
+      checkedSources.push({
+        id: 'lift_adfree',
+        balancer: 'lift',
+        available: Boolean(matchedLiftId),
+        url: `/api/player/lift-embed?title=${safeTitle}${origParam}${yrParam}${matchedLiftId ? `&lift_id=${encodeURIComponent(matchedLiftId)}` : ''}${mtParam}${epParam}`
+      });
+      for (const [kbKey, pid] of [['hdrezka', 'hdrezka_stream'], ['alloha', 'alloha_stream'], ['collaps', 'collaps_stream']]) {
+        const hit = (kbPlayers || []).find(p => p.balancer === kbKey);
+        if (hit) {
+          checkedSources.push({
+            id: pid,
+            balancer: kbKey,
+            available: true,
+            url: `/api/player/kinobox-embed?balancer=${kbKey}&title=${safeTitle}${origParam}${yrParam}${kpParam}${imdbParam}${mtParam}${epParam}`,
+            direct_iframe: hit.iframeUrl
+          });
+        }
+      }
+    } else {
+      const directFfCandidate = (fanfilm_4k_url && !String(fanfilm_4k_url).includes('do=search'))
+        ? String(fanfilm_4k_url)
+        : (resolveFanFilmUrl(cleanTitle, year) || '');
+      const validDirectFf = directFfCandidate && !directFfCandidate.includes('do=search') ? directFfCandidate : '';
+
+      const [matchedLiftId, kbPlayers] = await Promise.all([
+        withBudget(lift_id ? Promise.resolve(String(lift_id).replace(/^lift_/i, '')) : resolveLiftMatch({ title: cleanTitle, original_title, year, is_series: isSeries }), ''),
+        withBudget(getKinoboxPlayers({ kp_id, imdb_id, title: cleanTitle, original_title, year, timeoutMs: 2200 }), [])
+      ]);
+
+      checkedSources.push({
+        id: 'lift_adfree',
+        balancer: 'lift',
+        available: Boolean(matchedLiftId),
+        url: `/api/player/lift-embed?title=${safeTitle}${origParam}${yrParam}${matchedLiftId ? `&lift_id=${encodeURIComponent(matchedLiftId)}` : ''}${kpParam}${imdbParam}${mtParam}${epParam}`
+      });
+
+      const kbMap = [
+        ['alloha', 'alloha_stream'],
+        ['collaps', 'collaps_stream'],
+        ['hdrezka', 'hdrezka_stream'],
+        ['videocdn', 'videocdn_stream']
+      ];
+      for (const [kbKey, pid] of kbMap) {
+        const hit = (kbPlayers || []).find(p => p.balancer === kbKey);
+        checkedSources.push({
+          id: pid,
+          balancer: kbKey,
+          available: Boolean(hit && hit.iframeUrl),
+          url: `/api/player/kinobox-embed?balancer=${kbKey}&title=${safeTitle}${origParam}${yrParam}${kpParam}${imdbParam}${mtParam}${epParam}`,
+          direct_iframe: hit?.iframeUrl || ''
+        });
+      }
+
+      if (validDirectFf) {
+        checkedSources.push({
+          id: 'fanfilm4k_uhd',
+          balancer: 'fanfilm4k',
+          available: true,
+          url: `/api/player/fanfilm-embed?url=${encodeURIComponent(validDirectFf)}&title=${safeTitle}${yrParam}${epParam}`,
+          direct_iframe: validDirectFf
+        });
+      }
+
+      checkedSources.push({
+        id: 'kinobox_universal',
+        balancer: 'kinobox',
+        available: Array.isArray(kbPlayers) && kbPlayers.length > 0,
+        url: `/api/player/kinobox-embed?balancer=kinobox&title=${safeTitle}${origParam}${yrParam}${kpParam}${imdbParam}${mtParam}${epParam}`,
+        direct_iframe: kbPlayers?.[0]?.iframeUrl || ''
+      });
+    }
+
+    checkedSources.forEach(s => {
+      s.priority = getPlayerPriorityRank(s, { isAnime });
+    });
+    checkedSources.sort((a, b) => a.priority - b.priority);
+    const workingSources = checkedSources.filter(s => s.available);
+
+    const payload = {
+      success: true,
+      is_anime: isAnime,
+      elapsed_ms: Date.now() - startedAt,
+      recommended_source: workingSources[0] || null,
+      working_sources: workingSources,
+      sources: checkedSources
+    };
+    _workingSourcesCache.set(cacheKey, { payload, ts: Date.now() });
+    return res.json(payload);
+  } catch (err) {
+    return res.status(200).json({
+      success: false,
+      elapsed_ms: Date.now() - startedAt,
+      recommended_source: null,
+      working_sources: [],
+      sources: [],
+      error: err.message
+    });
+  }
+});
+
+// Универсальный мульти-балансерный шлюз Kinobox / AniXart / Alloha / Collaps / HDRezka / VideoCDN / RHS / Bazon / Kodik / Vidsrc
 app.get('/api/player/kinobox-embed', async (req, res) => {
   try {
     const {
@@ -8790,18 +9804,30 @@ app.get('/api/player/kinobox-embed', async (req, res) => {
       lift_id = '',
       kp_id = '',
       imdb_id = '',
+      anixart_id = '',
       shikimori_id = '',
+      media_type = '',
+      upcoming = '',
       is_series = '',
       season = '',
       episode = '',
       voice = '',
       fallback_mode = '',
-      no_lift = ''
+      no_lift = '',
+      from_balancer = ''
     } = req.query;
 
     const cleanTitle = String(title || '').replace(/\s*\(\d{4}\)\s*$/i, '').trim();
     const epQuery = season ? `&season=${encodeURIComponent(season)}&episode=${encodeURIComponent(episode || '1')}` : '';
-    const wantSeries = Boolean(season || is_series === '1' || is_series === 'true');
+    const wantSeries = Boolean(season || is_series === '1' || is_series === 'true' || String(media_type || '').includes('series'));
+    const isAnimeReq = Boolean(
+      String(media_type || '').toLowerCase().includes('anime') ||
+      balancer === 'anixart' ||
+      balancer === 'shikimori' ||
+      anixart_id ||
+      shikimori_id
+    );
+    const effectiveBalancer = from_balancer || balancer;
 
     // 1. Для международного балансера Vidsrc пробуем IMDb ID или поиск в TMDB (через доступное зеркало vidsrc.me)
     if (balancer === 'vidsrc') {
@@ -8851,7 +9877,57 @@ app.get('/api/player/kinobox-embed', async (req, res) => {
       }
     }
 
-    // 3. Для Kodik / AniXart / Shikimori сначала проверяем прямое наличие в базе Kodik API
+    // 3. Для AniXart сначала ищем реальную серию в AniXart API
+    if (balancer === 'anixart') {
+      const anixRes = await resolveAnixartPlayableSource({
+        anixart_id,
+        title: cleanTitle,
+        original_title,
+        season,
+        episode,
+        voice,
+        timeoutMs: 2400
+      });
+      if (anixRes && anixRes.url) {
+        return res.redirect(302, `/api/player/adblock-proxy?url=${encodeURIComponent(anixRes.url)}&fallback_title=${encodeURIComponent(cleanTitle)}&fallback_year=${encodeURIComponent(year)}`);
+      }
+    }
+
+    // 4. Реальный запрос к Kinobox API (Alloha / Collaps / HDRezka / VideoCDN / Kodik / Kinobox)
+    const kinoboxTargetBalancers = ['kinobox', 'kinobox_all', 'alloha', 'collaps', 'hdrezka', 'videocdn', 'kodik', 'rhs', 'bazon', 'auto'];
+    if (kinoboxTargetBalancers.includes(balancer)) {
+      try {
+        const kbPlayers = await getKinoboxPlayers({
+          kp_id,
+          imdb_id,
+          title: cleanTitle,
+          original_title,
+          year,
+          timeoutMs: 2400
+        });
+        if (Array.isArray(kbPlayers) && kbPlayers.length > 0) {
+          let chosenKb = null;
+          if (['alloha', 'collaps', 'hdrezka', 'videocdn', 'kodik', 'bazon'].includes(balancer)) {
+            chosenKb = kbPlayers.find(p => p.balancer === balancer && p.iframeUrl) || null;
+          }
+          if (!chosenKb && (balancer === 'kinobox' || balancer === 'kinobox_all' || balancer === 'auto' || balancer === 'rhs')) {
+            const sortedKb = [...kbPlayers].sort(
+              (a, b) => getPlayerPriorityRank(a, { isAnime: isAnimeReq }) - getPlayerPriorityRank(b, { isAnime: isAnimeReq })
+            );
+            chosenKb = sortedKb[0] || null;
+          }
+          if (chosenKb && chosenKb.iframeUrl) {
+            let targetIframe = chosenKb.iframeUrl;
+            if (season && !targetIframe.includes('season=')) {
+              targetIframe += `${targetIframe.includes('?') ? '&' : '?'}season=${encodeURIComponent(season)}&episode=${encodeURIComponent(episode || '1')}`;
+            }
+            return res.redirect(302, `/api/player/adblock-proxy?url=${encodeURIComponent(targetIframe)}&fallback_title=${encodeURIComponent(cleanTitle)}&fallback_year=${encodeURIComponent(year)}`);
+          }
+        }
+      } catch (_) {}
+    }
+
+    // 5. Для Kodik / AniXart / Shikimori проверяем прямое наличие в базе Kodik API
     if (balancer === 'kodik' || balancer === 'anixart' || balancer === 'shikimori' || shikimori_id) {
       const kodikDirect = await resolveKodikDirectIframe({ cleanTitle, original_title, shikimori_id, season, episode });
       if (kodikDirect) {
@@ -8859,7 +9935,7 @@ app.get('/api/player/kinobox-embed', async (req, res) => {
       }
     }
 
-    // 4. Для альтернативных CDN балансеров (videocdn, bazon) приоритезируем независимые зеркала VK Видео / RuTube (альтернативный поток)
+    // 6. Для альтернативных CDN балансеров (videocdn, bazon) пробуем VK Видео / RuTube
     if (balancer === 'videocdn' || balancer === 'bazon') {
       const variantIdx = balancer === 'bazon' ? 1 : 0;
       const [ruId, vkUrl] = await Promise.all([
@@ -8877,8 +9953,8 @@ app.get('/api/player/kinobox-embed', async (req, res) => {
       }
     }
 
-    // 5. Проверяем наличие живого 4K/HD мульти-потока на FanFilm4K / Stravers
-    if (cleanTitle && balancer !== 'kodik' && balancer !== 'anixart' && balancer !== 'shikimori') {
+    // 7. Проверяем наличие живого 4K/HD мульти-потока на FanFilm4K / Stravers (только для не-аниме)
+    if (cleanTitle && !isAnimeReq && balancer !== 'kodik') {
       const preferHd = balancer === 'hdrezka' || balancer === 'collaps' || balancer === 'rhs';
       const ffIframe = await resolveFanFilmDirectIframe(cleanTitle, preferHd, year);
       if (ffIframe) {
@@ -8886,7 +9962,7 @@ app.get('/api/player/kinobox-embed', async (req, res) => {
       }
     }
 
-    // 6. Проверяем базу Lift 4K/FHD (88 000+ релизов с предвыбором студийной озвучки HDRezka / RHS / LostFilm / Дубляж)
+    // 8. Проверяем базу Lift 4K/FHD (если не запрещено флагом no_lift=1)
     if (no_lift !== '1' && (cleanTitle || lift_id)) {
       try {
         const matchedLiftId = await Promise.race([
@@ -8897,7 +9973,7 @@ app.get('/api/player/kinobox-embed', async (req, res) => {
             year: year || '',
             is_series: wantSeries
           }),
-          new Promise(r => setTimeout(() => r(''), 3200))
+          new Promise(r => setTimeout(() => r(''), 3000))
         ]);
         if (matchedLiftId) {
           let voiceHint = String(voice || '').trim();
@@ -8908,12 +9984,12 @@ app.get('/api/player/kinobox-embed', async (req, res) => {
             else if (balancer === 'vidsrc') voiceHint = 'original';
           }
           const voiceParam = voiceHint ? `&voice=${encodeURIComponent(voiceHint)}` : '';
-          return res.redirect(302, `/api/player/lift-embed?lift_id=${encodeURIComponent(matchedLiftId)}&title=${encodeURIComponent(cleanTitle)}${original_title ? `&original_title=${encodeURIComponent(original_title)}` : ''}${year ? `&year=${encodeURIComponent(year)}` : ''}${wantSeries ? '&is_series=1' : ''}${epQuery}${voiceParam}`);
+          return res.redirect(302, `/api/player/lift-embed?lift_id=${encodeURIComponent(matchedLiftId)}&title=${encodeURIComponent(cleanTitle)}${original_title ? `&original_title=${encodeURIComponent(original_title)}` : ''}${year ? `&year=${encodeURIComponent(year)}` : ''}${media_type ? `&media_type=${encodeURIComponent(media_type)}` : ''}${wantSeries ? '&is_series=1' : ''}${epQuery}${voiceParam}`);
         }
       } catch (_) {}
     }
 
-    // 7. Если ни на FanFilm4K, ни в Lift релиза нет - проверяем Kodik API и гарантированный поток RuTube / VK Видео
+    // 9. Последний резерв: Kodik API + RuTube + VK Видео
     const [kodikDirect, ruId, vkUrl] = await Promise.all([
       resolveKodikDirectIframe({ cleanTitle, original_title, shikimori_id, season, episode }),
       resolveBestRuTubeId(cleanTitle, year, season, episode, 0, false, original_title),
@@ -8930,16 +10006,27 @@ app.get('/api/player/kinobox-embed', async (req, res) => {
       return res.redirect(302, vkUrl);
     }
 
+    // 10. Для уже вышедших релизов - НИКОГДА не показываем «Ожидается цифровой релиз» и не отравляем кэш!
     const trailer = await resolveOfficialTrailerSource({ title: cleanTitle, original_title, year });
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    return res.status(200).send(renderPremiereOrTrailerFallbackHtml({ title: cleanTitle, original_title, year, trailer }));
+    return res.status(200).send(renderPremiereOrTrailerFallbackHtml({
+      title: cleanTitle,
+      original_title,
+      year,
+      trailer,
+      balancer: effectiveBalancer,
+      upcoming,
+      is_series: wantSeries,
+      media_type
+    }));
   } catch (err) {
     console.warn('[Kinobox Embed Error]:', err.message);
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    return res.status(200).send(renderPremiereOrTrailerFallbackHtml({
+    return res.status(200).send(renderSourceSwitchFallbackHtml({
       title: req.query.title || '',
       original_title: req.query.original_title || '',
       year: req.query.year || '',
+      balancer: req.query.from_balancer || req.query.balancer || 'kinobox',
       trailer: null
     }));
   }
@@ -9928,7 +11015,12 @@ app.get('/api/player/fanfilm-embed', async (req, res) => {
             }
           </style>
         `;
+        html = html.replace(/(\b(?:href|src)\s*=\s*["'])\/(?!\/|api\/)/gi, `$1${baseOrigin}/`);
         html = html.replace('<head>', '<head>' + proAudioInjection);
+        const existingEmbedCsp = String(res.getHeader('Content-Security-Policy') || '');
+        if (existingEmbedCsp && baseOrigin) {
+          res.setHeader('Content-Security-Policy', existingEmbedCsp.replace(/base-uri\s+'self'/i, `base-uri 'self' ${baseOrigin}`));
+        }
         res.setHeader('Content-Type', 'text/html; charset=utf-8');
         return res.send(html);
       }
@@ -10540,12 +11632,17 @@ player.innerHTML = '<iframe id="player-iframe" src="' + safeInnerLink + '" width
         })();
         </script>
       `;
+      html = html.replace(/(\b(?:href|src)\s*=\s*["'])\/(?!\/|api\/)/gi, `$1${finalOrigin}/`);
       if (/<head[^>]*>/i.test(html)) {
         html = html.replace(/<head[^>]*>/i, match => match + injection);
       } else if (/<html[^>]*>/i.test(html)) {
         html = html.replace(/<html[^>]*>/i, match => match + '<head>' + injection + '</head>');
       } else {
         html = injection + html;
+      }
+      const existingProxyCsp = String(res.getHeader('Content-Security-Policy') || '');
+      if (existingProxyCsp && finalOrigin) {
+        res.setHeader('Content-Security-Policy', existingProxyCsp.replace(/base-uri\s+'self'/i, `base-uri 'self' ${finalOrigin}`));
       }
       res.setHeader('Content-Type', 'text/html; charset=utf-8');
       return res.send(html);
@@ -10722,8 +11819,8 @@ app.get('/api/player/lift-playlist.m3u8', (req, res) => {
 
 // Прямой очищенный от рекламы плеер Lift (VenomPlayer 4K/FHD + все озвучки СНГ + субтитры + превью таймлайна + автопропуск заставок)
 app.get('/api/player/lift-embed', async (req, res) => {
-  const { lift_id, title, original_title, year, kp_id, imdb_id, is_series, season, episode, voice } = req.query;
-  const fallbackKinoboxUrl = `/api/player/kinobox-embed?balancer=kinobox&no_lift=1&title=${encodeURIComponent(title || '')}${original_title ? `&original_title=${encodeURIComponent(original_title)}` : ''}${year ? `&year=${encodeURIComponent(year)}` : ''}${kp_id ? `&kp_id=${encodeURIComponent(kp_id)}` : ''}${imdb_id ? `&imdb_id=${encodeURIComponent(imdb_id)}` : ''}${season ? `&season=${encodeURIComponent(season)}&episode=${encodeURIComponent(episode || 1)}` : ''}`;
+  const { lift_id, title, original_title, year, kp_id, imdb_id, is_series, season, episode, voice, media_type, upcoming } = req.query;
+  const fallbackKinoboxUrl = `/api/player/kinobox-embed?balancer=kinobox&from_balancer=lift&no_lift=1&title=${encodeURIComponent(title || '')}${original_title ? `&original_title=${encodeURIComponent(original_title)}` : ''}${year ? `&year=${encodeURIComponent(year)}` : ''}${kp_id ? `&kp_id=${encodeURIComponent(kp_id)}` : ''}${imdb_id ? `&imdb_id=${encodeURIComponent(imdb_id)}` : ''}${media_type ? `&media_type=${encodeURIComponent(media_type)}` : ''}${upcoming ? `&upcoming=${encodeURIComponent(upcoming)}` : ''}${is_series ? `&is_series=${encodeURIComponent(is_series)}` : ''}${season ? `&season=${encodeURIComponent(season)}&episode=${encodeURIComponent(episode || 1)}` : ''}`;
 
   try {
     const isSeriesEmbed = is_series === '1' || is_series === 'true';
@@ -12285,7 +13382,7 @@ app.get('/api/media/skip-times', async (req, res) => {
 // 12. ПРОВЕРКА ОБНОВЛЕНИЙ (STORM GAMES WORLD GIT + GITHUB RELEASES DUAL MIRROR)
 // ==========================================
 app.get('/api/updates/check', async (req, res) => {
-  let currentAppVersion = '1.9.1';
+  let currentAppVersion = '1.9.2';
   try {
     const pkgPath = path.join(__dirname, 'package.json');
     if (fs.existsSync(pkgPath)) {
@@ -12322,7 +13419,7 @@ app.get('/api/updates/check', async (req, res) => {
     try {
       const sgwRes = await fetch('https://stormgamesworld.ru/api/programs?repo=STORM_MULTIMEDIA', {
         headers: {
-          'User-Agent': 'STORM-Multimedia-Client/1.9.1 (+https://stormgamesworld.ru)',
+          'User-Agent': 'STORM-Multimedia-Client/1.9.2 (+https://stormgamesworld.ru)',
           'Accept': 'application/json'
         },
         signal: AbortSignal.timeout(5000)
@@ -12723,8 +13820,8 @@ app.get('/api/media/airing-tracker', async (req, res) => {
              (mt.includes('series') || mt.includes('anime') || mt === 'tv' || Number(b.total_episodes) > 1 || Number(b.episodes_watched) > 0);
     });
 
-    const scheduleData = await getAggregatedSchedule().catch(() => ({ days: {} }));
-    const allScheduleItems = Object.values(scheduleData?.days || {}).flat();
+    const scheduleData = await getAggregatedSchedule('current', { nonBlocking: true }).catch(() => ({ items: [], days: {} }));
+    const allScheduleItems = Array.isArray(scheduleData?.items) ? scheduleData.items : Object.values(scheduleData?.days || {}).flat();
 
     const updates = [];
     const candidates = activeSeries.slice(0, 12);
@@ -12798,7 +13895,7 @@ app.get('/api/media/airing-tracker', async (req, res) => {
           has_new_episode: true,
           new_episodes_delta: 1,
           voiceovers: ['AniLibria 1080p', 'Studio Band', 'Субтитры'],
-          badge: `⚡ Онгоинг • Вышла ${sched.episode || 'новая'} серия`
+          badge: `⚡ Онгоинг - Вышла ${sched.episode || 'новая'} серия`
         });
       }
     }
@@ -13258,9 +14355,9 @@ app.get('*', (req, res) => {
 
 // Запуск сервера с поддержкой WebSockets и фоновых демонов балансеров
 if (!IS_TEST_RUNTIME) server.listen(PORT, () => {
-  logger.info('STORM MULTIMEDIA 1.9.1 Server started', { port: PORT });
+  logger.info('STORM MULTIMEDIA 1.9.2 Server started', { port: PORT });
   console.log(`====================================================`);
-  console.log(`🚀 STORM MULTIMEDIA 1.9.1 Сервер запущен на порту ${PORT}`);
+  console.log(`🚀 STORM MULTIMEDIA 1.9.2 Сервер запущен на порту ${PORT}`);
   refreshLiftHomeRailsServer(16).catch(() => {});
   console.log(`🌐 Адрес портала: http://localhost:${PORT}`);
   console.log(`====================================================`);
@@ -13311,8 +14408,8 @@ async function handleGracefulShutdown(signal) {
 process.on('SIGTERM', () => { handleGracefulShutdown('SIGTERM'); });
 process.on('SIGINT', () => { handleGracefulShutdown('SIGINT'); });
 
-// STORM_AUTO_RELOAD_WATCHER: автоматический перезапуск через watchdog при обновлении server.js на диске
-if (!IS_TEST_RUNTIME) try {
+// STORM_AUTO_RELOAD_WATCHER: автоматический перезапуск через watchdog при обновлении server.js на диске (строго под управлением watchdog)
+if (!IS_TEST_RUNTIME && process.env.STORM_WATCHDOG_MANAGED === '1') try {
   const selfStatInit = fs.statSync(__filename).mtimeMs;
   setInterval(() => {
     try {

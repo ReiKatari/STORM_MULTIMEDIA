@@ -3,10 +3,10 @@
    WebSocket синхронизация таймкодов, воспроизведения и встроенный кибер-чат
    ========================================================================== */
 
-import { getUser, showToast } from './auth.js?v=1.9.1';
-import { trackClientAction } from './achievements.js?v=1.9.1';
+import { getUser, showToast } from './auth.js?v=1.9.2';
+import { trackClientAction } from './achievements.js?v=1.9.2';
 const openPlayerModal = (...args) => (typeof window !== 'undefined' && window.openPlayerModal ? window.openPlayerModal(...args) : console.warn('Player modal not ready'));
-import { setAudioDucking } from './pro-media-engine.js?v=1.9.1';
+import { setAudioDucking } from './pro-media-engine.js?v=1.9.2';
 
 let ws = null;
 let currentRoom = null;
@@ -186,7 +186,7 @@ function handleSocketMessage(data) {
       break;
 
     case 'storm_remote_action':
-      import('./storm-remote.js?v=1.9.1').then(m => m.handleIncomingRemoteAction(data)).catch(() => {});
+      import('./storm-remote.js?v=1.9.2').then(m => m.handleIncomingRemoteAction(data)).catch(() => {});
       break;
 
     case 'error':
@@ -398,7 +398,7 @@ function formatChatMessageText(text) {
   // Курсив: *текст*
   str = str.replace(/\*(.*?)\*/g, '<em>$1</em>');
   // Инлайн код: `код`
-  str = str.replace(/`(.*?)`/g, '<code style="background:rgba(0,0,0,0.4);padding:1px 5px;border-radius:4px;font-family:monospace;font-size:11px;color:var(--accent);">$1</code>');
+  str = str.replace(/`(.*?)`/g, '<code style="background:var(--hyp-surf-2, var(--bg-tertiary));border:1px solid var(--hyp-border, var(--border-subtle));padding:1px 5px;border-radius:4px;font-family:monospace;font-size:11px;color:var(--accent);">$1</code>');
   // Зачеркнутый: ~~текст~~
   str = str.replace(/~~(.*?)~~/g, '<del>$1</del>');
   // Цитата: > цитата
@@ -447,11 +447,11 @@ export function renderRoomUi(room) {
     </div>
 
     <!-- Поповер выбора обоев (скрыт по умолчанию) -->
-    <div id="room-wallpapers-popover" style="display: none; background: var(--bg-tertiary); padding: 10px; border-radius: 10px; margin-bottom: 10px; border: 1px solid var(--border-subtle);">
+    <div id="room-wallpapers-popover" style="display: none; background: var(--hyp-surf-2, var(--bg-tertiary)); padding: 10px; border-radius: 8px; margin-bottom: 10px; border: 1px solid var(--hyp-border, var(--border-subtle));">
       <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); margin-bottom: 6px;">Обои кинозала:</div>
-      <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+      <div class="hyp-option-grid" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;">
         ${ROOM_WALLPAPERS.map(wp => `
-          <button type="button" class="storm-btn storm-btn-sm set-wallpaper-btn ${currentRoomWallpaper === wp.id ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-wp="${wp.id}" style="font-size: 11px; padding: 3px 8px;">
+          <button type="button" class="storm-btn storm-btn-sm set-wallpaper-btn ${currentRoomWallpaper === wp.id ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-wp="${wp.id}" style="font-size: 11px; padding: 4px 8px; border-radius: 6px; justify-content: center;">
             ${wp.name}
           </button>
         `).join('')}
@@ -463,28 +463,30 @@ export function renderRoomUi(room) {
       <img src="${mediaPoster}" alt="${mediaTitle}" class="watch-room-media-thumb" onerror="this.src='assets/favicon.svg'">
       <div class="watch-room-media-info">
         <div class="watch-room-media-title" title="${mediaTitle}">🎬 ${mediaTitle}</div>
-        <div class="watch-room-media-sub">${mediaYear ? mediaYear + ' г.' : 'Синхронный показ'} • <span id="room-sync-badge" class="room-sync-badge synced" style="display: inline-block;">🟢 В сети</span></div>
+        <div class="watch-room-media-sub">${mediaYear ? mediaYear + ' г.' : 'Синхронный показ'} - <span id="room-sync-badge" class="room-sync-badge synced" style="display: inline-block;">🟢 В сети</span></div>
       </div>
     </div>
 
     <!-- Кнопки управления синхронизацией воспроизведения -->
     <div class="watch-room-controls-bar">
-      <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="room-play-pause-btn" style="flex: 1; font-size: 11px;">
+      <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="room-play-pause-btn" style="flex: 1; font-size: 11px; border-radius: 6px;">
         ⏯️ Пауза / Плей
       </button>
-      <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="room-sync-timecode-btn" style="flex: 1; font-size: 11px;" title="Синхронизировать таймкод видео">
+      <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="room-sync-timecode-btn" style="flex: 1; font-size: 11px; border-radius: 6px;" title="Синхронизировать таймкод видео">
         ⏱️ Синхронизация
       </button>
-      <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="room-voice-toggle-btn" style="flex: 1; font-size: 11px;" title="Включить или выключить голосовой чат с авто-приглушением фильма (Audio Ducking)">
+      <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="room-voice-toggle-btn" style="flex: 1; font-size: 11px; border-radius: 6px;" title="Включить или выключить голосовой чат с авто-приглушением фильма (Audio Ducking)">
         🎙️ Голосовой чат
       </button>
     </div>
-    <div id="room-voice-bar" style="display:flex; justify-content:space-between; align-items:center; padding:6px 12px; background:rgba(16,185,129,0.08); border-bottom:1px solid rgba(255,255,255,0.06); font-size:11px;">
-      <span>🎙️ Голос: <span id="room-voice-status" style="color:var(--text-muted);">Отключен</span></span>
-      <label style="display:flex; align-items:center; gap:5px; cursor:pointer;" title="Автоматически приглушать звук фильма во время разговора участников">
-        <input type="checkbox" id="room-audio-ducking-toggle" checked style="accent-color:#10b981;">
-        <span>Авто-приглушение</span>
-      </label>
+    <div id="room-voice-bar" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 12px; background: var(--hyp-surf-2, var(--bg-tertiary)); border-bottom: 1px solid var(--hyp-border, var(--border-subtle)); font-size: 11px; color: var(--hyp-fg, var(--text-primary));">
+      <span>🎙️ Голос: <span id="room-voice-status" style="color: var(--text-muted);">Отключен</span></span>
+      <div class="hv-toggle-card" style="display: flex; align-items: center; padding: 4px 8px; border-radius: 6px; background: var(--hyp-surf, var(--bg-secondary)); border: 1px solid var(--hyp-border, var(--border-subtle));">
+        <label style="display: flex; align-items: center; gap: 6px; cursor: pointer; color: var(--hyp-fg, var(--text-primary)); margin: 0;" title="Автоматически приглушать звук фильма во время разговора участников">
+          <input type="checkbox" class="hv-check" id="room-audio-ducking-toggle" checked>
+          <span>Авто-приглушение</span>
+        </label>
+      </div>
     </div>
 
     <!-- Участники просмотра -->

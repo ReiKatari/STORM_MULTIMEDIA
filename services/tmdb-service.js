@@ -726,6 +726,21 @@ export async function getTmdbItemDetails(id, mediaTypeHint = '', titleHint = '',
         trivia.push({ type: 'music', label: 'Музыкальное сопровождение', content: `Оригинальный саундтрек написал композитор ${composers.map(c => c.name).join(', ')}.` });
       }
 
+      const tmdbUpcomingState = isMediaUpcomingOrUnreleased({
+        id: `tmdb_${data.id}`,
+        tmdb_id: data.id,
+        source: 'tmdb',
+        title: title.trim(),
+        original_title: originalTitle.trim(),
+        year,
+        release_date: formattedDate || dateStr,
+        status: data.status,
+        vote_count: data.vote_count || 0,
+        seasons,
+        episodes_released: Number(data.number_of_episodes || 0),
+        fanfilm_4k_url: resolveFanFilmUrl(title.trim())
+      });
+
       const details = {
         id: `tmdb_${data.id}`,
         tmdb_id: data.id,
@@ -740,34 +755,11 @@ export async function getTmdbItemDetails(id, mediaTypeHint = '', titleHint = '',
         runtime_minutes: data.runtime || (data.episode_run_time?.[0] || 0),
         rating: data.vote_average ? Math.round(data.vote_average * 10) / 10 : 0,
         rating_tmdb: data.vote_average ? Math.round(data.vote_average * 10) / 10 : 0,
-        rating_kp: data.vote_average ? Math.round((data.vote_average * 0.95 + 0.3) * 10) / 10 : 0,
         vote_count: data.vote_count || 0,
         imdb_id: data.external_ids?.imdb_id || '',
         media_type: isTv ? 'series' : 'movie',
-        is4K: !isMediaUpcomingOrUnreleased({
-          id: `tmdb_${data.id}`,
-          tmdb_id: data.id,
-          source: 'tmdb',
-          title: title.trim(),
-          original_title: originalTitle.trim(),
-          year,
-          release_date: formattedDate || rawDate,
-          status: data.status,
-          vote_count: data.vote_count || 0,
-          fanfilm_4k_url: resolveFanFilmUrl(title.trim())
-        }),
-        quality: isMediaUpcomingOrUnreleased({
-          id: `tmdb_${data.id}`,
-          tmdb_id: data.id,
-          source: 'tmdb',
-          title: title.trim(),
-          original_title: originalTitle.trim(),
-          year,
-          release_date: formattedDate || rawDate,
-          status: data.status,
-          vote_count: data.vote_count || 0,
-          fanfilm_4k_url: resolveFanFilmUrl(title.trim())
-        }) ? 'Ожидается' : '4K Ultra HD',
+        is4K: !tmdbUpcomingState,
+        quality: tmdbUpcomingState ? 'Ожидается' : '4K Ultra HD',
         genres: (data.genres || []).map(g => g.name),
         countries: (data.production_countries || []).map(c => c.name),
         description: data.overview || 'Мировой кинематографический релиз в сверхвысоком качестве.',
@@ -782,18 +774,7 @@ export async function getTmdbItemDetails(id, mediaTypeHint = '', titleHint = '',
         trivia,
         cast,
         trailer_url: '',
-        is_upcoming: isMediaUpcomingOrUnreleased({
-          id: `tmdb_${data.id}`,
-          tmdb_id: data.id,
-          source: 'tmdb',
-          title: title.trim(),
-          original_title: originalTitle.trim(),
-          year,
-          release_date: formattedDate || rawDate,
-          status: data.status,
-          vote_count: data.vote_count || 0,
-          fanfilm_4k_url: resolveFanFilmUrl(title.trim())
-        }),
+        is_upcoming: tmdbUpcomingState,
         seasons,
         players: []
       };
