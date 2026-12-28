@@ -143,7 +143,7 @@ export function initGamepadAndTvMode() {
   const savedTv = localStorage.getItem('storm_tv_mode') === 'true';
   const isExplicitTv = formFactor === 'tv';
   if (savedTv && isExplicitTv) {
-    toggleTvMode(true);
+    toggleTvMode(true, true);
   } else if (savedTv && formFactor !== 'tv') {
     // Сбрасываем ошибочно записанный ТВ-режим на ПК
     localStorage.removeItem('storm_tv_mode');
@@ -182,8 +182,10 @@ export function initGamepadAndTvMode() {
   setupModalFocusWatcher();
 }
 
-export function toggleTvMode(forceState = null) {
-  isTvModeActive = forceState !== null ? forceState : !isTvModeActive;
+export function toggleTvMode(forceState = null, silent = false) {
+  const prevActive = isTvModeActive;
+  isTvModeActive = forceState !== null ? Boolean(forceState) : !isTvModeActive;
+  const stateChanged = prevActive !== isTvModeActive;
   document.body.classList.toggle('tv-mode', isTvModeActive);
   localStorage.setItem('storm_tv_mode', isTvModeActive ? 'true' : 'false');
 
@@ -207,21 +209,25 @@ export function toggleTvMode(forceState = null) {
   }
 
   if (isTvModeActive) {
-    showToast('📺 Активирован режим Smart TV (удобная сетка для пульта)', 'info');
+    if (!silent && stateChanged) {
+      showToast('📺 Активирован режим Smart TV (удобная сетка для пульта)', 'info');
+      playTvSelectSound();
+    }
     renderTvHudBar();
     setTimeout(() => focusInitialElement(), 40);
     startGamepadPolling();
     trackClientAction('use_gamepad');
-    playTvSelectSound();
   } else {
-    showToast('Режим Smart TV выключен', 'info');
+    if (!silent && stateChanged) {
+      showToast('Режим Smart TV выключен', 'info');
+      playTvBackSound();
+    }
     removeTvHudBar();
     clearFocusRing();
     if (gamepadLoopId) {
       cancelAnimationFrame(gamepadLoopId);
       gamepadLoopId = null;
     }
-    playTvBackSound();
   }
 }
 

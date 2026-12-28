@@ -10,7 +10,7 @@
   --sidebar-width: 248px;
   --hyp-r: 8px;
   --hyp-ctrl-r: 6px;
-  --hyp-card-r: 9px;
+  --hyp-card-r: 8px;
   --hyp-fg: var(--text, #f8fafc);
   --hyp-surf: var(--surface, rgba(24, 19, 44, 0.90));
   --hyp-surf-2: var(--surface-2, rgba(38, 30, 70, 0.76));
@@ -524,7 +524,9 @@ html[data-hyp-struct="s2"] .hyp-topbar {
 }
 
 /* Icon-Only Rail Mode (64px): zero clipping, zero horizontal scroll, centered icon actions */
-html[data-hyp-icon-only="true"] .sidebar {
+html[data-hyp-icon-only="true"] .sidebar,
+.sidebar.icon-only,
+.sidebar.collapsed {
   width: 64px !important;
   min-width: 64px !important;
   max-width: 64px !important;
@@ -540,7 +542,11 @@ html[data-hyp-icon-only="true"] .sidebar-resizer {
 html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-brand,
 html[data-hyp-icon-only="true"] .sidebar .hyp-nav-label,
 html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-meta,
-html[data-hyp-icon-only="true"] .sidebar .hyp-cmd-btn-label {
+html[data-hyp-icon-only="true"] .sidebar .hyp-cmd-btn-label,
+.sidebar.icon-only .hyp-sidebar-brand,
+.sidebar.icon-only .hyp-sidebar-meta,
+.sidebar.collapsed .hyp-sidebar-brand,
+.sidebar.collapsed .hyp-sidebar-meta {
   display: none !important;
 }
 
@@ -711,20 +717,8 @@ html:not([data-hyp-struct="s1"]):not([data-hyp-struct="s4"]) .sidebar-resizer {
 .storm-navbar,
 .storm-tabs-bar,
 .storm-toolbar {
-  max-width: 100vw;
+  max-width: 100%;
   box-sizing: border-box;
-}
-
-.storm-tabs-bar {
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-}
-
-@media (max-width: 1360px) and (min-width: 901px) {
-  .storm-nav-actions .storm-btn .btn-text {
-    display: none;
-  }
 }
 
 /* Structures s3 (Dock Footer) & s5 (Floating Island) */
@@ -758,7 +752,7 @@ html[data-hyp-struct="s5"] .hyp-bottom-dock {
   width: fit-content;
   max-width: calc(100vw - 24px);
   border: 1px solid var(--hyp-border-hi);
-  border-radius: 12px;
+  border-radius: 8px;
   box-shadow: var(--hyp-shadow);
 }
 
@@ -925,7 +919,7 @@ html[data-hyp-struct="s5"] body {
   gap: 10px;
   min-height: 128px;
   padding: 16px;
-  border-radius: 10px;
+  border-radius: 8px;
   border: 1.5px solid var(--hyp-border);
   background: color-mix(in srgb, var(--hyp-surf-2, var(--surface-2)) 86%, transparent);
   color: var(--hyp-fg, var(--text));
@@ -994,7 +988,654 @@ html[data-hyp-struct="s5"] body {
   justify-content: space-between;
   gap: 8px;
   padding: 8px 10px;
-  border-radius: 7px;
+  border-radius: 6px;
   border: 1px solid var(--hyp-border);
   font-size: 12.5px;
+}
+
+/* ============================================================================
+   8. GLOBAL STORM HYPERION 2026 UNIFICATION (POST-CASCADE ARCHITECTURAL LAYER)
+   - Global Century Gothic typography
+   - Strict architectural radii <= 8px (zero legacy pill/capsule bloat)
+   - Desktop navbar group dividers + zero right-edge clipping (1024px..4K)
+   - Zero horizontal scrolling on tabs, filters, rails, and workspace
+   - Unified grouped filter bar + tools strip + rail pagination controls
+   - High-contrast light & dark theme ink parity
+   ============================================================================ */
+
+/* 8.1 Global Century Gothic Typography & Zero Page Horizontal Overflow */
+html,
+body,
+button,
+input,
+select,
+textarea {
+  font-family: var(--font-family, "Century Gothic", "Segoe UI", system-ui, -apple-system, sans-serif);
+}
+
+html,
+body,
+.hyp-workspace-shell,
+.hyp-workspace-main,
+.storm-main-container,
+.storm-rails-container {
+  overflow-x: clip;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.storm-media-rail,
+.rail-carousel-wrap {
+  overflow: visible;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+/* 8.2 Modest Architectural Radii (<= 8px) Across Controls, Cards, Panels & Badges */
+.storm-search-input {
+  border-radius: 6px !important;
+  height: 32px;
+  border: 1px solid var(--hyp-border-hi);
+  padding: 0 88px 0 34px !important;
+}
+
+@media (max-width: 768px) {
+  .storm-search-input {
+    padding: 0 60px 0 30px !important;
+  }
+}
+
+.storm-btn,
+.storm-btn-sm,
+.storm-tab-btn,
+.hyp-tb-btn,
+.hyp-scale-group,
+.view-modes-group,
+.home-customize-btn,
+.home-rail-jump-chip,
+.hero-btn-play,
+.hero-btn-bookmark,
+.hero-btn-trailer,
+.filter-chip,
+.storm-page-btn,
+.quick-dropdown-trigger,
+.player-dropdown-trigger,
+.series-season-tab,
+.voiceover-pill,
+.user-profile-btn,
+.rail-see-all-btn,
+.rail-pager-btn,
+.storm-filters-toggle-btn,
+.storm-input,
+.storm-select,
+.storm-textarea,
+.theme-dropdown-select,
+.lang-dropdown-select,
+.action-sheet-btn,
+.profile-tab-link,
+.series-episode-card,
+.episode-pill,
+.player-fallback-btn,
+.cinema-actor-chip {
+  border-radius: 6px !important;
+}
+
+.storm-btn-secondary {
+  background: color-mix(in srgb, var(--hyp-surf-2, var(--surface-2)) 88%, transparent);
+  border: 1px solid var(--hyp-border);
+  color: var(--hyp-fg, var(--text));
+  box-shadow: none;
+}
+
+.storm-btn-secondary:hover {
+  border-color: var(--accent);
+  color: var(--hyp-fg, var(--text));
+  box-shadow: 0 0 0 1px rgba(var(--accent-rgb, 139, 92, 246), 0.25);
+}
+
+.storm-btn-primary {
+  background: linear-gradient(145deg, var(--s-btn-top, var(--accent)), var(--s-btn-bot, var(--accent-secondary, var(--accent)))) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow: 0 2px 10px rgba(var(--accent-rgb, 139, 92, 246), 0.28);
+}
+
+.storm-btn-primary:not(.storm-btn-secondary),
+.storm-btn-primary:not(.storm-btn-secondary) > span,
+.storm-btn-primary:not(.storm-btn-secondary) > div {
+  color: #ffffff !important;
+}
+
+.storm-btn-primary:not(.storm-btn-secondary) .storm-btn-subtext {
+  color: rgba(255, 255, 255, 0.92) !important;
+}
+
+.storm-card,
+.media-card,
+.media-detailed-card,
+.hero-showcase,
+.hero-showcase-container,
+.home-rails-top-bar,
+.storm-modal,
+.storm-modal-dialog,
+.storm-settings-center-dialog,
+.storm-dropdown-menu,
+.storm-toast,
+.achievement-toast,
+.achievement-unlock-toast,
+.storm-quick-catalog-bar,
+.storm-tv-hud-bar,
+.hyp-bp-tile,
+.hyp-glass,
+.player-dropdown-menu,
+.player-fallback-bar,
+.quick-dropdown-menu,
+.cinema-modal-dialog,
+.cinema-player-wrapper,
+.profile-modal-dialog,
+.filter-sheet-container,
+.action-sheet-container,
+.auth-modal-dialog,
+.sync-modal-dialog,
+.rooms-modal-dialog,
+.person-modal-dialog,
+.admin-chart-card {
+  border-radius: 8px !important;
+}
+
+.media-card-poster {
+  border-radius: 7px 7px 0 0 !important;
+}
+
+@media (max-width: 768px) {
+  .storm-settings-center-dialog {
+    border-radius: 0 !important;
+  }
+  .filter-sheet-container {
+    border-radius: 8px 8px 0 0 !important;
+  }
+}
+
+.storm-badge,
+.jump-chip-count,
+.rail-jump-count,
+.rail-count-pill,
+.quick-catalog-count-badge,
+.storm-mobile-filter-badge,
+.filter-count-badge,
+.admin-cluster-pill,
+.tv-mode-badge {
+  border-radius: 4px !important;
+}
+
+/* 8.3 Desktop Navbar Grouping & Zero Right-Edge Clipping (1024px..4K) */
+.hyp-nav-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--hyp-border);
+  flex-shrink: 0;
+  margin: 0 2px;
+}
+
+@media (min-width: 769px) {
+  body:not(.form-factor-mobile) .storm-navbar-inner {
+    padding: 6px 14px;
+    gap: 10px;
+    min-height: 46px;
+  }
+
+  body:not(.form-factor-mobile) #storm-search-box {
+    flex: 1 1 210px;
+    min-width: 190px;
+    max-width: 440px;
+  }
+
+  body:not(.form-factor-mobile) .storm-nav-actions {
+    gap: 5px;
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  body:not(.form-factor-mobile) .storm-nav-actions .storm-btn-sm {
+    height: 30px;
+    padding: 0 9px;
+    font-size: 12px;
+    gap: 5px;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 1480px) and (min-width: 769px) {
+  .storm-nav-actions .storm-btn .btn-text {
+    display: none;
+  }
+
+  .storm-nav-actions .storm-btn-sm {
+    padding: 0 8px;
+    min-width: 30px;
+  }
+
+  .storm-nav-actions #login-modal-btn {
+    padding: 0 11px;
+  }
+
+  .storm-nav-actions #form-factor-switcher-btn {
+    padding: 0 9px;
+  }
+}
+
+@media (max-width: 1080px) and (min-width: 769px) {
+  .storm-brand-sub {
+    display: none;
+  }
+}
+
+/* 8.4 Zero Horizontal Scrolling on Category Tabs Bar (Desktop & TV) */
+.storm-tabs-bar {
+  overflow: visible !important;
+  white-space: normal !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  padding: 6px 14px !important;
+}
+
+.storm-tabs-inner {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 5px 6px !important;
+  padding: 2px 0 !important;
+  overflow: visible !important;
+}
+
+.storm-tab-btn {
+  height: 28px !important;
+  padding: 0 10px !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  border-radius: 6px !important;
+  border: 1px solid var(--hyp-border) !important;
+  background: color-mix(in srgb, var(--hyp-surf-2, var(--surface-2)) 84%, transparent) !important;
+  color: var(--hyp-fg, var(--text)) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+@media (max-width: 1480px) and (min-width: 1180px) {
+  body:not(.tv-mode):not(.form-factor-mobile) .storm-tabs-inner {
+    gap: 4px !important;
+  }
+  body:not(.tv-mode):not(.form-factor-mobile) .storm-tab-btn {
+    height: 26px !important;
+    padding: 0 7px !important;
+    font-size: 11px !important;
+  }
+  body:not(.tv-mode):not(.form-factor-mobile) .storm-toolbar {
+    gap: 6px 8px !important;
+  }
+  body:not(.tv-mode):not(.form-factor-mobile) .storm-filters-collapsible {
+    gap: 4px !important;
+  }
+  body:not(.tv-mode):not(.form-factor-mobile) .storm-filters-collapsible .storm-custom-dropdown > .storm-btn {
+    height: 26px !important;
+    padding: 0 6.5px !important;
+    font-size: 11px !important;
+    gap: 3px !important;
+  }
+  body:not(.tv-mode):not(.form-factor-mobile) .storm-toolbar-right {
+    gap: 4px !important;
+  }
+  body:not(.tv-mode):not(.form-factor-mobile) .storm-toolbar-right .hyp-tb-btn {
+    height: 26px !important;
+    padding: 0 6px !important;
+    font-size: 11px !important;
+  }
+  body:not(.tv-mode):not(.form-factor-mobile) .storm-toolbar-right .hyp-scale-group,
+  body:not(.tv-mode):not(.form-factor-mobile) .storm-toolbar-right .view-modes-group {
+    height: 26px !important;
+  }
+  body:not(.tv-mode):not(.form-factor-mobile) .storm-toolbar-right .view-mode-btn {
+    padding: 0 7px !important;
+  }
+}
+
+.storm-tab-btn:hover {
+  border-color: var(--accent) !important;
+  background: color-mix(in srgb, var(--hyp-surf-2, var(--surface-2)) 95%, var(--accent) 12%) !important;
+  color: var(--hyp-fg, var(--text)) !important;
+  transform: translateY(-1px) !important;
+  box-shadow: none !important;
+}
+
+.storm-tab-btn.active {
+  background: linear-gradient(145deg, var(--s-btn-top, var(--accent)), var(--s-btn-bot, var(--accent))) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.32) !important;
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb, 139, 92, 246), 0.35) !important;
+  text-shadow: none !important;
+}
+
+.storm-tab-btn.storm-tab-continue.active,
+.storm-tab-btn.storm-tab-bookmarks.active,
+.storm-tab-btn.storm-tab-offline.active {
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.36) !important;
+  box-shadow: 0 0 0 2px rgba(var(--accent-rgb, 139, 92, 246), 0.35) !important;
+  text-shadow: none !important;
+}
+
+/* 8.5 Grouped Architectural Filter & Tools Toolbar */
+@media (min-width: 769px) {
+  body:not(.form-factor-mobile) .mobile-filter-sheet-trigger {
+    display: none !important;
+  }
+
+  body:not(.form-factor-mobile) .storm-toolbar {
+    padding: 6px 14px !important;
+    gap: 8px 12px !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    overflow: visible !important;
+    margin: 0 !important;
+  }
+
+  body:not(.form-factor-mobile) .storm-toolbar-left {
+    flex: 1 1 auto;
+    min-width: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  body:not(.form-factor-mobile) .storm-filters-collapsible {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 5px !important;
+    padding: 3px;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--hyp-surf-2, var(--surface-2)) 55%, transparent);
+    border: 1px solid var(--hyp-border);
+  }
+
+  body:not(.form-factor-mobile) .storm-filters-collapsible.is-collapsed {
+    display: none !important;
+  }
+
+  body:not(.form-factor-mobile) .storm-toolbar-right {
+    display: inline-flex !important;
+    align-items: center !important;
+    flex-wrap: nowrap !important;
+    gap: 6px !important;
+    padding: 3px !important;
+    border-radius: 7px !important;
+    background: color-mix(in srgb, var(--hyp-surf-2, var(--surface-2)) 55%, transparent);
+    border: 1px solid var(--hyp-border);
+    margin-left: auto !important;
+  }
+
+  body:not(.form-factor-mobile) .storm-toolbar-right .hyp-tb-btn {
+    height: 28px !important;
+    padding: 0 8px !important;
+    border-radius: 5px !important;
+    font-size: 11.5px !important;
+  }
+
+  body:not(.form-factor-mobile) .storm-toolbar-right .hyp-scale-group {
+    height: 28px !important;
+    border-radius: 5px !important;
+  }
+
+  body:not(.form-factor-mobile) .storm-toolbar-right .view-modes-group {
+    height: 28px !important;
+    border-radius: 5px !important;
+    border: 1px solid var(--hyp-border) !important;
+    background: color-mix(in srgb, var(--hyp-surf, var(--surface)) 90%, transparent) !important;
+    box-shadow: none !important;
+    align-items: center;
+  }
+
+  body:not(.form-factor-mobile) .storm-toolbar-right .view-mode-btn {
+    height: 26px !important;
+    padding: 0 8px !important;
+    border-radius: 4px !important;
+  }
+
+  body:not(.form-factor-mobile) .storm-toolbar-right .view-mode-btn.active {
+    background: linear-gradient(145deg, var(--s-btn-top, var(--accent)), var(--s-btn-bot, var(--accent))) !important;
+    color: #ffffff !important;
+    box-shadow: none !important;
+  }
+
+  body:not(.form-factor-mobile) .storm-toolbar-right .view-mode-btn.active svg,
+  body:not(.form-factor-mobile) .storm-toolbar-right .view-mode-btn.active svg * {
+    stroke: #ffffff !important;
+  }
+}
+
+body.tv-mode .mobile-filter-sheet-trigger {
+  display: none !important;
+}
+
+.storm-filters-collapsible .storm-custom-dropdown {
+  min-width: 0 !important;
+  width: auto !important;
+  flex: 0 0 auto;
+}
+
+.storm-filters-collapsible .storm-custom-dropdown > .storm-btn {
+  height: 28px !important;
+  padding: 0 9px !important;
+  font-size: 11.5px !important;
+  font-weight: 700 !important;
+  border-radius: 5px !important;
+  gap: 5px !important;
+  box-shadow: none !important;
+  background: color-mix(in srgb, var(--hyp-surf, var(--surface)) 90%, transparent) !important;
+  border: 1px solid var(--hyp-border) !important;
+  color: var(--hyp-fg, var(--text)) !important;
+  width: auto !important;
+  justify-content: space-between;
+  white-space: nowrap;
+}
+
+.storm-filters-collapsible .storm-custom-dropdown > .storm-btn:hover {
+  border-color: var(--accent) !important;
+  background: color-mix(in srgb, var(--hyp-surf-2, var(--surface-2)) 95%, var(--accent) 10%) !important;
+  transform: translateY(-1px);
+}
+
+.storm-filters-collapsible .storm-custom-dropdown > .storm-btn > span:first-child {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.storm-filters-collapsible .storm-dropdown-arrow {
+  font-size: 9px;
+  opacity: 0.78;
+  margin-left: 2px;
+}
+
+.storm-filters-collapsible #reset-filters-btn {
+  height: 28px !important;
+  padding: 0 10px !important;
+  font-size: 11.5px !important;
+  border-radius: 5px !important;
+  box-shadow: none !important;
+}
+
+/* 8.6 Desktop Home Rails Zero Horizontal Scroll Grid & Inline Rail Pager */
+@media (min-width: 769px) {
+  body:not(.form-factor-mobile) .rail-carousel {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)) !important;
+    gap: 14px !important;
+    overflow: visible !important;
+    padding: 4px 0 8px 0 !important;
+    scroll-snap-type: none !important;
+  }
+
+  body:not(.form-factor-mobile) .storm-media-rail[data-rail="continue"] .rail-carousel,
+  body:not(.form-factor-mobile) .rail-carousel:has(.rail-item-wide) {
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)) !important;
+  }
+
+  body:not(.form-factor-mobile) .rail-item,
+  body:not(.form-factor-mobile) .rail-item-wide {
+    flex: none !important;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+
+  body:not(.form-factor-mobile) .rail-nav-btn {
+    display: none !important;
+  }
+}
+
+.rail-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.rail-pager-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.rail-pager-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 7px;
+  border-radius: 6px !important;
+  border: 1px solid var(--hyp-border);
+  background: var(--hyp-surf-2);
+  color: var(--hyp-fg);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+}
+
+.rail-pager-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: rgba(var(--accent-rgb, 139, 92, 246), 0.18);
+  transform: translateY(-1px);
+}
+
+.rail-pager-btn:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.rail-pager-info,
+.rail-pager-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  padding: 0 4px;
+  white-space: nowrap;
+}
+
+/* 8.7 Light HYPERION Themes (STORM DAY / DREAM / ELEMENTS / CITY) Ink & Surface Polish */
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-sticky-header-container {
+  background: color-mix(in srgb, var(--hyp-surf) 94%, transparent) !important;
+  border-bottom-color: var(--hyp-border) !important;
+}
+
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-navbar,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-tabs-bar,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-toolbar {
+  color: #000000;
+}
+
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-brand-title {
+  background: none !important;
+  -webkit-text-fill-color: #000000 !important;
+  color: #000000 !important;
+  filter: none !important;
+}
+
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-tab-btn,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-filters-collapsible .storm-btn,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-btn-secondary,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .home-rail-jump-chip,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .home-customize-btn,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .rail-pager-btn {
+  color: #000000 !important;
+}
+
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .home-rails-top-bar {
+  background: color-mix(in srgb, var(--hyp-surf) 95%, transparent) !important;
+  border-color: var(--hyp-border) !important;
+  color: #000000 !important;
+}
+
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .home-rail-jump-chip {
+  background: var(--hyp-surf-2) !important;
+  border-color: var(--hyp-border) !important;
+}
+
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .media-card,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .media-card-content {
+  background: var(--hyp-surf) !important;
+  color: #000000 !important;
+}
+
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .media-card-title {
+  color: #000000 !important;
+}
+
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-toast {
+  background: var(--hyp-surf) !important;
+  color: #000000 !important;
+  border-color: var(--hyp-border-hi) !important;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.22) !important;
+}
+
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-tab-btn.active,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-btn-primary,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-btn-primary > span,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-btn-primary > div {
+  color: #ffffff !important;
+}
+
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .hero-btn-bookmark,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .hero-btn-trailer {
+  background: rgba(255, 255, 255, 0.94) !important;
+  color: #000000 !important;
+  border: 1px solid var(--hyp-border-hi) !important;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12) !important;
+  text-shadow: none !important;
+}
+
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .hero-btn-bookmark *,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .hero-btn-trailer * {
+  color: #000000 !important;
+  text-shadow: none !important;
+}
+
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .hero-btn-bookmark:hover,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .hero-btn-trailer:hover {
+  background: #ffffff !important;
+  border-color: var(--accent) !important;
+}
+
+.storm-page-btn {
+  white-space: nowrap !important;
 }

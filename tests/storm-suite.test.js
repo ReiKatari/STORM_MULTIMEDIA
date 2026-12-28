@@ -658,3 +658,45 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     }
   });
 });
+
+describe('Test 15: Multi-Device HYPERION 2026 Unification, Zero Horizontal Scroll & Photorealistic Remote (Rule #6)', () => {
+  it('enforces HYPERION 2026 cascade order, <= 8px TV radii, zero tab scroll, landscape detection, silent TV toggle, and CNC remote', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const root = process.cwd();
+
+    const indexHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
+    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-hyperion-2026.css'), 'utf8');
+    const tvCss = fs.readFileSync(path.join(root, 'public', 'styles', 'tv-mode.css'), 'utf8');
+    const compCss = fs.readFileSync(path.join(root, 'public', 'styles', 'components.css'), 'utf8');
+    const formFactorJs = fs.readFileSync(path.join(root, 'public', 'js', 'form-factor.js'), 'utf8');
+    const gamepadTvJs = fs.readFileSync(path.join(root, 'public', 'js', 'gamepad-tv.js'), 'utf8');
+    const appJs = fs.readFileSync(path.join(root, 'public', 'js', 'app.js'), 'utf8');
+    const remoteHtml = fs.readFileSync(path.join(root, 'public', 'remote.html'), 'utf8');
+
+    // 1. HYPERION 2026 CSS must load AFTER components.css and main.css
+    const idxComp = indexHtml.indexOf('/styles/components.css');
+    const idxMain = indexHtml.indexOf('/styles/main.css');
+    const idxHyp = indexHtml.indexOf('/styles/storm-hyperion-2026.css');
+    assert.ok(idxComp > 0 && idxMain > 0 && idxHyp > idxMain && idxHyp > idxComp, 'storm-hyperion-2026.css must load after components.css and main.css');
+
+    // 2. TV mode & HYPERION 2026 must NOT use 999px capsule radii or horizontal scrolling tabs
+    assert.equal(/border-radius\s*:\s*999px/i.test(tvCss), false, 'tv-mode.css must not contain legacy 999px pill radii');
+    assert.equal(/border-radius\s*:\s*999px/i.test(hypCss), false, 'storm-hyperion-2026.css must not contain 999px pill radii');
+    assert.equal(/\.storm-tabs-inner[\s\S]{0,300}overflow-x\s*:\s*auto/i.test(tvCss), false, 'tv-mode.css .storm-tabs-inner must wrap without horizontal scrolling');
+    assert.ok(hypCss.includes('flex-wrap: wrap !important;') && hypCss.includes('overflow: visible !important;'), 'storm-hyperion-2026.css must enforce wrapped visible tabs');
+
+    // 3. Home rails structured header & zero-horizontal-scroll grid paging
+    assert.ok(appJs.includes('home-rails-bar-head') && appJs.includes('rail-pager-group'), 'app.js must render structured home rails bar and grid pager');
+    assert.ok(compCss.includes('minmax(275px, 1fr)'), 'components.css home rail chips must be wide enough for zero truncation');
+
+    // 4. Landscape smartphone detection & silent TV mode boot
+    assert.ok(formFactorJs.includes('Math.min(') && formFactorJs.includes('shortSide <= 768'), 'form-factor.js must detect landscape phones via shortSide <= 768');
+    assert.ok(/export function toggleTvMode\([^)]*silent\s*=\s*false/.test(gamepadTvJs), 'gamepad-tv.js toggleTvMode must support silent flag');
+
+    // 5. Photorealistic STORM REMOTE 2.0 PRO chassis, OLED, CNC click-wheel & Law 61
+    assert.ok(remoteHtml.includes('remote-chassis') && remoteHtml.includes('remote-oled') && remoteHtml.includes('remote-ir-led'), 'remote.html must include photorealistic chassis, OLED display, and IR LED');
+    assert.ok(remoteHtml.includes('remote-vol-down') && remoteHtml.includes('remote-vol-up'), 'remote.html must include tactile volume buttons');
+    assert.equal(/<linearGradient\s+[^>]*id\s*=/i.test(remoteHtml), false, 'remote.html must have zero inline SVG linearGradient IDs');
+  });
+});

@@ -778,15 +778,33 @@
     document.documentElement.style.setProperty('--storm-sticky-h', h + 'px');
   }
 
+  function syncActiveSidebarTab() {
+    const activeTab = (document.body && document.body.getAttribute('data-active-tab')) || 'home';
+    document.querySelectorAll('.hyp-nav-btn[data-hyp-tab]').forEach(btn => {
+      const target = btn.getAttribute('data-hyp-tab');
+      const isMatch = target === activeTab ||
+        (target === 'anime-series' && activeTab === 'anime-movies') ||
+        (target === 'series' && activeTab === 'cartoon-series');
+      btn.classList.toggle('is-active', isMatch);
+    });
+  }
+
   function initHyperion() {
     populateHyperionSettingsPanels();
     attachSidebarResizer();
     bindEvents();
     applyStateToDom(false);
+    syncActiveSidebarTab();
     syncStickyHeaderOffset();
     const hdr = document.getElementById('storm-sticky-header-container');
     if (hdr && typeof ResizeObserver === 'function') {
       new ResizeObserver(() => syncStickyHeaderOffset()).observe(hdr);
+    }
+    if (document.body && typeof MutationObserver === 'function') {
+      new MutationObserver(() => syncActiveSidebarTab()).observe(document.body, {
+        attributes: true,
+        attributeFilter: ['data-active-tab']
+      });
     }
     window.addEventListener('resize', syncStickyHeaderOffset);
   }

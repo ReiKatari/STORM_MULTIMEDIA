@@ -58,7 +58,14 @@
 
   try {
     if (nativeLSRef && nativeLSRef.length > 0) {
-      for (const preserveKey of [...AUTH_PERSIST_KEYS, 'storm_toasted_achievements_v1', 'storm_local_achievements', 'storm_view_mode', 'storm_theme', 'storm_accent', 'storm_font', 'storm_ui_scale']) {
+      for (const preserveKey of [
+        ...AUTH_PERSIST_KEYS,
+        'storm_toasted_achievements_v1', 'storm_local_achievements',
+        'storm_view_mode', 'storm_theme', 'storm_accent', 'storm_font', 'storm_ui_scale', 'storm_lang',
+        'storm_hyp_theme', 'storm_hyp_view', 'storm_hyp_struct', 'storm_hyp_icon_pack',
+        'storm_hyp_glass', 'storm_hyp_low_power', 'storm_hyp_sound', 'storm_hyp_icon_only', 'storm_hyp_sidebar_w',
+        'storm_tv_mode', 'storm_form_factor', 'storm_form_factor_user_explicit', 'storm_catalog_layout'
+      ]) {
         const val = nativeLSRef.getItem(preserveKey);
         if (val !== null && val !== undefined) ramStore.set(preserveKey, val);
       }
@@ -161,7 +168,7 @@
         const v = String(value);
         ramStore.set(k, v);
         try {
-          if (nativeLSRef && (AUTH_PERSIST_KEYS.includes(k) || k === 'storm_view_mode' || k === 'storm_theme' || k === 'storm_accent')) {
+          if (nativeLSRef && (AUTH_PERSIST_KEYS.includes(k) || k === 'storm_view_mode' || k === 'storm_theme' || k === 'storm_accent' || k === 'storm_font' || k === 'storm_ui_scale' || k === 'storm_lang' || k.startsWith('storm_hyp_'))) {
             nativeLSRef.setItem(k, v);
           }
         } catch (_) {}
@@ -564,10 +571,18 @@
     async function refreshSessionsList() {
       const listEl = secBlock.querySelector('#storm-active-sessions-list');
       if (!listEl) return;
+      if (!isRealAuthenticatedSession()) {
+        listEl.innerHTML = '<div style="color:#94a3b8;">Войдите в аккаунт для просмотра активных устройств.</div>';
+        return;
+      }
       try {
         const token = ramStore.get('storm_token');
         const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
         const res = await fetch('/api/auth/sessions', { headers, credentials: 'same-origin' });
+        if (!res.ok) {
+          listEl.innerHTML = '<div style="color:#94a3b8;">Войдите в аккаунт для просмотра активных устройств.</div>';
+          return;
+        }
         const data = await res.json();
         const sessions = data.sessions || [];
         if (sessions.length === 0) {
@@ -575,11 +590,11 @@
           return;
         }
         listEl.innerHTML = sessions.map(s => `
-          <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-radius:10px;background:rgba(30,41,59,0.65);border:1px solid rgba(255,255,255,0.08);">
+          <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-radius:8px;background:rgba(30,41,59,0.65);border:1px solid rgba(255,255,255,0.08);">
             <div>
               <span style="font-weight:700;color:#f8fafc;">${s.device_name || 'Устройство'}</span>
-              ${s.isCurrent ? '<span style="margin-left:8px;padding:2px 6px;border-radius:6px;background:rgba(16,185,129,0.2);color:#34d399;font-size:10px;font-weight:800;">ТЕКУЩИЙ СЕАНС</span>' : ''}
-              <div style="font-size:11px;color:#94a3b8;margin-top:2px;">IP: ${s.ip_address || 'LAN'} • Активность: ${s.last_active_at || s.created_at || 'сейчас'}</div>
+              ${s.isCurrent ? '<span style="margin-left:8px;padding:2px 6px;border-radius:4px;background:rgba(16,185,129,0.2);color:#34d399;font-size:10px;font-weight:800;">ТЕКУЩИЙ СЕАНС</span>' : ''}
+              <div style="font-size:11px;color:#94a3b8;margin-top:2px;">IP: ${s.ip_address || 'LAN'} - Активность: ${s.last_active_at || s.created_at || 'сейчас'}</div>
             </div>
             ${!s.isCurrent ? `<button type="button" data-revoke-prefix="${s.token_prefix}" style="background:rgba(239,68,68,0.18);color:#f87171;border:1px solid rgba(239,68,68,0.35);border-radius:8px;padding:5px 10px;font-size:11px;cursor:pointer;">Отключить</button>` : ''}
           </div>

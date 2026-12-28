@@ -112,17 +112,13 @@
   <link rel="modulepreload" href="/js/status-icons.js?v=1.9.0">
   <link rel="modulepreload" href="/js/form-factor.js?v=1.9.0">
 
-  <!-- Подключение 11 канонических гарнитур STORM HYPER VELVET 2.0.0 (Cyrillic + Latin) -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&family=Montserrat:wght@400;500;600;700;800&family=Orbitron:wght@500;600;700;800&family=Outfit:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Rubik:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/geist@1.3.1/dist/fonts/geist-sans/style.min.css" media="print" onload="this.media='all'">
+  <!-- Локальные системные гарнитуры STORM HYPERION 2026 (100% offline zero-CDN, Century Gothic default) -->
   <!-- Стили дизайн-системы STORM SOFT -->
   <link rel="stylesheet" href="/styles/storm-hyper-velvet.css?v=1.9.0">
   <link rel="stylesheet" href="/styles/storm-theme.css?v=1.9.0">
-  <link rel="stylesheet" href="/styles/storm-hyperion-2026.css?v=1.9.0">
   <link rel="stylesheet" href="/styles/components.css?v=1.9.0">
   <link rel="stylesheet" href="/styles/main.css?v=1.9.0">
+  <link rel="stylesheet" href="/styles/storm-hyperion-2026.css?v=1.9.0">
   <link rel="stylesheet" href="/styles/tv-mode.css?v=1.9.0" id="storm-tv-mode-css" media="print" onload="this.media='all'">
   <script>try{if(localStorage.getItem('storm_tv_mode')==='true')document.getElementById('storm-tv-mode-css').media='all';}catch(_){}</script>
   <noscript><link rel="stylesheet" href="/styles/tv-mode.css?v=1.9.0"></noscript>
@@ -162,65 +158,60 @@
         <div class="storm-search-suggestions" id="storm-search-suggestions" style="display: none;"></div>
       </div>
 
-      <!-- Действия: Темы и аккаунт -->
+      <!-- Действия: Сервисы, Устройство и Аккаунт -->
       <div class="storm-nav-actions">
-        <!-- Кнопка ИИ-советника (STORM NEURAL RECOMMENDER) -->
+        <!-- Группа 1: Сервисные инструменты -->
         <button class="storm-btn storm-btn-secondary storm-btn-sm" id="header-recommender-btn" title="ИИ-советник на вечер: персональный подбор по настроению" aria-label="ИИ-советник на вечер: персональный подбор по настроению">
           <span>🧠</span> <span class="btn-text">Советник</span>
         </button>
 
-        <!-- Кнопка Календаря релизов -->
         <button class="storm-btn storm-btn-secondary storm-btn-sm" id="header-calendar-btn" title="Календарь выхода новых серий и расписание онгоингов" aria-label="Календарь выхода новых серий и расписание онгоингов">
           <span>📅</span> <span class="btn-text">Календарь</span>
         </button>
 
-        <!-- Кнопка Пульта со смартфона (STORM REMOTE) -->
         <button class="storm-btn storm-btn-secondary storm-btn-sm" id="header-remote-btn" title="Пульт управления со смартфона (STORM REMOTE)" aria-label="Пульт управления со смартфона (STORM REMOTE)">
           <span>📱</span> <span class="btn-text">Пульт</span>
         </button>
 
-        <!-- Единая кнопка адаптивного режима интерфейса (ПК / Мобильный / Smart TV) -->
-        <button class="storm-btn storm-btn-secondary storm-btn-sm" id="form-factor-switcher-btn" title="Выбор режима интерфейса: ПК, Мобильный или Smart TV" aria-label="Выбор режима интерфейса: ПК, Мобильный или Smart TV">
-          <span id="form-factor-icon">🖥️</span> <span id="form-factor-label">ПК</span>
-        </button>
-
-        <!-- Кнопка Кинокомнаты (Watch Together) -->
         <button class="storm-btn storm-btn-secondary storm-btn-sm" id="header-rooms-btn" title="Кинозал совместного просмотра с друзьями и чатом" aria-label="Кинозал совместного просмотра с друзьями и чатом">
           <span>👥</span> <span class="btn-text">Кинозал</span>
         </button>
 
-        <!-- Кнопка Профилей семьи и детского режима -->
+        <span class="hyp-nav-sep" aria-hidden="true"></span>
+
+        <!-- Группа 2: Устройство и синхронизация -->
+        <button class="storm-btn storm-btn-secondary storm-btn-sm" id="form-factor-switcher-btn" title="Выбор режима интерфейса: ПК, Мобильный или Smart TV" aria-label="Выбор режима интерфейса: ПК, Мобильный или Smart TV">
+          <span id="form-factor-icon">🖥️</span> <span id="form-factor-label">ПК</span>
+        </button>
+
         <button class="storm-btn storm-btn-secondary storm-btn-sm" id="header-family-btn" style="display: none;" title="Семейные профили и детский безопасный режим" aria-label="Семейные профили и детский безопасный режим">
           <span id="active-profile-avatar-icon">👑</span> <span id="active-profile-name-label" class="btn-text">Семья</span>
         </button>
 
-        <!-- Кнопка Синхронизации (Shikimori, MAL, Кинопоиск и бэкап) -->
         <button class="storm-btn storm-btn-secondary storm-btn-sm" id="header-sync-btn" title="Синхронизация списков (Shikimori, MAL, Кинопоиск) и резервный бэкап" aria-label="Синхронизация списков (Shikimori, MAL, Кинопоиск) и резервный бэкап">
           <span>🔄</span>
         </button>
 
-        <!-- Кнопка профиля и настроек -->
+        <span class="hyp-nav-sep" aria-hidden="true"></span>
+
+        <!-- Группа 3: Профиль, аккаунт и настройки -->
         <button class="storm-btn storm-btn-secondary storm-btn-sm" id="header-profile-btn" title="Мой профиль, статистика, темы оформления и настройки плеера" aria-label="Мой профиль, статистика, темы оформления и настройки плеера">
           <span>⚙️</span> <span class="btn-text">Профиль</span>
         </button>
 
-        <!-- Кнопка входа -->
         <button class="storm-btn storm-btn-primary storm-btn-sm" id="login-modal-btn" aria-label="Войти в аккаунт">
           <span>Войти</span>
         </button>
 
-        <!-- Эксклюзивная кнопка панели администратора (только для ReiKatari) -->
         <button class="storm-btn storm-btn-sm" id="admin-dashboard-btn" style="display: none; background: linear-gradient(135deg, rgba(245, 158, 11, 0.25) 0%, rgba(217, 119, 6, 0.15) 100%); border: 1px solid rgba(245, 158, 11, 0.5); color: #f59e0b; font-weight: 700;" title="Панель администратора пользователей (ReiKatari)" aria-label="Панель администратора пользователей (ReiKatari)">
           <span>👑</span> <span class="btn-text">Дашборд</span>
         </button>
 
-        <!-- Единое окно сгруппированных настроек -->
         <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="desktop-unified-settings-btn" title="Настройки приложения, внешнего вида и сервисов" aria-label="Настройки приложения, внешнего вида и сервисов">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" stroke="var(--ico-sky, #38bdf8)"/></svg>
           <span class="btn-text">Настройки</span>
         </button>
 
-        <!-- Профиль авторизованного пользователя -->
         <button class="user-profile-btn" id="user-profile-btn" style="display: none;" aria-label="user profile btn">
           <img src="assets/avatar_default.svg" alt="Avatar" class="user-avatar-img" id="user-avatar-img" onerror="this.src='assets/avatar_default.svg'">
           <span id="user-name-label">Пользователь</span>
@@ -328,11 +319,11 @@
 
       <div class="storm-filters-collapsible" id="storm-filters-collapsible">
         <!-- Стилизованный выпадающий список источников с поиском (15+ источников) -->
-        <div class="storm-custom-dropdown" id="catalog-source-dropdown" style="min-width: 210px;">
-          <button type="button" class="storm-btn storm-btn-secondary" id="catalog-source-trigger" style="width: 100%; justify-content: space-between; padding: 8px 14px;" aria-label="catalog source trigger">
-            <span style="display: flex; align-items: center; gap: 8px;">
+        <div class="storm-custom-dropdown" id="catalog-source-dropdown">
+          <button type="button" class="storm-btn storm-btn-secondary" id="catalog-source-trigger" aria-label="catalog source trigger">
+            <span>
               <span id="catalog-source-badge">🌐</span>
-              <span id="catalog-source-label" style="font-weight: 700;">Все источники</span>
+              <span id="catalog-source-label">Все источники</span>
             </span>
             <span class="storm-dropdown-arrow">▼</span>
           </button>
@@ -348,11 +339,11 @@
         <input type="hidden" id="source-filter-select" value="all">
 
         <!-- Фильтр по жанрам с поиском -->
-        <div class="storm-custom-dropdown" id="filter-genre-dropdown" style="min-width: 170px;">
-          <button type="button" class="storm-btn storm-btn-secondary" id="filter-genre-trigger" style="width: 100%; justify-content: space-between; padding: 8px 12px;" aria-label="filter genre trigger">
-            <span style="display: flex; align-items: center; gap: 6px;">
+        <div class="storm-custom-dropdown" id="filter-genre-dropdown">
+          <button type="button" class="storm-btn storm-btn-secondary" id="filter-genre-trigger" aria-label="filter genre trigger">
+            <span>
               <span>🎭</span>
-              <span id="filter-genre-label" style="font-weight: 600;">Все жанры</span>
+              <span id="filter-genre-label">Все жанры</span>
             </span>
             <span class="storm-dropdown-arrow">▼</span>
           </button>
@@ -365,11 +356,11 @@
         </div>
 
         <!-- Фильтр по странам (включая Зарубежные кроме РФ и Только Россия) -->
-        <div class="storm-custom-dropdown" id="filter-country-dropdown" style="min-width: 170px;">
-          <button type="button" class="storm-btn storm-btn-secondary" id="filter-country-trigger" style="width: 100%; justify-content: space-between; padding: 8px 12px;" aria-label="filter country trigger">
-            <span style="display: flex; align-items: center; gap: 6px;">
+        <div class="storm-custom-dropdown" id="filter-country-dropdown">
+          <button type="button" class="storm-btn storm-btn-secondary" id="filter-country-trigger" aria-label="filter country trigger">
+            <span>
               <span id="filter-country-badge">🌍</span>
-              <span id="filter-country-label" style="font-weight: 600;">Все страны</span>
+              <span id="filter-country-label">Все страны</span>
             </span>
             <span class="storm-dropdown-arrow">▼</span>
           </button>
@@ -379,11 +370,11 @@
         </div>
 
         <!-- Фильтр по году выхода -->
-        <div class="storm-custom-dropdown" id="filter-year-dropdown" style="min-width: 145px;">
-          <button type="button" class="storm-btn storm-btn-secondary" id="filter-year-trigger" style="width: 100%; justify-content: space-between; padding: 8px 12px;" aria-label="filter year trigger">
-            <span style="display: flex; align-items: center; gap: 6px;">
+        <div class="storm-custom-dropdown" id="filter-year-dropdown">
+          <button type="button" class="storm-btn storm-btn-secondary" id="filter-year-trigger" aria-label="filter year trigger">
+            <span>
               <span>📅</span>
-              <span id="filter-year-label" style="font-weight: 600;">Все года</span>
+              <span id="filter-year-label">Все года</span>
             </span>
             <span class="storm-dropdown-arrow">▼</span>
           </button>
@@ -393,11 +384,11 @@
         </div>
 
         <!-- Фильтр по рейтингу -->
-        <div class="storm-custom-dropdown" id="filter-rating-dropdown" style="min-width: 165px;">
-          <button type="button" class="storm-btn storm-btn-secondary" id="filter-rating-trigger" style="width: 100%; justify-content: space-between; padding: 8px 12px;" aria-label="filter rating trigger">
-            <span style="display: flex; align-items: center; gap: 6px;">
+        <div class="storm-custom-dropdown" id="filter-rating-dropdown">
+          <button type="button" class="storm-btn storm-btn-secondary" id="filter-rating-trigger" aria-label="filter rating trigger">
+            <span>
               <span style="color: var(--color-amber);">★</span>
-              <span id="filter-rating-label" style="font-weight: 600;">Любой рейтинг</span>
+              <span id="filter-rating-label">Любой рейтинг</span>
             </span>
             <span class="storm-dropdown-arrow">▼</span>
           </button>
@@ -407,11 +398,11 @@
         </div>
 
         <!-- Фильтр по статусу просмотра -->
-        <div class="storm-custom-dropdown" id="filter-status-dropdown" style="min-width: 165px;">
-          <button type="button" class="storm-btn storm-btn-secondary" id="filter-status-trigger" style="width: 100%; justify-content: space-between; padding: 8px 12px;" aria-label="filter status trigger">
-            <span style="display: flex; align-items: center; gap: 6px;">
+        <div class="storm-custom-dropdown" id="filter-status-dropdown">
+          <button type="button" class="storm-btn storm-btn-secondary" id="filter-status-trigger" aria-label="filter status trigger">
+            <span>
               <span id="filter-status-badge">🏷️</span>
-              <span id="filter-status-label" style="font-weight: 600;">Все статусы</span>
+              <span id="filter-status-label">Все статусы</span>
             </span>
             <span class="storm-dropdown-arrow">▼</span>
           </button>
@@ -421,11 +412,11 @@
         </div>
 
         <!-- Сортировка -->
-        <div class="storm-custom-dropdown" id="filter-sort-dropdown" style="min-width: 175px;">
-          <button type="button" class="storm-btn storm-btn-secondary" id="filter-sort-trigger" style="width: 100%; justify-content: space-between; padding: 8px 12px;" aria-label="filter sort trigger">
-            <span style="display: flex; align-items: center; gap: 6px;">
+        <div class="storm-custom-dropdown" id="filter-sort-dropdown">
+          <button type="button" class="storm-btn storm-btn-secondary" id="filter-sort-trigger" aria-label="filter sort trigger">
+            <span>
               <span>📅</span>
-              <span id="filter-sort-label" style="font-weight: 600;">По дате</span>
+              <span id="filter-sort-label">По дате</span>
             </span>
             <span class="storm-dropdown-arrow">▼</span>
           </button>
@@ -435,7 +426,7 @@
         </div>
 
         <!-- Кнопка быстрого сброса фильтров -->
-        <button type="button" class="storm-btn storm-btn-danger storm-btn-sm" id="reset-filters-btn" style="display: none; padding: 8px 12px;" title="Сбросить все фильтры и сортировку" aria-label="Сбросить все фильтры и сортировку">
+        <button type="button" class="storm-btn storm-btn-danger storm-btn-sm" id="reset-filters-btn" style="display: none;" title="Сбросить все фильтры и сортировку" aria-label="Сбросить все фильтры и сортировку">
           <span>✕ Сброс</span>
         </button>
       </div>

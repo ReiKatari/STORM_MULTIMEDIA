@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
-  <title>STORM MOBILE REMOTE 2.0 - Пульт управления</title>
+  <title>STORM REMOTE 2.0 PRO - Пульт управления</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
   <link rel="stylesheet" href="styles/storm-hyper-velvet.css?v=1.9.0">
   <link rel="stylesheet" href="styles/storm-theme.css?v=1.9.0">
@@ -33,274 +33,1456 @@
     })();
   </script>
   <style>
-    body.remote-page {
-      background: var(--bg, #0d0b18);
-      color: var(--text, #f8fafc);
-      margin: 0;
-      padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
-      display: flex;
-      flex-direction: column;
-      min-height: 100dvh;
-      overflow-y: auto;
+    /* ==========================================================================
+       STORM REMOTE 2.0 PRO - Photorealistic CNC Hardware Chassis
+       STORM HYPERION 2026 | Pure CSS PBR Materials + Law 61 Multi-Color SVGs
+       ========================================================================== */
+
+    :root {
+      /* Dark Anodized Titanium / Gunmetal Unibody Palette */
+      --rm-desk-top: #141624;
+      --rm-desk-mid: #0b0c15;
+      --rm-desk-bot: #05060b;
+      --rm-chassis-top: #2b3040;
+      --rm-chassis-mid: #1c202c;
+      --rm-chassis-deep: #141721;
+      --rm-chassis-bot: #0d0f17;
+      --rm-chassis-edge: rgba(210, 222, 255, 0.22);
+      --rm-chassis-outer: rgba(0, 0, 0, 0.88);
+      --rm-rim-top: rgba(255, 255, 255, 0.34);
+      --rm-rim-side: rgba(255, 255, 255, 0.08);
+      --rm-rim-bot: rgba(0, 0, 0, 0.85);
+      --rm-grain-light: rgba(255, 255, 255, 0.024);
+      --rm-grain-dark: rgba(0, 0, 0, 0.045);
+
+      /* Recessed Pockets & Wells */
+      --rm-well-bg: #0a0c12;
+      --rm-well-bg-2: #10131c;
+      --rm-well-border: rgba(0, 0, 0, 0.78);
+      --rm-recess-lip: rgba(255, 255, 255, 0.14);
+      --rm-etched-ink: #e8edf8;
+      --rm-etched-muted: #98a4be;
+      --rm-brand-ink: rgba(216, 226, 248, 0.56);
+
+      /* Sculpted Physical Keycaps (Anodized Dark Slate) */
+      --rm-key-top: #313749;
+      --rm-key-mid: #232836;
+      --rm-key-bot: #181c27;
+      --rm-key-hover-top: #3a4156;
+      --rm-key-hover-bot: #212636;
+      --rm-key-press-top: #191d28;
+      --rm-key-press-bot: #1e2230;
+      --rm-key-hi: rgba(255, 255, 255, 0.22);
+      --rm-key-lo: rgba(0, 0, 0, 0.65);
+      --rm-key-edge: rgba(205, 218, 255, 0.14);
+      --rm-key-socket: rgba(0, 0, 0, 0.85);
+
+      /* Click-Wheel CNC Chamfer & Satin Ring */
+      --rm-bezel-hi: #565f77;
+      --rm-bezel-mid: #2c3140;
+      --rm-bezel-lo: #12151e;
+      --rm-wheel-top: #2d3343;
+      --rm-wheel-mid: #1d212d;
+      --rm-wheel-bot: #12151e;
+      --rm-seam-dark: rgba(4, 6, 12, 0.78);
+      --rm-seam-light: rgba(255, 255, 255, 0.11);
+      --rm-pip: rgba(215, 226, 255, 0.28);
+
+      /* Center OK Lathe-Turned Dome */
+      --rm-ok-hi: #424a61;
+      --rm-ok-mid: #262c3b;
+      --rm-ok-lo: #141722;
+      --rm-ok-ink: #ffffff;
+
+      /* Volume Rail & Search Input */
+      --rm-rail-bg: #080a10;
+      --rm-thumb-hi: #f1f5fc;
+      --rm-thumb-mid: #aeb8cc;
+      --rm-thumb-lo: #5b6478;
+      --rm-search-bg: #090b12;
+      --rm-search-ink: #f8fafc;
+      --rm-search-ph: #8c98b5;
+      --rm-search-edge: rgba(190, 208, 255, 0.16);
+      --rm-grille-hole: #05060a;
+      --rm-grille-lip: rgba(255, 255, 255, 0.16);
+    }
+
+    /* Subtle Material Tinting for Signature Dark Themes */
+    html[data-hyp-theme="t11"],
+    body.theme-cyberpunk,
+    [data-theme="cyberpunk"] {
+      --rm-chassis-top: #261b34;
+      --rm-chassis-mid: #191224;
+      --rm-chassis-deep: #120c1a;
+      --rm-chassis-bot: #0b0711;
+      --rm-chassis-edge: rgba(0, 240, 255, 0.32);
+      --rm-bezel-hi: #4f4668;
+    }
+
+    html[data-hyp-theme="t12"],
+    body.theme-warhammer,
+    [data-theme="warhammer"] {
+      --rm-chassis-top: #2e251f;
+      --rm-chassis-mid: #201915;
+      --rm-chassis-deep: #17120f;
+      --rm-chassis-bot: #0f0c0a;
+      --rm-chassis-edge: rgba(218, 175, 68, 0.36);
+      --rm-bezel-hi: #705b38;
+      --rm-bezel-mid: #3a2e22;
+      --rm-key-top: #342b24;
+      --rm-key-mid: #261f1a;
+      --rm-key-bot: #1a1511;
+    }
+
+    html[data-hyp-theme="t10"],
+    body.theme-fantasy,
+    [data-theme="fantasy"] {
+      --rm-chassis-top: #2c2448;
+      --rm-chassis-mid: #1e1834;
+      --rm-chassis-deep: #161126;
+      --rm-chassis-bot: #0f0c1b;
+      --rm-chassis-edge: rgba(234, 197, 114, 0.32);
+      --rm-bezel-hi: #665884;
+    }
+
+    /* ==========================================================================
+       Light Themes (CNC-Milled Brushed Silver Anodized Aluminum Chassis)
+       Supports body.theme-day, [data-theme="day"], and HYPERION t01/t04/t05/t13
+       ========================================================================== */
+    body.theme-day,
+    html[data-theme="day"],
+    html[data-hyp-theme="t01"],
+    html[data-hyp-theme="t04"],
+    html[data-hyp-theme="t05"],
+    html[data-hyp-theme="t13"] {
+      --rm-desk-top: #e8eef6;
+      --rm-desk-mid: #d9e2ee;
+      --rm-desk-bot: #c9d4e3;
+      --rm-chassis-top: #f2f5fa;
+      --rm-chassis-mid: #dfe5ef;
+      --rm-chassis-deep: #cfd7e4;
+      --rm-chassis-bot: #bec8d8;
+      --rm-chassis-edge: rgba(255, 255, 255, 0.92);
+      --rm-chassis-outer: rgba(30, 41, 59, 0.30);
+      --rm-rim-top: rgba(255, 255, 255, 0.98);
+      --rm-rim-side: rgba(255, 255, 255, 0.72);
+      --rm-rim-bot: rgba(51, 65, 85, 0.38);
+      --rm-grain-light: rgba(255, 255, 255, 0.12);
+      --rm-grain-dark: rgba(15, 23, 42, 0.018);
+
+      --rm-well-bg: #b8c3d4;
+      --rm-well-bg-2: #c5cfde;
+      --rm-well-border: rgba(30, 41, 59, 0.32);
+      --rm-recess-lip: rgba(255, 255, 255, 0.90);
+      --rm-etched-ink: #000000;
+      --rm-etched-muted: #1e293b;
+      --rm-brand-ink: rgba(15, 23, 42, 0.78);
+
+      --rm-key-top: #f7f9fc;
+      --rm-key-mid: #e6ecf5;
+      --rm-key-bot: #d3dce9;
+      --rm-key-hover-top: #ffffff;
+      --rm-key-hover-bot: #dce4f0;
+      --rm-key-press-top: #ccd6e4;
+      --rm-key-press-bot: #dae2ee;
+      --rm-key-hi: rgba(255, 255, 255, 0.98);
+      --rm-key-lo: rgba(30, 41, 59, 0.24);
+      --rm-key-edge: rgba(30, 41, 59, 0.20);
+      --rm-key-socket: rgba(15, 23, 42, 0.34);
+
+      --rm-bezel-hi: #ffffff;
+      --rm-bezel-mid: #c8d2e2;
+      --rm-bezel-lo: #8c98ad;
+      --rm-wheel-top: #eef2f8;
+      --rm-wheel-mid: #dbe2ee;
+      --rm-wheel-bot: #c3cddc;
+      --rm-seam-dark: rgba(30, 41, 59, 0.28);
+      --rm-seam-light: rgba(255, 255, 255, 0.88);
+      --rm-pip: rgba(15, 23, 42, 0.34);
+
+      --rm-ok-hi: #ffffff;
+      --rm-ok-mid: #e4eaf3;
+      --rm-ok-lo: #bec9da;
+      --rm-ok-ink: #000000;
+
+      --rm-rail-bg: #a9b5c8;
+      --rm-thumb-hi: #ffffff;
+      --rm-thumb-mid: #dde4f0;
+      --rm-thumb-lo: #8895aa;
+      --rm-search-bg: #ffffff;
+      --rm-search-ink: #000000;
+      --rm-search-ph: #334155;
+      --rm-search-edge: rgba(15, 23, 42, 0.26);
+      --rm-grille-hole: #475569;
+      --rm-grille-lip: rgba(255, 255, 255, 0.85);
+    }
+
+    html[data-hyp-theme="t04"] {
+      --rm-desk-top: #e8dafc;
+      --rm-desk-mid: #d7c0f8;
+      --rm-desk-bot: #c7acf0;
+    }
+
+    html[data-hyp-theme="t05"] {
+      --rm-desk-top: #f2f0e8;
+      --rm-desk-mid: #e4e1d4;
+      --rm-desk-bot: #d5d0bf;
+      --rm-chassis-top: #f4f2ec;
+      --rm-chassis-mid: #e3dfd5;
+      --rm-chassis-deep: #d4cfc3;
+      --rm-chassis-bot: #c3bdb0;
+    }
+
+    html[data-hyp-theme="t13"] {
+      --rm-desk-top: #c6d0dd;
+      --rm-desk-mid: #b3c0d1;
+      --rm-desk-bot: #9fb0c5;
+    }
+
+    /* ==========================================================================
+       1. Studio Desk Stage & Ergonomic Physical Unibody Chassis
+       ========================================================================== */
+    *,
+    *::before,
+    *::after {
       box-sizing: border-box;
+    }
+
+    html,
+    body.remote-page {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100dvh;
+      overflow-x: hidden;
+    }
+
+    body.remote-page {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding:
+        max(10px, env(safe-area-inset-top, 0px))
+        max(12px, env(safe-area-inset-right, 0px))
+        max(12px, env(safe-area-inset-bottom, 0px))
+        max(12px, env(safe-area-inset-left, 0px));
+      background:
+        radial-gradient(ellipse 85% 55% at 50% 8%, rgba(var(--accent-rgb, 139, 92, 246), 0.16), transparent 68%),
+        radial-gradient(circle at 20% 25%, rgba(255, 255, 255, 0.04), transparent 45%),
+        radial-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(180deg, var(--rm-desk-top) 0%, var(--rm-desk-mid) 52%, var(--rm-desk-bot) 100%);
+      background-size: 100% 100%, 100% 100%, 18px 18px, 100% 100%;
+      color: var(--rm-etched-ink);
+      font-family: var(--font-family, "Century Gothic", "Segoe UI", system-ui, sans-serif);
       touch-action: manipulation;
       user-select: none;
-      font-family: var(--font-family, system-ui, -apple-system, sans-serif);
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
     }
+
+    .remote-chassis {
+      position: relative;
+      width: min(352px, 100%);
+      max-width: 100%;
+      padding: 10px 14px 12px;
+      border-radius: 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      border: 1px solid var(--rm-chassis-edge);
+      background:
+        /* Anisotropic CNC brushed metal micro-grain */
+        repeating-linear-gradient(
+          90deg,
+          var(--rm-grain-light) 0px,
+          var(--rm-grain-light) 1px,
+          transparent 1px,
+          transparent 2px,
+          var(--rm-grain-dark) 2px,
+          var(--rm-grain-dark) 3px
+        ),
+        /* Fine vertical lathe polish micro-bands */
+        repeating-linear-gradient(
+          180deg,
+          rgba(255, 255, 255, 0.014) 0px,
+          transparent 2px,
+          rgba(0, 0, 0, 0.018) 4px
+        ),
+        /* Ergonomic cylindrical palm flank curvature highlight */
+        linear-gradient(
+          90deg,
+          rgba(0, 0, 0, 0.24) 0%,
+          var(--rm-rim-side) 6%,
+          rgba(255, 255, 255, 0.01) 20%,
+          rgba(255, 255, 255, 0.05) 50%,
+          rgba(255, 255, 255, 0.01) 80%,
+          var(--rm-rim-side) 94%,
+          rgba(0, 0, 0, 0.26) 100%
+        ),
+        /* Overhead studio key-light gradient */
+        linear-gradient(
+          180deg,
+          var(--rm-chassis-top) 0%,
+          var(--rm-chassis-mid) 22%,
+          var(--rm-chassis-deep) 64%,
+          var(--rm-chassis-bot) 100%
+        );
+      box-shadow:
+        inset 0 1.5px 0 var(--rm-rim-top),
+        inset 0 -2px 4px var(--rm-rim-bot),
+        inset 1.5px 0 2px var(--rm-rim-side),
+        inset -1.5px 0 2px var(--rm-rim-side),
+        0 0 0 1px var(--rm-chassis-outer),
+        0 5px 12px rgba(0, 0, 0, 0.42),
+        0 24px 48px -10px rgba(0, 0, 0, 0.72),
+        0 0 34px -14px rgba(var(--accent-rgb, 139, 92, 246), 0.30);
+    }
+
+    /* Machined chamfered aluminum accent side trims (flush inside chassis edges) */
+    .remote-chassis::before,
+    .remote-chassis::after {
+      content: "";
+      position: absolute;
+      top: 72px;
+      bottom: 72px;
+      width: 2px;
+      border-radius: 999px;
+      pointer-events: none;
+      opacity: 0.45;
+      background: linear-gradient(
+        180deg,
+        transparent 0%,
+        var(--rm-rim-top) 18%,
+        rgba(var(--accent-rgb, 139, 92, 246), 0.42) 50%,
+        var(--rm-rim-top) 82%,
+        transparent 100%
+      );
+    }
+
+    .remote-chassis::before { left: 3px; }
+    .remote-chassis::after { right: 3px; }
+
+    /* ==========================================================================
+       2. Top Bezel: Recessed Smoked-Glass IR Blaster + TX Micro-LED
+       ========================================================================== */
+    .remote-ir-bar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      height: 14px;
+      padding: 0 8px;
+      position: relative;
+    }
+
+    .remote-ir-groove {
+      flex: 1;
+      height: 2px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent, var(--rm-well-border), transparent);
+      box-shadow: 0 1px 0 var(--rm-recess-lip);
+      opacity: 0.65;
+    }
+
+    .remote-ir-window {
+      position: relative;
+      width: 72px;
+      height: 9px;
+      border-radius: 999px;
+      background:
+        linear-gradient(125deg, rgba(255, 255, 255, 0.22) 0%, transparent 42%),
+        linear-gradient(180deg, #040207 0%, #1d0816 58%, #09030b 100%);
+      border: 1px solid rgba(0, 0, 0, 0.78);
+      box-shadow:
+        inset 0 2px 4px rgba(0, 0, 0, 0.92),
+        0 1px 0 var(--rm-recess-lip);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    .remote-ir-diode {
+      width: 24px;
+      height: 3px;
+      border-radius: 999px;
+      background: radial-gradient(circle, rgba(168, 28, 72, 0.55) 0%, transparent 72%);
+      transition: background 0.08s ease, box-shadow 0.08s ease;
+    }
+
+    .remote-ir-window.is-tx .remote-ir-diode {
+      background: radial-gradient(circle, #ff3b6b 0%, rgba(255, 59, 107, 0.35) 75%);
+      box-shadow: 0 0 10px 2px rgba(255, 59, 107, 0.85);
+    }
+
+    .remote-ir-led {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex-shrink: 0;
+      background: radial-gradient(circle at 35% 35%, #64748b, #1e293b 70%);
+      border: 1px solid rgba(0, 0, 0, 0.72);
+      box-shadow:
+        inset 0 1px 1px rgba(255, 255, 255, 0.22),
+        0 1px 0 var(--rm-recess-lip);
+      transition: background 0.12s ease, box-shadow 0.12s ease, transform 0.1s ease;
+    }
+
+    .remote-ir-led.is-online {
+      background: radial-gradient(circle at 35% 35%, #a7f3d0, #10b981 65%, #047857 100%);
+      box-shadow:
+        0 0 6px rgba(16, 185, 129, 0.78),
+        0 1px 0 var(--rm-recess-lip);
+    }
+
+    .remote-ir-led.is-tx {
+      background: radial-gradient(circle at 35% 35%, #ffffff, var(--accent, #22d3ee) 55%, #f43f5e 100%);
+      box-shadow:
+        0 0 10px 2px rgba(var(--accent-rgb, 139, 92, 246), 0.95),
+        0 0 16px rgba(251, 113, 133, 0.75);
+      transform: scale(1.15);
+    }
+
+    /* ==========================================================================
+       3. Recessed Sapphire-Glass OLED Status Window
+       ========================================================================== */
+    .remote-oled {
+      position: relative;
+      border-radius: 8px;
+      padding: 8px 10px 7px;
+      /* Always use luminous OLED phosphor icon palette inside dark sapphire display */
+      --ico-violet: #c084fc;
+      --ico-indigo: #818cf8;
+      --ico-sky: #38bdf8;
+      --ico-cyan: #22d3ee;
+      --ico-teal: #2dd4bf;
+      --ico-emerald: #34d399;
+      --ico-lime: #a3e635;
+      --ico-amber: #fbbf24;
+      --ico-orange: #fb923c;
+      --ico-rose: #fb7185;
+      --ico-pink: #f472b6;
+      background:
+        /* Diagonal sapphire glass reflection sheen */
+        linear-gradient(
+          132deg,
+          rgba(255, 255, 255, 0.085) 0%,
+          rgba(255, 255, 255, 0.025) 31%,
+          transparent 32.5%,
+          transparent 100%
+        ),
+        /* Subtle OLED scanline phosphor micro-grid */
+        repeating-linear-gradient(
+          0deg,
+          rgba(255, 255, 255, 0.016) 0px,
+          rgba(255, 255, 255, 0.016) 1px,
+          transparent 1px,
+          transparent 3px
+        ),
+        radial-gradient(ellipse 90% 100% at 50% 0%, rgba(var(--accent-rgb, 139, 92, 246), 0.18), transparent 72%),
+        linear-gradient(180deg, #070911 0%, #04060c 100%);
+      border: 1px solid rgba(0, 0, 0, 0.86);
+      box-shadow:
+        inset 0 2px 7px rgba(0, 0, 0, 0.95),
+        inset 0 0 0 1px rgba(180, 210, 255, 0.10),
+        0 1px 0 var(--rm-recess-lip);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      overflow: hidden;
+    }
+
     .remote-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      padding-bottom: 12px;
-      border-bottom: 1px solid var(--f-outer, rgba(180, 166, 245, 0.16));
+      gap: 8px;
+      min-width: 0;
     }
+
     .remote-title {
-      font-size: 16px;
-      font-weight: 800;
-      color: var(--accent, #8b5cf6);
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      gap: 7px;
+      min-width: 0;
+      font-size: 12.5px;
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: #f8fafc;
+      text-shadow: 0 0 10px rgba(var(--accent-rgb, 139, 92, 246), 0.55);
+      white-space: nowrap;
     }
+
+    .remote-title svg {
+      flex-shrink: 0;
+      filter: drop-shadow(0 0 5px rgba(34, 211, 238, 0.45));
+    }
+
     .remote-status-badge {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      font-size: 11.5px;
+      gap: 5px;
+      flex-shrink: 0;
+      font-size: 10.5px;
       font-weight: 700;
-      padding: 5px 10px;
+      padding: 3px 8px;
       border-radius: 999px;
-      border: 1px solid var(--f-top, rgba(218, 206, 255, 0.30));
-      background: var(--surface, rgba(24, 19, 44, 0.90));
-      color: var(--muted, #c2b8e2);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(15, 23, 42, 0.85);
+      color: #cbd5e1;
+      white-space: nowrap;
       transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
     }
+
     .remote-status-badge .remote-status-dot {
-      width: 8px;
-      height: 8px;
+      width: 6.5px;
+      height: 6.5px;
       border-radius: 50%;
-      background: var(--muted, #c2b8e2);
+      background: #94a3b8;
       flex-shrink: 0;
     }
+
     .remote-status-badge.is-online {
-      background: rgba(52, 211, 153, 0.14);
-      border-color: var(--ico-emerald, #34d399);
-      color: var(--ico-emerald, #34d399);
+      background: rgba(16, 185, 129, 0.16);
+      border-color: rgba(52, 211, 153, 0.62);
+      color: #6ee7b7;
     }
+
     .remote-status-badge.is-online .remote-status-dot {
-      background: var(--ico-emerald, #34d399);
-      box-shadow: 0 0 8px var(--ico-emerald, #34d399);
+      background: #34d399;
+      box-shadow: 0 0 8px #34d399;
     }
+
     .remote-status-badge.is-offline {
-      background: rgba(251, 113, 133, 0.14);
-      border-color: var(--ico-rose, #fb7185);
-      color: var(--ico-rose, #fb7185);
+      background: rgba(244, 63, 94, 0.15);
+      border-color: rgba(251, 113, 133, 0.55);
+      color: #fda4af;
     }
+
     .remote-status-badge.is-offline .remote-status-dot {
-      background: var(--ico-rose, #fb7185);
-      box-shadow: 0 0 8px var(--ico-rose, #fb7185);
+      background: #fb7185;
+      box-shadow: 0 0 7px #fb7185;
     }
-    .remote-mode-switch {
+
+    .remote-oled-telemetry {
       display: flex;
-      background: var(--surface, rgba(24, 19, 44, 0.90));
-      border: 1px solid var(--f-top, rgba(218, 206, 255, 0.22));
-      border-radius: 10px;
-      padding: 3px;
-      gap: 4px;
-      margin-top: 12px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding-top: 5px;
+      border-top: 1px solid rgba(148, 163, 184, 0.16);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #94a3b8;
     }
+
+    .oled-meta-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .oled-val {
+      color: #38bdf8;
+      font-weight: 800;
+      text-shadow: 0 0 8px rgba(56, 189, 248, 0.45);
+    }
+
+    .oled-vol-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .oled-vol-val {
+      color: #34d399;
+      font-weight: 800;
+      min-width: 30px;
+      text-align: right;
+      text-shadow: 0 0 8px rgba(52, 211, 153, 0.42);
+    }
+
+    .oled-vol-bars {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 2px;
+      height: 10px;
+    }
+
+    .oled-bar {
+      width: 2.5px;
+      border-radius: 1px;
+      background: rgba(148, 163, 184, 0.22);
+      transition: background 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .oled-bar:nth-child(1) { height: 3px; }
+    .oled-bar:nth-child(2) { height: 4px; }
+    .oled-bar:nth-child(3) { height: 5px; }
+    .oled-bar:nth-child(4) { height: 6px; }
+    .oled-bar:nth-child(5) { height: 7px; }
+    .oled-bar:nth-child(6) { height: 8px; }
+    .oled-bar:nth-child(7) { height: 9px; }
+    .oled-bar:nth-child(8) { height: 10px; }
+
+    .oled-bar.lit {
+      background: #34d399;
+      box-shadow: 0 0 5px rgba(52, 211, 153, 0.75);
+    }
+
+    .oled-bar.lit.hot {
+      background: #fbbf24;
+      box-shadow: 0 0 5px rgba(251, 191, 36, 0.8);
+    }
+
+    /* ==========================================================================
+       4. Milled Recessed Dual Mode Hardware Switch Deck
+       ========================================================================== */
+    .remote-mode-switch {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 5px;
+      padding: 4px;
+      border-radius: 10px;
+      background: linear-gradient(180deg, var(--rm-well-bg) 0%, var(--rm-well-bg-2) 100%);
+      border: 1px solid var(--rm-well-border);
+      box-shadow:
+        inset 0 2px 5px rgba(0, 0, 0, 0.55),
+        0 1px 0 var(--rm-recess-lip);
+    }
+
     .remote-mode-btn {
-      flex: 1;
-      padding: 8px 10px;
-      border-radius: 8px;
-      border: none;
+      position: relative;
+      min-height: 32px;
+      padding: 6px 8px;
+      border-radius: 7px;
+      border: 1px solid transparent;
       background: transparent;
-      color: var(--muted, #c2b8e2);
-      font-size: 12px;
+      color: var(--rm-etched-muted);
+      font-family: inherit;
+      font-size: 11.5px;
       font-weight: 700;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       gap: 6px;
-      transition: all 0.2s ease;
+      white-space: nowrap;
+      transition: background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease, transform 0.1s ease;
     }
+
+    .remote-mode-btn:hover:not(.active) {
+      color: var(--rm-etched-ink);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
     .remote-mode-btn.active {
-      background: linear-gradient(135deg, var(--s-btn-top, var(--accent)), var(--s-btn-bot, var(--accent)));
-      color: var(--accent-fg, #ffffff);
-      box-shadow: 0 2px 10px rgba(var(--accent-rgb, 139, 92, 246), 0.35);
+      --ico-violet: #f3e8ff;
+      --ico-indigo: #e0e7ff;
+      --ico-sky: #bae6fd;
+      --ico-cyan: #a5f3fc;
+      --ico-teal: #99f6e4;
+      --ico-emerald: #a7f3d0;
+      --ico-amber: #fde68a;
+      --ico-rose: #fecdd3;
+      background: linear-gradient(180deg, var(--s-btn-top, #7c3aed) 0%, var(--s-btn-bot, #6d28d9) 100%);
+      color: #ffffff;
+      border-color: rgba(255, 255, 255, 0.28);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.36),
+        inset 0 -1.5px 2px rgba(0, 0, 0, 0.35),
+        0 2px 8px rgba(var(--accent-rgb, 139, 92, 246), 0.42);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.40);
     }
+
+    .remote-mode-btn:active {
+      transform: translateY(1px);
+    }
+
+    /* ==========================================================================
+       5. Photorealistic Sculpted Circular CNC Click-Wheel (218x218px)
+       ========================================================================== */
     .remote-dpad-container {
-      flex: 1;
       display: flex;
       align-items: center;
       justify-content: center;
-      margin: 14px 0;
-      min-height: 224px;
+      height: 226px;
+      position: relative;
     }
+
+    .dpad-well {
+      width: 226px;
+      height: 226px;
+      border-radius: 50%;
+      padding: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at 50% 50%, #05060a 60%, var(--rm-well-bg) 100%);
+      border: 1px solid var(--rm-well-border);
+      box-shadow:
+        inset 0 6px 14px rgba(0, 0, 0, 0.85),
+        inset 0 -2px 5px rgba(255, 255, 255, 0.12),
+        0 1.5px 0 var(--rm-recess-lip);
+    }
+
+    body.theme-day .dpad-well,
+    html[data-theme="day"] .dpad-well,
+    html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .dpad-well {
+      background: radial-gradient(circle at 50% 50%, #64748b 56%, #94a3b8 100%);
+      box-shadow:
+        inset 0 5px 12px rgba(15, 23, 42, 0.56),
+        inset 0 -2px 4px rgba(255, 255, 255, 0.65),
+        0 1.5px 0 rgba(255, 255, 255, 0.95);
+    }
+
+    body.theme-day .dpad-center-moat,
+    html[data-theme="day"] .dpad-center-moat,
+    html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .dpad-center-moat {
+      background: radial-gradient(circle, #334155 62%, #64748b 100%);
+      border-color: rgba(var(--accent-rgb, 37, 99, 235), 0.72);
+      box-shadow:
+        inset 0 3px 8px rgba(15, 23, 42, 0.70),
+        0 0 12px -2px rgba(var(--accent-rgb, 37, 99, 235), 0.42),
+        0 1px 0 rgba(255, 255, 255, 0.88);
+    }
+
     .remote-dpad {
       position: relative;
-      width: 220px;
-      height: 220px;
-      background: var(--surface, rgba(24, 19, 44, 0.90));
-      border: 2px solid rgba(var(--accent-rgb, 139, 92, 246), 0.45);
+      width: 218px;
+      height: 218px;
       border-radius: 50%;
-      box-shadow: 0 0 28px rgba(var(--accent-rgb, 139, 92, 246), 0.18);
+      /* Lathe-turned diamond-cut outer metallic chamfer ring */
+      background:
+        conic-gradient(
+          from 315deg,
+          var(--rm-bezel-hi) 0deg,
+          var(--rm-bezel-mid) 58deg,
+          var(--rm-bezel-lo) 132deg,
+          var(--rm-bezel-mid) 196deg,
+          var(--rm-bezel-hi) 244deg,
+          var(--rm-bezel-mid) 300deg,
+          var(--rm-bezel-hi) 360deg
+        );
+      box-shadow:
+        0 6px 16px rgba(0, 0, 0, 0.65),
+        0 0 0 1px rgba(var(--accent-rgb, 139, 92, 246), 0.24),
+        inset 0 1px 2px rgba(255, 255, 255, 0.45);
+      transition: transform 0.12s ease, box-shadow 0.15s ease;
     }
+
+    /* Continuous sculpted 4-way navigation ring surface (visual layer only) */
+    .dpad-wheel-ring {
+      position: absolute;
+      inset: 6px;
+      border-radius: 50%;
+      pointer-events: none;
+      overflow: hidden;
+      background:
+        /* Concentric brushed satin reflection */
+        conic-gradient(
+          from 35deg,
+          rgba(255, 255, 255, 0.08) 0deg,
+          transparent 55deg,
+          rgba(0, 0, 0, 0.18) 135deg,
+          transparent 200deg,
+          rgba(255, 255, 255, 0.09) 250deg,
+          transparent 315deg,
+          rgba(255, 255, 255, 0.08) 360deg
+        ),
+        /* Ergonomic subtle concave track dish shading */
+        radial-gradient(
+          circle at 50% 42%,
+          var(--rm-wheel-bot) 38%,
+          var(--rm-wheel-mid) 62%,
+          var(--rm-wheel-top) 86%,
+          var(--rm-wheel-bot) 100%
+        );
+      box-shadow:
+        inset 0 2px 4px rgba(255, 255, 255, 0.22),
+        inset 0 -3px 7px rgba(0, 0, 0, 0.62),
+        0 0 0 1px rgba(0, 0, 0, 0.55);
+    }
+
+    /* Precision 45-degree laser-etched diagonal micro-seams dividing N/E/S/W sectors */
+    .dpad-wheel-ring::before,
+    .dpad-wheel-ring::after {
+      content: "";
+      position: absolute;
+      top: 50%;
+      left: -6%;
+      width: 112%;
+      height: 2px;
+      margin-top: -1px;
+      background: linear-gradient(180deg, var(--rm-seam-dark) 0%, var(--rm-seam-dark) 50%, var(--rm-seam-light) 50%, var(--rm-seam-light) 100%);
+      opacity: 0.72;
+    }
+
+    .dpad-wheel-ring::before { transform: rotate(45deg); }
+    .dpad-wheel-ring::after { transform: rotate(-45deg); }
+
+    /* Directional press backlight overlay on the continuous circular ring */
+    .dpad-ring-glow {
+      position: absolute;
+      inset: 6px;
+      border-radius: 50%;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.12s ease;
+    }
+
+    .remote-dpad.tilt-up .dpad-ring-glow {
+      opacity: 1;
+      background: radial-gradient(circle at 50% 10%, rgba(var(--accent-rgb, 139, 92, 246), 0.45) 0%, transparent 56%);
+    }
+
+    .remote-dpad.tilt-down .dpad-ring-glow {
+      opacity: 1;
+      background: radial-gradient(circle at 50% 90%, rgba(var(--accent-rgb, 139, 92, 246), 0.45) 0%, transparent 56%);
+    }
+
+    .remote-dpad.tilt-left .dpad-ring-glow {
+      opacity: 1;
+      background: radial-gradient(circle at 10% 50%, rgba(var(--accent-rgb, 139, 92, 246), 0.45) 0%, transparent 56%);
+    }
+
+    .remote-dpad.tilt-right .dpad-ring-glow {
+      opacity: 1;
+      background: radial-gradient(circle at 90% 50%, rgba(var(--accent-rgb, 139, 92, 246), 0.45) 0%, transparent 56%);
+    }
+
+    /* Tactile raised directional orientation ridges near outer ring rim */
+    .dpad-pip {
+      position: absolute;
+      pointer-events: none;
+      border-radius: 999px;
+      background: var(--rm-pip);
+      box-shadow: 0 1px 1px rgba(0, 0, 0, 0.55);
+      z-index: 2;
+    }
+
+    .dpad-pip-n { top: 11px; left: 50%; width: 16px; height: 2.5px; transform: translateX(-50%); }
+    .dpad-pip-s { bottom: 11px; left: 50%; width: 16px; height: 2.5px; transform: translateX(-50%); }
+    .dpad-pip-w { left: 11px; top: 50%; width: 2.5px; height: 16px; transform: translateY(-50%); }
+    .dpad-pip-e { right: 11px; top: 50%; width: 2.5px; height: 16px; transform: translateY(-50%); }
+
+    /* Recessed dark moat + luminous accent halo surrounding the center OK dome */
+    .dpad-center-moat {
+      position: absolute;
+      top: 65px;
+      left: 65px;
+      width: 88px;
+      height: 88px;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 3;
+      background: radial-gradient(circle, #040509 70%, #0d1018 100%);
+      border: 1.5px solid rgba(var(--accent-rgb, 139, 92, 246), 0.62);
+      box-shadow:
+        inset 0 4px 10px rgba(0, 0, 0, 0.95),
+        0 0 14px -2px rgba(var(--accent-rgb, 139, 92, 246), 0.55),
+        0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+
+    /* Flush directional interactive buttons: zero visible boxy borders, strictly disjoint hitboxes */
     .dpad-btn {
       position: absolute;
-      background: var(--surface-2, rgba(38, 30, 70, 0.76));
-      border: 1px solid var(--f-top, rgba(218, 206, 255, 0.30));
-      color: var(--text, #f8fafc);
-      font-size: 16px;
+      z-index: 4;
+      background: transparent;
+      border: 1px solid transparent;
+      padding: 0;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      border-radius: 12px;
-      transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
+      color: var(--rm-etched-ink);
       touch-action: manipulation;
+      transition: transform 0.1s ease, filter 0.14s ease, box-shadow 0.14s ease;
     }
-    .dpad-btn:active {
-      background: var(--accent, #8b5cf6);
-      color: var(--accent-fg, #ffffff);
-      transform: scale(0.92);
+
+    .dpad-btn svg {
+      filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55));
+      transition: transform 0.1s ease, filter 0.14s ease;
     }
-    .dpad-btn:focus-visible,
-    .remote-ctrl-btn:focus-visible,
-    .remote-mode-btn:focus-visible,
-    .remote-action-btn:focus-visible,
-    #remote-search-input:focus-visible {
-      outline: 2px solid var(--accent, #8b5cf6);
-      outline-offset: 2px;
+
+    .dpad-btn:hover svg {
+      filter: drop-shadow(0 0 6px rgba(var(--accent-rgb, 139, 92, 246), 0.85));
     }
-    .dpad-up { top: 10px; left: 75px; width: 70px; height: 50px; }
-    .dpad-down { bottom: 10px; left: 75px; width: 70px; height: 50px; }
-    .dpad-left { top: 75px; left: 10px; width: 50px; height: 70px; }
-    .dpad-right { top: 75px; right: 10px; width: 50px; height: 70px; }
+
+    .dpad-up { top: 14px; left: 69px; width: 80px; height: 46px; border-radius: 40px 40px 10px 10px; }
+    .dpad-down { bottom: 14px; left: 69px; width: 80px; height: 46px; border-radius: 10px 10px 40px 40px; }
+    .dpad-left { top: 69px; left: 14px; width: 46px; height: 80px; border-radius: 40px 10px 10px 40px; }
+    .dpad-right { top: 69px; right: 14px; width: 46px; height: 80px; border-radius: 10px 40px 40px 10px; }
+
+    .dpad-up:active svg { transform: translateY(-1.5px) scale(0.95); }
+    .dpad-down:active svg { transform: translateY(1.5px) scale(0.95); }
+    .dpad-left:active svg { transform: translateX(-1.5px) scale(0.95); }
+    .dpad-right:active svg { transform: translateX(1.5px) scale(0.95); }
+
+    /* Machined Convex Center OK Dome Button (74x74px) */
     .dpad-center {
-      top: 75px;
-      left: 75px;
-      width: 70px;
-      height: 70px;
+      top: 72px;
+      left: 72px;
+      width: 74px;
+      height: 74px;
+      z-index: 5;
       border-radius: 50%;
+      font-family: inherit;
+      font-size: 15px;
       font-weight: 800;
-      font-size: 16px;
-      background: rgba(var(--accent-rgb, 139, 92, 246), 0.22);
-      border-color: var(--accent, #8b5cf6);
-      color: var(--text, #f8fafc);
+      letter-spacing: 0.10em;
+      color: var(--rm-ok-ink);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      background:
+        /* Lathe-turned concentric specular sheen */
+        conic-gradient(
+          from 290deg,
+          rgba(255, 255, 255, 0.14) 0deg,
+          transparent 70deg,
+          rgba(0, 0, 0, 0.16) 150deg,
+          transparent 220deg,
+          rgba(255, 255, 255, 0.12) 300deg,
+          rgba(255, 255, 255, 0.14) 360deg
+        ),
+        /* Convex dome key-light shading */
+        radial-gradient(
+          circle at 38% 28%,
+          var(--rm-ok-hi) 0%,
+          var(--rm-ok-mid) 56%,
+          var(--rm-ok-lo) 100%
+        );
+      box-shadow:
+        inset 0 2px 3px rgba(255, 255, 255, 0.34),
+        inset 0 -3px 6px rgba(0, 0, 0, 0.52),
+        0 4px 10px rgba(0, 0, 0, 0.65),
+        0 0 0 1px rgba(0, 0, 0, 0.62);
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
     }
+
+    body.theme-day .dpad-center,
+    html[data-theme="day"] .dpad-center,
+    html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .dpad-center {
+      text-shadow: 0 1px 0 rgba(255, 255, 255, 0.90);
+      border-color: rgba(255, 255, 255, 0.92);
+      box-shadow:
+        inset 0 2px 4px rgba(255, 255, 255, 0.96),
+        inset 0 -3px 6px rgba(30, 41, 59, 0.22),
+        0 4px 10px rgba(15, 23, 42, 0.32),
+        0 0 0 1px rgba(15, 23, 42, 0.26);
+    }
+
+    /* Delicate hairline etched ring inside OK dome */
+    .dpad-center::before {
+      content: "";
+      position: absolute;
+      inset: 5px;
+      border-radius: 50%;
+      border: 1px solid rgba(var(--accent-rgb, 139, 92, 246), 0.38);
+      pointer-events: none;
+    }
+
+    .dpad-center:hover {
+      border-color: rgba(var(--accent-rgb, 139, 92, 246), 0.72);
+      box-shadow:
+        inset 0 2px 4px rgba(255, 255, 255, 0.38),
+        inset 0 -3px 6px rgba(0, 0, 0, 0.52),
+        0 4px 12px rgba(0, 0, 0, 0.65),
+        0 0 14px rgba(var(--accent-rgb, 139, 92, 246), 0.45);
+    }
+
+    .dpad-center:active {
+      transform: translateY(1.5px) scale(0.965);
+      box-shadow:
+        inset 0 3px 7px rgba(0, 0, 0, 0.68),
+        inset 0 0 12px rgba(var(--accent-rgb, 139, 92, 246), 0.38),
+        0 1px 3px rgba(0, 0, 0, 0.70);
+    }
+
+    /* ==========================================================================
+       6. Sapphire-Glass Multi-Touch Trackpad (Same 226px Stage Height)
+       ========================================================================== */
     .remote-touchpad-container {
-      flex: 1;
       display: none;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      margin: 14px 0;
-      min-height: 224px;
+      height: 226px;
     }
+
     .remote-touchpad {
+      position: relative;
       width: 100%;
       height: 220px;
-      background: var(--surface, rgba(24, 19, 44, 0.90));
-      border: 2px dashed rgba(var(--accent-rgb, 139, 92, 246), 0.50);
-      border-radius: 16px;
+      border-radius: 14px;
+      padding: 14px 10px;
+      /* Always luminous phosphor icon palette inside dark sapphire trackpad */
+      --ico-sky: #38bdf8;
+      --ico-cyan: #22d3ee;
+      --ico-emerald: #34d399;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
+      gap: 10px;
       text-align: center;
-      padding: 12px;
-      box-sizing: border-box;
-      color: var(--muted, #c2b8e2);
-      font-size: 13px;
-      font-weight: 600;
+      color: #cbd5e1;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0;
       touch-action: none;
+      cursor: pointer;
+      overflow: hidden;
+      background:
+        /* Sapphire glass specular sheen */
+        linear-gradient(
+          135deg,
+          rgba(255, 255, 255, 0.09) 0%,
+          rgba(255, 255, 255, 0.02) 34%,
+          transparent 35.5%,
+          transparent 100%
+        ),
+        /* Capacitive micro-etched sensor dot matrix */
+        radial-gradient(rgba(var(--accent-rgb, 139, 92, 246), 0.28) 1px, transparent 1px),
+        radial-gradient(circle at 50% 50%, rgba(var(--accent-rgb, 139, 92, 246), 0.14), transparent 70%),
+        linear-gradient(180deg, #090c16 0%, #05070e 100%);
+      background-size: 100% 100%, 16px 16px, 100% 100%, 100% 100%;
+      border: 1.5px solid rgba(var(--accent-rgb, 139, 92, 246), 0.42);
+      box-shadow:
+        inset 0 4px 12px rgba(0, 0, 0, 0.90),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+        0 1.5px 0 var(--rm-recess-lip);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
     }
+
+    .remote-touchpad::before,
+    .remote-touchpad::after {
+      content: "";
+      position: absolute;
+      inset: 10px;
+      border-radius: 8px;
+      pointer-events: none;
+    }
+
+    .remote-touchpad::before {
+      border: 1px dashed rgba(148, 163, 184, 0.16);
+    }
+
     .remote-touchpad:active {
       border-color: var(--accent, #8b5cf6);
-      background: rgba(var(--accent-rgb, 139, 92, 246), 0.12);
+      box-shadow:
+        inset 0 4px 14px rgba(0, 0, 0, 0.92),
+        inset 0 0 26px rgba(var(--accent-rgb, 139, 92, 246), 0.28),
+        0 1.5px 0 var(--rm-recess-lip);
     }
+
+    .remote-touchpad-hint {
+      max-width: 100%;
+      line-height: 1.45;
+      text-wrap: balance;
+      color: #e2e8f0;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+    }
+
+    /* ==========================================================================
+       7. Tactile Volume Rocker Bar & Precision Machined Fader
+       ========================================================================== */
     .remote-volume-box {
       display: flex;
       align-items: center;
-      gap: 10px;
-      margin-bottom: 14px;
-      padding: 8px 12px;
-      background: var(--surface, rgba(24, 19, 44, 0.90));
-      border: 1px solid var(--f-top, rgba(218, 206, 255, 0.24));
+      gap: 8px;
+      padding: 6px 7px;
       border-radius: 12px;
+      background: linear-gradient(180deg, var(--rm-well-bg) 0%, var(--rm-well-bg-2) 100%);
+      border: 1px solid var(--rm-well-border);
+      box-shadow:
+        inset 0 2px 6px rgba(0, 0, 0, 0.56),
+        0 1px 0 var(--rm-recess-lip);
     }
-    .remote-volume-slider {
+
+    .remote-vol-btn {
+      width: 36px;
+      height: 32px;
+      flex-shrink: 0;
+      border-radius: 8px;
+      border: 1px solid var(--rm-key-edge);
+      background: linear-gradient(180deg, var(--rm-key-top) 0%, var(--rm-key-mid) 55%, var(--rm-key-bot) 100%);
+      color: var(--rm-etched-ink);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow:
+        inset 0 1px 0 var(--rm-key-hi),
+        inset 0 -1.5px 2px var(--rm-key-lo),
+        0 2.5px 4px var(--rm-key-socket);
+      transition: transform 0.09s ease, box-shadow 0.12s ease, border-color 0.14s ease;
+    }
+
+    .remote-vol-btn:hover {
+      border-color: rgba(var(--accent-rgb, 139, 92, 246), 0.55);
+      background: linear-gradient(180deg, var(--rm-key-hover-top) 0%, var(--rm-key-hover-bot) 100%);
+    }
+
+    .remote-vol-btn:active {
+      transform: translateY(1.5px);
+      background: linear-gradient(180deg, var(--rm-key-press-top) 0%, var(--rm-key-press-bot) 100%);
+      box-shadow:
+        inset 0 2px 4px rgba(0, 0, 0, 0.58),
+        0 0 8px rgba(var(--accent-rgb, 139, 92, 246), 0.35);
+    }
+
+    .remote-vol-track-wrap {
       flex: 1;
-      accent-color: var(--accent, #8b5cf6);
-      height: 6px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 4px;
+      padding: 2px 2px 0;
     }
+
+    body.remote-page .remote-chassis .remote-volume-slider {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 100%;
+      height: 7px;
+      margin: 0;
+      border-radius: 999px;
+      background:
+        linear-gradient(90deg, var(--s-btn-top, #7c3aed) 0%, var(--accent, #8b5cf6) 65%, var(--ico-cyan, #22d3ee) 100%)
+          0 0 / var(--slider-pct, 80%) 100% no-repeat,
+        var(--rm-rail-bg);
+      border: 1px solid rgba(0, 0, 0, 0.52);
+      box-shadow:
+        inset 0 1.5px 3px rgba(0, 0, 0, 0.78),
+        0 1px 0 var(--rm-recess-lip);
+      cursor: pointer;
+      outline: none;
+    }
+
+    body.remote-page .remote-chassis .remote-volume-slider::-webkit-slider-thumb {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 50% 50%, var(--accent, #8b5cf6) 0%, var(--accent, #8b5cf6) 24%, transparent 28%),
+        radial-gradient(circle at 35% 30%, var(--rm-thumb-hi) 0%, var(--rm-thumb-mid) 62%, var(--rm-thumb-lo) 100%);
+      border: 1.5px solid rgba(255, 255, 255, 0.72);
+      box-shadow:
+        0 2px 5px rgba(0, 0, 0, 0.65),
+        0 0 8px rgba(var(--accent-rgb, 139, 92, 246), 0.55);
+      cursor: pointer;
+      transition: transform 0.12s ease, box-shadow 0.14s ease;
+    }
+
+    body.remote-page .remote-chassis .remote-volume-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.1);
+    }
+
+    body.remote-page .remote-chassis .remote-volume-slider::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle at 50% 50%, var(--accent, #8b5cf6) 0%, var(--accent, #8b5cf6) 24%, transparent 28%),
+        radial-gradient(circle at 35% 30%, var(--rm-thumb-hi) 0%, var(--rm-thumb-mid) 62%, var(--rm-thumb-lo) 100%);
+      border: 1.5px solid rgba(255, 255, 255, 0.72);
+      box-shadow:
+        0 2px 5px rgba(0, 0, 0, 0.65),
+        0 0 8px rgba(var(--accent-rgb, 139, 92, 246), 0.55);
+      cursor: pointer;
+    }
+
+    .remote-vol-ticks {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 3px;
+      height: 5px;
+      pointer-events: none;
+    }
+
+    .remote-vol-ticks span {
+      width: 1.5px;
+      height: 4px;
+      border-radius: 1px;
+      background: var(--rm-etched-muted);
+      opacity: 0.42;
+    }
+
+    .remote-vol-ticks span:nth-child(odd) {
+      height: 5px;
+      opacity: 0.65;
+    }
+
+    /* ==========================================================================
+       8. Precision Sculpted 4x3 Hardware Button Deck
+       ========================================================================== */
     .remote-controls-grid {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 8px;
-      margin-bottom: 14px;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 7px;
+      padding: 8px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, var(--rm-well-bg) 0%, var(--rm-well-bg-2) 100%);
+      border: 1px solid var(--rm-well-border);
+      box-shadow:
+        inset 0 2.5px 7px rgba(0, 0, 0, 0.62),
+        0 1px 0 var(--rm-recess-lip);
     }
+
     .remote-ctrl-btn {
-      background: var(--surface-2, rgba(38, 30, 70, 0.76));
-      border: 1px solid var(--f-top, rgba(218, 206, 255, 0.28));
-      border-radius: 12px;
-      color: var(--text, #f8fafc);
-      padding: 10px 4px;
-      font-size: 11.5px;
+      position: relative;
+      min-height: 54px;
+      padding: 8px 2px 6px;
+      border-radius: 9px;
+      border: 1px solid var(--rm-key-edge);
+      background: linear-gradient(180deg, var(--rm-key-top) 0%, var(--rm-key-mid) 52%, var(--rm-key-bot) 100%);
+      color: var(--rm-etched-ink);
+      font-family: inherit;
+      font-size: clamp(9.2px, 2.5vw, 10.4px);
       font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: 0.01em;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       gap: 5px;
       cursor: pointer;
-      transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
+      white-space: nowrap;
+      overflow: hidden;
+      box-shadow:
+        inset 0 1px 0 var(--rm-key-hi),
+        inset 0 -2px 3px var(--rm-key-lo),
+        0 3px 5px var(--rm-key-socket),
+        0 1px 0 rgba(0, 0, 0, 0.55);
+      transition: transform 0.09s ease, box-shadow 0.12s ease, border-color 0.14s ease, background 0.14s ease;
     }
+
+    /* Subtle backlit top hardware micro-indicator strip on featured keys */
+    .remote-ctrl-btn.key-accent-emerald::before,
+    .remote-ctrl-btn.key-accent-rose::before,
+    .remote-ctrl-btn.key-accent-violet::before,
+    .remote-ctrl-btn.key-accent-cyan::before {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 50%;
+      width: 14px;
+      height: 2px;
+      transform: translateX(-50%);
+      border-radius: 999px;
+      pointer-events: none;
+    }
+
+    .remote-ctrl-btn.key-accent-emerald::before {
+      background: var(--ico-emerald, #34d399);
+      box-shadow: 0 0 6px var(--ico-emerald, #34d399);
+    }
+
+    .remote-ctrl-btn.key-accent-rose::before {
+      background: var(--ico-rose, #fb7185);
+      box-shadow: 0 0 6px var(--ico-rose, #fb7185);
+    }
+
+    .remote-ctrl-btn.key-accent-violet::before {
+      background: var(--ico-violet, #c084fc);
+      box-shadow: 0 0 6px var(--ico-violet, #c084fc);
+    }
+
+    .remote-ctrl-btn.key-accent-cyan::before {
+      background: var(--ico-cyan, #22d3ee);
+      box-shadow: 0 0 6px var(--ico-cyan, #22d3ee);
+    }
+
+    .remote-ctrl-btn svg {
+      flex-shrink: 0;
+      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.42));
+    }
+
+    body.theme-day .remote-ctrl-btn svg,
+    html[data-theme="day"] .remote-ctrl-btn svg,
+    html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .remote-ctrl-btn svg {
+      filter: none;
+    }
+
+    .remote-ctrl-btn:hover {
+      border-color: rgba(var(--accent-rgb, 139, 92, 246), 0.56);
+      background: linear-gradient(180deg, var(--rm-key-hover-top) 0%, var(--rm-key-hover-bot) 100%);
+    }
+
     .remote-ctrl-btn:active {
-      background: var(--accent, #8b5cf6);
-      color: var(--accent-fg, #ffffff);
-      transform: scale(0.96);
+      transform: translateY(1.5px);
+      background: linear-gradient(180deg, var(--rm-key-press-top) 0%, var(--rm-key-press-bot) 100%);
+      border-color: var(--accent, #8b5cf6);
+      box-shadow:
+        inset 0 2px 5px rgba(0, 0, 0, 0.65),
+        0 0 10px rgba(var(--accent-rgb, 139, 92, 246), 0.42);
     }
+
+    /* ==========================================================================
+       9. Bottom Integrated Voice & TV Search Dock + Industrial Footplate
+       ========================================================================== */
     .remote-search-wrap {
       display: flex;
-      gap: 8px;
-      padding-bottom: 4px;
+      align-items: center;
+      gap: 6px;
+      padding: 5px;
+      border-radius: 12px;
+      background: linear-gradient(180deg, var(--rm-well-bg) 0%, var(--rm-well-bg-2) 100%);
+      border: 1px solid var(--rm-well-border);
+      box-shadow:
+        inset 0 2px 6px rgba(0, 0, 0, 0.55),
+        0 1px 0 var(--rm-recess-lip);
     }
-    .remote-search-input {
+
+    body.remote-page .remote-chassis .remote-search-input {
       flex: 1;
       min-width: 0;
-      font-size: 14px;
-      padding: 10px 12px;
-      border-radius: 10px;
-      border: 1px solid var(--f-top, rgba(218, 206, 255, 0.28));
-      background: var(--surface, rgba(24, 19, 44, 0.90));
-      color: var(--text, #f8fafc);
+      height: 36px;
+      padding: 0 11px;
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--rm-search-ink);
+      background: var(--rm-search-bg);
+      border: 1px solid var(--rm-search-edge);
+      box-shadow:
+        inset 0 2px 5px rgba(0, 0, 0, 0.48),
+        0 1px 0 rgba(255, 255, 255, 0.08);
     }
-    .remote-search-input::placeholder {
-      color: var(--muted, #c2b8e2);
+
+    body.remote-page .remote-chassis .remote-search-input::placeholder {
+      color: var(--rm-search-ph);
+      opacity: 0.9;
     }
-    .remote-action-btn {
-      padding: 10px 14px;
-      border-radius: 10px;
+
+    body.remote-page .remote-chassis .remote-action-btn {
+      width: 38px;
+      height: 36px;
+      padding: 0;
+      flex-shrink: 0;
+      border-radius: 8px;
       display: inline-flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
-      border: 1px solid var(--f-top, rgba(218, 206, 255, 0.28));
-      background: var(--surface-2, rgba(38, 30, 70, 0.76));
-      color: var(--text, #f8fafc);
+      border: 1px solid var(--rm-key-edge);
+      background: linear-gradient(180deg, var(--rm-key-top) 0%, var(--rm-key-mid) 55%, var(--rm-key-bot) 100%);
+      color: var(--rm-etched-ink);
+      box-shadow:
+        inset 0 1px 0 var(--rm-key-hi),
+        inset 0 -1.5px 2px var(--rm-key-lo),
+        0 2.5px 4px var(--rm-key-socket);
+      transition: transform 0.09s ease, box-shadow 0.14s ease, border-color 0.14s ease;
     }
-    .remote-action-btn.is-primary {
-      background: linear-gradient(135deg, var(--s-btn-top, var(--accent)), var(--s-btn-bot, var(--accent)));
-      color: var(--accent-fg, #ffffff);
-      border-color: var(--accent, #8b5cf6);
+
+    body.remote-page .remote-chassis .remote-action-btn:active {
+      transform: translateY(1.5px);
     }
-    .remote-action-btn.is-listening {
-      background: rgba(251, 113, 133, 0.25);
-      border-color: var(--ico-rose, #fb7185);
-      box-shadow: 0 0 14px rgba(251, 113, 133, 0.4);
+
+    body.remote-page .remote-chassis .remote-action-btn.is-primary {
+      --ico-cyan: #a5f3fc;
+      --ico-amber: #fde047;
+      width: 42px;
+      border-color: rgba(255, 255, 255, 0.30);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.36),
+        inset 0 -2px 3px rgba(0, 0, 0, 0.35),
+        0 3px 10px rgba(var(--accent-rgb, 139, 92, 246), 0.45);
+    }
+
+    body.remote-page .remote-chassis .remote-action-btn.is-listening {
+      background: linear-gradient(180deg, #e11d48 0%, #9f1239 100%);
+      border-color: #fda4af;
+      box-shadow:
+        0 0 14px rgba(244, 63, 94, 0.72),
+        inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    }
+
+    /* Bottom Industrial Serial Imprint & Acoustic Micro-Grille Perforations */
+    .remote-footer-plate {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 2px 8px 0;
+    }
+
+    .remote-grille {
+      display: grid;
+      grid-template-columns: repeat(4, 3px);
+      gap: 3px;
+      pointer-events: none;
+    }
+
+    .remote-grille i {
+      display: block;
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: var(--rm-grille-hole);
+      box-shadow: 0 1px 0 var(--rm-grille-lip);
+    }
+
+    .remote-serial-mark {
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--rm-brand-ink);
+      white-space: nowrap;
+      text-shadow: 0 1px 0 var(--rm-recess-lip);
+    }
+
+    /* Accessible Focus Rings */
+    .dpad-btn:focus-visible,
+    .remote-ctrl-btn:focus-visible,
+    .remote-mode-btn:focus-visible,
+    .remote-vol-btn:focus-visible,
+    .remote-action-btn:focus-visible,
+    #remote-search-input:focus-visible,
+    #remote-vol-slider:focus-visible {
+      outline: 2px solid var(--accent, #8b5cf6);
+      outline-offset: 2px;
+    }
+
+    /* Compact Phone Adaptation (360px width or <=740px height) */
+    @media (max-width: 370px) {
+      body.remote-page {
+        padding: 8px 8px 10px;
+      }
+      .remote-chassis {
+        padding: 9px 11px 11px;
+        gap: 8px;
+        border-radius: 24px;
+      }
+      .remote-controls-grid {
+        gap: 6px;
+        padding: 7px;
+      }
+      .remote-ctrl-btn {
+        min-height: 50px;
+        padding: 7px 1px 5px;
+      }
+    }
+
+    @media (max-height: 760px) {
+      .remote-chassis {
+        gap: 7px;
+        padding: 8px 13px 10px;
+      }
+      .remote-ctrl-btn {
+        min-height: 48px;
+        gap: 4px;
+      }
     }
   </style>
 </head>
@@ -314,200 +1496,287 @@
     })();
   </script>
 
-  <div class="remote-header">
-    <div class="remote-title">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <rect x="6" y="2.5" width="12" height="19" rx="2.5" fill="var(--ico-violet, #c084fc)" fill-opacity="0.2" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2"/>
-        <circle cx="12" cy="9" r="2.2" stroke="var(--ico-sky, #38bdf8)" stroke-width="1.8"/>
-        <line x1="10" y1="18" x2="14" y2="18" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round"/>
-      </svg>
-      <span>STORM REMOTE 2.0</span>
+  <main class="remote-chassis" aria-label="STORM REMOTE 2.0 PRO">
+    <!-- Top Bezel: Recessed Smoked-Glass IR Blaster + TX Micro-LED -->
+    <div class="remote-ir-bar" aria-hidden="true">
+      <span class="remote-ir-groove"></span>
+      <div class="remote-ir-window" id="remote-ir-window">
+        <span class="remote-ir-diode"></span>
+      </div>
+      <span class="remote-ir-led" id="remote-ir-led"></span>
+      <span class="remote-ir-groove"></span>
     </div>
-    <span id="remote-status-badge" class="remote-status-badge is-offline" role="status" aria-live="polite">
-      <span class="remote-status-dot" aria-hidden="true"></span>
-      <span id="remote-status-text">Подключение...</span>
-    </span>
-  </div>
 
-  <div class="remote-mode-switch" role="tablist" aria-label="Режим пульта">
-    <button type="button" class="remote-mode-btn active" id="mode-dpad-btn" aria-label="Режим D-Pad пульта" aria-pressed="true">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <rect x="3" y="6" width="18" height="12" rx="4" fill="var(--ico-violet, #c084fc)" fill-opacity="0.22" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2"/>
-        <path d="M8 10v4M6 12h4" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round"/>
-        <circle cx="16.5" cy="11" r="1.2" fill="var(--ico-emerald, #34d399)"/>
-        <circle cx="14.5" cy="13.5" r="1.2" fill="var(--ico-rose, #fb7185)"/>
-      </svg>
-      <span>D-Pad пульт</span>
-    </button>
-    <button type="button" class="remote-mode-btn" id="mode-touchpad-btn" aria-label="Режим сенсорного тачпада" aria-pressed="false">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <rect x="4" y="3" width="16" height="18" rx="3" fill="var(--ico-sky, #38bdf8)" fill-opacity="0.18" stroke="var(--ico-sky, #38bdf8)" stroke-width="2"/>
-        <path d="M9 12l3-3 3 3m-3-3v6" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      <span>Сенсорный тачпад</span>
-    </button>
-  </div>
+    <!-- Recessed Sapphire-Glass OLED Status Window -->
+    <header class="remote-oled">
+      <div class="remote-header">
+        <div class="remote-title">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <rect x="6" y="2.5" width="12" height="19" rx="2.8" fill="var(--ico-violet, #c084fc)" fill-opacity="0.24" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2"/>
+            <circle cx="12" cy="9" r="2.3" stroke="var(--ico-sky, #38bdf8)" stroke-width="1.9"/>
+            <circle cx="12" cy="9" r="0.8" fill="var(--ico-emerald, #34d399)"/>
+            <line x1="9.5" y1="17.8" x2="14.5" y2="17.8" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <span>STORM REMOTE 2.0</span>
+        </div>
+        <span id="remote-status-badge" class="remote-status-badge is-offline" role="status" aria-live="polite">
+          <span class="remote-status-dot" aria-hidden="true"></span>
+          <span id="remote-status-text">Подключение...</span>
+        </span>
+      </div>
+      <div class="remote-oled-telemetry">
+        <span class="oled-meta-group">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M5 17v-3" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M12 17v-7" stroke="var(--ico-sky, #38bdf8)" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M19 17V6" stroke="var(--ico-emerald, #34d399)" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+          <span>MODE</span>
+          <span class="oled-val" id="oled-mode-val">D-PAD</span>
+        </span>
+        <span class="oled-vol-group">
+          <span>VOL</span>
+          <span class="oled-vol-val" id="oled-vol-val">80%</span>
+          <span class="oled-vol-bars" id="oled-vol-bars" aria-hidden="true">
+            <span class="oled-bar lit"></span>
+            <span class="oled-bar lit"></span>
+            <span class="oled-bar lit"></span>
+            <span class="oled-bar lit"></span>
+            <span class="oled-bar lit"></span>
+            <span class="oled-bar lit"></span>
+            <span class="oled-bar lit"></span>
+            <span class="oled-bar"></span>
+          </span>
+        </span>
+      </div>
+    </header>
 
-  <div class="remote-dpad-container" id="dpad-view">
-    <div class="remote-dpad">
-      <button type="button" class="dpad-btn dpad-up" data-action="up" aria-label="Вверх">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M6 15l6-6 6 6" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="12" cy="15" r="1.6" fill="var(--ico-violet, #c084fc)"/>
+    <!-- Machined Recessed Dual Hardware Mode Switch -->
+    <div class="remote-mode-switch" role="tablist" aria-label="Режим пульта">
+      <button type="button" class="remote-mode-btn active" id="mode-dpad-btn" aria-label="Режим D-Pad пульта" aria-pressed="true">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="3" y="6" width="18" height="12" rx="4" fill="var(--ico-violet, #c084fc)" fill-opacity="0.22" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2"/>
+          <path d="M8 10v4M6 12h4" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="16.5" cy="11" r="1.2" fill="var(--ico-emerald, #34d399)"/>
+          <circle cx="14.5" cy="13.5" r="1.2" fill="var(--ico-rose, #fb7185)"/>
         </svg>
+        <span>D-Pad пульт</span>
       </button>
-      <button type="button" class="dpad-btn dpad-down" data-action="down" aria-label="Вниз">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M6 9l6 6 6-6" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="12" cy="9" r="1.6" fill="var(--ico-violet, #c084fc)"/>
+      <button type="button" class="remote-mode-btn" id="mode-touchpad-btn" aria-label="Режим сенсорного тачпада" aria-pressed="false">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="4" y="3" width="16" height="18" rx="3" fill="var(--ico-sky, #38bdf8)" fill-opacity="0.20" stroke="var(--ico-sky, #38bdf8)" stroke-width="2"/>
+          <path d="M9 12l3-3 3 3m-3-3v6" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
+        <span>Сенсорный тачпад</span>
       </button>
-      <button type="button" class="dpad-btn dpad-left" data-action="left" aria-label="Влево">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M15 6l-6 6 6 6" stroke="var(--ico-sky, #38bdf8)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="15" cy="12" r="1.6" fill="var(--ico-indigo, #818cf8)"/>
-        </svg>
-      </button>
-      <button type="button" class="dpad-btn dpad-right" data-action="right" aria-label="Вправо">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M9 6l6 6-6 6" stroke="var(--ico-sky, #38bdf8)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-          <circle cx="9" cy="12" r="1.6" fill="var(--ico-indigo, #818cf8)"/>
-        </svg>
-      </button>
-      <button type="button" class="dpad-btn dpad-center" data-action="enter" aria-label="Выбрать (OK)">OK</button>
     </div>
-  </div>
 
-  <div class="remote-touchpad-container" id="touchpad-view">
-    <div class="remote-touchpad" id="virtual-touchpad" role="application" aria-label="Сенсорная панель навигации">
-      Проведите пальцем для навигации - Нажмите для OK
+    <!-- Sculpted Circular CNC Click-Wheel (D-Pad Mode) -->
+    <section class="remote-dpad-container" id="dpad-view" aria-label="Круговая навигация">
+      <div class="dpad-well">
+        <div class="remote-dpad" id="remote-dpad-wheel" dir="ltr">
+          <div class="dpad-wheel-ring" aria-hidden="true"></div>
+          <div class="dpad-ring-glow" aria-hidden="true"></div>
+          <span class="dpad-pip dpad-pip-n" aria-hidden="true"></span>
+          <span class="dpad-pip dpad-pip-s" aria-hidden="true"></span>
+          <span class="dpad-pip dpad-pip-w" aria-hidden="true"></span>
+          <span class="dpad-pip dpad-pip-e" aria-hidden="true"></span>
+          <div class="dpad-center-moat" aria-hidden="true"></div>
+
+          <button type="button" class="dpad-btn dpad-up" data-action="up" data-tilt="tilt-up" aria-label="Вверх">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M6 15l6-6 6 6" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="12" cy="15.5" r="1.5" fill="var(--ico-violet, #c084fc)"/>
+            </svg>
+          </button>
+          <button type="button" class="dpad-btn dpad-down" data-action="down" data-tilt="tilt-down" aria-label="Вниз">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M6 9l6 6 6-6" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="12" cy="8.5" r="1.5" fill="var(--ico-violet, #c084fc)"/>
+            </svg>
+          </button>
+          <button type="button" class="dpad-btn dpad-left" data-action="left" data-tilt="tilt-left" aria-label="Влево">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M15 6l-6 6 6 6" stroke="var(--ico-sky, #38bdf8)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="15.5" cy="12" r="1.5" fill="var(--ico-indigo, #818cf8)"/>
+            </svg>
+          </button>
+          <button type="button" class="dpad-btn dpad-right" data-action="right" data-tilt="tilt-right" aria-label="Вправо">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M9 6l6 6-6 6" stroke="var(--ico-sky, #38bdf8)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="8.5" cy="12" r="1.5" fill="var(--ico-indigo, #818cf8)"/>
+            </svg>
+          </button>
+          <button type="button" class="dpad-btn dpad-center" data-action="enter" aria-label="Выбрать (OK)">OK</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Sapphire-Glass Multi-Touch Trackpad (Touchpad Mode) -->
+    <section class="remote-touchpad-container" id="touchpad-view" aria-label="Сенсорный тачпад">
+      <div class="remote-touchpad" id="virtual-touchpad" role="application" aria-label="Сенсорная панель навигации">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="8.5" stroke="var(--ico-sky, #38bdf8)" stroke-width="1.6" stroke-dasharray="3 3"/>
+          <path d="M12 5v3M12 16v3M5 12h3M16 12h3" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linecap="round"/>
+          <circle cx="12" cy="12" r="2.2" fill="var(--ico-emerald, #34d399)"/>
+        </svg>
+        <span class="remote-touchpad-hint">Проведите пальцем для навигации - Нажмите для OK</span>
+      </div>
+    </section>
+
+    <!-- Tactile Volume Rocker Bar & Precision Machined Fader -->
+    <div class="remote-volume-box" dir="ltr">
+      <button type="button" class="remote-vol-btn" id="remote-vol-down" aria-label="Уменьшить громкость" title="Уменьшить громкость">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <polygon points="10,6 5.5,9.5 2,9.5 2,14.5 5.5,14.5 10,18" fill="var(--ico-sky, #38bdf8)" fill-opacity="0.26" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linejoin="round"/>
+          <line x1="14.5" y1="12" x2="21" y2="12" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.4" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <div class="remote-vol-track-wrap">
+        <input type="range" class="remote-volume-slider" id="remote-vol-slider" min="0" max="100" value="80" style="--slider-pct: 80%;" aria-label="Громкость">
+        <div class="remote-vol-ticks" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+      <button type="button" class="remote-vol-btn" id="remote-vol-up" aria-label="Увеличить громкость" title="Увеличить громкость">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <polygon points="10,6 5.5,9.5 2,9.5 2,14.5 5.5,14.5 10,18" fill="var(--ico-emerald, #34d399)" fill-opacity="0.26" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linejoin="round"/>
+          <line x1="14.5" y1="12" x2="21" y2="12" stroke="var(--ico-teal, #2dd4bf)" stroke-width="2.4" stroke-linecap="round"/>
+          <line x1="17.75" y1="8.75" x2="17.75" y2="15.25" stroke="var(--ico-teal, #2dd4bf)" stroke-width="2.4" stroke-linecap="round"/>
+        </svg>
+      </button>
     </div>
-  </div>
 
-  <div class="remote-volume-box">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <polygon points="11,5 6,9 2,9 2,15 6,15 11,19" fill="var(--ico-sky, #38bdf8)" fill-opacity="0.24" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linejoin="round"/>
-      <path d="M15.5 8.5a5 5 0 0 1 0 7" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linecap="round"/>
-    </svg>
-    <input type="range" class="remote-volume-slider" id="remote-vol-slider" min="0" max="100" value="80" aria-label="Громкость">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <polygon points="11,5 6,9 2,9 2,15 6,15 11,19" fill="var(--ico-emerald, #34d399)" fill-opacity="0.24" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linejoin="round"/>
-      <path d="M15.5 8.5a5 5 0 0 1 0 7" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linecap="round"/>
-      <path d="M18.5 5.5a9 9 0 0 1 0 13" stroke="var(--ico-teal, #2dd4bf)" stroke-width="2" stroke-linecap="round"/>
-    </svg>
-  </div>
+    <!-- Precision Sculpted 4x3 Hardware Button Deck -->
+    <div class="remote-controls-grid" aria-label="Клавиши управления воспроизведением">
+      <!-- Row 1: Primary Navigation & Playback -->
+      <button type="button" class="remote-ctrl-btn" data-action="back" aria-label="Назад">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M9 14L4 9l5-5" stroke="var(--ico-amber, #fbbf24)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" stroke="var(--ico-orange, #fb923c)" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>
+        <span>Назад</span>
+      </button>
+      <button type="button" class="remote-ctrl-btn key-accent-emerald" data-action="play_pause" aria-label="Пауза и воспроизведение">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <polygon points="4,5 12,12 4,19" fill="var(--ico-emerald, #34d399)" fill-opacity="0.30" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linejoin="round"/>
+          <line x1="16" y1="6" x2="16" y2="18" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.4" stroke-linecap="round"/>
+          <line x1="20" y1="6" x2="20" y2="18" stroke="var(--ico-sky, #38bdf8)" stroke-width="2.4" stroke-linecap="round"/>
+        </svg>
+        <span>Пауза</span>
+      </button>
+      <button type="button" class="remote-ctrl-btn" data-action="home" aria-label="Домой">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M3 10.5L12 3l9 7.5" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M5.5 9.8V20h13V9.8" fill="var(--ico-violet, #c084fc)" fill-opacity="0.22" stroke="var(--ico-violet, #c084fc)" stroke-width="2" stroke-linejoin="round"/>
+        </svg>
+        <span>Домой</span>
+      </button>
+      <button type="button" class="remote-ctrl-btn" data-action="toggle_fullscreen" aria-label="Полноэкранный режим">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M4 9V4h5M20 9V4h-5" stroke="var(--ico-sky, #38bdf8)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M4 15v5h5M20 15v5h-5" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Экран</span>
+      </button>
 
-  <div class="remote-controls-grid">
-    <button type="button" class="remote-ctrl-btn" data-action="back" aria-label="Назад">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M9 14L4 9l5-5" stroke="var(--ico-amber, #fbbf24)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" stroke="var(--ico-orange, #fb923c)" stroke-width="2.2" stroke-linecap="round"/>
-      </svg>
-      <span>Назад</span>
-    </button>
-    <button type="button" class="remote-ctrl-btn" data-action="play_pause" aria-label="Пауза и воспроизведение">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <polygon points="4,5 12,12 4,19" fill="var(--ico-emerald, #34d399)" fill-opacity="0.28" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linejoin="round"/>
-        <line x1="16" y1="6" x2="16" y2="18" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.4" stroke-linecap="round"/>
-        <line x1="20" y1="6" x2="20" y2="18" stroke="var(--ico-sky, #38bdf8)" stroke-width="2.4" stroke-linecap="round"/>
-      </svg>
-      <span>Пауза</span>
-    </button>
-    <button type="button" class="remote-ctrl-btn" data-action="home" aria-label="Домой">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M3 10.5L12 3l9 7.5" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M5.5 9.8V20h13V9.8" fill="var(--ico-violet, #c084fc)" fill-opacity="0.2" stroke="var(--ico-violet, #c084fc)" stroke-width="2" stroke-linejoin="round"/>
-      </svg>
-      <span>Домой</span>
-    </button>
-    <button type="button" class="remote-ctrl-btn" data-action="toggle_fullscreen" aria-label="Полноэкранный режим">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M4 9V4h5M20 9V4h-5" stroke="var(--ico-sky, #38bdf8)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <path d="M4 15v5h5M20 15v5h-5" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      <span>Экран</span>
-    </button>
+      <!-- Row 2: Seek & Audio / Aura -->
+      <button type="button" class="remote-ctrl-btn" data-action="seek_back" aria-label="Перемотка назад на 10 секунд">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <polygon points="11,6 3,12 11,18" fill="var(--ico-sky, #38bdf8)" fill-opacity="0.26" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linejoin="round"/>
+          <polygon points="20,6 12,12 20,18" fill="var(--ico-cyan, #22d3ee)" fill-opacity="0.26" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linejoin="round"/>
+        </svg>
+        <span>-10 сек</span>
+      </button>
+      <button type="button" class="remote-ctrl-btn key-accent-rose" data-action="mute" aria-label="Выключить или включить звук">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <polygon points="11,5 6,9 2,9 2,15 6,15 11,19" fill="var(--ico-orange, #fb923c)" fill-opacity="0.24" stroke="var(--ico-orange, #fb923c)" stroke-width="2" stroke-linejoin="round"/>
+          <line x1="22" y1="9" x2="16" y2="15" stroke="var(--ico-rose, #fb7185)" stroke-width="2.2" stroke-linecap="round"/>
+          <line x1="16" y1="9" x2="22" y2="15" stroke="var(--ico-rose, #fb7185)" stroke-width="2.2" stroke-linecap="round"/>
+        </svg>
+        <span>Звук</span>
+      </button>
+      <button type="button" class="remote-ctrl-btn" data-action="seek_forward" aria-label="Перемотка вперед на 10 секунд">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <polygon points="4,6 12,12 4,18" fill="var(--ico-emerald, #34d399)" fill-opacity="0.26" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linejoin="round"/>
+          <polygon points="13,6 21,12 13,18" fill="var(--ico-teal, #2dd4bf)" fill-opacity="0.26" stroke="var(--ico-teal, #2dd4bf)" stroke-width="2" stroke-linejoin="round"/>
+        </svg>
+        <span>+10 сек</span>
+      </button>
+      <button type="button" class="remote-ctrl-btn key-accent-violet" data-action="toggle_ambilight" aria-label="Переключить ауру Ambilight">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="12" cy="12" r="8.5" fill="var(--ico-pink, #f472b6)" fill-opacity="0.20" stroke="var(--ico-violet, #c084fc)" stroke-width="2"/>
+          <circle cx="12" cy="12" r="4" stroke="var(--ico-amber, #fbbf24)" stroke-width="2"/>
+          <circle cx="12" cy="12" r="1.4" fill="var(--ico-cyan, #22d3ee)"/>
+        </svg>
+        <span>Аура</span>
+      </button>
 
-    <button type="button" class="remote-ctrl-btn" data-action="seek_back" aria-label="Перемотка назад на 10 секунд">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <polygon points="11,6 3,12 11,18" fill="var(--ico-sky, #38bdf8)" fill-opacity="0.24" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linejoin="round"/>
-        <polygon points="20,6 12,12 20,18" fill="var(--ico-cyan, #22d3ee)" fill-opacity="0.24" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linejoin="round"/>
-      </svg>
-      <span>-10 сек</span>
-    </button>
-    <button type="button" class="remote-ctrl-btn" data-action="mute" aria-label="Выключить или включить звук">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <polygon points="11,5 6,9 2,9 2,15 6,15 11,19" fill="var(--ico-orange, #fb923c)" fill-opacity="0.22" stroke="var(--ico-orange, #fb923c)" stroke-width="2" stroke-linejoin="round"/>
-        <line x1="22" y1="9" x2="16" y2="15" stroke="var(--ico-rose, #fb7185)" stroke-width="2.2" stroke-linecap="round"/>
-        <line x1="16" y1="9" x2="22" y2="15" stroke="var(--ico-rose, #fb7185)" stroke-width="2.2" stroke-linecap="round"/>
-      </svg>
-      <span>Звук</span>
-    </button>
-    <button type="button" class="remote-ctrl-btn" data-action="seek_forward" aria-label="Перемотка вперед на 10 секунд">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <polygon points="4,6 12,12 4,18" fill="var(--ico-emerald, #34d399)" fill-opacity="0.24" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linejoin="round"/>
-        <polygon points="13,6 21,12 13,18" fill="var(--ico-teal, #2dd4bf)" fill-opacity="0.24" stroke="var(--ico-teal, #2dd4bf)" stroke-width="2" stroke-linejoin="round"/>
-      </svg>
-      <span>+10 сек</span>
-    </button>
-    <button type="button" class="remote-ctrl-btn" data-action="toggle_ambilight" aria-label="Переключить ауру Ambilight">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <circle cx="12" cy="12" r="8.5" fill="var(--ico-pink, #f472b6)" fill-opacity="0.18" stroke="var(--ico-violet, #c084fc)" stroke-width="2"/>
-        <circle cx="12" cy="12" r="4" stroke="var(--ico-amber, #fbbf24)" stroke-width="2"/>
-        <circle cx="12" cy="12" r="1.4" fill="var(--ico-cyan, #22d3ee)"/>
-      </svg>
-      <span>Аура</span>
-    </button>
+      <!-- Row 3: Episodes & System -->
+      <button type="button" class="remote-ctrl-btn" data-action="prev_ep" aria-label="Предыдущая серия">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <line x1="6" y1="6" x2="6" y2="18" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.4" stroke-linecap="round"/>
+          <polygon points="19,6 10,12 19,18" fill="var(--ico-sky, #38bdf8)" fill-opacity="0.26" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linejoin="round"/>
+        </svg>
+        <span>Пред. серия</span>
+      </button>
+      <button type="button" class="remote-ctrl-btn" data-action="next_ep" aria-label="Следующая серия">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <polygon points="5,6 14,12 5,18" fill="var(--ico-cyan, #22d3ee)" fill-opacity="0.26" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linejoin="round"/>
+          <line x1="18" y1="6" x2="18" y2="18" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.4" stroke-linecap="round"/>
+        </svg>
+        <span>След. серия</span>
+      </button>
+      <button type="button" class="remote-ctrl-btn" data-action="cycle_player" aria-label="Сменить плеер">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M21 12a9 9 0 0 1-15.4 6.4" stroke="var(--ico-teal, #2dd4bf)" stroke-width="2" stroke-linecap="round"/>
+          <path d="M3 12a9 9 0 0 1 15.4-6.4" stroke="var(--ico-lime, #a3e635)" stroke-width="2" stroke-linecap="round"/>
+          <polyline points="16,3 19,6 15,8" stroke="var(--ico-lime, #a3e635)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          <polyline points="8,21 5,18 9,16" stroke="var(--ico-teal, #2dd4bf)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Плеер</span>
+      </button>
+      <button type="button" class="remote-ctrl-btn key-accent-cyan" data-action="toggle_tv_mode" aria-label="Переключить ТВ-режим">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="3" y="5" width="18" height="12" rx="2.5" fill="var(--ico-violet, #c084fc)" fill-opacity="0.22" stroke="var(--ico-violet, #c084fc)" stroke-width="2"/>
+          <line x1="8" y1="20" x2="16" y2="20" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.2" stroke-linecap="round"/>
+          <line x1="12" y1="17" x2="12" y2="20" stroke="var(--ico-sky, #38bdf8)" stroke-width="2"/>
+        </svg>
+        <span>ТВ-режим</span>
+      </button>
+    </div>
 
-    <button type="button" class="remote-ctrl-btn" data-action="prev_ep" aria-label="Предыдущая серия">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <line x1="6" y1="6" x2="6" y2="18" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.4" stroke-linecap="round"/>
-        <polygon points="19,6 10,12 19,18" fill="var(--ico-sky, #38bdf8)" fill-opacity="0.25" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linejoin="round"/>
-      </svg>
-      <span>Пред. серия</span>
-    </button>
-    <button type="button" class="remote-ctrl-btn" data-action="next_ep" aria-label="Следующая серия">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <polygon points="5,6 14,12 5,18" fill="var(--ico-cyan, #22d3ee)" fill-opacity="0.25" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linejoin="round"/>
-        <line x1="18" y1="6" x2="18" y2="18" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.4" stroke-linecap="round"/>
-      </svg>
-      <span>След. серия</span>
-    </button>
-    <button type="button" class="remote-ctrl-btn" data-action="cycle_player" aria-label="Сменить плеер">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M21 12a9 9 0 0 1-15.4 6.4" stroke="var(--ico-teal, #2dd4bf)" stroke-width="2" stroke-linecap="round"/>
-        <path d="M3 12a9 9 0 0 1 15.4-6.4" stroke="var(--ico-lime, #a3e635)" stroke-width="2" stroke-linecap="round"/>
-        <polyline points="16,3 19,6 15,8" stroke="var(--ico-lime, #a3e635)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-        <polyline points="8,21 5,18 9,16" stroke="var(--ico-teal, #2dd4bf)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-      </svg>
-      <span>Плеер</span>
-    </button>
-    <button type="button" class="remote-ctrl-btn" data-action="toggle_tv_mode" aria-label="Переключить ТВ-режим">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <rect x="3" y="5" width="18" height="12" rx="2.5" fill="var(--ico-violet, #c084fc)" fill-opacity="0.2" stroke="var(--ico-violet, #c084fc)" stroke-width="2"/>
-        <line x1="8" y1="20" x2="16" y2="20" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.2" stroke-linecap="round"/>
-        <line x1="12" y1="17" x2="12" y2="20" stroke="var(--ico-sky, #38bdf8)" stroke-width="2"/>
-      </svg>
-      <span>ТВ-режим</span>
-    </button>
-  </div>
+    <!-- Integrated Bottom Voice & TV Search Dock -->
+    <div class="remote-search-wrap">
+      <input type="text" id="remote-search-input" class="storm-input remote-search-input" placeholder="Поиск на ТВ с телефона..." aria-label="Поиск на ТВ с телефона">
+      <button type="button" id="remote-voice-btn" class="storm-btn storm-btn-secondary remote-action-btn" title="Голосовой ввод" aria-label="Голосовой ввод">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <rect x="9" y="3" width="6" height="11" rx="3" fill="var(--ico-rose, #fb7185)" fill-opacity="0.26" stroke="var(--ico-rose, #fb7185)" stroke-width="2"/>
+          <path d="M5 11a7 7 0 0 0 14 0" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round"/>
+          <line x1="12" y1="18" x2="12" y2="21" stroke="var(--ico-orange, #fb923c)" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <button type="button" id="remote-search-btn" class="storm-btn storm-btn-primary remote-action-btn is-primary" aria-label="Найти">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <circle cx="11" cy="11" r="6.8" fill="var(--ico-cyan, #22d3ee)" fill-opacity="0.24" stroke="#ffffff" stroke-width="2.1"/>
+          <path d="M20 20l-4.2-4.2" stroke="var(--ico-amber, #fbbf24)" stroke-width="2.3" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
 
-  <div class="remote-search-wrap">
-    <input type="text" id="remote-search-input" class="storm-input remote-search-input" placeholder="Поиск на ТВ с телефона..." aria-label="Поиск на ТВ с телефона">
-    <button type="button" id="remote-voice-btn" class="storm-btn storm-btn-secondary remote-action-btn" title="Голосовой ввод" aria-label="Голосовой ввод">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <rect x="9" y="3" width="6" height="11" rx="3" fill="var(--ico-rose, #fb7185)" fill-opacity="0.22" stroke="var(--ico-rose, #fb7185)" stroke-width="2"/>
-        <path d="M5 11a7 7 0 0 0 14 0" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round"/>
-        <line x1="12" y1="18" x2="12" y2="21" stroke="var(--ico-orange, #fb923c)" stroke-width="2" stroke-linecap="round"/>
-      </svg>
-    </button>
-    <button type="button" id="remote-search-btn" class="storm-btn storm-btn-primary remote-action-btn is-primary" aria-label="Найти">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <circle cx="11" cy="11" r="7" fill="var(--ico-cyan, #22d3ee)" fill-opacity="0.2" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2"/>
-        <path d="M20 20l-4.2-4.2" stroke="var(--ico-amber, #fbbf24)" stroke-width="2.2" stroke-linecap="round"/>
-      </svg>
-    </button>
-  </div>
+    <!-- Bottom Chassis Acoustic Micro-Grilles & Laser-Etched Serial Mark -->
+    <footer class="remote-footer-plate" aria-hidden="true">
+      <span class="remote-grille">
+        <i></i><i></i><i></i><i></i>
+        <i></i><i></i><i></i><i></i>
+      </span>
+      <span class="remote-serial-mark">STORM HYPERION 2026</span>
+      <span class="remote-grille">
+        <i></i><i></i><i></i><i></i>
+        <i></i><i></i><i></i><i></i>
+      </span>
+    </footer>
+  </main>
 
   <script>
     const urlParams = new URLSearchParams(window.location.search);
@@ -516,7 +1785,25 @@
     let ws = null;
     let reconnectTimer = null;
     let reconnectDelay = 1000;
+    let irPulseTimer = null;
     const MAX_RECONNECT_DELAY = 15000;
+
+    const irLedEl = document.getElementById('remote-ir-led');
+    const irWindowEl = document.getElementById('remote-ir-window');
+    const oledModeVal = document.getElementById('oled-mode-val');
+    const oledVolVal = document.getElementById('oled-vol-val');
+    const oledVolBars = document.querySelectorAll('#oled-vol-bars .oled-bar');
+
+    function triggerIrPulse() {
+      if (irLedEl) irLedEl.classList.add('is-tx');
+      if (irWindowEl) irWindowEl.classList.add('is-tx');
+      if (irPulseTimer) clearTimeout(irPulseTimer);
+      irPulseTimer = setTimeout(() => {
+        if (irLedEl) irLedEl.classList.remove('is-tx');
+        if (irWindowEl) irWindowEl.classList.remove('is-tx');
+        irPulseTimer = null;
+      }, 150);
+    }
 
     function setConnectionStatus(online, labelText) {
       const badge = document.getElementById('remote-status-badge');
@@ -524,6 +1811,7 @@
       if (!badge) return;
       badge.classList.toggle('is-online', Boolean(online));
       badge.classList.toggle('is-offline', !online);
+      if (irLedEl) irLedEl.classList.toggle('is-online', Boolean(online));
       if (textEl) textEl.textContent = labelText;
     }
 
@@ -581,6 +1869,7 @@
     }
 
     function sendRemoteAction(action, extra = {}) {
+      triggerIrPulse();
       const payload = {
         type: 'storm_remote_action',
         session,
@@ -599,11 +1888,21 @@
       if (navigator.vibrate) navigator.vibrate(20);
     }
 
-    // Кнопки D-Pad и управления
+    // Кнопки D-Pad и управления + физическая подсветка сектора кольца
+    const dpadWheel = document.getElementById('remote-dpad-wheel');
     document.querySelectorAll('[data-action]').forEach(btn => {
       btn.addEventListener('click', () => {
         sendRemoteAction(btn.dataset.action);
       });
+      const tiltClass = btn.dataset.tilt;
+      if (tiltClass && dpadWheel) {
+        const setTilt = () => dpadWheel.classList.add(tiltClass);
+        const clearTilt = () => dpadWheel.classList.remove(tiltClass);
+        btn.addEventListener('pointerdown', setTilt);
+        btn.addEventListener('pointerup', clearTilt);
+        btn.addEventListener('pointerleave', clearTilt);
+        btn.addEventListener('pointercancel', clearTilt);
+      }
     });
 
     // Переключение режимов: D-Pad / Touchpad
@@ -619,6 +1918,8 @@
       modeTouchpadBtn.setAttribute('aria-pressed', 'false');
       dpadView.style.display = 'flex';
       touchpadView.style.display = 'none';
+      if (oledModeVal) oledModeVal.textContent = 'D-PAD';
+      triggerIrPulse();
     };
 
     modeTouchpadBtn.onclick = () => {
@@ -628,6 +1929,8 @@
       modeDpadBtn.setAttribute('aria-pressed', 'false');
       dpadView.style.display = 'none';
       touchpadView.style.display = 'flex';
+      if (oledModeVal) oledModeVal.textContent = 'TOUCHPAD';
+      triggerIrPulse();
     };
 
     // Сенсорный тачпад
@@ -661,11 +1964,45 @@
       }
     });
 
-    // Регулятор громкости
+    // Регулятор громкости и физические кнопки - / + с синхронизацией OLED
     const volSlider = document.getElementById('remote-vol-slider');
+    const volDownBtn = document.getElementById('remote-vol-down');
+    const volUpBtn = document.getElementById('remote-vol-up');
+
+    function syncVolumeUi(level) {
+      const clamped = Math.max(0, Math.min(100, Math.round(Number(level) || 0)));
+      volSlider.value = String(clamped);
+      volSlider.style.setProperty('--slider-pct', clamped + '%');
+      if (oledVolVal) oledVolVal.textContent = clamped + '%';
+      const litCount = Math.round((clamped / 100) * oledVolBars.length);
+      oledVolBars.forEach((bar, idx) => {
+        const isLit = idx < litCount;
+        bar.classList.toggle('lit', isLit);
+        bar.classList.toggle('hot', isLit && idx >= oledVolBars.length - 2);
+      });
+      return clamped;
+    }
+
+    syncVolumeUi(volSlider.value);
+
     volSlider.addEventListener('input', (e) => {
-      sendRemoteAction('volume', { level: e.target.value });
+      const level = syncVolumeUi(e.target.value);
+      sendRemoteAction('volume', { level: String(level) });
     });
+
+    if (volDownBtn) {
+      volDownBtn.addEventListener('click', () => {
+        const level = syncVolumeUi(Number(volSlider.value) - 5);
+        sendRemoteAction('volume', { level: String(level) });
+      });
+    }
+
+    if (volUpBtn) {
+      volUpBtn.addEventListener('click', () => {
+        const level = syncVolumeUi(Number(volSlider.value) + 5);
+        sendRemoteAction('volume', { level: String(level) });
+      });
+    }
 
     // Поиск
     const searchInput = document.getElementById('remote-search-input');
@@ -718,6 +2055,7 @@
           return;
         }
         voiceBtn.classList.add('is-listening');
+        triggerIrPulse();
         try {
           recognizer.start();
         } catch (_) {

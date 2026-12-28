@@ -365,7 +365,8 @@ export function isCleanMobileMode() {
   }
   if (document.body && document.body.classList.contains('form-factor-mobile')) return true;
   const w = window.innerWidth || document.documentElement.clientWidth || 1024;
-  return w <= 768 || (isStormNativeApp() && w <= 960);
+  const h = window.innerHeight || document.documentElement.clientHeight || 768;
+  return w <= 768 || (h <= 500 && w <= 960) || (isStormNativeApp() && w <= 960);
 }
 
 const MOBILE_SECTION_TITLES = {
@@ -4228,12 +4229,30 @@ function createRailCardHtml(item, idx, isWide = false, railId = '') {
 
   const bmIcon = item.user_status === 'favorite' ? '❤️' : (item.user_status === 'completed' ? '✅' : (item.user_status ? '🔖' : '＋'));
   const bmTitle = item.user_status ? `В закладках (${getStatusLabel(item.user_status)}) - Нажмите для смены` : 'Быстро добавить в «В планах»';
+  const countryStr = Array.isArray(item.countries) ? item.countries[0] : (item.country ? String(item.country).split(',')[0].trim() : '');
+  const genreStr = Array.isArray(item.genres) ? item.genres[0] : (item.genres ? String(item.genres).split(',')[0].trim() : '');
+  let mobileStripText = '';
+  let mobileStripTone = '';
+  if (isUpcoming) {
+    mobileStripText = yr ? `Ожидается - ${yr}` : 'Ожидается';
+    mobileStripTone = 'is-upcoming';
+  } else if (!isExplicitMovie && nextBadgeText) {
+    mobileStripText = String(nextBadgeText).replace(/^▶\s*/, '').trim();
+    if (/заверш|все\s+серии/i.test(mobileStripText)) mobileStripTone = 'is-completed-series';
+  } else if (!isExplicitMovie && (parseInt(item.season, 10) > 0 && parseInt(item.episode, 10) > 0) && (parseInt(item.season, 10) > 1 || parseInt(item.episode, 10) > 1)) {
+    mobileStripText = `${parseInt(item.season, 10)}s${parseInt(item.episode, 10)}e`;
+  } else {
+    const parts = [yr, countryStr, genreStr].filter(Boolean);
+    mobileStripText = parts.length > 0 ? parts.join(', ') : catLabel;
+  }
 
   return `
     <div class="rail-item ${isWide ? 'rail-item-wide' : ''}">
       <div class="storm-card media-card storm-focusable" data-id="${item.id}" data-source="${item.source}" tabindex="0" role="button" aria-label="${formattedTitle}">
         <div class="media-card-poster">
           ${getMediaCardImgHtml(poster, item.title, '', (idx < 4 && (railId === 'rail-continue' || railId === 'rail-trending')) ? 'high' : (idx >= 8 ? 'low' : false))}
+          <span class="media-card-mobile-type">${catLabel}</span>
+          <span class="media-card-mobile-strip ${mobileStripTone}">${mobileStripText}</span>
           <div class="media-card-badges">
             ${primaryQualityBadge}
             ${secondaryContextBadge}
@@ -4631,6 +4650,31 @@ export function syncAllRenderedCardsDynamicState() {
 window.syncAllRenderedCardsDynamicState = syncAllRenderedCardsDynamicState;
 
 let lastRenderedHomeKey = '';
+let homeRailsResizeTimer = null;
+let activeHomeRailsResizeHandler = null;
+
+function isCompactHomeRailsViewport() {
+  const w = window.innerWidth || document.documentElement.clientWidth || 1280;
+  const h = window.innerHeight || document.documentElement.clientHeight || 800;
+  return w <= 768 || (h <= 500 && w <= 960) || document.body.classList.contains('form-factor-mobile');
+}
+
+function getRailCardsPerPage(isWide = false) {
+  const w = window.innerWidth || document.documentElement.clientWidth || 1280;
+  const h = window.innerHeight || document.documentElement.clientHeight || 800;
+  const isLandscapePhone = h <= 500 && w <= 960;
+  if (isLandscapePhone) {
+    if (isWide) return 3;
+    return w >= 720 ? 5 : 4;
+  }
+  if (w >= 1500) return isWide ? 4 : 6;
+  if (w >= 1100) return isWide ? 3 : 5;
+  if (w >= 700) return isWide ? 3 : 4;
+  if (isWide) return 2;
+  const mobileCols = document.body?.dataset?.mobileCols;
+  if (mobileCols === '2' || w <= 370) return 2;
+  return 3;
+}
 
 function renderHomeView(items) {
   const container = document.getElementById('media-render-container');
@@ -5644,15 +5688,32 @@ function renderHomeView(items) {
     quickCatalogBar.style.display = 'none';
   }
 
+  const isCompactHomeBar = isCompactHomeRailsViewport();
+
   container.innerHTML = `
-    <div class="home-rails-top-bar">
+    <div class="home-rails-top-bar${isCompactHomeBar ? ' is-collapsed' : ''}" id="home-rails-top-bar">
+      <div class="home-rails-bar-head">
+        <div class="home-rails-bar-title-group">
+          <span class="home-rails-top-label">Подборки витрины</span>
+          <span class="home-rails-total-badge">${finalRails.length}</span>
+          ${isKidModeActive() ? `
+            <span class="kids-mode-active-indicator">
+              <span>👶</span>
+              <span>Детский режим</span>
+            </span>
+          ` : ''}
+        </div>
+        <div class="home-rails-bar-actions">
+          <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm home-rails-toggle-btn" id="btn-toggle-home-rails-nav" aria-expanded="${isCompactHomeBar ? 'false' : 'true'}" aria-controls="home-rail-jump-pills" title="Показать или свернуть список подборок">
+            <span>${isCompactHomeBar ? 'Показать' : 'Свернуть'}</span>
+          </button>
+          <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm home-customize-btn" id="btn-edit-home-sections" title="Изменить порядок и видимость подборок главной страницы">
+            <span>⚙️</span>
+            <span>Настроить витрину</span>
+          </button>
+        </div>
+      </div>
       <div class="home-rail-jump-pills" id="home-rail-jump-pills">
-        ${isKidModeActive() ? `
-          <span class="kids-mode-active-indicator">
-            <span>👶</span>
-            <span>Детский режим</span>
-          </span>
-        ` : ''}
         ${finalRails.map((rail, rIdx) => `
           <button type="button" class="home-rail-jump-chip ${rIdx === 0 ? 'is-active' : ''}" data-jump-rail="${rail.id}" title="Быстрый переход к разделу «${escapeHtml(rail.title)}»">
             <span class="jump-chip-icon">${rail.icon}</span>
@@ -5661,44 +5722,54 @@ function renderHomeView(items) {
           </button>
         `).join('')}
       </div>
-      <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm home-customize-btn" id="btn-edit-home-sections" title="Изменить порядок и видимость подборок главной страницы">
-        <span>⚙️</span>
-        <span>Настроить витрину</span>
-      </button>
     </div>
 
     <div class="storm-rails-container">
       ${finalRails.map(rail => `
-        <section class="storm-media-rail" data-rail="${rail.id}">
+        <section class="storm-media-rail" data-rail="${rail.id}" data-rail-wide="${rail.isWide ? '1' : '0'}">
           <div class="rail-header">
             <div class="rail-title-wrap">
               <span class="rail-icon">${rail.icon}</span>
               <h3 class="rail-title">${rail.title}</h3>
               <span class="rail-count-pill">${rail.items.length}</span>
             </div>
-            <button type="button" class="rail-see-all-btn" data-category="${rail.category}" title="Открыть полный каталог раздела"><span>${t('rail_see_all')}</span> <span class="rail-see-all-arrow">→</span></button>
+            <div class="rail-header-actions">
+              <div class="rail-pager-group" role="group" aria-label="Страницы подборки">
+                <button type="button" class="rail-pager-btn rail-nav-prev" aria-label="Назад" title="Предыдущие карточки">❮</button>
+                <span class="rail-pager-status">1/1</span>
+                <button type="button" class="rail-pager-btn rail-nav-next" aria-label="Вперёд" title="Следующие карточки">❯</button>
+              </div>
+              <button type="button" class="rail-see-all-btn" data-category="${rail.category}" title="Открыть полный каталог раздела"><span>${t('rail_see_all')}</span> <span class="rail-see-all-arrow">→</span></button>
+            </div>
           </div>
           <div class="rail-carousel-wrap">
-            <button type="button" class="rail-nav-btn rail-nav-prev" aria-label="Назад" title="Прокрутить ленту влево">❮</button>
-            <div class="rail-carousel">
-              ${rail.items.map((item, idx) => createRailCardHtml(item, idx, rail.isWide, rail.id)).join('')}
-            </div>
-            <button type="button" class="rail-nav-btn rail-nav-next" aria-label="Вперёд" title="Прокрутить ленту вправо">❯</button>
+            <div class="rail-carousel${rail.isWide ? ' is-wide-rail' : ''}"></div>
           </div>
         </section>
       `).join('')}
     </div>
   `;
 
+  const topBarEl = container.querySelector('#home-rails-top-bar');
+  const toggleNavBtn = container.querySelector('#btn-toggle-home-rails-nav');
+  if (topBarEl && toggleNavBtn) {
+    toggleNavBtn.onclick = () => {
+      const collapsed = topBarEl.classList.toggle('is-collapsed');
+      topBarEl.dataset.userToggled = '1';
+      toggleNavBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+      const lbl = toggleNavBtn.querySelector('span');
+      if (lbl) lbl.textContent = collapsed ? 'Показать' : 'Свернуть';
+    };
+  }
+
   const editSectionsBtn = container.querySelector('#btn-edit-home-sections');
   if (editSectionsBtn) {
     editSectionsBtn.onclick = () => openHomeSectionsModal();
   }
 
-  // Быстрый переход к любому рейлу по клику на чип навигации
+  // Быстрый переход к любому рейлу по клику на плитку навигации (без горизонтального скролла)
   const jumpPillsWrap = container.querySelector('#home-rail-jump-pills');
   if (jumpPillsWrap) {
-    enableHorizontalDragScroll(jumpPillsWrap);
     jumpPillsWrap.querySelectorAll('.home-rail-jump-chip').forEach(chip => {
       chip.onclick = () => {
         const railId = chip.getAttribute('data-jump-rail');
@@ -5714,53 +5785,15 @@ function renderHomeView(items) {
     });
   }
 
-  // Подключение обработчиков для каждого рейла
-  container.querySelectorAll('.storm-media-rail').forEach((railEl, rIdx) => {
-    const railData = finalRails[rIdx];
-    if (!railData) return;
+  const railControllers = [];
 
-    // Кнопка перехода ко всей категории
-    const seeAllBtn = railEl.querySelector('.rail-see-all-btn');
-    if (seeAllBtn) {
-      seeAllBtn.onclick = () => {
-        if (railData.country) {
-          currentCountry = railData.country;
-          syncDesktopFilterLabels();
-          updateFilterBadge();
-        }
-        switchTab(railData.category);
-        window.scrollTo({ top: 0, behavior: 'smooth' });
-      };
-    }
-
-    // Стрелки прокрутки и перетаскивание мышью на десктопе
-    const carousel = railEl.querySelector('.rail-carousel');
-    const prevBtn = railEl.querySelector('.rail-nav-prev');
-    const nextBtn = railEl.querySelector('.rail-nav-next');
-
-    if (carousel) {
-      enableHorizontalDragScroll(carousel);
-    }
-
-    if (carousel && prevBtn && nextBtn) {
-      prevBtn.onclick = () => {
-        const step = Math.max(300, Math.round(carousel.clientWidth * 0.78));
-        carousel.scrollBy({ left: -step, behavior: 'smooth' });
-      };
-      nextBtn.onclick = () => {
-        const step = Math.max(300, Math.round(carousel.clientWidth * 0.78));
-        carousel.scrollBy({ left: step, behavior: 'smooth' });
-      };
-    }
-
-    // Карточки внутри рейла
-    railEl.querySelectorAll('.media-card').forEach((card, cIdx) => {
-      const item = railData.items[cIdx];
+  const bindRailCards = (carousel, pageItems) => {
+    carousel.querySelectorAll('.media-card').forEach((card, cIdx) => {
+      const item = pageItems[cIdx];
       if (!item) return;
       card._mediaItem = item;
 
       card.onclick = () => {
-        if (carousel && carousel.dataset.isDragging === 'true') return;
         const opts = {};
         if (item.season) opts.initialSeason = item.season;
         if (item.episode) opts.initialEpisode = item.episode;
@@ -5817,7 +5850,101 @@ function renderHomeView(items) {
         }, 220);
       };
     });
+  };
+
+  // Подключение обработчиков и Zero-Horizontal-Scroll Grid Paging для каждого рейла
+  container.querySelectorAll('.storm-media-rail').forEach((railEl, rIdx) => {
+    const railData = finalRails[rIdx];
+    if (!railData) return;
+
+    // Кнопка перехода ко всей категории
+    const seeAllBtn = railEl.querySelector('.rail-see-all-btn');
+    if (seeAllBtn) {
+      seeAllBtn.onclick = () => {
+        if (railData.country) {
+          currentCountry = railData.country;
+          syncDesktopFilterLabels();
+          updateFilterBadge();
+        }
+        switchTab(railData.category);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      };
+    }
+
+    const carousel = railEl.querySelector('.rail-carousel');
+    const pagerGroup = railEl.querySelector('.rail-pager-group');
+    const prevBtn = railEl.querySelector('.rail-nav-prev');
+    const nextBtn = railEl.querySelector('.rail-nav-next');
+    const pagerStatus = railEl.querySelector('.rail-pager-status');
+    let currentRailPage = 0;
+
+    const renderRailPage = (pageIdx = currentRailPage) => {
+      if (!carousel) return;
+      const perPage = Math.max(1, getRailCardsPerPage(railData.isWide));
+      const totalItems = Array.isArray(railData.items) ? railData.items.length : 0;
+      const totalPages = Math.max(1, Math.ceil(totalItems / perPage));
+      currentRailPage = Math.max(0, Math.min(pageIdx, totalPages - 1));
+
+      const start = currentRailPage * perPage;
+      const pageItems = (railData.items || []).slice(start, start + perPage);
+
+      carousel.style.setProperty('--rail-cols', String(perPage));
+      carousel.innerHTML = pageItems
+        .map((item, idx) => createRailCardHtml(item, start + idx, railData.isWide, railData.id))
+        .join('');
+      bindRailCards(carousel, pageItems);
+
+      if (pagerGroup) {
+        pagerGroup.style.display = totalPages > 1 ? 'inline-flex' : 'none';
+      }
+      if (pagerStatus) {
+        pagerStatus.textContent = `${currentRailPage + 1}/${totalPages}`;
+      }
+      if (prevBtn) {
+        prevBtn.disabled = currentRailPage <= 0;
+      }
+      if (nextBtn) {
+        nextBtn.disabled = currentRailPage >= totalPages - 1;
+      }
+    };
+
+    if (prevBtn) {
+      prevBtn.onclick = () => {
+        if (currentRailPage > 0) renderRailPage(currentRailPage - 1);
+      };
+    }
+    if (nextBtn) {
+      nextBtn.onclick = () => {
+        const perPage = Math.max(1, getRailCardsPerPage(railData.isWide));
+        const totalPages = Math.max(1, Math.ceil((railData.items?.length || 0) / perPage));
+        if (currentRailPage < totalPages - 1) renderRailPage(currentRailPage + 1);
+      };
+    }
+
+    renderRailPage(0);
+    railControllers.push({ renderRailPage, getPage: () => currentRailPage });
   });
+
+  if (activeHomeRailsResizeHandler) {
+    window.removeEventListener('resize', activeHomeRailsResizeHandler);
+  }
+  activeHomeRailsResizeHandler = () => {
+    if (homeRailsResizeTimer) clearTimeout(homeRailsResizeTimer);
+    homeRailsResizeTimer = setTimeout(() => {
+      if (container.dataset.renderedView !== 'home' || !container.classList.contains('home-rails-active')) return;
+      if (topBarEl && topBarEl.isConnected && topBarEl.dataset.userToggled !== '1') {
+        const shouldCollapse = isCompactHomeRailsViewport();
+        topBarEl.classList.toggle('is-collapsed', shouldCollapse);
+        if (toggleNavBtn) {
+          toggleNavBtn.setAttribute('aria-expanded', shouldCollapse ? 'false' : 'true');
+          const lbl = toggleNavBtn.querySelector('span');
+          if (lbl) lbl.textContent = shouldCollapse ? 'Показать' : 'Свернуть';
+        }
+      }
+      railControllers.forEach(ctrl => ctrl.renderRailPage(ctrl.getPage()));
+    }, 120);
+  };
+  window.addEventListener('resize', activeHomeRailsResizeHandler, { passive: true });
 
   container.dataset.renderedView = 'home';
   lastRenderedHomeKey = currentHomeKey;
@@ -8066,7 +8193,6 @@ export function renderQuickCatalogBar(shownCount = 0) {
 
   const gStrip = qBar.querySelector('#quick-catalog-genre-strip');
   if (gStrip) {
-    enableHorizontalDragScroll(gStrip);
     gStrip.querySelectorAll('.quick-genre-pill').forEach(pill => {
       pill.onclick = () => {
         const gId = pill.dataset.qgenre || 'all';

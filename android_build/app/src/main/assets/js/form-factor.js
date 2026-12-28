@@ -30,8 +30,8 @@ export function detectNativeDeviceType() {
   if (isTvUa || isAndroidTvBox || isTvScreen) return 'tv';
 
   const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-  const isNarrow = window.innerWidth <= 768;
-  const isPhoneOrTablet = isTouch && (isNarrow || window.innerHeight > window.innerWidth);
+  const shortSide = Math.min(window.innerWidth || 0, window.innerHeight || 0);
+  const isPhoneOrTablet = isTouch && (shortSide <= 768 || window.innerWidth <= 768);
   if (isPhoneOrTablet) return 'mobile';
 
   return 'desktop';
@@ -55,18 +55,16 @@ export function setFormFactorProfile(profile, showNotification = true) {
 }
 
 function applyEffectiveProfile(effective, notify = false) {
+  const normalized = (effective === 'mobile' || effective === 'tv') ? effective : 'desktop';
   document.body.classList.remove('form-factor-desktop', 'form-factor-mobile', 'form-factor-tv');
-  document.body.classList.add(`form-factor-${effective}`);
+  document.body.classList.add(`form-factor-${normalized}`);
 
-  // Синхронизируем состояние ТВ-режима (10-foot Leanback)
-  if (effective === 'tv') {
-    toggleTvMode(true);
-  } else {
-    toggleTvMode(false);
-  }
+  // Синхронизируем состояние ТВ-режима (10-foot Leanback) без лишних уведомлений при инициализации
+  const silent = !notify;
+  toggleTvMode(normalized === 'tv', silent);
 
   // Обновляем бейджи и кнопки в интерфейсе
-  updateSwitcherButtonUI(effective);
+  updateSwitcherButtonUI(normalized);
 
   if (notify) {
     const labels = {
@@ -74,7 +72,7 @@ function applyEffectiveProfile(effective, notify = false) {
       mobile: '📱 Активирован режим Смартфона (Сенсорный интерфейс и шторки)',
       tv: '📺 Активирован режим Smart TV (10-Foot Leanback и пространственный фокус)'
     };
-    showToast(labels[effective] || 'Режим интерфейса обновлен', 'info');
+    showToast(labels[normalized] || 'Режим интерфейса обновлен', 'info');
   }
 }
 

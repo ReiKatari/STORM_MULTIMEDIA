@@ -1,0 +1,18 @@
+{
+  "schema": "storm.council.inoculation/1",
+  "gate_id": "G-ZERO-REPEAT-ERRORS",
+  "inoculation_epoch": 8,
+  "registry_sha256": "730d0e64e4478eca056c4800d61bce0c7477a48aae5c0df97bd4bd71c9475e66",
+  "design_system_version": "3.0.0",
+  "enforced_defect_ids": [
+    "DEF-001",
+    "DEF-002",
+    "DEF-003",
+    "DEF-004",
+    "DEF-005",
+    "DEF-006",
+    "DEF-007",
+    "DEF-008"
+  ],
+  "synced_utc": "2026-12-28T08:34:27Z"
+}
