@@ -11,8 +11,11 @@
    УНИВЕРСАЛЬНАЯ СТИЛИЗАЦИЯ СКРОЛЛБАРОВ ДЛЯ ВСЕХ 8 ТЕМ (CUSTOM SCROLLBARS)
    ========================================================================== */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
+}
+::-webkit-scrollbar-corner {
+  background: var(--bg-primary);
 }
 
 ::-webkit-scrollbar-track {
@@ -82,7 +85,7 @@ body {
   z-index: 501;
 }
 
-[data-theme="STORM DAY"] .storm-sticky-header-container {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-sticky-header-container {
   background: var(--glass-bg);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06);
 }
@@ -107,7 +110,7 @@ body {
   border-bottom: 1px solid var(--border-subtle);
 }
 
-[data-theme="STORM DAY"] .storm-sticky-header-container .storm-toolbar {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-sticky-header-container .storm-toolbar {
   background: transparent;
   border-bottom: 1px solid rgba(0, 0, 0, 0.06);
 }
@@ -120,26 +123,26 @@ body {
   border-bottom: 1px solid var(--border-color);
 }
 
-[data-theme="STORM DAY"] .storm-navbar {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-navbar {
   background: var(--glass-bg) !important;
   border-bottom: 1px solid rgba(2, 132, 199, 0.2);
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
 }
 
-[data-theme="STORM DAY"] .storm-tabs-bar {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-tabs-bar {
   background: transparent !important;
   border-bottom: 1px solid rgba(0, 0, 0, 0.06);
 }
 
-[data-theme="STORM DAY"] .storm-search-input {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-search-input {
   background: #f1f5f9;
   border: 1px solid #cbd5e1;
   color: #0f172a;
 }
 
-[data-theme="STORM DAY"] .theme-dropdown-select,
-[data-theme="STORM DAY"] .lang-dropdown-select,
-[data-theme="STORM DAY"] #source-filter-select {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .theme-dropdown-select,
+:is([data-theme="day"], [data-theme="STORM DAY"]) .lang-dropdown-select,
+:is([data-theme="day"], [data-theme="STORM DAY"]) #source-filter-select {
   background: #f8fafc;
   border: 1px solid #cbd5e1;
   color: #0f172a;
@@ -149,12 +152,13 @@ body {
   width: 100%;
   max-width: 100%;
   margin: 0;
-  padding: 6px 20px;
+  padding: 6px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 10px;
   box-sizing: border-box;
+  min-width: 0;
 }
 
 /* Бренд и логотип */
@@ -195,7 +199,7 @@ body {
   filter: drop-shadow(0 2px 10px rgba(0, 240, 255, 0.35));
 }
 
-[data-theme="STORM DAY"] .storm-brand-title {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-brand-title {
   background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -209,8 +213,9 @@ body {
 
 /* Поле глобального поиска */
 .storm-search-box {
-  flex: 1;
-  max-width: 480px;
+  flex: 1 1 220px;
+  min-width: 190px;
+  max-width: 440px;
   position: relative;
   display: flex;
   align-items: center;
@@ -218,7 +223,7 @@ body {
 
 .storm-search-input {
   width: 100%;
-  padding: 7px 92px 7px 36px;
+  padding: 7px 92px 7px 36px !important;
   background: var(--bg-input);
   border: 1px solid var(--border-subtle);
   border-radius: 18px;
@@ -342,7 +347,7 @@ body {
 .storm-nav-actions {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 7px;
   flex-shrink: 0;
 }
 
@@ -433,7 +438,7 @@ body {
   box-sizing: border-box !important;
 }
 
-[data-theme="STORM DAY"] .storm-tabs-bar {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-tabs-bar {
   background: #f8fafc;
   border-bottom: 1px solid rgba(0, 0, 0, 0.08);
 }
@@ -447,11 +452,11 @@ body {
   min-width: 100% !important;
   max-width: none !important;
   margin: 0 !important;
-  padding: 5px 16px !important;
+  padding: 5px 14px !important;
   display: flex !important;
   flex-wrap: nowrap !important;
   align-items: center !important;
-  gap: 8px !important;
+  gap: 6px !important;
   box-sizing: border-box !important;
 }
 
@@ -459,13 +464,13 @@ body {
 .storm-tab-btn {
   display: inline-flex !important;
   align-items: center !important;
-  gap: 6px !important;
-  padding: 5.5px 13px !important;
+  gap: 5px !important;
+  padding: 4.5px 9.5px !important;
   background: var(--bg-tertiary) !important;
   border: 1px solid var(--border-subtle) !important;
   border-radius: 8px !important;
   color: var(--text-secondary) !important;
-  font-size: 12.5px !important;
+  font-size: 12px !important;
   font-weight: 600 !important;
   cursor: pointer !important;
   user-select: none !important;
@@ -578,27 +583,30 @@ body {
 .storm-toolbar {
   width: 100%;
   max-width: 100%;
-  margin: 18px 0 0 0;
-  padding: 0 20px;
+  margin: 6px 0 0 0;
+  padding: 4px 14px 6px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 8px 12px;
   box-sizing: border-box;
 }
 
 .storm-toolbar-left {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   flex-wrap: wrap;
+  min-width: 0;
 }
 
 .storm-toolbar-right {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
 }
 
 /* Переключатели режимов отображения (View Modes) */
@@ -1680,7 +1688,7 @@ body.cinema-open {
   #cinema-modal.is-fullscreen .cinema-header-actions,
   #cinema-modal:fullscreen .cinema-header-actions,
   #cinema-modal:has(.player-video-box.is-fullscreen) .cinema-header-actions {
-    top: 44px !important;
+    top: calc(10px + env(safe-area-inset-top, 0px)) !important;
     right: 10px !important;
     gap: 4px !important;
     padding: 3px 5px !important;
@@ -1974,7 +1982,7 @@ body.cinema-open {
   transform: translateY(-1px);
 }
 
-[data-theme="STORM DAY"] .player-source-btn.active {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .player-source-btn.active {
   color: #ffffff !important;
   border-color: rgba(2, 132, 199, 0.9) !important;
 }
@@ -2378,7 +2386,7 @@ body.cinema-open {
   color: var(--text-muted);
 }
 
-[data-theme="STORM DAY"] .storm-footer {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-footer {
   background: #ffffff;
   border-top: 1px solid rgba(0, 0, 0, 0.08);
 }
@@ -2663,7 +2671,7 @@ body.drawer-open {
   box-sizing: border-box;
 }
 
-[data-theme="STORM DAY"] .mobile-drawer-user-card {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .mobile-drawer-user-card {
   background: linear-gradient(135deg, #ffffff 0%, #f1f5f9 100%);
   border-color: rgba(0, 0, 0, 0.12);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);
@@ -2785,7 +2793,7 @@ body.drawer-open {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
-[data-theme="STORM DAY"] .mobile-drawer-cache-card {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .mobile-drawer-cache-card {
   background: linear-gradient(135deg, #ffffff 0%, #f1f5f9 100%);
   border-color: rgba(0, 0, 0, 0.1);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
@@ -3016,7 +3024,7 @@ body.drawer-open {
     max-width: 100% !important;
     overflow-x: hidden !important;
     box-sizing: border-box !important;
-    padding-bottom: 74px !important;
+    padding-bottom: env(safe-area-inset-bottom, 12px) !important;
   }
 
   *, *::before, *::after {
@@ -3389,7 +3397,7 @@ body.drawer-open {
   .storm-main-container {
     width: 100% !important;
     max-width: 100% !important;
-    padding: 10px 12px 92px !important;
+    padding: 10px 12px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
     margin: 0 !important;
     box-sizing: border-box !important;
   }
@@ -3404,7 +3412,7 @@ body.drawer-open {
 
   @media (max-width: 520px) {
     .storm-main-container {
-      padding: 10px 12px 92px !important;
+      padding: 10px 12px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
     }
     .media-container.view-grid {
       grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -4766,7 +4774,7 @@ body.drawer-open {
 
   #cinema-modal .cinema-header-actions {
     position: absolute !important;
-    top: 44px !important;
+    top: calc(10px + env(safe-area-inset-top, 0px)) !important;
     right: 10px !important;
     margin: 0 !important;
     display: inline-flex !important;
@@ -4958,7 +4966,7 @@ body[data-active-tab="home"] #hero-showcase-container {
   overflow: hidden;
   display: flex;
   align-items: flex-end;
-  padding: 32px 40px;
+  padding: 32px 76px;
   background-size: cover;
   background-position: center 25%;
   background-repeat: no-repeat;
@@ -4974,7 +4982,7 @@ body[data-active-tab="home"] #hero-showcase-container {
   z-index: 1;
 }
 
-[data-theme="STORM DAY"] .hero-showcase-overlay {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .hero-showcase-overlay {
   background: linear-gradient(0deg, #f8fafc 0%, rgba(248, 250, 252, 0.88) 50%, rgba(248, 250, 252, 0.4) 100%),
               linear-gradient(90deg, #f8fafc 0%, rgba(248, 250, 252, 0.78) 40%, transparent 100%);
 }
@@ -5513,7 +5521,7 @@ body.tv-mode .storm-bottom-nav {
     pointer-events: none !important;
   }
 
-  [data-theme="STORM DAY"] .storm-bottom-nav {
+  :is([data-theme="day"], [data-theme="STORM DAY"]) .storm-bottom-nav {
     background: var(--dock-bg) !important;
     border: 1px solid rgba(2, 132, 199, 0.25) !important;
     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12), 0 0 18px rgba(2, 132, 199, 0.15) !important;
@@ -7566,7 +7574,7 @@ body.tv-mode .custom-list-card:focus {
 
 
 /* =========================================================================
-   STORM MULTIMEDIA 1.2.0 — 120Hz PROMOTION, GPU COMPOSITING & CLS=0 ENGINE
+   STORM MULTIMEDIA 1.2.0 - 120Hz PROMOTION, GPU COMPOSITING & CLS=0 ENGINE
    ========================================================================= */
 .media-card {
   transform: translate3d(0, 0, 0);
@@ -7859,6 +7867,13 @@ body.storm-tab-hidden * {
   text-align: left;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.storm-settings-nav-btn svg {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  min-width: 16px;
 }
 
 .storm-settings-nav-btn:hover {
@@ -8159,19 +8174,23 @@ body.storm-tab-hidden * {
     object-fit: cover !important;
   }
 
-  /* Лаконичная плашка типа в левом верхнем углу («Фильм» / «Сериал») */
+  /* Лаконичная плашка типа в левом верхнем углу («Фильм» / «Сериал») без наезда на кнопку меню */
   body:not(.tv-mode) .media-card-mobile-type {
     display: inline-block !important;
     position: absolute !important;
     top: 5px !important;
     left: 5px !important;
+    max-width: calc(100% - 36px) !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
     z-index: 4 !important;
-    padding: 2px 6px !important;
+    padding: 2px 4px !important;
     border-radius: 4px !important;
-    background: rgba(32, 35, 42, 0.84) !important;
+    background: rgba(15, 23, 42, 0.86) !important;
     color: #f8fafc !important;
-    font-size: 10.5px !important;
-    font-weight: 600 !important;
+    font-size: 8.5px !important;
+    font-weight: 700 !important;
     line-height: 1.25 !important;
     pointer-events: none !important;
   }
@@ -9070,36 +9089,36 @@ body.hide-hero-showcase #hero-showcase-container {
 }
 
 /* 5. Адаптивность светлой темы STORM DAY */
-[data-theme="STORM DAY"] .storm-mobile-overflow-menu,
-[data-theme="STORM DAY"] .storm-settings-center-dialog,
-[data-theme="STORM DAY"] .storm-mobile-drawer {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-mobile-overflow-menu,
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-settings-center-dialog,
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-mobile-drawer {
   background: #ffffff !important;
   color: #0f172a !important;
   border-color: rgba(15, 23, 42, 0.14) !important;
 }
 
-[data-theme="STORM DAY"] .storm-settings-sidebar,
-[data-theme="STORM DAY"] .mobile-drawer-footer {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-settings-sidebar,
+:is([data-theme="day"], [data-theme="STORM DAY"]) .mobile-drawer-footer {
   background: #f1f5f9 !important;
   border-color: rgba(15, 23, 42, 0.1) !important;
 }
 
-[data-theme="STORM DAY"] .storm-settings-nav-btn,
-[data-theme="STORM DAY"] .storm-mobile-overflow-item,
-[data-theme="STORM DAY"] .mobile-drawer-cat-btn,
-[data-theme="STORM DAY"] .storm-uset-layout-card,
-[data-theme="STORM DAY"] .storm-uset-pill,
-[data-theme="STORM DAY"] .drawer-theme-card,
-[data-theme="STORM DAY"] .storm-settings-row-info strong,
-[data-theme="STORM DAY"] .storm-settings-profile-name {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-settings-nav-btn,
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-mobile-overflow-item,
+:is([data-theme="day"], [data-theme="STORM DAY"]) .mobile-drawer-cat-btn,
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-uset-layout-card,
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-uset-pill,
+:is([data-theme="day"], [data-theme="STORM DAY"]) .drawer-theme-card,
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-settings-row-info strong,
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-settings-profile-name {
   color: #0f172a !important;
 }
 
-[data-theme="STORM DAY"] .storm-settings-nav-btn.is-active,
-[data-theme="STORM DAY"] .storm-uset-layout-card.is-active,
-[data-theme="STORM DAY"] .storm-uset-pill.is-active,
-[data-theme="STORM DAY"] .drawer-theme-card.active,
-[data-theme="STORM DAY"] .mobile-drawer-cat-btn.is-active {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-settings-nav-btn.is-active,
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-uset-layout-card.is-active,
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-uset-pill.is-active,
+:is([data-theme="day"], [data-theme="STORM DAY"]) .drawer-theme-card.active,
+:is([data-theme="day"], [data-theme="STORM DAY"]) .mobile-drawer-cat-btn.is-active {
   background: rgba(2, 132, 199, 0.14) !important;
   border-color: #0284c7 !important;
   color: #0f172a !important;
@@ -9228,5 +9247,39 @@ body.form-factor-mobile[data-mobile-cols="4"]:not(.tv-mode) .media-grid {
   body:not(.form-factor-mobile):not(.tv-mode)[data-catalog-layout="grid-4"] #media-render-container.media-container.view-grid:not(.home-rails-active) {
     grid-template-columns: repeat(auto-fill, minmax(145px, 1fr)) !important;
     gap: 12px !important;
+  }
+}
+
+/* STORM HYPERION 2026 Mobile & Law 73/75 Consolidation */
+@media (max-width: 768px) {
+  .storm-mobile-icon-btn,
+  #mobile-menu-toggle-btn,
+  .storm-modal-close,
+  .storm-drawer-close {
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+  .media-card-menu-btn {
+    min-width: 24px !important;
+    min-height: 24px !important;
+    width: 24px !important;
+    height: 24px !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+  }
+  .storm-settings-center-dialog {
+    width: min(560px, 96vw) !important;
+    max-height: 92dvh !important;
+  }
+  .drawer-theme-card .hv-icon-label,
+  .profile-theme-swatch-card .hv-icon-label {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+    word-break: normal !important;
+    overflow-wrap: normal !important;
+  }
+  .cinema-header-actions {
+    right: calc(10px + env(safe-area-inset-right, 0px)) !important;
   }
 }

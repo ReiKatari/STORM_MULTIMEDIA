@@ -4,8 +4,8 @@
    уровня сигнала (VU-Meter), потоковое и серверное распознавание речи 16 кГц
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.8.2';
-import { trackClientAction } from './achievements.js?v=1.8.2';
+import { showToast } from './auth.js?v=1.9.0';
+import { trackClientAction } from './achievements.js?v=1.9.0';
 
 let recognition = null;
 let isListening = false;
@@ -87,10 +87,10 @@ function ensureVoiceLiveHud() {
 
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
         <div style="display:flex;align-items:center;gap:6px;flex:1;min-width:200px;">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--accent,#00d2ff)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
             <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
             <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
-            <line x1="12" y1="19" x2="12" y2="22"></line>
+            <line x1="12" y1="19" x2="12" y2="22" stroke="var(--ico-cyan, #22d3ee)"></line>
           </svg>
           <select id="storm-voice-mic-select" title="Выберите микрофон для голосового поиска" style="flex:1;background:rgba(15,23,42,0.9);color:#e2e8f0;border:1px solid rgba(255,255,255,0.15);border-radius:8px;padding:6px 10px;font-size:12px;font-weight:600;outline:none;cursor:pointer;min-width:0;">
             <option value="">Микрофон по умолчанию</option>
@@ -357,7 +357,7 @@ export function initVoiceAssistant({ onSearch, onTabSwitch, onThemeSwitch, onRan
       }
     };
 
-    // Никогда не обрываем запись ложной ошибкой WebSpeech API — работает резервный канал микрофона!
+    // Никогда не обрываем запись ложной ошибкой WebSpeech API - работает резервный канал микрофона!
     recognition.onerror = () => {};
     recognition.onend = () => {};
   }
@@ -691,14 +691,14 @@ function processVoiceCommand(rawText) {
   }
 
   if (/\bтем[ауы]\b/i.test(norm)) {
-    if (norm.includes('киберпанк')) return onThemeSwitchCallback?.('STORM CYBERPUNK');
-    if (norm.includes('матриц')) return onThemeSwitchCallback?.('STORM MATRIX');
-    if (norm.includes('вархаммер') || norm.includes('готик')) return onThemeSwitchCallback?.('STORM WARHAMMER 40K');
-    if (norm.includes('ночн') || norm.includes('олед') || norm.includes('черн')) return onThemeSwitchCallback?.('STORM NIGHT');
-    if (norm.includes('светл') || norm.includes('день')) return onThemeSwitchCallback?.('STORM DAY');
-    if (norm.includes('аметист') || norm.includes('фиолетов')) return onThemeSwitchCallback?.('STORM MIDNIGHT');
-    if (norm.includes('золот') || norm.includes('фэнтези')) return onThemeSwitchCallback?.('STORM FANTASY');
-    if (norm.includes('темн') || norm.includes('стандартн')) return onThemeSwitchCallback?.('STORM DARK');
+    if (norm.includes('киберпанк')) return onThemeSwitchCallback?.('cyberpunk');
+    if (norm.includes('матриц')) return onThemeSwitchCallback?.('elemental');
+    if (norm.includes('вархаммер') || norm.includes('готик')) return onThemeSwitchCallback?.('warhammer');
+    if (norm.includes('ночн') || norm.includes('олед') || norm.includes('черн')) return onThemeSwitchCallback?.('night');
+    if (norm.includes('светл') || norm.includes('день')) return onThemeSwitchCallback?.('day');
+    if (norm.includes('аметист') || norm.includes('фиолетов')) return onThemeSwitchCallback?.('midnight');
+    if (norm.includes('золот') || norm.includes('фэнтези')) return onThemeSwitchCallback?.('fantasy');
+    if (norm.includes('темн') || norm.includes('стандартн')) return onThemeSwitchCallback?.('dark');
   }
 
   if (/^(?:включи\s+|выбери\s+)?(?:случайный\s+фильм|случайное\s+видео|случайный\s+релиз|рандом)$/i.test(norm)) {

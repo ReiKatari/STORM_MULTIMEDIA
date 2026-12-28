@@ -1,9 +1,7 @@
-# Unified AI Stack: RTK + Repowise + Obsidian Mind
+# STORM Code Intelligence & Ecosystem Rules
 
-This project is connected to the unified STORM AI engineering stack:
-
-1. **RTK (tk)**: CLI proxy reducing token consumption by 60-90%. Shell commands are automatically optimized via the global PreToolUse hook or by prefixing tk <cmd>.
-2. **Repowise (epowise MCP)**: Evidence-backed codebase intelligence. Before blind grepping or modifying shared code, query get_overview, get_context, get_symbol, search_codebase, get_risk, get_change_risk, get_why, get_health, and get_dead_code.
-3. **Obsidian Mind (om & qmd MCP — Vault: F:\STORM ALL PROJECTS)**:
-   - Consult design rationale and cross-session memory via om (search, xpand, ecall, health) before changing schemas, contracts, or core behavior.
-   - Record durable lessons and gotchas via om (emember) and log completed work via om (ecord_work).
+Этот проект подключен к единому конвейеру STORM Code Intelligence и проектному совету `storm-team-multimedia`:
+- **RTK Proxy**: все команды оболочки выполнять через `rtk` для сжатия вывода (см. `antigravity-rtk-rules.md`).
+- **Repowise MCP**: граф-поиск и анализ кода через `get_overview`, `get_context`, `get_symbol`, `search_codebase`, `get_risk`, `get_change_risk`, `get_why`, `get_health`, `get_dead_code`.
+- **Obsidian Mind (`om` & `qmd` MCP)**: общая память экосистемы и база знаний (Vault `F:\STORM ALL PROJECTS`, проект `storm-multimedia`).
+- **STORM TEAM Council v7.0**: все профильные задачи, аудиты, правки и приемка проходят через `.agents/plugins/storm-team-multimedia` (35 специалистов, Separation of Duties: `GOVERNANCE`, `AUTHOR`, `VERIFIER`, `OPS`).

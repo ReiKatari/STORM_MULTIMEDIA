@@ -1,0 +1,1000 @@
+/* ============================================================================
+   STORM HYPERION 2026 - Flagship Unified Interface Layer for STORM MULTIMEDIA
+   2026 Liquid Glass + 3D PBR + 13 HYPERION Themes + 4 View Modes + 5 Structures
+   + Law 75 Bounded Resizable Sidebar (224..420px) + 2-Layer Adaptive Shader
+   + Command Palette (Ctrl+K) + Big Picture 10-Foot (Alt+B) + Hotkeys (?)
+   ============================================================================ */
+
+:root {
+  --lg-depth: 2;
+  --sidebar-width: 248px;
+  --hyp-r: 8px;
+  --hyp-ctrl-r: 6px;
+  --hyp-card-r: 9px;
+  --hyp-fg: var(--text, #f8fafc);
+  --hyp-surf: var(--surface, rgba(24, 19, 44, 0.90));
+  --hyp-surf-2: var(--surface-2, rgba(38, 30, 70, 0.76));
+  --hyp-border: var(--f-top, rgba(218, 206, 255, 0.30));
+  --hyp-border-hi: rgba(var(--accent-rgb, 139, 92, 246), 0.56);
+  --hyp-shadow: 0 18px 44px -16px rgba(0, 0, 0, 0.45);
+}
+
+/* ============================================================================
+   1. 13 STORM HYPERION 2026 THEMES (t01..t13)
+   Scoped to [data-hyp-theme] so canonical SSOT body.theme-* tokens stay 0-DRIFT
+   ============================================================================ */
+html[data-hyp-theme="t01"] {
+  --hyp-name: "STORM DAY";
+  --hyp-polarity: light;
+  --bg-primary: #f8fafd;
+  --bg-secondary: #edf2f8;
+  --bg-tertiary: #e6edf7;
+  --bg-card: rgba(255, 255, 255, 0.94);
+  --bg-card-hover: #f1f5fb;
+  --bg-input: #ffffff;
+  --text-primary: #000000;
+  --text-secondary: #1e293b;
+  --text-muted: #334155;
+  --hyp-fg: #000000;
+  --hyp-surf: #ffffff;
+  --hyp-surf-2: #f1f5fb;
+  --hyp-border: rgba(15, 23, 42, 0.18);
+  --hyp-border-hi: rgba(15, 23, 42, 0.44);
+  --glass-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(238, 245, 252, 0.94));
+}
+
+html[data-hyp-theme="t02"] {
+  --hyp-name: "STORM NIGHT";
+  --hyp-polarity: dark;
+  --bg-primary: #06070a;
+  --bg-secondary: #0d1016;
+  --bg-tertiary: #1b212e;
+  --bg-card: rgba(18, 22, 31, 0.92);
+  --bg-card-hover: #242c3d;
+  --bg-input: #080a0e;
+  --text-primary: #ffffff;
+  --text-secondary: #e2e8f0;
+  --text-muted: #9aa7c2;
+  --hyp-fg: #ffffff;
+  --hyp-surf: #12161f;
+  --hyp-surf-2: #1b212e;
+  --hyp-border: rgba(255, 255, 255, 0.22);
+  --hyp-border-hi: rgba(255, 255, 255, 0.44);
+}
+
+html[data-hyp-theme="t03"] {
+  --hyp-name: "STORM MIDNIGHT";
+  --hyp-polarity: dark;
+  --bg-primary: #0a091c;
+  --bg-secondary: #121030;
+  --bg-tertiary: #221f54;
+  --bg-card: rgba(24, 22, 62, 0.90);
+  --bg-card-hover: #2d296b;
+  --bg-input: #0c0b22;
+  --text-primary: #ffffff;
+  --text-secondary: #e9e4fa;
+  --text-muted: #b5a9d8;
+  --hyp-fg: #ffffff;
+  --hyp-surf: #18163e;
+  --hyp-surf-2: #221f54;
+  --hyp-border: rgba(186, 198, 255, 0.26);
+  --hyp-border-hi: rgba(212, 220, 255, 0.52);
+}
+
+html[data-hyp-theme="t04"] {
+  --hyp-name: "STORM DREAM";
+  --hyp-polarity: light;
+  --bg-primary: #e4d2fc;
+  --bg-secondary: #d6bcf9;
+  --bg-tertiary: #e0c8f8;
+  --bg-card: rgba(247, 238, 255, 0.94);
+  --bg-card-hover: #ecdcfb;
+  --bg-input: #fdfaff;
+  --text-primary: #000000;
+  --text-secondary: #2e1065;
+  --text-muted: #4c1d95;
+  --hyp-fg: #000000;
+  --hyp-surf: #f7eeff;
+  --hyp-surf-2: #ecdcfb;
+  --hyp-border: rgba(109, 40, 217, 0.34);
+  --hyp-border-hi: rgba(124, 58, 237, 0.74);
+  --glass-bg: linear-gradient(120deg, rgba(223, 197, 255, 0.96), rgba(245, 210, 242, 0.94), rgba(212, 227, 255, 0.96));
+}
+
+html[data-hyp-theme="t05"] {
+  --hyp-name: "STORM ELEMENTS";
+  --hyp-polarity: light;
+  --bg-primary: #efede4;
+  --bg-secondary: #e4e1d5;
+  --bg-tertiary: #e3dfd2;
+  --bg-card: rgba(252, 251, 247, 0.95);
+  --bg-card-hover: #edeae0;
+  --bg-input: #ffffff;
+  --text-primary: #000000;
+  --text-secondary: #1f2e22;
+  --text-muted: #2d3e30;
+  --hyp-fg: #000000;
+  --hyp-surf: #fcfbf7;
+  --hyp-surf-2: #edeae0;
+  --hyp-border: rgba(45, 62, 48, 0.24);
+  --hyp-border-hi: rgba(45, 62, 48, 0.52);
+}
+
+html[data-hyp-theme="t06"] {
+  --hyp-name: "STORM GOTHIC";
+  --hyp-polarity: dark;
+  --bg-primary: #100b14;
+  --bg-secondary: #1a1221;
+  --bg-tertiary: #2d1f3a;
+  --bg-card: rgba(33, 23, 43, 0.92);
+  --bg-card-hover: #39284a;
+  --bg-input: #0c0810;
+  --text-primary: #ffffff;
+  --text-secondary: #f3e8ff;
+  --text-muted: #d8b4fe;
+  --hyp-fg: #ffffff;
+  --hyp-surf: #21172b;
+  --hyp-surf-2: #2d1f3a;
+  --hyp-border: rgba(216, 180, 254, 0.26);
+  --hyp-border-hi: rgba(233, 213, 255, 0.54);
+}
+
+html[data-hyp-theme="t07"] {
+  --hyp-name: "STORM ENERGY";
+  --hyp-polarity: dark;
+  --bg-primary: #09121e;
+  --bg-secondary: #101e30;
+  --bg-tertiary: #1d3554;
+  --bg-card: rgba(21, 39, 62, 0.92);
+  --bg-card-hover: #26456c;
+  --bg-input: #070e18;
+  --text-primary: #ffffff;
+  --text-secondary: #e0f2fe;
+  --text-muted: #7dd3fc;
+  --hyp-fg: #ffffff;
+  --hyp-surf: #15273e;
+  --hyp-surf-2: #1d3554;
+  --hyp-border: rgba(56, 189, 248, 0.30);
+  --hyp-border-hi: rgba(125, 211, 252, 0.62);
+}
+
+html[data-hyp-theme="t08"] {
+  --hyp-name: "STORM BLADE";
+  --hyp-polarity: dark;
+  --bg-primary: #0f1216;
+  --bg-secondary: #181c22;
+  --bg-tertiary: #29313b;
+  --bg-card: rgba(31, 37, 45, 0.94);
+  --bg-card-hover: #343e4b;
+  --bg-input: #0b0d10;
+  --text-primary: #ffffff;
+  --text-secondary: #e2e8f0;
+  --text-muted: #cbd5e1;
+  --hyp-fg: #ffffff;
+  --hyp-surf: #1f252d;
+  --hyp-surf-2: #29313b;
+  --hyp-border: rgba(203, 213, 225, 0.24);
+  --hyp-border-hi: rgba(226, 232, 240, 0.50);
+}
+
+html[data-hyp-theme="t09"] {
+  --hyp-name: "STORM ELECTRO";
+  --hyp-polarity: dark;
+  --bg-primary: #061522;
+  --bg-secondary: #0b2236;
+  --bg-tertiary: #173d5e;
+  --bg-card: rgba(16, 45, 71, 0.92);
+  --bg-card-hover: #1f4f78;
+  --bg-input: #05101b;
+  --text-primary: #ffffff;
+  --text-secondary: #cffafe;
+  --text-muted: #67e8f9;
+  --hyp-fg: #ffffff;
+  --hyp-surf: #102d47;
+  --hyp-surf-2: #173d5e;
+  --hyp-border: rgba(34, 211, 238, 0.32);
+  --hyp-border-hi: rgba(103, 232, 249, 0.64);
+}
+
+html[data-hyp-theme="t10"] {
+  --hyp-name: "STORM FANTASY";
+  --hyp-polarity: dark;
+  --bg-primary: #130e24;
+  --bg-secondary: #1d1636;
+  --bg-tertiary: #31255a;
+  --bg-card: rgba(37, 28, 69, 0.92);
+  --bg-card-hover: #3e3070;
+  --bg-input: #0f0b1d;
+  --text-primary: #ffffff;
+  --text-secondary: #fef9c3;
+  --text-muted: #f6d88a;
+  --hyp-fg: #ffffff;
+  --hyp-surf: #251c45;
+  --hyp-surf-2: #31255a;
+  --hyp-border: rgba(234, 197, 114, 0.34);
+  --hyp-border-hi: rgba(246, 216, 138, 0.68);
+}
+
+html[data-hyp-theme="t11"] {
+  --hyp-name: "STORM CYBERPUNK 2077";
+  --hyp-polarity: dark;
+  --bg-primary: #08070c;
+  --bg-secondary: #14080e;
+  --bg-tertiary: #28101b;
+  --bg-card: rgba(29, 12, 20, 0.94);
+  --bg-card-hover: #361524;
+  --bg-input: #07050a;
+  --text-primary: #ffffff;
+  --text-secondary: #e0f2fe;
+  --text-muted: #7dd3fc;
+  --hyp-fg: #ffffff;
+  --hyp-surf: #1d0c14;
+  --hyp-surf-2: #28101b;
+  --hyp-border: rgba(252, 238, 10, 0.48);
+  --hyp-border-hi: #00f0ff;
+}
+
+html[data-hyp-theme="t12"] {
+  --hyp-name: "STORM WARHAMMER 40K";
+  --hyp-polarity: dark;
+  --bg-primary: #0b0908;
+  --bg-secondary: #16100e;
+  --bg-tertiary: #2b1d19;
+  --bg-card: rgba(31, 22, 19, 0.94);
+  --bg-card-hover: #382520;
+  --bg-input: #090706;
+  --text-primary: #ffffff;
+  --text-secondary: #fef3c7;
+  --text-muted: #f0c954;
+  --hyp-fg: #ffffff;
+  --hyp-surf: #1f1613;
+  --hyp-surf-2: #2b1d19;
+  --hyp-border: rgba(212, 175, 55, 0.52);
+  --hyp-border-hi: #f0c954;
+}
+
+html[data-hyp-theme="t13"] {
+  --hyp-name: "STORM CITY";
+  --hyp-polarity: light;
+  --bg-primary: #b9c3d1;
+  --bg-secondary: #a8b4c5;
+  --bg-tertiary: #b8c5d6;
+  --bg-card: rgba(211, 220, 231, 0.95);
+  --bg-card-hover: #c6d1df;
+  --bg-input: #edf1f6;
+  --text-primary: #000000;
+  --text-secondary: #0f172a;
+  --text-muted: #1e293b;
+  --hyp-fg: #000000;
+  --hyp-surf: #d3dce7;
+  --hyp-surf-2: #c6d1df;
+  --hyp-border: rgba(15, 23, 42, 0.40);
+  --hyp-border-hi: #1e293b;
+}
+
+/* Light HYPERION themes: enforce WCAG AA DAY icon palette and crisp black ink */
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) {
+  --ico-violet: #6d28d9;
+  --ico-indigo: #4338ca;
+  --ico-sky: #0369a1;
+  --ico-cyan: #0e7490;
+  --ico-teal: #0f766e;
+  --ico-emerald: #047857;
+  --ico-lime: #3f6212;
+  --ico-amber: #b45309;
+  --ico-orange: #c2410c;
+  --ico-rose: #be123c;
+  --ico-pink: #be185d;
+  --text: #000000;
+  --label: #0f172a;
+  --muted: #1e293b;
+}
+
+html[data-hyp-theme="t13"] body {
+  background-image:
+    linear-gradient(to right, rgba(15, 23, 42, 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(15, 23, 42, 0.08) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+/* ============================================================================
+   2. 2-LAYER ADAPTIVE BACKGROUND SHADER CANVAS (#hypShaderCanvas)
+   ============================================================================ */
+#hypShaderCanvas.hyp-shader-layer {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 0;
+  pointer-events: none;
+  opacity: 0.72;
+  transition: opacity 0.25s ease;
+}
+
+html[data-low-power-pref="true"] #hypShaderCanvas.hyp-shader-layer {
+  opacity: 0.30;
+}
+
+.storm-sticky-header-container,
+.hyp-workspace-shell,
+.storm-footer {
+  position: relative;
+  z-index: 2;
+}
+
+/* ============================================================================
+   3. LIQUID GLASS + 3D PBR SURFACES (.hyp-glass)
+   ============================================================================ */
+.hyp-glass {
+  background: color-mix(in srgb, var(--hyp-surf, var(--surface)) 82%, transparent);
+  backdrop-filter: blur(calc(var(--lg-depth, 2) * 9px)) saturate(165%);
+  -webkit-backdrop-filter: blur(calc(var(--lg-depth, 2) * 9px)) saturate(165%);
+  border: 1px solid var(--hyp-border, var(--f-top));
+  border-radius: var(--hyp-r, 8px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 calc(var(--lg-depth, 2) * 5px) calc(var(--lg-depth, 2) * 14px) -8px rgba(0, 0, 0, 0.26);
+}
+
+html[data-low-power-pref="true"] .hyp-glass {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+/* ============================================================================
+   4. 4 HYPERION VIEW MODES (flagship | compact | minimal | cybergrid)
+   ============================================================================ */
+html[data-hyp-view="compact"] .storm-main-container {
+  padding-top: 8px;
+  gap: 10px;
+}
+
+html[data-hyp-view="compact"] .media-grid {
+  gap: 10px;
+}
+
+html[data-hyp-view="compact"] .hyp-glass {
+  border-radius: 6px;
+}
+
+html[data-hyp-view="minimal"] .hyp-glass,
+html[data-hyp-view="minimal"] .media-card {
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-hyp-view="minimal"] #hypShaderCanvas.hyp-shader-layer {
+  opacity: 0.14;
+}
+
+html[data-hyp-view="cybergrid"] .hyp-glass,
+html[data-hyp-view="cybergrid"] .media-card,
+html[data-hyp-view="cybergrid"] .hv-panel,
+html[data-hyp-view="cybergrid"] .hv-facet-field {
+  border-radius: 3px !important;
+  border-width: 1.5px !important;
+  box-shadow: 3px 3px 0 0 rgba(var(--accent-rgb, 139, 92, 246), 0.34) !important;
+}
+
+/* ============================================================================
+   5. HYPERION TOP COMMAND TOOLS (Ctrl+K, Big Picture Alt+B, Scale, Eco, Sound, ?)
+   ============================================================================ */
+.hyp-tb-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.hyp-tb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: 7px;
+  border: 1px solid var(--hyp-border, var(--f-top));
+  background: color-mix(in srgb, var(--hyp-surf-2, var(--surface-2)) 88%, transparent);
+  color: var(--hyp-fg, var(--text));
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+}
+
+.hyp-tb-btn:hover {
+  border-color: var(--accent, #8b5cf6);
+  transform: translateY(-1px);
+}
+
+.hyp-tb-btn.active {
+  background: linear-gradient(145deg, var(--s-btn-top, #7c3aed), var(--s-btn-bot, #6d28d9));
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.hyp-kbd {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--hyp-border);
+  opacity: 0.85;
+}
+
+.hyp-scale-group {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  border-radius: 7px;
+  border: 1px solid var(--hyp-border);
+  background: color-mix(in srgb, var(--hyp-surf-2, var(--surface-2)) 88%, transparent);
+  overflow: hidden;
+}
+
+.hyp-scale-group button {
+  height: 100%;
+  min-width: 24px;
+  padding: 0 6px;
+  border: none;
+  background: transparent;
+  color: var(--hyp-fg, var(--text));
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hyp-scale-group button:hover {
+  background: rgba(var(--accent-rgb, 139, 92, 246), 0.18);
+}
+
+/* ============================================================================
+   6. 5 NAVIGATION STRUCTURES (s1..s5) & LAW 75 BOUNDED RESIZABLE SIDEBAR
+   ============================================================================ */
+.hyp-workspace-shell {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  min-height: calc(100vh - 120px);
+}
+
+.hyp-workspace-main {
+  flex: 1 1 0%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Canonical Law 75 Desktop Sidebar: default 248px, bounded 224..420px via .sidebar-resizer */
+.sidebar {
+  position: sticky;
+  top: var(--storm-sticky-h, 148px);
+  align-self: flex-start;
+  height: calc(100vh - var(--storm-sticky-h, 148px));
+  max-height: calc(100vh - var(--storm-sticky-h, 148px));
+  overflow-y: auto;
+  overflow-x: hidden;
+  width: var(--sidebar-width, 248px);
+  min-width: 224px;
+  max-width: 420px;
+  flex: 0 0 auto;
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 10px;
+  background: color-mix(in srgb, var(--hyp-surf, var(--surface)) 92%, transparent);
+  border-right: 1px solid var(--hyp-border, var(--f-top));
+  box-sizing: border-box;
+  z-index: 6;
+}
+
+.sidebar-resizer {
+  position: sticky;
+  top: var(--storm-sticky-h, 148px);
+  align-self: flex-start;
+  height: calc(100vh - var(--storm-sticky-h, 148px));
+  max-height: calc(100vh - var(--storm-sticky-h, 148px));
+  z-index: 12;
+}
+
+html[dir="rtl"] .sidebar {
+  border-right: none;
+  border-left: 1px solid var(--hyp-border, var(--f-top));
+}
+
+html[data-hyp-struct="s1"] .sidebar,
+html[data-hyp-struct="s4"] .sidebar {
+  display: flex;
+}
+
+/* Structure s2 (Top Bar Navigation): full-width workspace without left rail or bottom dock */
+html[data-hyp-struct="s2"] .sidebar,
+html[data-hyp-struct="s2"] .sidebar-resizer,
+html[data-hyp-struct="s2"] .hyp-bottom-dock {
+  display: none;
+}
+
+html[data-hyp-struct="s2"] .hyp-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 1030;
+}
+
+/* Icon-Only Rail Mode (64px): zero clipping, zero horizontal scroll, centered icon actions */
+html[data-hyp-icon-only="true"] .sidebar {
+  width: 64px !important;
+  min-width: 64px !important;
+  max-width: 64px !important;
+  padding: 10px 6px !important;
+  align-items: center;
+  overflow-x: hidden !important;
+}
+
+html[data-hyp-icon-only="true"] .sidebar-resizer {
+  display: none !important;
+}
+
+html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-brand,
+html[data-hyp-icon-only="true"] .sidebar .hyp-nav-label,
+html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-meta,
+html[data-hyp-icon-only="true"] .sidebar .hyp-cmd-btn-label {
+  display: none !important;
+}
+
+html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-head {
+  width: 100%;
+  justify-content: center;
+  padding: 2px 0 8px;
+}
+
+html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-collapse-btn svg {
+  transform: rotate(180deg);
+}
+
+html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-nav {
+  width: 100%;
+  align-items: center;
+}
+
+html[data-hyp-icon-only="true"] .sidebar .hyp-nav-btn {
+  width: 42px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  justify-content: center;
+}
+
+html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-footer {
+  width: 100%;
+  align-items: center;
+}
+
+html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-cmd-btn {
+  width: 42px !important;
+  height: 40px;
+  min-width: 42px;
+  padding: 0;
+  justify-content: center;
+}
+
+html[data-hyp-struct="s1"] .sidebar-resizer,
+html[data-hyp-struct="s4"] .sidebar-resizer {
+  display: block;
+}
+
+html:not([data-hyp-struct="s1"]):not([data-hyp-struct="s4"]) .sidebar-resizer {
+  display: none;
+}
+
+.hyp-sidebar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px 8px;
+  border-bottom: 1px solid var(--hyp-border);
+  min-width: 0;
+}
+
+.hyp-sidebar-brand {
+  font-size: 12px;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hyp-sidebar-collapse-btn {
+  width: 30px;
+  height: 28px;
+  padding: 0 !important;
+  flex: 0 0 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hyp-sidebar-collapse-btn svg {
+  transition: transform 0.18s ease;
+}
+
+.hyp-sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hyp-nav-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--hyp-fg, var(--text));
+  font-size: 13px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: background 0.14s ease, border-color 0.14s ease, transform 0.12s ease;
+}
+
+.hyp-nav-btn svg {
+  flex-shrink: 0;
+}
+
+.hyp-nav-btn:hover {
+  background: rgba(var(--accent-rgb, 139, 92, 246), 0.14);
+  border-color: var(--hyp-border);
+}
+
+.hyp-nav-btn.is-active {
+  background: linear-gradient(145deg, var(--s-btn-top, #7c3aed), var(--s-btn-bot, #6d28d9));
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.hyp-nav-btn.is-active svg path,
+.hyp-nav-btn.is-active svg circle,
+.hyp-nav-btn.is-active svg polyline,
+.hyp-nav-btn.is-active svg polygon {
+  stroke: #ffffff !important;
+}
+
+.hyp-sidebar-footer {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--hyp-border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.hyp-sidebar-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--muted);
+  padding: 2px 4px;
+  min-width: 0;
+}
+
+.hyp-sidebar-meta #hypSidebarThemeLabel {
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hyp-sidebar-cmd-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+/* Prevent page-level horizontal overflow on desktop header & tabs */
+.storm-sticky-header-container,
+.storm-navbar,
+.storm-tabs-bar,
+.storm-toolbar {
+  max-width: 100vw;
+  box-sizing: border-box;
+}
+
+.storm-tabs-bar {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+@media (max-width: 1360px) and (min-width: 901px) {
+  .storm-nav-actions .storm-btn .btn-text {
+    display: none;
+  }
+}
+
+/* Structures s3 (Dock Footer) & s5 (Floating Island) */
+.hyp-bottom-dock {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 12px;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1050;
+  background: color-mix(in srgb, var(--hyp-surf, var(--surface)) 94%, transparent);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border-top: 1px solid var(--hyp-border-hi);
+}
+
+html[data-hyp-struct="s3"] .hyp-bottom-dock,
+html[data-hyp-struct="s5"] .hyp-bottom-dock {
+  display: flex;
+}
+
+html[data-hyp-struct="s5"] .hyp-bottom-dock {
+  left: 50%;
+  right: auto;
+  bottom: 12px;
+  transform: translateX(-50%);
+  width: fit-content;
+  max-width: calc(100vw - 24px);
+  border: 1px solid var(--hyp-border-hi);
+  border-radius: 12px;
+  box-shadow: var(--hyp-shadow);
+}
+
+.hyp-bottom-dock .hyp-nav-btn {
+  width: auto;
+  min-height: 36px;
+  padding: 6px 12px;
+}
+
+html[data-hyp-icon-only="true"] .hyp-bottom-dock .hyp-nav-label {
+  display: none;
+}
+
+html[data-hyp-struct="s3"] body,
+html[data-hyp-struct="s5"] body {
+  padding-bottom: 68px;
+}
+
+/* Mobile <= 900px: hide desktop sidebar & show 3x2 / 1x6 responsive HYPERION nav grid when bottom dock active */
+@media (max-width: 900px) {
+  .sidebar,
+  .sidebar-resizer {
+    display: none !important;
+  }
+  .hyp-tb-tools .hyp-hide-sm {
+    display: none !important;
+  }
+}
+
+@media (max-width: 580px) {
+  .hyp-bottom-dock {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+  }
+  html:not([data-hyp-struct="s3"]):not([data-hyp-struct="s5"]) .hyp-bottom-dock {
+    display: none;
+  }
+  html[data-hyp-icon-only="true"] .hyp-bottom-dock {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .hyp-bottom-dock .hyp-nav-btn {
+    justify-content: center;
+    min-height: 44px;
+    padding: 6px 4px;
+    font-size: 11px;
+  }
+}
+
+/* ============================================================================
+   7. COMMAND PALETTE (Ctrl+K), BIG PICTURE 10-FOOT (Alt+B), HOTKEYS (?)
+   ============================================================================ */
+.hyp-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9600;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(5, 7, 15, 0.74);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.hyp-overlay.open {
+  display: flex;
+}
+
+.hyp-cmd-dialog {
+  width: min(640px, 96vw);
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  color: var(--hyp-fg, var(--text));
+}
+
+.hyp-cmd-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  font-size: 14px;
+  color: var(--hyp-fg, var(--text));
+}
+
+.hyp-cmd-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  max-height: 56vh;
+}
+
+.hyp-cmd-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 7px;
+  border: 1px solid var(--hyp-border);
+  background: color-mix(in srgb, var(--hyp-surf-2, var(--surface-2)) 78%, transparent);
+  color: var(--hyp-fg, var(--text));
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+}
+
+.hyp-cmd-item:hover,
+.hyp-cmd-item:focus-visible,
+.hyp-cmd-item.is-selected {
+  border-color: var(--accent, #8b5cf6);
+  background: rgba(var(--accent-rgb, 139, 92, 246), 0.22);
+  outline: none;
+}
+
+/* Big Picture 10-Foot Console Overlay (Alt+B) */
+.hyp-bp-dialog {
+  width: min(1160px, 96vw);
+  max-height: 90vh;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow-y: auto;
+  color: var(--hyp-fg, var(--text));
+}
+
+.hyp-bp-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hyp-bp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 820px) {
+  .hyp-bp-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 520px) {
+  .hyp-bp-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.hyp-bp-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 128px;
+  padding: 16px;
+  border-radius: 10px;
+  border: 1.5px solid var(--hyp-border);
+  background: color-mix(in srgb, var(--hyp-surf-2, var(--surface-2)) 86%, transparent);
+  color: var(--hyp-fg, var(--text));
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  text-align: left;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.hyp-bp-tile:hover,
+.hyp-bp-tile:focus-visible,
+.hyp-bp-tile.is-focused {
+  transform: translateY(-2px) scale(1.015);
+  border-color: var(--accent, #8b5cf6);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb, 139, 92, 246), 0.35);
+  outline: none;
+}
+
+.hyp-bp-sub {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* HYPERION Settings Control Grids inside Profile & Unified Settings */
+.hyp-control-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.hyp-choice-btn {
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--hyp-border);
+  background: color-mix(in srgb, var(--hyp-surf-2, var(--surface-2)) 84%, transparent);
+  color: var(--hyp-fg, var(--text));
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+}
+
+.hyp-choice-btn.is-active {
+  background: linear-gradient(145deg, var(--s-btn-top, #7c3aed), var(--s-btn-bot, #6d28d9));
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.hyp-hotkeys-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.hyp-hotkey-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--hyp-border);
+  font-size: 12.5px;
+}

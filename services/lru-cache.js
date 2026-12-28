@@ -1,5 +1,5 @@
 /**
- * STORM MULTIMEDIA 1.2.0 — Двухслойный In-Memory L1 LRU-кэш (Пункт 1.2)
+ * STORM MULTIMEDIA 1.2.0 - Двухслойный In-Memory L1 LRU-кэш (Пункт 1.2)
  * Лимит памяти по умолчанию: 250 МБ, поддержка TTL, префиксной инвалидации и метрик Hit/Miss.
  */
 export class StormLruCache {

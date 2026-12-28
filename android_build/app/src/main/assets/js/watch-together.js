@@ -3,10 +3,10 @@
    WebSocket синхронизация таймкодов, воспроизведения и встроенный кибер-чат
    ========================================================================== */
 
-import { getUser, showToast } from './auth.js?v=1.8.2';
-import { trackClientAction } from './achievements.js?v=1.8.2';
+import { getUser, showToast } from './auth.js?v=1.9.0';
+import { trackClientAction } from './achievements.js?v=1.9.0';
 const openPlayerModal = (...args) => (typeof window !== 'undefined' && window.openPlayerModal ? window.openPlayerModal(...args) : console.warn('Player modal not ready'));
-import { setAudioDucking } from './pro-media-engine.js?v=1.8.2';
+import { setAudioDucking } from './pro-media-engine.js?v=1.9.0';
 
 let ws = null;
 let currentRoom = null;
@@ -186,7 +186,7 @@ function handleSocketMessage(data) {
       break;
 
     case 'storm_remote_action':
-      import('./storm-remote.js?v=1.8.2').then(m => m.handleIncomingRemoteAction(data)).catch(() => {});
+      import('./storm-remote.js?v=1.9.0').then(m => m.handleIncomingRemoteAction(data)).catch(() => {});
       break;
 
     case 'error':
@@ -440,7 +440,7 @@ export function renderRoomUi(room) {
         <div style="font-size: 15px; font-weight: 800;">Код: <span id="room-code-display" style="color: var(--accent); cursor: pointer;" title="Скопировать код">${room.code}</span></div>
       </div>
       <div style="display: flex; align-items: center; gap: 6px;">
-        <button type="button" class="storm-btn storm-btn-sm" id="room-minimize-btn" title="Свернуть чат комнаты" style="padding: 4px 8px; font-size: 12px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button>
+        <button type="button" class="storm-btn storm-btn-sm" id="room-minimize-btn" title="Свернуть чат комнаты" style="padding: 4px 8px; font-size: 12px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button>
         <button type="button" class="storm-btn storm-btn-sm" id="room-wallpaper-btn" title="Сменить обои кинокомнаты" style="padding: 4px 8px; font-size: 12px;">🖼️</button>
         <button type="button" class="storm-btn storm-btn-danger storm-btn-sm" id="leave-room-btn" title="Выйти из комнаты" style="padding: 4px 8px; font-size: 11px;">✕</button>
       </div>
@@ -780,7 +780,7 @@ function renderParticipants(participants) {
     <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); margin-bottom: 4px;">Зрители (${participants.length}):</div>
     <div class="participants-avatars-row">
       ${participants.map(p => `
-        <div class="participant-badge" data-username="${p.username}" title="${p.username} ${p.isHost ? '(Хост)' : ''} — нажмите для упоминания" style="cursor: pointer;">
+        <div class="participant-badge" data-username="${p.username}" title="${p.username} ${p.isHost ? '(Хост)' : ''} - нажмите для упоминания" style="cursor: pointer;">
           <img src="${p.avatar || 'assets/favicon.svg'}" alt="${p.username}">
           <span>${p.username}</span>
           ${p.isHost ? '<span class="host-crown">👑</span>' : ''}
@@ -943,6 +943,7 @@ export async function toggleVoiceChatMic(btn = null) {
 // ============================================================================
 let localVoiceStream = null;
 let voiceVadInterval = null;
+let vadCtx = null;
 let isVoiceChatActive = false;
 let isLocalSpeaking = false;
 let remoteSpeakingTimer = null;
@@ -999,9 +1000,13 @@ export async function toggleRoomVoiceChat(btnEl) {
     showToast('🎙️ Голосовой чат Кинокомнаты включен (с поддержкой Audio Ducking)', 'success');
 
     // Детектор голосовой активности (VAD) для автоматического приглушения фильма
+    if (vadCtx) {
+      try { vadCtx.close().catch(() => {}); } catch (_) {}
+      vadCtx = null;
+    }
     const AudioContextClass = window.AudioContext || window.webkitAudioContext;
     if (AudioContextClass) {
-      const vadCtx = new AudioContextClass();
+      vadCtx = new AudioContextClass();
       const source = vadCtx.createMediaStreamSource(localVoiceStream);
       const analyser = vadCtx.createAnalyser();
       analyser.fftSize = 256;
@@ -1044,6 +1049,10 @@ export function stopVoiceChat() {
   if (voiceVadInterval) {
     clearInterval(voiceVadInterval);
     voiceVadInterval = null;
+  }
+  if (vadCtx) {
+    try { vadCtx.close().catch(() => {}); } catch (_) {}
+    vadCtx = null;
   }
   if (localVoiceStream) {
     localVoiceStream.getTracks().forEach(t => t.stop());

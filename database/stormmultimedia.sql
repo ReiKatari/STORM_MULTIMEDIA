@@ -1,5 +1,5 @@
 -- ========================================================
--- STORM MULTIMEDIA — Полная схема базы данных MySQL / MariaDB
+-- STORM MULTIMEDIA - Полная схема базы данных MySQL / MariaDB
 -- Назначение: Импорт через phpMyAdmin
 -- Имя базы данных: stormmultimedia
 -- Кодировка: utf8mb4 / utf8mb4_unicode_ci
@@ -47,6 +47,11 @@ CREATE TABLE IF NOT EXISTS `sessions` (
   `token` VARCHAR(191) NOT NULL,
   `user_id` INT UNSIGNED NOT NULL,
   `expires_at` BIGINT NOT NULL,
+  `ip_address` VARCHAR(64) NULL,
+  `user_agent` VARCHAR(512) NULL,
+  `device_name` VARCHAR(128) NULL,
+  `last_active_at` BIGINT NULL,
+  `created_at` BIGINT NULL,
   PRIMARY KEY (`token`),
   KEY `idx_sessions_user_id` (`user_id`),
   CONSTRAINT `fk_sessions_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
@@ -134,6 +139,7 @@ CREATE TABLE IF NOT EXISTS `watch_history` (
   `season` INT UNSIGNED NOT NULL DEFAULT 1,
   `episode` INT UNSIGNED NOT NULL DEFAULT 1,
   `time_seconds` INT UNSIGNED NOT NULL DEFAULT 0,
+  `real_watched_seconds` INT UNSIGNED NOT NULL DEFAULT 0,
   `duration_seconds` INT UNSIGNED NOT NULL DEFAULT 0,
   `progress_percent` DOUBLE NOT NULL DEFAULT 0.0,
   `updated_at` BIGINT NOT NULL,
@@ -227,6 +233,31 @@ CREATE TABLE IF NOT EXISTS `watch_rooms` (
   `updated_at` BIGINT NOT NULL,
   PRIMARY KEY (`room_id`),
   KEY `idx_watch_rooms_updated` (`updated_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+-- Таблица 12: release_subscriptions (Подписки на релизы и новые серии)
+-- --------------------------------------------------------
+DROP TABLE IF EXISTS `release_subscriptions`;
+CREATE TABLE IF NOT EXISTS `release_subscriptions` (
+  `id` INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_id` INT UNSIGNED NOT NULL,
+  `media_id` VARCHAR(128) NOT NULL,
+  `source` VARCHAR(64) NOT NULL DEFAULT 'tmdb',
+  `title` VARCHAR(255) NOT NULL,
+  `poster_url` TEXT NULL,
+  `media_type` VARCHAR(32) NOT NULL DEFAULT 'movie',
+  `notify_web` TINYINT(1) NOT NULL DEFAULT 1,
+  `notify_telegram` TINYINT(1) NOT NULL DEFAULT 1,
+  `telegram_chat_id` VARCHAR(128) NULL,
+  `last_notified_state` VARCHAR(64) NOT NULL DEFAULT 'pending',
+  `notification_message` TEXT NULL,
+  `created_at` BIGINT NOT NULL,
+  `updated_at` BIGINT NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uniq_user_media_sub` (`user_id`, `media_id`, `source`),
+  KEY `idx_release_subs_user` (`user_id`),
+  CONSTRAINT `fk_release_subs_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- --------------------------------------------------------

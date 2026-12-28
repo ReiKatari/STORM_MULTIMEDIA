@@ -4,8 +4,8 @@
    Leanback HUD 2.0 с динамическим авто-затуханием и полной навигацией во всех меню
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.8.2';
-import { trackClientAction } from './achievements.js?v=1.8.2';
+import { showToast } from './auth.js?v=1.9.0';
+import { trackClientAction } from './achievements.js?v=1.9.0';
 
 let isTvModeActive = false;
 let gamepadLoopId = null;
@@ -254,26 +254,47 @@ export function pokeTvHud() {
   }, 4000);
 }
 
+function getTopmostOpenOverlay() {
+  const selector = [
+    '.storm-modal-backdrop.is-open',
+    '.storm-exit-modal-backdrop.is-open',
+    '#hypCmdOverlay.open',
+    '#hypBPOverlay.open',
+    '#hypHotkeysOverlay.open',
+    '#storm-unified-settings-modal.is-open'
+  ].join(', ');
+  const candidates = Array.from(document.querySelectorAll(selector)).filter(el => {
+    const cs = window.getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+    return el.offsetParent !== null || cs.position === 'fixed';
+  });
+  if (candidates.length === 0) return null;
+  let topEl = candidates[0];
+  let topZ = parseInt(window.getComputedStyle(topEl).zIndex, 10);
+  if (Number.isNaN(topZ)) topZ = 0;
+  for (let i = 1; i < candidates.length; i++) {
+    const el = candidates[i];
+    let z = parseInt(window.getComputedStyle(el).zIndex, 10);
+    if (Number.isNaN(z)) z = 0;
+    if (z >= topZ) {
+      topZ = z;
+      topEl = el;
+    }
+  }
+  return topEl;
+}
+
 function detectTvHudContext() {
+  const topOverlay = getTopmostOpenOverlay();
+  if (topOverlay) {
+    if (topOverlay.id === 'cinema-modal') return 'player';
+    if (topOverlay.id === 'profile-modal') return 'profile';
+    if (topOverlay.id === 'filter-sheet-modal') return 'filter';
+    return 'modal';
+  }
   const cinemaModal = document.getElementById('cinema-modal');
   if (cinemaModal && (cinemaModal.classList.contains('is-open') || document.body.classList.contains('cinema-open'))) {
     return 'player';
-  }
-  const profileModal = document.getElementById('profile-modal');
-  if (profileModal && profileModal.classList.contains('is-open')) {
-    return 'profile';
-  }
-  const filterSheet = document.getElementById('filter-sheet-modal');
-  if (filterSheet && filterSheet.classList.contains('is-open')) {
-    return 'filter';
-  }
-  const actionSheet = document.getElementById('card-action-sheet-modal');
-  if (actionSheet && actionSheet.classList.contains('is-open')) {
-    return 'modal';
-  }
-  const anyModal = document.querySelector('.storm-modal-backdrop.is-open');
-  if (anyModal) {
-    return 'modal';
   }
   return 'catalog';
 }
@@ -391,9 +412,9 @@ function setupModalFocusWatcher() {
   let lastState = '';
 
   modalObserver = new MutationObserver(() => {
-    const openModal = document.querySelector('.storm-modal-backdrop.is-open');
+    const openModal = getTopmostOpenOverlay();
     const playerOpen = document.body.classList.contains('cinema-open') || Boolean(document.getElementById('cinema-modal')?.classList.contains('is-open'));
-    const currentState = (openModal ? openModal.id : '') + ':' + (playerOpen ? 'cinema' : '');
+    const currentState = (openModal ? (openModal.id || openModal.className) : '') + ':' + (playerOpen ? 'cinema' : '');
 
     if (currentState !== lastState) {
       lastState = currentState;
@@ -415,7 +436,7 @@ function setupModalFocusWatcher() {
 function focusInitialElementInContainer(container) {
   if (!container) return;
 
-  // Если это окно профиля — фокусируем активную вкладку
+  // Если это окно профиля - фокусируем активную вкладку
   if (container.id === 'profile-modal') {
     const activeTab = container.querySelector('.profile-tab-link.active') || container.querySelector('.profile-tab-link');
     if (activeTab) {
@@ -424,7 +445,7 @@ function focusInitialElementInContainer(container) {
     }
   }
 
-  // Если это шторка фильтров — фокусируем активный чип или кнопку применить
+  // Если это шторка фильтров - фокусируем активный чип или кнопку применить
   if (container.id === 'filter-sheet-modal') {
     const activeChip = container.querySelector('.filter-chip.is-active') || container.querySelector('.filter-chip') || document.getElementById('filter-sheet-apply-btn');
     if (activeChip) {
@@ -433,7 +454,7 @@ function focusInitialElementInContainer(container) {
     }
   }
 
-  // Если это карточка быстрых действий — фокусируем кнопку «Смотреть»
+  // Если это карточка быстрых действий - фокусируем кнопку «Смотреть»
   if (container.id === 'card-action-sheet-modal') {
     const playBtn = container.querySelector('.action-sheet-btn') || container.querySelector('button');
     if (playBtn) {
@@ -442,7 +463,7 @@ function focusInitialElementInContainer(container) {
     }
   }
 
-  // Если это кинотеатр — фокусируем селектор плеера или контейнер видео
+  // Если это кинотеатр - фокусируем селектор плеера или контейнер видео
   if (container.id === 'cinema-modal') {
     const trigger = document.getElementById('player-source-trigger');
     if (trigger) {
@@ -478,10 +499,49 @@ function handlePlayerTvSeek(deltaSeconds) {
 }
 
 function handlePlayerTvVolume(deltaVolume) {
-  const video = document.querySelector('.cinema-player-wrapper video');
+  const video = document.querySelector('.cinema-player-wrapper video') || document.getElementById('storm-video-player');
+  let newVolume = null;
   if (video) {
     video.volume = Math.max(0, Math.min(1, video.volume + deltaVolume));
-    const percent = Math.round(video.volume * 100);
+    newVolume = video.volume;
+  }
+
+  const proNode = window.StormProMediaEngine?.getProAudioMasterNode?.();
+  if (proNode && proNode.ctx && proNode.masterGain) {
+    const currentGain = Number(proNode.masterGain.gain.value);
+    const baseGain = Number.isFinite(currentGain) ? currentGain : 1.0;
+    const nextGain = Math.max(0, Math.min(2.0, baseGain + deltaVolume));
+    try {
+      proNode.masterGain.gain.setTargetAtTime(nextGain, proNode.ctx.currentTime, 0.04);
+    } catch (_) {
+      proNode.masterGain.gain.value = nextGain;
+    }
+    if (newVolume === null) {
+      newVolume = Math.max(0, Math.min(1, nextGain));
+    }
+  }
+
+  if (!video) {
+    if (newVolume === null) {
+      const prevVol = typeof window._stormTvIframeVolume === 'number' ? window._stormTvIframeVolume : 0.8;
+      newVolume = Math.max(0, Math.min(1, prevVol + deltaVolume));
+    }
+    window._stormTvIframeVolume = newVolume;
+    const iframes = document.querySelectorAll('.cinema-player-iframe, #cinema-player-wrapper iframe');
+    iframes.forEach(iframe => {
+      try {
+        if (iframe && iframe.contentWindow) {
+          const msg = { type: 'STORM_SET_VOLUME', volume: newVolume };
+          iframe.contentWindow.postMessage(msg, '*');
+          iframe.contentWindow.postMessage(JSON.stringify(msg), '*');
+          iframe.contentWindow.postMessage({ key: 'kodik_player_api', value: { method: 'volume', volume: newVolume } }, '*');
+        }
+      } catch (_) {}
+    });
+  }
+
+  if (newVolume !== null) {
+    const percent = Math.round(newVolume * 100);
     showToast(`🔊 Громкость: ${percent}%`, 'info');
     playTvFocusSound();
   }
@@ -517,7 +577,7 @@ function focusPlayerEpisodes() {
     playTvFocusSound();
     return;
   }
-  // Если блок свернут — разворачиваем его
+  // Если блок свернут - разворачиваем его
   const collapseBtn = document.getElementById('series-collapse-btn');
   if (collapseBtn) {
     collapseBtn.click();
@@ -682,7 +742,7 @@ function handleGamepadInput(gp) {
         moveFocus('down');
         return;
       }
-      // Кнопка A на видео — Плей/Пауза
+      // Кнопка A на видео - Плей/Пауза
       if (gp.buttons[0]?.pressed && canTrigger(0, 350)) {
         handlePlayerTvPlayPause();
         return;
@@ -731,14 +791,14 @@ function handleGamepadInput(gp) {
     closeActiveModalOrBack();
   }
 
-  // Кнопка X (Закладки) — только если нет открытого модального окна
-  if (gp.buttons[2]?.pressed && canTrigger(2, 300) && !document.querySelector('.storm-modal-backdrop.is-open')) {
+  // Кнопка X (Закладки) - только если нет открытого модального окна
+  if (gp.buttons[2]?.pressed && canTrigger(2, 300) && !getTopmostOpenOverlay()) {
     window.switchTab?.('bookmarks');
     playTvSelectSound();
   }
 
-  // Кнопка Y (Поиск) — только если нет открытого модального окна
-  if (gp.buttons[3]?.pressed && canTrigger(3, 300) && !document.querySelector('.storm-modal-backdrop.is-open')) {
+  // Кнопка Y (Поиск) - только если нет открытого модального окна
+  if (gp.buttons[3]?.pressed && canTrigger(3, 300) && !getTopmostOpenOverlay()) {
     const micBtn = document.getElementById('voice-search-btn');
     if (micBtn) {
       micBtn.click();
@@ -748,17 +808,26 @@ function handleGamepadInput(gp) {
     playTvSelectSound();
   }
 
-  // LB (Предыдущая вкладка) — только в каталоге
-  if (gp.buttons[4]?.pressed && canTrigger(4, 250) && !document.querySelector('.storm-modal-backdrop.is-open')) {
+  // LB (Предыдущая вкладка) - только в каталоге
+  if (gp.buttons[4]?.pressed && canTrigger(4, 250) && !getTopmostOpenOverlay()) {
     switchAdjacentTab(-1);
   }
 
-  // RB (Следующая вкладка) — только в каталоге
-  if (gp.buttons[5]?.pressed && canTrigger(5, 250) && !document.querySelector('.storm-modal-backdrop.is-open')) {
+  // RB (Следующая вкладка) - только в каталоге
+  if (gp.buttons[5]?.pressed && canTrigger(5, 250) && !getTopmostOpenOverlay()) {
     switchAdjacentTab(1);
   }
 
-  // Start (Кнопка 9) — Полноэкранный режим
+  // Start + Select (Кнопки 9 + 8) - Переключение Big Picture
+  if (gp.buttons[8]?.pressed && gp.buttons[9]?.pressed && canTrigger('start_select', 450)) {
+    if (typeof window.StormHyperion?.toggleBigPicture === 'function') {
+      window.StormHyperion.toggleBigPicture();
+      playTvSelectSound();
+    }
+    return;
+  }
+
+  // Start (Кнопка 9) - Полноэкранный режим
   if (gp.buttons[9]?.pressed && canTrigger(9, 450)) {
     toggleFullscreen();
   }
@@ -783,6 +852,33 @@ function handleSpatialKeyboard(e) {
   const isProfileOpen = Boolean(document.getElementById('profile-modal')?.classList.contains('is-open'));
 
   if (e._stormEscHandled) return;
+
+  // Захват Tab строго внутри самого верхнего активного модального окна / оверлея
+  if (e.key === 'Tab') {
+    const activeOverlay = getTopmostOpenOverlay();
+    if (activeOverlay) {
+      const focusables = getFocusableElements();
+      if (focusables.length > 0) {
+        e.preventDefault();
+        const idx = focusables.indexOf(document.activeElement);
+        const nextIdx = e.shiftKey
+          ? (idx <= 0 ? focusables.length - 1 : idx - 1)
+          : (idx === -1 || idx >= focusables.length - 1 ? 0 : idx + 1);
+        if (isTvModeActive) setFocusTo(focusables[nextIdx]);
+        else focusables[nextIdx].focus();
+      }
+      return;
+    }
+  }
+
+  // Alt+B - переключение Big Picture (если не обработано StormHyperion)
+  if (e.altKey && (e.key === 'b' || e.key === 'B' || e.code === 'KeyB') && !e.defaultPrevented) {
+    if (typeof window.StormHyperion?.toggleBigPicture === 'function') {
+      e.preventDefault();
+      window.StormHyperion.toggleBigPicture();
+      return;
+    }
+  }
 
   // Проверяем, находится ли фокус прямо на текстовом поле ввода
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) {
@@ -821,7 +917,7 @@ function handleSpatialKeyboard(e) {
     166, 167, 176, 177, 178, 179, 227, 228, 403, 404, 405, 406, 10009, 461
   ].includes(c);
 
-  // Если ТВ-режим не активен — Escape обрабатывается через closeTopmostStormModalOnEscape
+  // Если ТВ-режим не активен - Escape обрабатывается через closeTopmostStormModalOnEscape
   if (!isTvModeActive) {
     if (e.key === 'Escape' || e.keyCode === 27) {
       if (typeof window.closeTopmostStormModalOnEscape === 'function') {
@@ -995,10 +1091,10 @@ function handleSpatialKeyboard(e) {
 // 7. ДВИЖОК ПРОСТРАНСТВЕННОГО ФОКУСА (SPATIAL ENGINE)
 // ==========================================
 function getFocusableElements() {
-  const activeModal = document.querySelector('.storm-modal-backdrop.is-open');
+  const activeModal = getTopmostOpenOverlay();
   const root = activeModal || document;
 
-  // Если открыто выпадающее меню выбора плеера — ограничиваем фокус его элементами
+  // Если открыто выпадающее меню выбора плеера - ограничиваем фокус его элементами
   const playerMenu = document.getElementById('player-source-menu');
   if (playerMenu && playerMenu.style.display === 'block') {
     const menuItems = Array.from(playerMenu.querySelectorAll('.player-dropdown-item'));
@@ -1270,7 +1366,7 @@ function setFocusTo(element) {
       }
     }
   } else {
-    // В основном интерфейсе: если фокус в шапке или панели вкладок — прокручиваем на самый верх
+    // В основном интерфейсе: если фокус в шапке или панели вкладок - прокручиваем на самый верх
     const isTopHeader = Boolean(element.closest('.storm-sticky-header-container, .storm-navbar, .storm-tabs-bar, .storm-toolbar, #bookmarks-subnav-container'));
     if (isTopHeader) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -1294,7 +1390,7 @@ function setFocusTo(element) {
 }
 
 function focusInitialElement() {
-  const openModal = document.querySelector('.storm-modal-backdrop.is-open');
+  const openModal = getTopmostOpenOverlay();
   if (openModal) {
     focusInitialElementInContainer(openModal);
     return;
@@ -1329,21 +1425,43 @@ function pressFocusedElement() {
 function closeActiveModalOrBack() {
   playTvBackSound();
 
-  // Используем единый обработчик навигации назад приложения
-  if (typeof window.handleStormBackNavigation === 'function') {
-    const handled = window.handleStormBackNavigation();
-    if (handled) return;
-  }
-
-  const openModal = document.querySelector('.storm-modal-backdrop.is-open');
-  if (openModal) {
-    const closeBtn = openModal.querySelector('.storm-modal-close, #filter-sheet-close-btn');
+  const topOverlay = getTopmostOpenOverlay();
+  if (topOverlay) {
+    if (topOverlay.id === 'hypBPOverlay') {
+      if (typeof window.StormHyperion?.toggleBigPicture === 'function') {
+        window.StormHyperion.toggleBigPicture(false);
+      } else {
+        topOverlay.classList.remove('open');
+      }
+      return;
+    }
+    if (topOverlay.id === 'hypCmdOverlay' || topOverlay.id === 'hypHotkeysOverlay') {
+      topOverlay.classList.remove('open');
+      return;
+    }
+    if (topOverlay.id === 'cinema-modal') {
+      if (typeof window.closePlayerModal === 'function') {
+        window.closePlayerModal();
+        return;
+      }
+    }
+    const closeBtn = topOverlay.querySelector('.storm-modal-close, #filter-sheet-close-btn, .hyp-close-btn, [data-close]');
     if (closeBtn) {
       closeBtn.click();
       return;
     }
-    openModal.classList.remove('is-open');
+    topOverlay.classList.remove('is-open');
+    topOverlay.classList.remove('open');
+    if (!document.querySelector('.storm-modal-backdrop.is-open')) {
+      document.body.classList.remove('modal-open');
+    }
     return;
+  }
+
+  // Используем единый обработчик навигации назад приложения
+  if (typeof window.handleStormBackNavigation === 'function') {
+    const handled = window.handleStormBackNavigation();
+    if (handled) return;
   }
 
   window.history.back();

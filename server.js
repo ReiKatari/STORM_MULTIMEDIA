@@ -3,18 +3,27 @@ import express from 'express';
 import cors from 'cors';
 import compression from 'compression';
 import http from 'node:http';
+import os from 'node:os';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as nodeZlib from 'node:zlib';
 import * as nodeCrypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
+const IS_TEST_RUNTIME = Boolean(
+  process.env.NODE_ENV === 'test' ||
+  process.env.NODE_TEST_CONTEXT ||
+  process.execArgv.includes('--test') ||
+  process.argv.some(a => a.includes('.test.'))
+);
 let sharp = null;
-try {
-  const sharpModule = await import('sharp');
-  sharp = sharpModule.default || sharpModule;
-} catch (e) {
-  console.warn('[STORM SERVER WARNING] Модуль sharp не загрузился:', e.message);
+if (!IS_TEST_RUNTIME) {
+  try {
+    const sharpModule = await import('sharp');
+    sharp = sharpModule.default || sharpModule;
+  } catch (e) {
+    console.warn('[STORM SERVER WARNING] Модуль sharp не загрузился:', e.message);
+  }
 }
 
 import {
@@ -251,7 +260,9 @@ try {
 }
 
 // Регулярное усечение WAL лога SQLite каждые 30 минут
-setInterval(checkpointWal, 1000 * 60 * 30);
+if (!IS_TEST_RUNTIME) {
+  setInterval(checkpointWal, 1000 * 60 * 30).unref();
+}
 
 function generateRoomCode() {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -635,7 +646,7 @@ wss.on('connection', (ws, req) => {
               watchRooms.delete(currentRoomCode);
               deleteWatchRoomDb(currentRoomCode);
             }
-          }, 900000);
+          }, 900000).unref();
         } else {
           const updateMsg = JSON.stringify({
             type: 'participant_update',
@@ -652,15 +663,116 @@ wss.on('connection', (ws, req) => {
   });
 });
 
+// Разрешённые origin для CORS (без wildcard-открытия)
+function isPrivateRfc1918Ipv4Host(host) {
+  const m = String(host || '').match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (!m) return false;
+  const a = Number(m[1]), b = Number(m[2]), c = Number(m[3]), d = Number(m[4]);
+  if ([a, b, c, d].some(n => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+  return (
+    a === 10 ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168)
+  );
+}
+
+function getExtraAllowedCorsOrigins() {
+  return new Set(
+    String(process.env.CORS_ALLOWED_ORIGINS || '')
+      .split(',')
+      .map(s => s.trim().replace(/\/+$/, ''))
+      .filter(Boolean)
+  );
+}
+
+function isAllowedCorsOrigin(origin) {
+  if (!origin || origin === 'null') return true;
+  const raw = String(origin).trim().replace(/\/+$/, '');
+  if (!raw) return true;
+  if (raw.startsWith('file://') || raw === 'capacitor://localhost') return true;
+  if (getExtraAllowedCorsOrigins().has(raw)) return true;
+
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return false;
+  }
+  const proto = parsed.protocol;
+  const host = String(parsed.hostname || '').toLowerCase();
+  if (proto === 'https:' && host === 'stormmultimedia.ru') return true;
+  if (proto === 'http:' && (host === 'localhost' || host === '127.0.0.1')) return true;
+  if ((proto === 'http:' || proto === 'https:') && isPrivateRfc1918Ipv4Host(host)) return true;
+  return false;
+}
+
+function isLoopbackOrLanRequest(req) {
+  if (!req) return false;
+  const rawIp = String(req.socket?.remoteAddress || req.ip || '').trim();
+  const normIp = rawIp.replace(/^::ffff:/i, '').toLowerCase();
+  if (!normIp) return false;
+  if (normIp === '127.0.0.1' || normIp === '::1' || normIp === 'localhost') return true;
+  if (isPrivateRfc1918Ipv4Host(normIp)) return true;
+  if (normIp.startsWith('fc') || normIp.startsWith('fd') || normIp.startsWith('fe80:')) return true;
+  return false;
+}
+
+function requireAuthOrLocal(req, res, next) {
+  if (req.user || isLoopbackOrLanRequest(req)) {
+    return next();
+  }
+  return res.status(403).json({ error: 'Доступ разрешён только из локальной сети или авторизованным пользователям' });
+}
+
+function resolveLocalLanIpv4() {
+  const envIp = String(process.env.LAN_HOST_IP || '').trim();
+  if (envIp) return envIp;
+  try {
+    const ifaces = os.networkInterfaces();
+    const candidates = [];
+    for (const entries of Object.values(ifaces || {})) {
+      if (!Array.isArray(entries)) continue;
+      for (const info of entries) {
+        if (!info || info.internal) continue;
+        if (info.family !== 'IPv4' && info.family !== 4) continue;
+        const addr = String(info.address || '').trim();
+        if (!addr || addr === '127.0.0.1' || addr.startsWith('169.254.')) continue;
+        let priority = 4;
+        if (addr.startsWith('192.168.')) priority = 1;
+        else if (addr.startsWith('10.')) priority = 2;
+        else if (isPrivateRfc1918Ipv4Host(addr)) priority = 3;
+        candidates.push({ addr, priority });
+      }
+    }
+    candidates.sort((a, b) => a.priority - b.priority);
+    if (candidates.length > 0) return candidates[0].addr;
+  } catch (_) {}
+  return '127.0.0.1';
+}
+
 // Защищённый CORS и глобальные HTTP-заголовки безопасности + строгий запрет кэширования персональных API
 app.use(cors({
   origin: (origin, callback) => {
-    callback(null, true);
+    callback(null, isAllowedCorsOrigin(origin));
   },
   credentials: false
 }));
 
-function isSafeExternalHttpUrl(rawUrl) {
+function isPrivateOrReservedIpv4Octets(a, b, c, d) {
+  if ([a, b, c, d].some(n => !Number.isInteger(n) || n < 0 || n > 255)) return true;
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    a >= 224
+  );
+}
+
+export function isSafeExternalHttpUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') return false;
   let candidate = rawUrl.trim();
   if (candidate.startsWith('//')) candidate = 'https:' + candidate;
@@ -676,8 +788,11 @@ function isSafeExternalHttpUrl(rawUrl) {
   if (!host) return false;
   if (
     host === 'localhost' ||
+    host.endsWith('.localhost') ||
     host === '0.0.0.0' ||
+    host === '::' ||
     host === '::1' ||
+    host === '0:0:0:0:0:0:0:0' ||
     host === '0:0:0:0:0:0:0:1' ||
     host.endsWith('.local') ||
     host.endsWith('.internal') ||
@@ -691,21 +806,65 @@ function isSafeExternalHttpUrl(rawUrl) {
   }
   const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (ipv4Match) {
-    const [_, a, b] = ipv4Match.map(Number);
-    if (
-      a === 0 ||
-      a === 10 ||
-      a === 127 ||
-      (a === 169 && b === 254) ||
-      (a === 172 && b >= 16 && b <= 31) ||
-      (a === 192 && b === 168) ||
-      (a === 100 && b >= 64 && b <= 127)
-    ) {
+    const [, a, b, c, d] = ipv4Match.map(Number);
+    if (isPrivateOrReservedIpv4Octets(a, b, c, d)) {
       return false;
+    }
+  }
+  // Guard against IPv4-mapped / IPv4-compatible IPv6 (e.g. ::ffff:127.0.0.1, ::ffff:7f00:1, ::ffff:10.0.0.1)
+  const v4MappedMatch = host.match(/^(?:0{1,4}:){0,5}(?:0{0,4}:)?ffff:(.+)$/i) || host.match(/^::ffff:(.+)$/i);
+  if (v4MappedMatch) {
+    const suffix = v4MappedMatch[1];
+    const dotMatch = suffix.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+    if (dotMatch) {
+      const [, a, b, c, d] = dotMatch.map(Number);
+      if (isPrivateOrReservedIpv4Octets(a, b, c, d)) return false;
+    } else {
+      const hexMatch = suffix.match(/^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
+      if (!hexMatch) return false;
+      const hi = parseInt(hexMatch[1], 16);
+      const lo = parseInt(hexMatch[2], 16);
+      const a = (hi >> 8) & 0xff;
+      const b = hi & 0xff;
+      const c = (lo >> 8) & 0xff;
+      const d = lo & 0xff;
+      if (isPrivateOrReservedIpv4Octets(a, b, c, d)) return false;
+    }
+  } else if (host.startsWith('::') && host.includes(':')) {
+    const v4CompatHex = host.match(/^::([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i);
+    if (v4CompatHex) {
+      const hi = parseInt(v4CompatHex[1], 16);
+      const lo = parseInt(v4CompatHex[2], 16);
+      if (isPrivateOrReservedIpv4Octets((hi >> 8) & 0xff, hi & 0xff, (lo >> 8) & 0xff, lo & 0xff)) {
+        return false;
+      }
     }
   }
   return true;
 }
+
+export function isSafeRutubeProxyUrl(rawUrl) {
+  if (!isSafeExternalHttpUrl(rawUrl)) return false;
+  let candidate = rawUrl.trim();
+  if (candidate.startsWith('//')) candidate = 'https:' + candidate;
+  try {
+    const parsed = new URL(candidate);
+    const host = String(parsed.hostname || '').toLowerCase();
+    return (
+      host === 'rutube.ru' ||
+      host.endsWith('.rutube.ru') ||
+      host === 'rtbcdn.ru' ||
+      host.endsWith('.rtbcdn.ru') ||
+      host === 'rutubelist.ru' ||
+      host.endsWith('.rutubelist.ru')
+    );
+  } catch {
+    return false;
+  }
+}
+
+app.locals.isSafeExternalHttpUrl = isSafeExternalHttpUrl;
+app.locals.isSafeRutubeProxyUrl = isSafeRutubeProxyUrl;
 
 app.use(requestTracingMiddleware);
 app.use(helmetSecurityHeadersMiddleware);
@@ -793,7 +952,7 @@ function getOrBuildStaticAssetEntry(fullPath, ext) {
 }
 
 // Фоновый прогрев RAM-кэша статики сразу при старте сервера
-setImmediate(() => {
+if (!IS_TEST_RUNTIME) setImmediate(() => {
   try {
     const warmDirs = [STATIC_PUBLIC_DIR, path.join(STATIC_PUBLIC_DIR, 'js'), path.join(STATIC_PUBLIC_DIR, 'styles'), path.join(STATIC_PUBLIC_DIR, 'assets')];
     for (const dir of warmDirs) {
@@ -924,10 +1083,13 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // ГОЛОСОВОЙ ДВИЖОК STORM: СЕРВЕРНОЕ РАСПОЗНАВАНИЕ РЕЧИ И ВЫБОР МИКРОФОНА ПК
 // ============================================================================
 app.use('/api/voice', (req, res, next) => {
-  res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
+  const origin = req.headers.origin;
+  if (origin && isAllowedCorsOrigin(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
-  res.setHeader('Access-Control-Allow-Private-Network', 'true');
   if (req.method === 'OPTIONS') return res.status(204).end();
   next();
 });
@@ -936,8 +1098,13 @@ async function recognizePcm16kBufferViaGoogle(pcmBuffer, lang = 'ru-RU') {
   if (!pcmBuffer || pcmBuffer.length < 1600) {
     return { transcript: '', alternatives: [] };
   }
-  const key = 'AIzaSyBOti4mM-6x9WDnZIjIeyEU21OpBXqWBgw';
-  const url = `http://www.google.com/speech-api/v2/recognize?client=chromium&lang=${encodeURIComponent(lang)}&key=${key}&pFilter=0`;
+  const key = String(process.env.GOOGLE_SPEECH_API_KEY || '').trim();
+  if (!key) {
+    const err = new Error('GOOGLE_SPEECH_API_KEY не настроен на сервере');
+    err.statusCode = 503;
+    throw err;
+  }
+  const url = `https://www.google.com/speech-api/v2/recognize?client=chromium&lang=${encodeURIComponent(lang)}&key=${encodeURIComponent(key)}&pFilter=0`;
   const resp = await fetch(url, {
     method: 'POST',
     headers: {
@@ -975,7 +1142,7 @@ async function recognizePcm16kBufferViaGoogle(pcmBuffer, lang = 'ru-RU') {
   };
 }
 
-app.post('/api/voice/recognize', express.json({ limit: '12mb' }), async (req, res) => {
+app.post('/api/voice/recognize', requireAuthOrLocal, (req, res, next) => voiceRateLimiter(req, res, next), express.json({ limit: '12mb' }), async (req, res) => {
   try {
     const { pcmBase64, lang } = req.body || {};
     if (!pcmBase64 || typeof pcmBase64 !== 'string') {
@@ -989,11 +1156,11 @@ app.post('/api/voice/recognize', express.json({ limit: '12mb' }), async (req, re
       alternatives: result.alternatives
     });
   } catch (err) {
-    res.status(500).json({ error: err.message || 'Ошибка распознавания речи' });
+    res.status(err.statusCode || 500).json({ error: err.message || 'Ошибка распознавания речи' });
   }
 });
 
-app.get('/api/voice/devices', async (req, res) => {
+app.get('/api/voice/devices', requireAuthOrLocal, (req, res, next) => voiceRateLimiter(req, res, next), async (req, res) => {
   if (process.platform !== 'win32') {
     return res.json({ platform: process.platform, devices: [] });
   }
@@ -1027,7 +1194,7 @@ app.get('/api/voice/devices', async (req, res) => {
   }
 });
 
-app.post('/api/voice/listen-native', express.json(), async (req, res) => {
+app.post('/api/voice/listen-native', requireAuthOrLocal, (req, res, next) => voiceRateLimiter(req, res, next), express.json(), async (req, res) => {
   if (process.platform !== 'win32') {
     return res.status(400).json({ error: 'Локальный захват winmm поддерживается только на Windows-хосте' });
   }
@@ -1107,20 +1274,22 @@ app.post('/api/voice/listen-native', express.json(), async (req, res) => {
           peakRms: parsed.peakRms || 0
         });
       } catch (e) {
-        res.status(500).json({ error: e.message });
+        res.status(e.statusCode || 500).json({ error: e.message });
       }
     });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(err.statusCode || 500).json({ error: err.message });
   }
 });
 
 app.get('/api/remote/info', (req, res) => {
-  let lanIp = '192.168.1.154';
+  let lanIp = resolveLocalLanIpv4();
   try {
-    const hostHeader = String(req.headers.host || '').split(':')[0];
-    if (hostHeader && hostHeader !== 'localhost' && hostHeader !== '127.0.0.1') {
-      lanIp = hostHeader;
+    if (!process.env.LAN_HOST_IP) {
+      const hostHeader = String(req.headers.host || '').replace(/:\d+$/, '').trim();
+      if (hostHeader && hostHeader !== 'localhost' && hostHeader !== '127.0.0.1' && hostHeader !== '::1' && hostHeader !== '[::1]') {
+        lanIp = hostHeader;
+      }
     }
   } catch (_) {}
   res.json({
@@ -1130,7 +1299,7 @@ app.get('/api/remote/info', (req, res) => {
   });
 });
 
-app.post('/api/remote/command', (req, res) => {
+app.post('/api/remote/command', (req, res, next) => remoteCommandRateLimiter(req, res, next), (req, res) => {
   const { session, action, query, level, delta } = req.body || {};
   if (!session || !action) {
     return res.status(400).json({ error: 'Сессия или команда не указана' });
@@ -1312,6 +1481,55 @@ const deviceCodeRateLimiter = createRateLimiter({
   message: 'Слишком частые запросы кода ТВ-авторизации. Подождите 1 минуту.'
 });
 
+const voiceRateLimiter = createRateLimiter({
+  prefix: 'voice_api',
+  maxRequests: 30,
+  windowMs: 60000,
+  message: 'Слишком много запросов голосового поиска. Подождите 1 минуту.'
+});
+
+const remoteCommandRateLimiter = createRateLimiter({
+  prefix: 'remote_cmd',
+  maxRequests: 120,
+  windowMs: 60000,
+  message: 'Слишком частые команды пульта. Подождите немного.'
+});
+
+const roomCreateRateLimiter = createRateLimiter({
+  prefix: 'rooms_create',
+  maxRequests: 15,
+  windowMs: 60000,
+  message: 'Слишком частое создание кинокомнат. Подождите 1 минуту.'
+});
+
+const castRateLimiter = createRateLimiter({
+  prefix: 'cast_api',
+  maxRequests: 30,
+  windowMs: 60000,
+  message: 'Слишком много запросов трансляции. Подождите 1 минуту.'
+});
+
+const visualSearchRateLimiter = createRateLimiter({
+  prefix: 'visual_search',
+  maxRequests: 20,
+  windowMs: 60000,
+  message: 'Слишком много запросов визуального поиска. Подождите 1 минуту.'
+});
+
+const chunkProxyRateLimiter = createRateLimiter({
+  prefix: 'chunk_proxy',
+  maxRequests: 240,
+  windowMs: 60000,
+  message: 'Превышен лимит запросов прокси видеопотока.'
+});
+
+const ecosystemProfileRateLimiter = createRateLimiter({
+  prefix: 'ecosystem_profile',
+  maxRequests: 30,
+  windowMs: 60000,
+  message: 'Слишком частые обращения к профилю экосистемы. Подождите 1 минуту.'
+});
+
 // ==========================================
 // 1. АУТЕНТИФИКАЦИЯ И ПРОФИЛЬ ПОЛЬЗОВАТЕЛЯ
 // ==========================================
@@ -1420,15 +1638,17 @@ function generateSecureDeviceCode() {
   return `ST-${part1}-${part2}`;
 }
 
-setInterval(() => {
-  const now = Date.now();
-  for (const [k, v] of rateLimitBuckets.entries()) {
-    if (!v || now - v.startTime > 300000) rateLimitBuckets.delete(k);
-  }
-  for (const [k, v] of pendingDeviceCodes.entries()) {
-    if (!v || now - v.createdAt > 600000) pendingDeviceCodes.delete(k);
-  }
-}, 300000).unref();
+if (!IS_TEST_RUNTIME) {
+  setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of rateLimitBuckets.entries()) {
+      if (!v || now - v.startTime > 300000) rateLimitBuckets.delete(k);
+    }
+    for (const [k, v] of pendingDeviceCodes.entries()) {
+      if (!v || now - v.createdAt > 600000) pendingDeviceCodes.delete(k);
+    }
+  }, 300000).unref();
+}
 
 app.post('/api/auth/device/code', deviceCodeRateLimiter, (req, res) => {
   try {
@@ -1528,7 +1748,7 @@ app.get('/api/health', (req, res) => {
     status: 'ok',
     uptime: Math.floor(process.uptime()),
     timestamp: Date.now(),
-    version: '1.8.2',
+    version: '1.9.0',
     l1Cache: l1Cache.getStats(),
     database: {
       connected: isMariaDbActive()
@@ -1564,8 +1784,14 @@ app.post('/api/admin/restart', requireAdmin, (req, res) => {
 
 app.post('/api/admin/launch-minerva', requireAdmin, async (req, res) => {
   try {
+    const script = String(process.env.MINERVA_DAEMON_SCRIPT || '').trim();
+    if (!script) {
+      return res.status(503).json({
+        success: false,
+        error: 'Путь запуска MINERVA_DAEMON_SCRIPT не настроен на сервере'
+      });
+    }
     const { execFile } = await import('node:child_process');
-    const script = '/volume1/WEBSITES/STORM MINERVA/synology-daemon.sh';
     execFile('bash', [script], { timeout: 15000 }, (err, stdout, stderr) => {
       res.json({
         success: !err,
@@ -1688,22 +1914,8 @@ app.get('/api/auth/stats', requireAuth, (req, res) => {
 });
 
 // Панель администратора: сводка активности пользователей (для ReiKatari / ReiKatari@outlook.com)
-app.get('/api/admin/users-overview', requireAuth, (req, res) => {
+app.get('/api/admin/users-overview', requireAdmin, (req, res) => {
   try {
-    const currentUser = req.user;
-    const username = (currentUser.username || '').trim().toLowerCase();
-    const email = (currentUser.email || '').trim().toLowerCase();
-    const role = (currentUser.role || '').trim().toLowerCase();
-
-    const isReiKatari = username === 'reikatari' ||
-                        email === 'reikatari@outlook.com' ||
-                        email === '45316432+reikatari@users.noreply.github.com' ||
-                        role === 'admin';
-
-    if (!isReiKatari) {
-      return res.status(403).json({ error: 'Доступ разрешен только администратору ReiKatari (ReiKatari@outlook.com)' });
-    }
-
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
@@ -1715,29 +1927,14 @@ app.get('/api/admin/users-overview', requireAuth, (req, res) => {
   }
 });
 
-app.delete('/api/admin/users/:id', (req, res) => {
+app.delete('/api/admin/users/:id', requireAdmin, (req, res) => {
   try {
-    const authHeader = req.headers.authorization;
-    const token = authHeader && authHeader.startsWith('Bearer ')
-      ? authHeader.slice(7).trim()
-      : (req.cookies?.storm_session || null);
-    const currentUser = getUserByToken(token);
-    if (!currentUser) {
-      return res.status(401).json({ error: 'Необходима авторизация администратора' });
-    }
-    const username = (currentUser.username || '').trim().toLowerCase();
-    const email = (currentUser.email || '').trim().toLowerCase();
-    const role = (currentUser.role || '').trim().toLowerCase();
-    const isReiKatari = username === 'reikatari' ||
-                        email === 'reikatari@outlook.com' ||
-                        email === '45316432+reikatari@users.noreply.github.com' ||
-                        role === 'admin';
-    if (!isReiKatari) {
-      return res.status(403).json({ error: 'Доступ разрешен только администратору ReiKatari' });
-    }
     const targetId = Number(req.params.id);
     if (!Number.isFinite(targetId) || targetId <= 0) {
       return res.status(400).json({ error: 'Некорректный ID пользователя' });
+    }
+    if (Number(targetId) === Number(req.user.id)) {
+      return res.status(400).json({ error: 'Нельзя удалить собственный аккаунт администратора' });
     }
     deleteUserAccountById(targetId);
     res.json({ success: true, deletedUserId: targetId });
@@ -1777,6 +1974,171 @@ app.post('/api/profiles/save', requireAuth, (req, res) => {
 
 // Подключение модульных роутеров архитектуры 1.8.0 (Пункт 6.1)
 app.use(createAuthRouter({ requireAuth }));
+const ECOSYSTEM_PROFILE_ALLOWED_KEYS = new Set([
+  'design_system',
+  'design_system_version',
+  'theme',
+  'hyperionTheme',
+  'accent',
+  'font',
+  'scale',
+  'language',
+  'viewMode',
+  'structId',
+  'iconPack',
+  'glassDepth',
+  'lowPower',
+  'soundOn',
+  'sidebarWidth',
+  'iconOnly'
+]);
+const HYPERION_VIEW_MODES = new Set(['flagship', 'compact', 'minimal', 'cybergrid']);
+const HYPERION_STRUCT_IDS = new Set(['s1', 's2', 's3', 's4', 's5']);
+const HYPERION_ICON_PACKS = new Set(['studio_3d', 'minimal', 'neo_enamel', 'vector_ink', 'duotone_pro']);
+const DEFAULT_ECOSYSTEM_PROFILE = {
+  design_system: 'STORM HYPERION 2026',
+  design_system_version: '2.0.0',
+  theme: 'STORM MIDNIGHT',
+  hyperionTheme: 't03',
+  accent: '#8b5cf6',
+  font: 'Century Gothic',
+  scale: 1,
+  language: 'ru',
+  viewMode: 'flagship',
+  structId: 's1',
+  iconPack: 'studio_3d',
+  glassDepth: 2,
+  lowPower: false,
+  soundOn: false,
+  sidebarWidth: 248,
+  iconOnly: false
+};
+
+function getEcosystemProfilePath() {
+  const baseDir = process.env.APPDATA || os.homedir();
+  return path.join(baseDir, 'STORM', 'ecosystem_profile.json');
+}
+
+function readEcosystemProfileSafe() {
+  const filePath = getEcosystemProfilePath();
+  try {
+    if (!fs.existsSync(filePath)) {
+      return { ...DEFAULT_ECOSYSTEM_PROFILE };
+    }
+    const raw = fs.readFileSync(filePath, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { ...DEFAULT_ECOSYSTEM_PROFILE };
+    }
+    const clean = { ...DEFAULT_ECOSYSTEM_PROFILE };
+    for (const key of ECOSYSTEM_PROFILE_ALLOWED_KEYS) {
+      if (parsed[key] !== undefined && parsed[key] !== null) {
+        clean[key] = parsed[key];
+      }
+    }
+    return clean;
+  } catch {
+    return { ...DEFAULT_ECOSYSTEM_PROFILE };
+  }
+}
+
+app.get('/api/user/ecosystem-profile', requireAuthOrLocal, ecosystemProfileRateLimiter, (req, res) => {
+  try {
+    const profile = readEcosystemProfileSafe();
+    res.json({ success: true, profile });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+app.post('/api/user/ecosystem-profile', requireAuthOrLocal, ecosystemProfileRateLimiter, express.json({ limit: '4kb' }), (req, res) => {
+  try {
+    const body = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return res.status(400).json({ error: 'Некорректное тело запроса' });
+    }
+    if (Buffer.byteLength(JSON.stringify(body), 'utf8') > 4096) {
+      return res.status(413).json({ error: 'Размер профиля экосистемы превышает 4 КБ' });
+    }
+    const keys = Object.keys(body);
+    if (keys.length === 0) {
+      return res.status(400).json({ error: 'Не переданы параметры профиля' });
+    }
+    for (const k of keys) {
+      if (!ECOSYSTEM_PROFILE_ALLOWED_KEYS.has(k)) {
+        return res.status(400).json({ error: `Недопустимое поле профиля: ${k}` });
+      }
+    }
+    const nextProfile = readEcosystemProfileSafe();
+    for (const k of keys) {
+      const val = body[k];
+      if (k === 'scale') {
+        const num = Number(val);
+        if (!Number.isFinite(num) || num < 0.5 || num > 2.5) {
+          return res.status(400).json({ error: 'Некорректное значение scale (ожидается 0.5..2.5)' });
+        }
+        nextProfile.scale = Math.round(num * 100) / 100;
+      } else if (k === 'sidebarWidth') {
+        const num = Number(val);
+        if (!Number.isFinite(num) || num < 224 || num > 420) {
+          return res.status(400).json({ error: 'Некорректное значение sidebarWidth (ожидается 224..420)' });
+        }
+        nextProfile.sidebarWidth = Math.round(num);
+      } else if (k === 'glassDepth') {
+        const num = Number(val);
+        if (!Number.isInteger(num) || num < 1 || num > 3) {
+          return res.status(400).json({ error: 'Некорректное значение glassDepth (ожидается целое 1..3)' });
+        }
+        nextProfile.glassDepth = num;
+      } else if (k === 'lowPower' || k === 'soundOn' || k === 'iconOnly') {
+        if (typeof val !== 'boolean') {
+          return res.status(400).json({ error: `Некорректное значение поля ${k} (ожидается boolean)` });
+        }
+        nextProfile[k] = val;
+      } else if (k === 'viewMode') {
+        if (typeof val !== 'string' || !HYPERION_VIEW_MODES.has(val.trim())) {
+          return res.status(400).json({ error: 'Некорректное значение viewMode' });
+        }
+        nextProfile.viewMode = val.trim();
+      } else if (k === 'structId') {
+        if (typeof val !== 'string' || !HYPERION_STRUCT_IDS.has(val.trim())) {
+          return res.status(400).json({ error: 'Некорректное значение structId' });
+        }
+        nextProfile.structId = val.trim();
+      } else if (k === 'iconPack') {
+        if (typeof val !== 'string' || !HYPERION_ICON_PACKS.has(val.trim())) {
+          return res.status(400).json({ error: 'Некорректное значение iconPack' });
+        }
+        nextProfile.iconPack = val.trim();
+      } else if (k === 'hyperionTheme') {
+        if (typeof val !== 'string' || !/^t(?:0[1-9]|1[0-3])$/.test(val.trim())) {
+          return res.status(400).json({ error: 'Некорректное значение hyperionTheme (ожидается t01..t13)' });
+        }
+        nextProfile.hyperionTheme = val.trim();
+      } else {
+        if (typeof val !== 'string' || val.trim().length === 0 || val.trim().length > 64) {
+          return res.status(400).json({ error: `Некорректное значение поля ${k}` });
+        }
+        nextProfile[k] = val.trim();
+      }
+    }
+    const serialized = JSON.stringify(nextProfile, null, 2);
+    if (Buffer.byteLength(serialized, 'utf8') > 4096) {
+      return res.status(413).json({ error: 'Результирующий профиль превышает 4 КБ' });
+    }
+    const filePath = getEcosystemProfilePath();
+    try {
+      fs.mkdirSync(path.dirname(filePath), { recursive: true });
+      fs.writeFileSync(filePath, serialized, 'utf8');
+    } catch (ioErr) {
+      return res.status(500).json({ error: `Не удалось сохранить профиль экосистемы: ${ioErr.message}` });
+    }
+    res.json({ success: true, profile: nextProfile });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 app.use(createUserMediaRouter({ requireAuth }));
 app.use(createAdminRouter({ requireAdmin }));
 
@@ -2090,7 +2452,7 @@ async function resolveAnimePosterBuffer(title, orig) {
     if (img) return img;
   }
 
-  const hasSubtitle = /[:—-]/.test(cleanTitle) || /[:—-]/.test(cleanOrig);
+  const hasSubtitle = /[:\u2013\u2014-]/.test(cleanTitle) || /[:\u2013\u2014-]/.test(cleanOrig);
   const subtitleRuTokens = cleanTitle.includes(':')
     ? normPosterKey(cleanTitle.split(':').slice(1).join(' ')).split(/\s+/).filter(w => w.length >= 3)
     : [];
@@ -2368,7 +2730,7 @@ export const KNOWN_VERIFIED_POSTERS = {
 };
 
 // Фоновый предпрогрев популярных постеров
-if (!global._postersPrewarmed) {
+if (!IS_TEST_RUNTIME && !global._postersPrewarmed) {
   global._postersPrewarmed = true;
   setTimeout(() => {
     Object.values(KNOWN_VERIFIED_POSTERS).forEach(u => {
@@ -2376,7 +2738,7 @@ if (!global._postersPrewarmed) {
         fetchImageBuffer(u, 6000).catch(() => {});
       }
     });
-  }, 1500);
+  }, 1500).unref();
 }
 
 async function resolveUniversalMediaPosterBuffer(title, orig) {
@@ -2435,7 +2797,7 @@ async function resolveUniversalMediaPosterBuffer(title, orig) {
     } catch {}
   }
 
-  // 2. Поиск через FanFilm4K (4K кино и сериалы) — строго при совпадении названия!
+  // 2. Поиск через FanFilm4K (4K кино и сериалы) - строго при совпадении названия!
   for (const term of [cleanTitle, cleanOrig].filter(Boolean)) {
     try {
       const ffRes = await searchFanFilm(term);
@@ -2630,7 +2992,7 @@ app.get(['/api/media/image-proxy', '/api/proxy/image'], async (req, res) => {
       }
     }
 
-    // 2. Если по переданной ссылке получить обложку не удалось — подключаем многоуровневый интеллектуальный каскад
+    // 2. Если по переданной ссылке получить обложку не удалось - подключаем многоуровневый интеллектуальный каскад
     if (title || orig) {
       const resolvedImg = await resolveUniversalMediaPosterBuffer(title, orig);
       if (resolvedImg) {
@@ -2665,24 +3027,14 @@ app.get(['/api/media/image-proxy', '/api/proxy/image'], async (req, res) => {
     if (curLine) lines.push(curLine);
 
     const svgPoster = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" width="600" height="900">
-      <defs>
-        <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stop-color="#0b1120"/>
-          <stop offset="50%" stop-color="#131c33"/>
-          <stop offset="100%" stop-color="#070a12"/>
-        </linearGradient>
-        <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="0%">
-          <stop offset="0%" stop-color="#00d2ff"/>
-          <stop offset="100%" stop-color="#3b82f6"/>
-        </linearGradient>
-      </defs>
-      <rect width="600" height="900" fill="url(#bg)"/>
-      <circle cx="300" cy="280" r="180" fill="#00d2ff" opacity="0.06"/>
-      <rect x="28" y="28" width="544" height="844" rx="24" fill="none" stroke="#00d2ff" stroke-opacity="0.25" stroke-width="2"/>
-      <rect x="210" y="90" width="180" height="38" rx="19" fill="url(#accent)" opacity="0.18"/>
-      <text x="300" y="115" text-anchor="middle" fill="#00d2ff" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="800" letter-spacing="2">4K ULTRA HD</text>
-      <circle cx="300" cy="310" r="64" fill="#00d2ff" opacity="0.12" stroke="#00d2ff" stroke-opacity="0.4" stroke-width="2"/>
-      <polygon points="282,280 282,340 334,310" fill="#00d2ff"/>
+      <rect width="600" height="900" fill="#0d0b18"/>
+      <rect x="18" y="18" width="564" height="864" rx="28" fill="#141026" opacity="0.92"/>
+      <circle cx="300" cy="280" r="180" fill="#06b6d4" opacity="0.06"/>
+      <rect x="28" y="28" width="544" height="844" rx="24" fill="none" stroke="#06b6d4" stroke-opacity="0.28" stroke-width="2"/>
+      <rect x="210" y="90" width="180" height="38" rx="19" fill="#06b6d4" opacity="0.18"/>
+      <text x="300" y="115" text-anchor="middle" fill="#06b6d4" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="800" letter-spacing="2">4K ULTRA HD</text>
+      <circle cx="300" cy="310" r="64" fill="#06b6d4" opacity="0.12" stroke="#06b6d4" stroke-opacity="0.4" stroke-width="2"/>
+      <polygon points="282,280 282,340 334,310" fill="#06b6d4"/>
       ${lines.map((ln, idx) => `<text x="300" y="${510 + idx * 46}" text-anchor="middle" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" font-size="34" font-weight="800">${ln}</text>`).join('')}
       <text x="300" y="810" text-anchor="middle" fill="#64748b" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" letter-spacing="3">STORM MULTIMEDIA</text>
     </svg>`;
@@ -2920,7 +3272,7 @@ async function probeSingleItemDigitalStream(item) {
     return { hasStream: false, reason: 'status_unreleased' };
   }
 
-  // 3. Каталог прошлых лет (> 240 дней с момента релиза) — давно в цифре (0 мс)
+  // 3. Каталог прошлых лет (> 240 дней с момента релиза) - давно в цифре (0 мс)
   const isZeroEpAnime = (item.source === 'anixart' || item.source === 'shikimori') && Number(item.episodes_released || 0) === 0;
   if (!isZeroEpAnime) {
     if (yr > 0 && yr <= currentYear - 2) {
@@ -3088,7 +3440,7 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
     let fetchedItems = [];
     let fetchedTotal = 0;
 
-    // 0. Прямой источник: Lift (api.liftw.ws — 88 000+ фильмов, сериалов, мультфильмов, аниме и дорам без рекламы)
+    // 0. Прямой источник: Lift (api.liftw.ws - 88 000+ фильмов, сериалов, мультфильмов, аниме и дорам без рекламы)
     if (source === 'lift') {
       const liftRes = await Promise.race([
         getLiftCatalog({ category: normCategory, page, limit: 24, ...extraFilters }),
@@ -3678,7 +4030,7 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
 }
 
 // Фоновый прогрев реального каталога при старте сервера без блокировки
-setTimeout(async () => {
+if (!IS_TEST_RUNTIME) setTimeout(async () => {
   try {
     const warmupCategories = ['popular', 'movies', 'series', 'cartoons', 'new', 'anime-series', 'anime-movies'];
     for (const cat of warmupCategories) {
@@ -3707,7 +4059,7 @@ setTimeout(async () => {
 }, 500);
 
 // Фоновый прогрев расписания релизов (LostFilm, AniLibria, Shikimori, TMDB, TVMaze)
-setTimeout(async () => {
+if (!IS_TEST_RUNTIME) setTimeout(async () => {
   try {
     console.log('[Schedule Warmup] Запуск фонового прогрева расписания релизов...');
     await Promise.allSettled([
@@ -3721,14 +4073,14 @@ setTimeout(async () => {
 }, 800);
 
 // Периодическое фоновое обновление расписания серий раз в 30 минут
-setInterval(async () => {
+if (!IS_TEST_RUNTIME) setInterval(async () => {
   try {
     await Promise.allSettled([
       getAggregatedSchedule('current'),
       getAggregatedSchedule('next')
     ]);
   } catch (_) {}
-}, 30 * 60 * 1000);
+}, 30 * 60 * 1000).unref();
 
 // Кэш подборок Lift на стороне сервера с поддержкой stale-while-revalidate (<5 мс отдача)
 let cachedServerLiftHomeRails = null;
@@ -4229,7 +4581,7 @@ async function executeUnifiedSearch(query, source = 'all') {
   const mergedMap = new Map();
   for (const item of rawItems) {
     const combinedItemText = `${item.title || ''} ${item.original_title || ''}`;
-    if ((/алые\s+узы\s*[—-]\s*спецвыпуск/i.test(combinedItemText) || /\bmovie\b.*\bspecials?\b/i.test(combinedItemText)) && item.kind !== 'movie') {
+    if ((/алые\s+узы\s*[\u2013\u2014-]\s*спецвыпуск/i.test(combinedItemText) || /\bmovie\b.*\bspecials?\b/i.test(combinedItemText)) && item.kind !== 'movie') {
       continue;
     }
     if (/he\s+wei\s+dao/i.test(combinedItemText)) {
@@ -4359,7 +4711,7 @@ async function executeUnifiedSearch(query, source = 'all') {
       if (item.rating_kp && !existing.rating_kp) existing.rating_kp = item.rating_kp;
       if (item.rating_imdb && !existing.rating_imdb) existing.rating_imdb = item.rating_imdb;
 
-      // Если один из источников опознал как фильм, а другой как сериал без серий — считаем фильмом
+      // Если один из источников опознал как фильм, а другой как сериал без серий - считаем фильмом
       if (item.media_type === 'movie' || existing.media_type === 'movie') {
         const hasRealMultiEp = (Array.isArray(item.seasons) && item.seasons.length > 1) ||
                                (Array.isArray(existing.seasons) && existing.seasons.length > 1) ||
@@ -4707,8 +5059,8 @@ app.get('/api/media/rutube-m3u8', async (req, res) => {
 app.get('/api/media/rutube-proxy', async (req, res) => {
   try {
     const targetUrl = (req.query.url || '').trim();
-    if (!targetUrl || (!targetUrl.startsWith('http://') && !targetUrl.startsWith('https://'))) {
-      return res.status(400).send('Missing or invalid url');
+    if (!targetUrl || !isSafeRutubeProxyUrl(targetUrl)) {
+      return res.status(400).send('Missing or forbidden url');
     }
 
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -5546,7 +5898,7 @@ app.get('/api/media/item', async (req, res) => {
         mediaDetails.quality = '4K Ultra HD';
       }
 
-      // Если 4K поток еще не прикреплен — выполняем поиск в FanFilm4K для бесшовного 4K воспроизведения (только для уже вышедших релизов)
+      // Если 4K поток еще не прикреплен - выполняем поиск в FanFilm4K для бесшовного 4K воспроизведения (только для уже вышедших релизов)
       if (!isCarrieUnreleased && !isReleaseUpcoming && !mediaDetails.fanfilm_4k_url && mediaDetails.title) {
         try {
           const ffResults = await searchFanFilm(mediaDetails.title);
@@ -6443,7 +6795,7 @@ app.get('/api/media/series-episodes', async (req, res) => {
       } catch (e) {}
     }
 
-    // Если серии не найдены в TMDB (например, российские сериалы) — ищем реальные серии и превью на RuTube
+    // Если серии не найдены в TMDB (например, российские сериалы) - ищем реальные серии и превью на RuTube
     if ((!data.episodes || data.episodes.length === 0) && cleanTitle) {
       try {
         const rtQuery = `${cleanTitle} ${sNum > 1 ? sNum + ' сезон ' : ''}серия`.trim();
@@ -6902,7 +7254,7 @@ async function resolveCastForMedia(source, id, title = '', origTitle = '', year 
   let cinematographers = [];
   let trivia = [];
 
-  // 1. Если источник FanFilm4K или ID относится к FanFilm — подтягиваем детали со страницы FanFilm4K
+  // 1. Если источник FanFilm4K или ID относится к FanFilm - подтягиваем детали со страницы FanFilm4K
   let ffDetails = null;
   if (source === 'fanfilm4k' || source === 'fanfilm' || (!cleanTitle && id)) {
     try {
@@ -7234,7 +7586,7 @@ app.get('/api/search/semantic', async (req, res) => {
 // ==========================================
 // 4.9.2 МУЛЬТИМОДАЛЬНЫЙ ВИЗУАЛЬНЫЙ ПОИСК (VISUAL IMAGE SEARCH)
 // ==========================================
-app.post('/api/search/visual', express.json({ limit: '20mb' }), async (req, res) => {
+app.post('/api/search/visual', visualSearchRateLimiter, express.json({ limit: '20mb' }), async (req, res) => {
   try {
     const { imageBase64, filename, query } = req.body;
     if (!imageBase64 && !query && !filename) {
@@ -7283,7 +7635,7 @@ app.post('/api/search/visual', express.json({ limit: '20mb' }), async (req, res)
 // ==========================================
 const streamChunkCache = new Map();
 
-app.get('/api/stream/chunk-proxy', async (req, res) => {
+app.get('/api/stream/chunk-proxy', chunkProxyRateLimiter, async (req, res) => {
   try {
     const chunkUrl = req.query.url;
     if (!chunkUrl) return res.status(400).send('No url provided');
@@ -7307,7 +7659,7 @@ app.get('/api/stream/chunk-proxy', async (req, res) => {
       headers['Range'] = req.headers.range;
     }
 
-    const chunkResp = await fetch(chunkUrl, { headers });
+    const chunkResp = await fetch(chunkUrl, { headers, signal: AbortSignal.timeout(10000) });
     if (!chunkResp.ok) {
       return res.status(chunkResp.status).send('Chunk fetch error');
     }
@@ -8033,7 +8385,7 @@ function renderPremiereOrTrailerFallbackHtml({ title = '', original_title = '', 
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>${displayTitle} — Ожидание цифрового релиза</title>
+  <title>${displayTitle} - Ожидание цифрового релиза</title>
   <style>
     * { box-sizing: border-box; }
     html, body {
@@ -8318,10 +8670,12 @@ async function resolveKodikDirectIframe({ cleanTitle = '', original_title = '', 
   }
 
   if (!resolvedShikiId) return '';
+  const kodikToken = String(process.env.KODIK_API_TOKEN || '').trim();
+  if (!kodikToken) return null;
 
   try {
     const params = new URLSearchParams({
-      token: '447d179e875efe44217f20d1ee2146be',
+      token: kodikToken,
       shikimoriID: resolvedShikiId
     });
     if (season) params.set('season', String(season));
@@ -8483,7 +8837,7 @@ app.get('/api/player/kinobox-embed', async (req, res) => {
       }
     }
 
-    // 2. Если включен режим гарантированного резерва (fallback_mode=1) — проверяем RuTube и VK Видео в первую очередь
+    // 2. Если включен режим гарантированного резерва (fallback_mode=1) - проверяем RuTube и VK Видео в первую очередь
     if (fallback_mode === '1') {
       const [ruId, vkUrl] = await Promise.all([
         resolveBestRuTubeId(cleanTitle, year, season, episode, 0, false, original_title),
@@ -8559,7 +8913,7 @@ app.get('/api/player/kinobox-embed', async (req, res) => {
       } catch (_) {}
     }
 
-    // 7. Если ни на FanFilm4K, ни в Lift релиза нет — проверяем Kodik API и гарантированный поток RuTube / VK Видео
+    // 7. Если ни на FanFilm4K, ни в Lift релиза нет - проверяем Kodik API и гарантированный поток RuTube / VK Видео
     const [kodikDirect, ruId, vkUrl] = await Promise.all([
       resolveKodikDirectIframe({ cleanTitle, original_title, shikimori_id, season, episode }),
       resolveBestRuTubeId(cleanTitle, year, season, episode, 0, false, original_title),
@@ -10940,7 +11294,7 @@ app.get('/api/player/series-options', async (req, res) => {
       return res.status(400).json({ success: false, error: 'URL не указан' });
     }
 
-    // Если активен плеер Lift (или запрос к /api/player/lift-embed) — возвращаем точные сезоны, серии, озвучки и секции пропуска из Lift
+    // Если активен плеер Lift (или запрос к /api/player/lift-embed) - возвращаем точные сезоны, серии, озвучки и секции пропуска из Lift
     if (targetUrl.includes('/api/player/lift-embed') || targetUrl.includes('liftw.ws') || String(mediaId || '').startsWith('lift_')) {
       try {
         let liftIdParam = '';
@@ -11079,7 +11433,7 @@ app.get('/api/player/series-options', async (req, res) => {
     try {
       const pRes = await fetch(iframeSrc, {
         headers: {
-          'Referer': 'https://v16.fanfilm4k.media/',
+          'Referer': 'https://v17.fanfilm4k.media/',
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
         },
         signal: AbortSignal.timeout(3500)
@@ -11557,7 +11911,7 @@ app.delete('/api/custom-lists/:id/items/:mediaId', requireAuth, (req, res) => {
 // ==========================================
 // 7. КИНОКОМНАТА И WATCH TOGETHER
 // ==========================================
-app.post('/api/rooms/create', (req, res) => {
+app.post('/api/rooms/create', roomCreateRateLimiter, (req, res) => {
   try {
     const code = generateRoomCode();
     const newRoom = {
@@ -11761,7 +12115,8 @@ app.post('/api/sync/shikimori', requireAuth, async (req, res) => {
       return res.status(400).json({ error: 'Укажите никнейм Shikimori' });
     }
     const response = await fetch(`https://shikimori.io/api/users/${encodeURIComponent(username.trim())}/anime_rates?limit=500`, {
-      headers: { 'User-Agent': 'STORM-MULTIMEDIA/1.0' }
+      headers: { 'User-Agent': 'STORM-MULTIMEDIA/1.0' },
+      signal: AbortSignal.timeout(8000)
     });
     if (!response.ok) {
       throw new Error(`Ошибка Shikimori API: ${response.status}`);
@@ -11802,7 +12157,7 @@ app.get('/api/media/skip-times', async (req, res) => {
 
     let targetMalId = malId && /^\d+$/.test(String(malId).trim()) ? String(malId).trim() : null;
 
-    // Если числовой MAL ID не передан, но есть название — ищем через Shikimori API
+    // Если числовой MAL ID не передан, но есть название - ищем через Shikimori API
     if (!targetMalId && title && typeof title === 'string' && title.trim()) {
       const cleanTitle = title.trim();
       const cachedMalId = getCache('shikimori_mal_id', cleanTitle);
@@ -11811,7 +12166,8 @@ app.get('/api/media/skip-times', async (req, res) => {
       } else {
         try {
           const sRes = await fetch(`https://shikimori.io/api/animes?search=${encodeURIComponent(cleanTitle)}&limit=1`, {
-            headers: { 'User-Agent': 'STORM-MULTIMEDIA/1.0 (+https://github.com/ReiKatari)' }
+            headers: { 'User-Agent': 'STORM-MULTIMEDIA/1.0 (+https://github.com/ReiKatari)' },
+            signal: AbortSignal.timeout(8000)
           });
           if (sRes.ok) {
             const list = await sRes.json();
@@ -11836,7 +12192,7 @@ app.get('/api/media/skip-times', async (req, res) => {
       if (episodeLength > 0) {
         try {
           const aniskipUrl = `https://api.aniskip.com/v2/skip-times/${encodeURIComponent(targetMalId)}/${encodeURIComponent(epNum)}?types=op&types=ed&episodeLength=${episodeLength}`;
-          const response = await fetch(aniskipUrl);
+          const response = await fetch(aniskipUrl, { signal: AbortSignal.timeout(8000) });
           if (response.ok) {
             const data = await response.json();
             const result = { found: false, op: null, ed: null, verified: true };
@@ -11929,7 +12285,7 @@ app.get('/api/media/skip-times', async (req, res) => {
 // 12. ПРОВЕРКА ОБНОВЛЕНИЙ (STORM GAMES WORLD GIT + GITHUB RELEASES DUAL MIRROR)
 // ==========================================
 app.get('/api/updates/check', async (req, res) => {
-  let currentAppVersion = '1.8.2';
+  let currentAppVersion = '1.9.0';
   try {
     const pkgPath = path.join(__dirname, 'package.json');
     if (fs.existsSync(pkgPath)) {
@@ -11966,7 +12322,7 @@ app.get('/api/updates/check', async (req, res) => {
     try {
       const sgwRes = await fetch('https://stormgamesworld.ru/api/programs?repo=STORM_MULTIMEDIA', {
         headers: {
-          'User-Agent': 'STORM-Multimedia-Client/1.8.2 (+https://stormgamesworld.ru)',
+          'User-Agent': 'STORM-Multimedia-Client/1.9.0 (+https://stormgamesworld.ru)',
           'Accept': 'application/json'
         },
         signal: AbortSignal.timeout(5000)
@@ -12163,28 +12519,28 @@ app.get('/api/player/lift-muxed-playlist.m3u8', async (req, res) => {
 
 // 13.2. Живой контекстный словарь для интерактивных двойных субтитров (Dual Subtitles + Live Dictionary)
 const BUILTIN_CINEMA_DICTIONARY = {
-  'hello': { tr: 'привет / здравствуйте', pos: 'междометие', ex: 'Hello, my old friend — Привет, мой старый друг' },
-  'world': { tr: 'мир / вселенная', pos: 'существительное', ex: 'Save the world — Спасти мир' },
-  'love': { tr: 'любовь / любить', pos: 'сущ. / глагол', ex: 'True love never dies — Настоящая любовь не умирает' },
-  'time': { tr: 'время / раз', pos: 'существительное', ex: 'Out of time — Время на исходе' },
-  'life': { tr: 'жизнь', pos: 'существительное', ex: 'Real life — Реальная жизнь' },
-  'death': { tr: 'смерть / гибель', pos: 'существительное', ex: 'Matter of life and death — Вопрос жизни и смерти' },
-  'night': { tr: 'ночь / вечер', pos: 'существительное', ex: 'Into the night — В ночи' },
-  'day': { tr: 'день / сутки', pos: 'существительное', ex: 'Brand new day — Совершенно новый день' },
-  'friend': { tr: 'друг / приятель', pos: 'существительное', ex: 'Best friend — Лучший друг' },
-  'enemy': { tr: 'враг / противник', pos: 'существительное', ex: 'Know your enemy — Знай своего врага' },
-  'power': { tr: 'сила / власть / мощь', pos: 'существительное', ex: 'Great power — Великая сила' },
-  'truth': { tr: 'правда / истина', pos: 'существительное', ex: 'Tell the truth — Скажи правду' },
-  'shadow': { tr: 'тень / призрак', pos: 'существительное', ex: 'In the shadows — В тени' },
-  'heart': { tr: 'сердце / душа', pos: 'существительное', ex: 'Follow your heart — Следуй за своим сердцем' },
-  'remember': { tr: 'помнить / вспоминать', pos: 'глагол', ex: 'Remember who you are — Помни, кто ты' },
-  'forget': { tr: 'забывать / забыть', pos: 'глагол', ex: 'Never forget — Никогда не забывай' },
-  'believe': { tr: 'верить / полагать', pos: 'глагол', ex: 'I believe in you — Я верю в тебя' },
-  'run': { tr: 'бежать / управлять', pos: 'глагол', ex: 'Run away — Убегать' },
-  'fight': { tr: 'сражаться / бой / битва', pos: 'глагол / сущ.', ex: 'Fight back — Дать отпор' },
-  'destiny': { tr: 'судьба / предназначение', pos: 'существительное', ex: 'Fulfill your destiny — Исполнить предназначение' },
-  'hope': { tr: 'надежда / надеяться', pos: 'сущ. / глагол', ex: 'Last hope — Последняя надежда' },
-  'fear': { tr: 'страх / бояться', pos: 'сущ. / глагол', ex: 'No fear — Без страха' }
+  'hello': { tr: 'привет / здравствуйте', pos: 'междометие', ex: 'Hello, my old friend - Привет, мой старый друг' },
+  'world': { tr: 'мир / вселенная', pos: 'существительное', ex: 'Save the world - Спасти мир' },
+  'love': { tr: 'любовь / любить', pos: 'сущ. / глагол', ex: 'True love never dies - Настоящая любовь не умирает' },
+  'time': { tr: 'время / раз', pos: 'существительное', ex: 'Out of time - Время на исходе' },
+  'life': { tr: 'жизнь', pos: 'существительное', ex: 'Real life - Реальная жизнь' },
+  'death': { tr: 'смерть / гибель', pos: 'существительное', ex: 'Matter of life and death - Вопрос жизни и смерти' },
+  'night': { tr: 'ночь / вечер', pos: 'существительное', ex: 'Into the night - В ночи' },
+  'day': { tr: 'день / сутки', pos: 'существительное', ex: 'Brand new day - Совершенно новый день' },
+  'friend': { tr: 'друг / приятель', pos: 'существительное', ex: 'Best friend - Лучший друг' },
+  'enemy': { tr: 'враг / противник', pos: 'существительное', ex: 'Know your enemy - Знай своего врага' },
+  'power': { tr: 'сила / власть / мощь', pos: 'существительное', ex: 'Great power - Великая сила' },
+  'truth': { tr: 'правда / истина', pos: 'существительное', ex: 'Tell the truth - Скажи правду' },
+  'shadow': { tr: 'тень / призрак', pos: 'существительное', ex: 'In the shadows - В тени' },
+  'heart': { tr: 'сердце / душа', pos: 'существительное', ex: 'Follow your heart - Следуй за своим сердцем' },
+  'remember': { tr: 'помнить / вспоминать', pos: 'глагол', ex: 'Remember who you are - Помни, кто ты' },
+  'forget': { tr: 'забывать / забыть', pos: 'глагол', ex: 'Never forget - Никогда не забывай' },
+  'believe': { tr: 'верить / полагать', pos: 'глагол', ex: 'I believe in you - Я верю в тебя' },
+  'run': { tr: 'бежать / управлять', pos: 'глагол', ex: 'Run away - Убегать' },
+  'fight': { tr: 'сражаться / бой / битва', pos: 'глагол / сущ.', ex: 'Fight back - Дать отпор' },
+  'destiny': { tr: 'судьба / предназначение', pos: 'существительное', ex: 'Fulfill your destiny - Исполнить предназначение' },
+  'hope': { tr: 'надежда / надеяться', pos: 'сущ. / глагол', ex: 'Last hope - Последняя надежда' },
+  'fear': { tr: 'страх / бояться', pos: 'сущ. / глагол', ex: 'No fear - Без страха' }
 };
 
 app.get('/api/subtitles/translate-word', async (req, res) => {
@@ -12343,7 +12699,7 @@ app.get('/api/media/season-recap', async (req, res) => {
       title,
       targetSeason,
       recapTitle: targetSeason > 1
-        ? `Краткое содержание предыдущих сезонов (1–${targetSeason - 1}) перед просмотром ${targetSeason} сезона`
+        ? `Краткое содержание предыдущих сезонов (1-${targetSeason - 1}) перед просмотром ${targetSeason} сезона`
         : `Экспозиция и гид по 1 сезону «${title}» без спойлеров`,
       seasons: recapSeasons
     };
@@ -12616,7 +12972,7 @@ app.post('/api/sync/import-external', requireAuth, async (req, res) => {
 });
 
 // 13.7. Беспроводная трансляция на ТВ (DLNA / Chromecast / AirPlay / Smart TV Bridge)
-app.get('/api/cast/devices', (req, res) => {
+app.get('/api/cast/devices', castRateLimiter, (req, res) => {
   try {
     const activeRemoteRooms = [];
     for (const [code, sockets] of remoteSessions.entries()) {
@@ -12659,7 +13015,7 @@ app.get('/api/cast/devices', (req, res) => {
   }
 });
 
-app.post('/api/cast/play', async (req, res) => {
+app.post('/api/cast/play', castRateLimiter, async (req, res) => {
   try {
     const { deviceId, roomCode, media, streamUrl, subtitleUrl, season, episode, voiceover } = req.body || {};
     const targetCode = String(roomCode || '').trim().toUpperCase();
@@ -12901,10 +13257,10 @@ app.get('*', (req, res) => {
 });
 
 // Запуск сервера с поддержкой WebSockets и фоновых демонов балансеров
-server.listen(PORT, () => {
-  logger.info('STORM MULTIMEDIA 1.8.2 Server started', { port: PORT });
+if (!IS_TEST_RUNTIME) server.listen(PORT, () => {
+  logger.info('STORM MULTIMEDIA 1.9.0 Server started', { port: PORT });
   console.log(`====================================================`);
-  console.log(`🚀 STORM MULTIMEDIA 1.8.2 Сервер запущен на порту ${PORT}`);
+  console.log(`🚀 STORM MULTIMEDIA 1.9.0 Сервер запущен на порту ${PORT}`);
   refreshLiftHomeRailsServer(16).catch(() => {});
   console.log(`🌐 Адрес портала: http://localhost:${PORT}`);
   console.log(`====================================================`);
@@ -12920,7 +13276,7 @@ server.listen(PORT, () => {
           timestamp: Date.now(),
           isRevalidating: false
         });
-        console.log(`[L1 Pre-Warm] ??????? ??????? (popular_1_all) ??????? ???????? ? RAM: ${fresh.items.length} ???????`);
+        console.log(`[L1 Pre-Warm] Главный каталог (popular_1_all) успешно загружен в RAM: ${fresh.items.length} тайтлов`);
       }
     } catch (_) {}
   });
@@ -12956,15 +13312,15 @@ process.on('SIGTERM', () => { handleGracefulShutdown('SIGTERM'); });
 process.on('SIGINT', () => { handleGracefulShutdown('SIGINT'); });
 
 // STORM_AUTO_RELOAD_WATCHER: автоматический перезапуск через watchdog при обновлении server.js на диске
-try {
+if (!IS_TEST_RUNTIME) try {
   const selfStatInit = fs.statSync(__filename).mtimeMs;
   setInterval(() => {
     try {
       const curMtime = fs.statSync(__filename).mtimeMs;
       if (Math.abs(curMtime - selfStatInit) > 1500) {
         console.log('[STORM SERVER] Обнаружено обновление server.js на диске. Перезапуск процесса через Watchdog...');
-        setTimeout(() => process.exit(0), 1200);
+        setTimeout(() => process.exit(0), 1200).unref();
       }
     } catch (_) {}
-  }, 5000);
+  }, 5000).unref();
 } catch (_) {}

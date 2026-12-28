@@ -1,5 +1,5 @@
 // =========================================================================
-// STORM MULTIMEDIA 1.2.0 — ZERO-LOCALSTORAGE DB STATE ENGINE & UX CORE
+// STORM MULTIMEDIA 1.2.0 - ZERO-LOCALSTORAGE DB STATE ENGINE & UX CORE
 // «Локально НИЧЕГО НЕ ДОЛЖНО ХРАНИТЬСЯ! Все только в базе!»
 // Все настройки, состояние, история, закладки и сессии хранятся в БД сервера.
 // =========================================================================
@@ -62,7 +62,7 @@
         const val = nativeLSRef.getItem(preserveKey);
         if (val !== null && val !== undefined) ramStore.set(preserveKey, val);
       }
-      // Если сессия гостевая — восстанавливаем локальные данные гостя в память
+      // Если сессия гостевая - восстанавливаем локальные данные гостя в память
       if (!isRealAuthenticatedSession()) {
         for (const [gk, gv] of Object.entries(guestVaultCache)) {
           if (gv !== null && gv !== undefined && !AUTH_PERSIST_KEYS.includes(gk) && gk !== 'storm_family_profiles') {
@@ -420,7 +420,7 @@
     setTimeout(() => { if (banner.parentNode) banner.remove(); }, 18000);
   }
 
-  // 5. Плавная рамка фокуса для ТВ (Floating Focus Aura — Пункт 5.6)
+  // 5. Плавная рамка фокуса для ТВ (Floating Focus Aura - Пункт 5.6)
   function initTvFloatingFocusAura() {
     let aura = document.querySelector('.storm-tv-focus-aura');
     if (!aura) {

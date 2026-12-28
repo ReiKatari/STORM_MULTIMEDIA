@@ -474,7 +474,7 @@ export async function getTmdbItemDetails(id, mediaTypeHint = '', titleHint = '',
     return '';
   };
 
-  // Если числовой ID не передан, но указано название — находим точный релиз в TMDB
+  // Если числовой ID не передан, но указано название - находим точный релиз в TMDB
   if (!cleanId && titleHint) {
     cleanId = await resolveIdByTitleSearch();
   }
@@ -502,7 +502,7 @@ export async function getTmdbItemDetails(id, mediaTypeHint = '', titleHint = '',
     const normO = String(candidateOrig || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, '');
     if (normT && (normT.includes(normHint) || normHint.includes(normT))) return true;
     if (normO && (normO.includes(normHint) || normHint.includes(normO))) return true;
-    const baseHint = String(titleHint).split(/[.:—–-]/)[0].toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, '');
+    const baseHint = String(titleHint).split(/[.:\u2014\u2013-]/)[0].toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, '');
     if (baseHint.length >= 4 && ((normT && normT.includes(baseHint)) || (normO && normO.includes(baseHint)))) return true;
     return false;
   };
@@ -672,7 +672,7 @@ export async function getTmdbItemDetails(id, mediaTypeHint = '', titleHint = '',
         artist: primaryComposer,
         album: `${cleanFilmTitle} OST`,
         tracks: [
-          { number: 1, title: `${cleanFilmTitle} — Main Theme`, artist: primaryComposer, duration: '03:42', scene: 'Начальные титры и вступление' },
+          { number: 1, title: `${cleanFilmTitle} - Main Theme`, artist: primaryComposer, duration: '03:42', scene: 'Начальные титры и вступление' },
           { number: 2, title: 'Opening Sequence and Setup', artist: primaryComposer, duration: '02:35', scene: 'Завязка сюжета' },
           { number: 3, title: 'The Dialogue and Confrontation', artist: primaryComposer, duration: '04:12', scene: 'Ключевая драматическая сцена' },
           { number: 4, title: 'High Stakes and Tension', artist: primaryComposer, duration: '03:18', scene: 'Кульминация' },

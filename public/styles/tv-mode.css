@@ -6,8 +6,8 @@ body.tv-mode {
   font-size: 18px !important;
   user-select: none;
   overflow-x: hidden;
-  padding-left: env(safe-area-inset-left, 0);
-  padding-right: env(safe-area-inset-right, 0);
+  padding: max(20px, env(safe-area-inset-top, 0px)) max(26px, env(safe-area-inset-right, 0px)) max(20px, env(safe-area-inset-bottom, 0px)) max(26px, env(safe-area-inset-left, 0px));
+  box-sizing: border-box;
 }
 
 /* Поддержка аэромышки (Air Mouse): курсор всегда четко виден на экране ТВ */
@@ -316,11 +316,17 @@ body.tv-mode .tv-mode-badge {
   box-shadow: 0 0 14px var(--accent-glow);
 }
 
+body.tv-mode .storm-modal,
+body.tv-mode .storm-modal-dialog {
+  max-width: 94vw !important;
+  max-height: 90vh !important;
+}
+
 body.tv-mode .cinema-modal-dialog {
-  max-width: 98vw !important;
-  width: 98vw !important;
-  height: 96vh !important;
-  max-height: 96vh !important;
+  max-width: 94vw !important;
+  width: 94vw !important;
+  height: 90vh !important;
+  max-height: 90vh !important;
   border-radius: 20px;
 }
 

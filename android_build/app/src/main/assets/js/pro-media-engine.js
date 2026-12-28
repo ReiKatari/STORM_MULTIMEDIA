@@ -1,5 +1,5 @@
 /**
- * STORM MULTIMEDIA — Pro Media Engine
+ * STORM MULTIMEDIA - Pro Media Engine
  * Профессиональный студийный движок обработки видео и звука
  * Поддержка новейших кинематографических технологий:
  * - HDR10 Vivid и Dolby Vision Cinema Tonemapping
@@ -12,7 +12,7 @@
  * - Студийный 10-полосный параметрический эквалайзер и Subwoofer Bass Boost
  */
 
-import { showToast } from './auth.js?v=1.8.2';
+import { showToast } from './auth.js?v=1.9.0';
 
 // ==========================================
 // 1. КОНФИГУРАЦИЯ И СОСТОЯНИЕ ВИДЕО-ДВИЖКА
@@ -586,7 +586,7 @@ export function applyProVideoSettings(target = null) {
   const container = activeTarget.closest('.player-video-box') || activeTarget.parentElement;
   if (container) {
     if (s.aspectRatio === '21:9') {
-      // 21:9 Cinemascope — масштабируем изображение по высоте, убирая черные полосы
+      // 21:9 Cinemascope - масштабируем изображение по высоте, убирая черные полосы
       activeTarget.style.transform = 'scale(1.33)';
       activeTarget.style.transformOrigin = 'center center';
       container.style.overflow = 'hidden';
@@ -1810,19 +1810,44 @@ export function getProAudioAnalyser() {
 // Автоматическое приглушение фильма при разговоре в голосовом чате (Audio Ducking)
 let isAudioDucked = false;
 export function setAudioDucking(ducked) {
-  isAudioDucked = Boolean(ducked);
+  const enable = Boolean(ducked);
+  const wasDucked = isAudioDucked;
+  isAudioDucked = enable;
   if (proAudioCtx && proMasterGain) {
     const baseGain = (proAudioSettings.preampGain || 1.0) * (proAudioSettings.spatialMode !== 'stereo' ? 1.12 : 1.0);
-    const targetGain = isAudioDucked ? baseGain * 0.32 : baseGain;
+    const targetGain = enable ? baseGain * 0.32 : baseGain;
     proMasterGain.gain.setTargetAtTime(targetGain, proAudioCtx.currentTime, 0.08);
   }
   const video = document.getElementById('storm-video-player') || document.querySelector('#cinema-player-wrapper video');
   if (video && !proAudioCtx) {
-    if (isAudioDucked) {
-      video._preDuckVol = video.volume;
-      video.volume = Math.max(0.15, (video.volume || 1) * 0.35);
+    if (enable) {
+      if (!wasDucked && video._preDuckVol === undefined) {
+        video._preDuckVol = video.volume;
+      }
+      const baseVol = video._preDuckVol !== undefined ? video._preDuckVol : (video.volume || 1);
+      video.volume = Math.max(0.15, baseVol * 0.35);
     } else if (video._preDuckVol !== undefined) {
       video.volume = video._preDuckVol;
+      delete video._preDuckVol;
     }
   }
+  const iframes = document.querySelectorAll('.cinema-player-iframe, #cinema-player-wrapper iframe');
+  iframes.forEach(iframe => {
+    try {
+      if (iframe && iframe.contentWindow) {
+        const msg = { type: 'STORM_SET_VOLUME_DUCK', ducked: enable, factor: enable ? 0.25 : 1.0 };
+        iframe.contentWindow.postMessage(msg, '*');
+        iframe.contentWindow.postMessage(JSON.stringify(msg), '*');
+      }
+    } catch (_) {}
+  });
+}
+
+if (typeof window !== 'undefined') {
+  window.StormProMediaEngine = {
+    getProAudioMasterNode,
+    setAudioDucking,
+    applyProAudioSettings,
+    getSettings: () => proAudioSettings
+  };
 }

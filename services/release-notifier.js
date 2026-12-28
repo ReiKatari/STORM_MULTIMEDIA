@@ -1,5 +1,5 @@
 /**
- * STORM MULTIMEDIA 1.2.0 — Диспетчер уведомлений о цифровых релизах и сериях (Пункт 2.9)
+ * STORM MULTIMEDIA 1.2.0 - Диспетчер уведомлений о цифровых релизах и сериях (Пункт 2.9)
  * Поддерживает Web-уведомления и отправку через Telegram Bot API.
  */
 import { getAllActiveReleaseSubscriptions, markReleaseSubscriptionNotified } from '../db.js';

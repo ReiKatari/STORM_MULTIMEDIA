@@ -2,8 +2,6 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
-    alias(libs.plugins.compose.compiler)
-    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -13,29 +11,30 @@ android {
         applicationId = "com.reikatari.stormmultimedia"
         minSdk = 24
         targetSdk = 36
-        versionCode = 72
-        versionName = "1.8.2"
+        versionCode = 73
+        versionName = "1.9.0"
     }
 
+    val envSigningPropsPath = providers.environmentVariable("STORM_SIGNING_PROPS").orNull
     val stormSigningProps = Properties().apply {
         val centralProps = file("F:/STORM ALL PROJECTS/.storm-secrets/storm_signing.properties")
-        val envProps = System.getenv("STORM_SIGNING_PROPS")?.let { file(it) }
+        val envProps = envSigningPropsPath?.let { file(it) }
         val activePropsFile = listOfNotNull(envProps, centralProps).firstOrNull { it.exists() }
         if (activePropsFile != null) {
             activePropsFile.inputStream().use { load(it) }
         }
     }
     val unifiedCertFile = (
-        System.getenv("STORM_CERT_FILE")
+        providers.environmentVariable("STORM_CERT_FILE").orNull
             ?: stormSigningProps.getProperty("STORM_CERT_FILE")
         )?.let { file(it) }?.takeIf { it.exists() }
-    val unifiedCertPassword = System.getenv("STORM_CERT_PASSWORD")
+    val unifiedCertPassword = providers.environmentVariable("STORM_CERT_PASSWORD").orNull
         ?: stormSigningProps.getProperty("STORM_CERT_PASSWORD")
         ?: ""
-    val unifiedKeyAlias = System.getenv("STORM_KEY_ALIAS")
+    val unifiedKeyAlias = providers.environmentVariable("STORM_KEY_ALIAS").orNull
         ?: stormSigningProps.getProperty("STORM_KEY_ALIAS")
         ?: ""
-    val unifiedKeyPassword = System.getenv("STORM_KEY_PASSWORD")
+    val unifiedKeyPassword = providers.environmentVariable("STORM_KEY_PASSWORD").orNull
         ?: stormSigningProps.getProperty("STORM_KEY_PASSWORD")
         ?: ""
 
@@ -66,7 +65,8 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("release")
         }
@@ -97,5 +97,14 @@ kotlin {
 
 dependencies {
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.activity.ktx)
+}
+
+val syncWebAssets = tasks.register<Sync>("syncWebAssets") {
+    from(layout.projectDirectory.dir("../../public"))
+    into(layout.projectDirectory.dir("src/main/assets"))
+}
+
+tasks.named("preBuild") {
+    dependsOn(syncWebAssets)
 }

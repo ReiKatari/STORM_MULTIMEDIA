@@ -1,5 +1,5 @@
 /**
- * STORM MULTIMEDIA 1.2.0 — Демон мониторинга балансеров и HTTP Keep-Alive (Пункты 1.4, 6.9)
+ * STORM MULTIMEDIA 1.2.0 - Демон мониторинга балансеров и HTTP Keep-Alive (Пункты 1.4, 6.9)
  * Поддерживает постоянные соединения (maxSockets: 64) и автоматический фейловер источников.
  */
 import http from 'node:http';

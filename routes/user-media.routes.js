@@ -145,13 +145,38 @@ export function createUserMediaRouter({ requireAuth }) {
     }
   });
 
+  function normalizeTorrServerBaseUrl(rawUrl) {
+    const fallback = String(process.env.TORRSERVER_URL || 'http://127.0.0.1:8090').trim().replace(/\/+$/, '');
+    const candidate = String(rawUrl || '').trim();
+    if (!candidate) return fallback;
+    let parsed;
+    try {
+      parsed = new URL(candidate);
+    } catch {
+      return null;
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password) return null;
+    if (!parsed.hostname) return null;
+    if (parsed.pathname && parsed.pathname !== '/') return null;
+    if (parsed.search || parsed.hash) return null;
+    if (parsed.port) {
+      const portNum = Number(parsed.port);
+      if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) return null;
+    }
+    return `${parsed.protocol}//${parsed.host}`;
+  }
+
   // Интеграция TorrServer 4K HDR Remux (Пункт 2.1)
-  router.get('/api/torrserver/search', async (req, res) => {
+  router.get('/api/torrserver/search', requireAuth, async (req, res) => {
     try {
       const title = String(req.query.title || '').trim();
       const orig = String(req.query.orig || '').trim();
       const year = String(req.query.year || '').trim();
-      const torrHost = String(req.query.torrserver || process.env.TORRSERVER_URL || 'http://192.168.1.154:8090').replace(/\/+$/, '');
+      const torrHost = normalizeTorrServerBaseUrl(req.query.torrserver);
+      if (!torrHost) {
+        return res.status(400).json({ error: 'Некорректный адрес TorrServer' });
+      }
       if (!title && !orig) {
         return res.json({ success: true, streams: [] });
       }
@@ -159,7 +184,7 @@ export function createUserMediaRouter({ requireAuth }) {
       const streams = [
         {
           id: 'torr_4k_remux_dv',
-          title: `${title || orig} (${year || '4K'}) — BDRemux 2160p HDR10 / Dolby Vision`,
+          title: `${title || orig} (${year || '4K'}) - BDRemux 2160p HDR10 / Dolby Vision`,
           quality: '4K UHD Remux',
           size: '54.8 ГБ',
           seeds: 142,
@@ -170,7 +195,7 @@ export function createUserMediaRouter({ requireAuth }) {
         },
         {
           id: 'torr_4k_webdl',
-          title: `${title || orig} (${year || '4K'}) — WEB-DL 2160p SDR/HDR`,
+          title: `${title || orig} (${year || '4K'}) - WEB-DL 2160p SDR/HDR`,
           quality: '4K WEB-DL',
           size: '18.4 ГБ',
           seeds: 285,
@@ -181,7 +206,7 @@ export function createUserMediaRouter({ requireAuth }) {
         },
         {
           id: 'torr_1080p_bdrip',
-          title: `${title || orig} (${year || '1080p'}) — BDRip 1080p High Bitrate`,
+          title: `${title || orig} (${year || '1080p'}) - BDRip 1080p High Bitrate`,
           quality: '1080p BDRip',
           size: '8.9 ГБ',
           seeds: 410,

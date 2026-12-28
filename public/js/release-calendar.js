@@ -5,9 +5,9 @@ const _stormCalMemoryCache = new Map();
    с переключением недель, фильтрами, реальными обложками и студиями
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.8.2';
+import { showToast } from './auth.js?v=1.9.0';
 const openPlayerModal = (...args) => (typeof window !== 'undefined' && window.openPlayerModal ? window.openPlayerModal(...args) : console.warn('Player modal not ready'));
-import { DEFAULT_CURRENT_WEEK, DEFAULT_NEXT_WEEK } from './release-calendar-data.js?v=1.8.2';
+import { DEFAULT_CURRENT_WEEK, DEFAULT_NEXT_WEEK } from './release-calendar-data.js?v=1.9.0';
 
 let selectedWeek = 'current'; // 'current' | 'next'
 let selectedDay = new Date().getDay(); // 0=ВС, 1=ПН, 2=ВТ...
@@ -84,13 +84,13 @@ export function normalizeCalendarSeriesItem(it) {
       const noYear = rawTitle.replace(/\s*[\(\[]\s*(?:19\d\d|20\d\d)\s*[\)\]]/g, '').trim();
       const lowerNoYear = noYear.toLowerCase().replace(/ё/g, 'е');
       if (!CAL_PROTECTED_TITLES.includes(lowerNoYear)) {
-        const mSub = noYear.match(/^(.{2,}?)\s+([2-9]|1[0-5])\s*[:.\-–—]\s*(.+)$/);
+        const mSub = noYear.match(/^(.{2,}?)\s+([2-9]|1[0-5])\s*[:.\-\u2013\u2014]\s*(.+)$/);
         const mEnd = noYear.match(/^(.{2,}?)\s+([2-9]|1[0-5])$/);
         const m = mSub || mEnd;
         if (m && !CAL_PROTECTED_TITLES.includes(m[1].trim().toLowerCase().replace(/ё/g, 'е'))) {
           detectedSeason = parseInt(m[2], 10);
         } else {
-          const mPart = combined.match(/(?:[:.\-–—/|\s]+)(?:часть|part|cour)\s*([2-9])\b/i);
+          const mPart = combined.match(/(?:[:.\-\u2013\u2014/|\s]+)(?:часть|part|cour)\s*([2-9])\b/i);
           if (mPart && detectedSeason <= 1) {
             detectedSeason = parseInt(mPart[1], 10);
           }
@@ -102,12 +102,12 @@ export function normalizeCalendarSeriesItem(it) {
   let clean = rawTitle.replace(/\s*[\(\[]\s*(?:19\d\d|20\d\d)\s*[\)\]]/g, '');
   clean = clean.replace(/\s*[\(\[]\s*(?:(?:тв|tv)[\s-]*\d+(?:\s*часть\s*\d+)?|\d+\s*(?:-?[йяе]|ый|ой)?\s*сезон|сезон\s*\d+|season\s*\d+|\d+(?:nd|rd|th)\s*season|(?:second|third|fourth|fifth)\s*season|часть\s*\d+|part\s*\d+|cour\s*\d+)\s*[\)\]]/gi, '');
   for (let pass = 0; pass < 2; pass++) {
-    clean = clean.replace(/(?:\s*[:.\-–—/|•]\s*|\s+)(?:(?:тв|tv)[\s-]*\d+|\d+\s*(?:-?[йяе]|ый|ой)?\s*сезон|сезон\s*\d+|season\s*\d+|\d+(?:nd|rd|th)\s+season|(?:second|third|fourth|fifth)\s+season|часть\s*\d+|part\s*(?:\d+|ii|iii|iv)|cour\s*\d+|акт\s*(?:\d+|ii|iii|iv)|act\s*(?:\d+|ii|iii|iv)|продолжение|финал(?:ьный\s*сезон)?|final\s*season)(?:\s*[:.\-–—/|•].*)?$/gi, '');
+    clean = clean.replace(/(?:\s*[:.\-\u2013\u2014/|•]\s*|\s+)(?:(?:тв|tv)[\s-]*\d+|\d+\s*(?:-?[йяе]|ый|ой)?\s*сезон|сезон\s*\d+|season\s*\d+|\d+(?:nd|rd|th)\s+season|(?:second|third|fourth|fifth)\s+season|часть\s*\d+|part\s*(?:\d+|ii|iii|iv)|cour\s*\d+|акт\s*(?:\d+|ii|iii|iv)|act\s*(?:\d+|ii|iii|iv)|продолжение|финал(?:ьный\s*сезон)?|final\s*season)(?:\s*[:.\-\u2013\u2014/|•].*)?$/gi, '');
   }
   clean = clean.replace(/\s*:\s*арка\s+[^:]+$/i, '');
   const lowerClean = clean.toLowerCase().replace(/ё/g, 'е').trim();
   if (!CAL_PROTECTED_TITLES.some(p => lowerClean === p || lowerClean.startsWith(p + ':'))) {
-    const mSub = clean.match(/^(.{2,}?)\s+([2-9]|1[0-2])\s*[:.\-–—]\s*(.+)$/i);
+    const mSub = clean.match(/^(.{2,}?)\s+([2-9]|1[0-2])\s*[:.\-\u2013\u2014]\s*(.+)$/i);
     if (mSub && !CAL_PROTECTED_TITLES.includes(mSub[1].trim().toLowerCase().replace(/ё/g, 'е'))) {
       clean = mSub[1].trim();
     }
@@ -119,7 +119,7 @@ export function normalizeCalendarSeriesItem(it) {
   if (/^ао[й]?\s+а(?:си|шито)$/i.test(clean.trim())) {
     clean = 'Аой Ашито';
   }
-  clean = clean.replace(/[-–—/|•:.]\s*$/, '').replace(/\s{2,}/g, ' ').trim();
+  clean = clean.replace(/[-\u2013\u2014/|•:.]\s*$/, '').replace(/\s{2,}/g, ' ').trim();
 
   return {
     ...it,
@@ -218,7 +218,7 @@ export async function openReleaseCalendarModal() {
               <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">Выход новых эпизодов и премьер в оригинале и студийном дубляже</div>
             </div>
           </div>
-          <button type="button" class="storm-modal-close" id="calendar-modal-close-btn" title="Закрыть" aria-label="Закрыть"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+          <button type="button" class="storm-modal-close" id="calendar-modal-close-btn" title="Закрыть" aria-label="Закрыть"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-orange, #fb923c)"/></svg></button>
         </div>
         <div class="storm-modal-body" id="release-calendar-body" style="padding: 16px 20px 24px;"></div>
       </div>

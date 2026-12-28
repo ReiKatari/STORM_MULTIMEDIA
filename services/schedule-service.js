@@ -477,7 +477,8 @@ export async function getTmdbUpcomingMovies(weekStart, weekEnd) {
     const startStr = `${weekStart.getFullYear()}-${String(weekStart.getMonth() + 1).padStart(2, '0')}-${String(weekStart.getDate()).padStart(2, '0')}`;
     const endStr = `${weekEnd.getFullYear()}-${String(weekEnd.getMonth() + 1).padStart(2, '0')}-${String(weekEnd.getDate()).padStart(2, '0')}`;
 
-    const tmdbKey = process.env.TMDB_API_KEY || TMDB_API_KEY || '4e44d9029b1270a757cddc766a1bcb63';
+    const tmdbKey = process.env.TMDB_API_KEY || TMDB_API_KEY || '';
+    if (!tmdbKey) return [];
     const [upcomingRes, discoverRes] = await Promise.allSettled([
       tmdbFetch(`/movie/upcoming?api_key=${tmdbKey}&language=ru-RU&page=1`, { timeout: 3500 }),
       tmdbFetch(`/discover/movie?api_key=${tmdbKey}&language=ru-RU&region=RU&primary_release_date.gte=${startStr}&primary_release_date.lte=${endStr}&sort_by=popularity.desc`, { timeout: 3500 })
@@ -555,7 +556,8 @@ export async function getTmdbTvSchedule(weekStart, weekEnd) {
   if (cached && Array.isArray(cached) && cached.length > 0) return cached;
 
   try {
-    const tmdbKey = process.env.TMDB_API_KEY || TMDB_API_KEY || '4e44d9029b1270a757cddc766a1bcb63';
+    const tmdbKey = process.env.TMDB_API_KEY || TMDB_API_KEY || '';
+    if (!tmdbKey) return [];
     const res = await tmdbFetch(`/tv/on_the_air?api_key=${tmdbKey}&language=ru-RU&page=1`, { timeout: 3500 });
     if (!res.ok) return [];
     const data = await res.json();
@@ -761,7 +763,7 @@ export async function getAggregatedSchedule(week = 'current') {
     };
   }
 
-  // Расчет границ запрошенной недели (понедельник 00:00:00 — воскресенье 23:59:59)
+  // Расчет границ запрошенной недели (понедельник 00:00:00 - воскресенье 23:59:59)
   const now = new Date();
   const day = now.getDay();
   const diffToMonday = (day === 0 ? -6 : 1) - day;

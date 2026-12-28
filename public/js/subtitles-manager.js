@@ -3,7 +3,7 @@
  * и интерактивным живым словарем (STORM Subtitles Studio 2.0)
  */
 
-import { showToast } from './auth.js?v=1.8.2';
+import { showToast } from './auth.js?v=1.9.0';
 
 let currentVideo = null;
 let parsedCues = [];
@@ -441,7 +441,7 @@ export function renderSubtitlesControls(container) {
           <div style="display: flex; flex-wrap: wrap; gap: 6px; max-height: 90px; overflow-y: auto;">
             ${savedVocab.slice(0, 20).map(v => `
               <span style="font-size: 11px; background: rgba(0,210,255,0.1); border: 1px solid rgba(0,210,255,0.25); padding: 3px 8px; border-radius: 6px;">
-                <b>${v.word}</b> — ${v.translation}
+                <b>${v.word}</b> - ${v.translation}
               </span>
             `).join('')}
           </div>

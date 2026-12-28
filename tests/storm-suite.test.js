@@ -3,7 +3,8 @@ import { describe, it, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import os from 'node:os';
 import { StormLruCache } from '../services/lru-cache.js';
 import {
   generateTotpSecret,
@@ -31,10 +32,11 @@ import {
   purgeUserData,
   deleteUserAccountById,
   closeMariaDbPool,
+  ACTIVE_DB_PATH,
   db
 } from '../db.js';
 
-describe('STORM MULTIMEDIA 1.8.1 - Automated Quality & Security Suite', () => {
+describe('STORM MULTIMEDIA 1.9.0 - Automated Quality & Security Suite', () => {
   after(async () => {
     try { flushWatchProgressBatch(); } catch (_) {}
     try { await closeMariaDbPool(); } catch (_) {}
@@ -299,7 +301,7 @@ describe('STORM MULTIMEDIA 1.8.1 - Automated Quality & Security Suite', () => {
   it('9. Mobile 1..4-col grid/compact-list layouts, static pagination, Android feature parity, and Watch Together minimize work', async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
-    const mainCss = fs.readFileSync(path.join(process.cwd(), 'public', 'styles', 'main.css'), 'utf8');
+    const mainCss = fs.readFileSync(path.join(process.cwd(), 'public', 'styles', 'main.css'), 'utf8').replace(/\r\n/g, '\n');
     const compCss = fs.readFileSync(path.join(process.cwd(), 'public', 'styles', 'components.css'), 'utf8');
     const appJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'app.js'), 'utf8');
     const wtJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'watch-together.js'), 'utf8');
@@ -331,7 +333,7 @@ describe('STORM MULTIMEDIA 1.8.1 - Automated Quality & Security Suite', () => {
   });
 
   it('10. 1.8.1 fixes: 1/4-col grids, openAchievementsModal, unified settings panes, sleep pills, valid themes, modal close box & modal-open cleanup', () => {
-    const mainCss = readFileSync(join(process.cwd(), 'public', 'styles', 'main.css'), 'utf8');
+    const mainCss = readFileSync(join(process.cwd(), 'public', 'styles', 'main.css'), 'utf8').replace(/\r\n/g, '\n');
     const compCss = readFileSync(join(process.cwd(), 'public', 'styles', 'components.css'), 'utf8');
     const achJs = readFileSync(join(process.cwd(), 'public', 'js', 'achievements.js'), 'utf8');
     const indexHtml = readFileSync(join(process.cwd(), 'public', 'index.html'), 'utf8');
@@ -369,9 +371,12 @@ describe('STORM MULTIMEDIA 1.8.1 - Automated Quality & Security Suite', () => {
     assert.ok(indexHtml.includes('drawer-sleep-pill'), 'Unified settings / drawer must use .drawer-sleep-pill');
     assert.equal(indexHtml.includes('drawer-sleep-btn'), false, 'Legacy broken .drawer-sleep-btn class must not exist');
 
+    const entriesMatch = themeJs.match(/export const THEME_ENTRIES\s*=\s*\[([\s\S]*?)\];/);
     const themesMatch = themeJs.match(/export const THEMES\s*=\s*\[([^\]]+)\]/);
-    assert.ok(themesMatch, 'THEMES array must exist in theme.js');
-    const validThemes = new Set([...themesMatch[1].matchAll(/'([^']+)'/g)].map(m => m[1]));
+    assert.ok(entriesMatch || themesMatch, 'THEMES or THEME_ENTRIES must exist in theme.js');
+    const validThemes = entriesMatch
+      ? new Set([...entriesMatch[1].matchAll(/key:\s*'([^']+)'/g)].map(m => m[1]))
+      : new Set([...themesMatch[1].matchAll(/'([^']+)'/g)].map(m => m[1]));
     const htmlThemes = [...indexHtml.matchAll(/data-drawer-theme="([^"]+)"/g)].map(m => m[1]);
     assert.ok(htmlThemes.length >= 9, 'Drawer/settings must expose theme cards');
     for (const th of htmlThemes) {
@@ -440,5 +445,216 @@ describe('STORM MULTIMEDIA 1.8.1 - Automated Quality & Security Suite', () => {
     }
     const crossWorkDupes = [...posterOwners.entries()].filter(([, works]) => works.size > 1);
     assert.equal(crossWorkDupes.length, 0, `Baseline must have 0 cross-franchise duplicate posters, found: ${JSON.stringify(crossWorkDupes.map(([u, w]) => [u, [...w]]))}`);
+  });
+
+  it('12. 1.9.0 security & integrity: isolated test DB, strict series Continue Watching threshold, SSRF ::ffff guard, zero hardcoded keys', async () => {
+    const rootDir = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const liveDbPath = resolve(join(rootDir, 'storm_multimedia.db'));
+    assert.notEqual(resolve(ACTIVE_DB_PATH), liveDbPath, 'Test runner must NEVER open live storm_multimedia.db');
+    assert.ok(resolve(ACTIVE_DB_PATH).startsWith(resolve(os.tmpdir())), 'Test DB must reside in os.tmpdir()');
+
+    // Series scrubbing guard + real watch + next-episode handoff
+    const suffix = Date.now();
+    const uRes = registerUser(`cw_series_${suffix}`, `cw_series_${suffix}@storm.test`, 'StrongPass#789');
+    const uid = uRes.user.id;
+    try {
+      logWatchProgressBatch(uid, [{
+        media_id: 'series_scrub_1',
+        source: 'tmdb',
+        media_type: 'series',
+        title: 'Тестовый Сериал Перемотки',
+        season: 1,
+        episode: 1,
+        time_seconds: 900,
+        real_watched_seconds: 10,
+        duration_seconds: 1500,
+        total_episodes: 12
+      }]);
+      assert.equal(
+        getContinueWatching(uid, 10).some(x => x.media_id === 'series_scrub_1'),
+        false,
+        'Scrubbed series (time_seconds=900, real_watched_seconds=10) must NOT enter Continue Watching'
+      );
+
+      logWatchProgressBatch(uid, [{
+        media_id: 'series_real_1',
+        source: 'tmdb',
+        media_type: 'series',
+        title: 'Тестовый Сериал Реальный',
+        season: 1,
+        episode: 1,
+        time_seconds: 700,
+        real_watched_seconds: 650,
+        duration_seconds: 1500,
+        total_episodes: 12
+      }]);
+      assert.equal(
+        getContinueWatching(uid, 10).some(x => x.media_id === 'series_real_1'),
+        true,
+        'Real-watched series (real_watched_seconds=650) MUST enter Continue Watching'
+      );
+
+      // Next-episode handoff after watching >= 90% of episode 1
+      logWatchProgressBatch(uid, [{
+        media_id: 'series_real_1',
+        source: 'tmdb',
+        media_type: 'series',
+        title: 'Тестовый Сериал Реальный',
+        season: 1,
+        episode: 1,
+        time_seconds: 1400,
+        real_watched_seconds: 1400,
+        duration_seconds: 1500,
+        total_episodes: 12
+      }]);
+      const handoffEntry = getContinueWatching(uid, 10).find(x => x.media_id === 'series_real_1');
+      assert.ok(handoffEntry, 'Series must remain in Continue Watching on next-episode handoff');
+      assert.equal(handoffEntry.episode, 2, 'Handoff must advance to episode 2');
+      assert.equal(handoffEntry.time_seconds, 0, 'Handoff episode 2 must start at 0s');
+    } finally {
+      try { deleteUserAccountById(uid); } catch (_) {}
+    }
+
+    // SSRF helper & RuTube domain allowlist verification
+    const { isSafeExternalHttpUrl, isSafeRutubeProxyUrl } = await import('../server.js');
+    for (const badUrl of [
+      'http://127.0.0.1/',
+      'http://localhost:3900/api/health',
+      'http://[::ffff:127.0.0.1]/',
+      'http://[::ffff:10.0.0.1]/',
+      'http://[::ffff:7f00:1]/',
+      'http://[0:0:0:0:0:ffff:7f00:1]/'
+    ]) {
+      assert.equal(isSafeExternalHttpUrl(badUrl), false, `Must reject SSRF URL: ${badUrl}`);
+      assert.equal(isSafeRutubeProxyUrl(badUrl), false, `Must reject RuTube proxy SSRF URL: ${badUrl}`);
+    }
+    assert.equal(isSafeExternalHttpUrl('https://rutube.ru/play/embed/12345'), true);
+    assert.equal(isSafeRutubeProxyUrl('https://rutube.ru/play/embed/12345'), true);
+    assert.equal(isSafeRutubeProxyUrl('https://video.rtbcdn.ru/hls/stream.m3u8'), true);
+    assert.equal(isSafeRutubeProxyUrl('https://evil.example/video.m3u8'), false);
+
+    // Zero hardcoded Google / Kodik / TMDB API keys in server.js and services/tvdb-service.js
+    const serverJs = readFileSync(join(rootDir, 'server.js'), 'utf8');
+    const tvdbJs = readFileSync(join(rootDir, 'services', 'tvdb-service.js'), 'utf8');
+    assert.equal(/AIza[0-9A-Za-z_-]{20,}/.test(serverJs), false, 'server.js must not contain hardcoded Google API key');
+    assert.equal(serverJs.includes('447d179e' + '875efe44217f20d1ee2146be'), false, 'server.js must not contain hardcoded Kodik API token');
+    assert.equal(tvdbJs.includes('4e44d902' + '9b1270a757cddc766a1bcb63'), false, 'services/tvdb-service.js must not contain hardcoded TMDB API key');
+  });
+});
+
+describe('Test 13: STORM HYPER VELVET 2.0.0 Design Parity, 16-Lang RTL & Rule #2093 Hygiene', () => {
+  it('enforces STORM HYPER VELVET 2.0.0 tokens, zero inline linearGradient IDs, 16 languages with RTL, and zero forbidden dashes', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const root = process.cwd();
+
+    const hvCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-hyper-velvet.css'), 'utf8');
+    const themeCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-theme.css'), 'utf8');
+    const indexHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
+    const i18nJs = fs.readFileSync(path.join(root, 'public', 'js', 'i18n.js'), 'utf8');
+
+    assert.ok(hvCss.includes('--f-width: 1px'), 'Missing thin 1px field bevel token');
+    assert.ok(hvCss.includes('--ico-violet:'), 'Missing Law 61 --ico-* tokens');
+    assert.ok(themeCss.includes('Century Gothic'), 'Missing canonical Century Gothic default font');
+    assert.ok(themeCss.includes('prefers-reduced-motion'), 'Missing prefers-reduced-motion guard');
+    assert.ok(indexHtml.includes('id="appearancePreview"'), 'Missing #appearancePreview landmark');
+    assert.ok(indexHtml.includes('guide-shell'), 'Missing .guide-shell landmark');
+    assert.ok(i18nJs.includes("'pt-BR'") && i18nJs.includes("'ar'") && i18nJs.includes("'ur'") && i18nJs.includes("'uk'") && i18nJs.includes("'be'") && i18nJs.includes("'vi'") && i18nJs.includes("'bn'"), 'Missing canonical 16 languages');
+    assert.ok(i18nJs.includes("dir =") || i18nJs.includes(".dir ="), 'Missing RTL dir toggle');
+
+    const gradRe = new RegExp('<linear' + 'Gradient\\s+[^>]*id\\s*=', 'i');
+    for (const rel of ['public/js/status-icons.js', 'public/js/app.js', 'public/js/auth.js', 'public/assets/avatar_default.svg', 'public/assets/favicon.svg', 'server.js']) {
+      const content = fs.readFileSync(path.join(root, rel), 'utf8');
+      assert.equal(gradRe.test(content), false, `Found forbidden inline SVG linearGradient id in ${rel}`);
+    }
+
+    const forbiddenDashRe = /[\u2012\u2013\u2014\u2015]/;
+    for (const rel of ['README.md', 'AGENTS.md', 'server.js', 'db.js', 'public/index.html', 'public/js/theme.js', 'public/js/i18n.js', 'public/js/app.js', 'public/js/player.js']) {
+      const content = fs.readFileSync(path.join(root, rel), 'utf8');
+      assert.equal(forbiddenDashRe.test(content), false, `Found forbidden Unicode dash in ${rel}`);
+    }
+  });
+});
+
+describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Remote Parity', () => {
+  it('enforces STORM HYPERION 2026 assets, Law 72/75 UI invariants, native AniXart REST, CSP hardening, and version 1.9.0 sync', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const root = process.cwd();
+
+    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-hyperion-2026.css'), 'utf8');
+    const hypJs = fs.readFileSync(path.join(root, 'public', 'js', 'storm-hyperion-2026.js'), 'utf8');
+    const compCss = fs.readFileSync(path.join(root, 'public', 'styles', 'components.css'), 'utf8');
+    const indexHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
+    const remoteHtml = fs.readFileSync(path.join(root, 'public', 'remote.html'), 'utf8');
+    const swJs = fs.readFileSync(path.join(root, 'public', 'sw.js'), 'utf8');
+    const appJs = fs.readFileSync(path.join(root, 'public', 'js', 'app.js'), 'utf8');
+    const updaterJs = fs.readFileSync(path.join(root, 'public', 'js', 'updater.js'), 'utf8');
+    const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    const anixartJs = fs.readFileSync(path.join(root, 'services', 'anixart-service.js'), 'utf8');
+    const secMw = fs.readFileSync(path.join(root, 'middlewares', 'security.middleware.js'), 'utf8');
+    const serverJs = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+
+    // 1. STORM HYPERION 2026: 13 themes t01..t13, 4 views, 5 structures, Law 75 sidebar resizer, overlays
+    for (let i = 1; i <= 13; i++) {
+      const tid = 't' + String(i).padStart(2, '0');
+      assert.ok(hypCss.includes(`data-hyp-theme="${tid}"`), `Missing HYPERION 2026 theme ${tid} in storm-hyperion-2026.css`);
+    }
+    for (const view of ['flagship', 'compact', 'minimal', 'cybergrid']) {
+      assert.ok(hypJs.includes(`'${view}'`) || hypJs.includes(`"${view}"`), `Missing HYPERION 2026 view mode ${view} in storm-hyperion-2026.js`);
+    }
+    for (const view of ['compact', 'minimal', 'cybergrid']) {
+      assert.ok(hypCss.includes(`data-hyp-view="${view}"`), `Missing HYPERION 2026 view mode CSS ${view}`);
+    }
+    for (const s of ['s1', 's2', 's3', 's4', 's5']) {
+      assert.ok(hypCss.includes(`data-hyp-struct="${s}"`), `Missing HYPERION 2026 navigation structure ${s}`);
+    }
+    assert.ok(hypCss.includes('.sidebar-resizer'), 'Missing Law 75 .sidebar-resizer styling');
+    assert.ok(
+      hypCss.includes('html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-brand') &&
+      hypCss.includes('html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-meta') &&
+      hypCss.includes('html[data-hyp-icon-only="true"] .sidebar .hyp-cmd-btn-label') &&
+      hypCss.includes('overflow-x: hidden !important'),
+      'Icon-Only sidebar mode must hide brand/meta/command labels and prevent horizontal overflow'
+    );
+    assert.ok(hypJs.includes('StormHyperion') && hypJs.includes('StormUiAudio'), 'Missing StormHyperion / StormUiAudio runtime');
+    assert.ok(indexHtml.includes('id="hypShaderCanvas"'), 'Missing #hypShaderCanvas');
+    assert.ok(indexHtml.includes('id="hypCmdOverlay"'), 'Missing #hypCmdOverlay');
+    assert.ok(indexHtml.includes('id="hypBPOverlay"'), 'Missing #hypBPOverlay');
+    assert.ok(indexHtml.includes('id="hypHotkeysOverlay"'), 'Missing #hypHotkeysOverlay');
+    assert.ok(/class="[^"]*\bsidebar-resizer\b/.test(indexHtml), 'Missing .sidebar-resizer handle');
+
+    // 2. Law 72 visible toggles & 16x16 checkboxes (no display:none regressions in components.css)
+    assert.equal(/\.storm-toggle-switch\s+\.slider\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide .storm-toggle-switch .slider');
+    assert.equal(/input\[type="checkbox"\]:checked::after\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide checkbox ::after checkmark');
+
+    // 3. Version 1.9.0 parity & PWA precache
+    assert.ok(appJs.includes("STORM_ASSET_VER = '1.9.0'") || appJs.includes('STORM_ASSET_VER = "1.9.0"'), 'app.js STORM_ASSET_VER must be 1.9.0');
+    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '1.9.0'") || updaterJs.includes('CURRENT_APP_VERSION = "1.9.0"'), 'updater.js CURRENT_APP_VERSION must be 1.9.0');
+    assert.ok(swJs.includes('storm-hyperion-2026.css') && swJs.includes('storm-hyperion-2026.js'), 'sw.js must precache STORM HYPERION 2026 modules');
+
+    // 4. GPL-2.0 anixapi removed; native REST exports preserved
+    assert.equal(Boolean(pkgJson.dependencies && pkgJson.dependencies.anixapi), false, 'package.json must not depend on GPL-2.0 anixapi');
+    assert.equal(anixartJs.includes("from 'anixapi'") || anixartJs.includes('from "anixapi"'), false, 'anixart-service.js must not import anixapi');
+    const anixMod = await import('../services/anixart-service.js');
+    for (const fn of ['getAnixartDiscover', 'searchAnixart', 'getAnixartReleaseDetails', 'getAnixartEpisodes']) {
+      assert.equal(typeof anixMod[fn], 'function', `anixart-service.js must export ${fn}`);
+    }
+
+    // 5. Security CSP & HYPERION 2026 ecosystem profile keys
+    assert.equal(secMw.includes("'unsafe-eval'"), false, 'CSP script-src must not include unsafe-eval');
+    for (const key of ['hyperionTheme', 'viewMode', 'structId', 'iconPack', 'glassDepth', 'lowPower', 'soundOn', 'sidebarWidth']) {
+      assert.ok(serverJs.includes(`'${key}'`) || serverJs.includes(`"${key}"`), `server.js ecosystem-profile must allow ${key}`);
+    }
+
+    // 6. Remote control Law 61/72/73 + zero middots/dashes hygiene
+    assert.ok(remoteHtml.includes('--ico-') && remoteHtml.includes('100dvh'), 'remote.html must use Law 61 --ico-* tokens and 100dvh');
+    const gradRe = new RegExp('<linear' + 'Gradient\\s+[^>]*id\\s*=', 'i');
+    assert.equal(gradRe.test(remoteHtml), false, 'remote.html must not contain inline linearGradient id');
+    const forbiddenChars = /[\u2012\u2013\u2014\u2015\u00B7]/;
+    for (const rel of ['public/styles/storm-hyperion-2026.css', 'public/js/storm-hyperion-2026.js', 'public/remote.html', 'public/js/storm-remote.js', 'services/anixart-service.js']) {
+      const content = fs.readFileSync(path.join(root, rel), 'utf8');
+      assert.equal(forbiddenChars.test(content), false, `Found forbidden Unicode dash or middot in ${rel}`);
+    }
   });
 });

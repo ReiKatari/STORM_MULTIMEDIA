@@ -1,5 +1,5 @@
 /**
- * STORM MULTIMEDIA 1.2.0 — Двухфакторная аутентификация (2FA / RFC 6238 TOTP, Пункт 3.6)
+ * STORM MULTIMEDIA 1.2.0 - Двухфакторная аутентификация (2FA / RFC 6238 TOTP, Пункт 3.6)
  * Совместимо с Google Authenticator, Яндекс Ключ, Authy, 1Password, Bitwarden.
  */
 import crypto from 'node:crypto';

@@ -642,7 +642,7 @@ export async function resolveLiftMatch({ lift_id, title, original_title, year, i
     return nWords.every(w => hSet.has(w));
   };
 
-  const splitSubtitleRegex = /[:.]|\s+[—–-]\s+/;
+  const splitSubtitleRegex = /[:.]|\s+[\u2014\u2013-]\s+/;
   const targetTitle = norm(rawTitle);
   const targetOrig = norm(rawOrig);
   const basePart = rawTitle ? rawTitle.split(splitSubtitleRegex)[0].trim() : '';

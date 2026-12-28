@@ -585,7 +585,7 @@ function normalizeTitle(title = '') {
     .toLowerCase()
     .replace(/ё/g, 'е')
     .replace(/[«»"'`]/g, '')
-    .replace(/[:—–-]/g, ' ')
+    .replace(/[:\u2014\u2013-]/g, ' ')
     .replace(/\s*[\(\[]?\s*(?:постер|4[kк]|uhd|fhd|сериал|фильм|\d+\s*сезон|сезон\s*\d+|19\d\d|20\d\d).*?[\)\]]?/gi, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim();
@@ -607,7 +607,7 @@ function normalizeMatchTextForMismatch(s) {
     .toLowerCase()
     .replace(/ё/g, 'е')
     .replace(/[«»"'`]/g, '')
-    .replace(/[:—–-]/g, ' ')
+    .replace(/[:\u2014\u2013-]/g, ' ')
     .replace(/\s*[\(\[]?\s*(?:постер|4[kк]|uhd|fhd|сериал|фильм|\d+\s*сезон|сезон\s*\d+|19\d\d|20\d\d).*?[\)\]]?/gi, ' ')
     .replace(/[^a-zа-я0-9]+/gi, ' ')
     .replace(/\s+/g, ' ')
@@ -1238,12 +1238,12 @@ export function extractSeasonNumberFromTitle(rawTitle = '', isSeriesHint = true,
       if (!src) continue;
       const noYear = src
         .replace(/\s*[\(\[]\s*(?:19|20)\d{2}\s*[\)\]]/g, '')
-        .replace(/(?:[:.\-–—/|•]|\s+)(?:часть|part|cour)\s*\d+\s*$/i, '')
+        .replace(/(?:[:.\-\u2013\u2014/|•]|\s+)(?:часть|part|cour)\s*\d+\s*$/i, '')
         .trim();
       const lowerFull = noYear.toLowerCase().replace(/ё/g, 'е').replace(/\s{2,}/g, ' ').trim();
       if (PROTECTED_NUMBER_TITLES.includes(lowerFull)) continue;
 
-      const mNumBeforeSub = noYear.match(/^(.{2,}?)\s+([2-9]|1[0-2])(?:\s*[:.\-–—]\s*.+)?$/i);
+      const mNumBeforeSub = noYear.match(/^(.{2,}?)\s+([2-9]|1[0-2])(?:\s*[:.\-\u2013\u2014]\s*.+)?$/i);
       if (mNumBeforeSub) {
         const baseCand = mNumBeforeSub[1].toLowerCase().replace(/ё/g, 'е').replace(/\s{2,}/g, ' ').trim();
         if (!PROTECTED_NUMBER_TITLES.includes(`${baseCand} ${mNumBeforeSub[2]}`)) {
@@ -1252,12 +1252,12 @@ export function extractSeasonNumberFromTitle(rawTitle = '', isSeriesHint = true,
         }
       }
 
-      const mPart = src.match(/(?:[:.\-–—/|•]|\s+)(?:часть|part|cour)\s*([2-9])\b/i);
+      const mPart = src.match(/(?:[:.\-\u2013\u2014/|•]|\s+)(?:часть|part|cour)\s*([2-9])\b/i);
       if (mPart) {
         return parseInt(mPart[1], 10) || 2;
       }
-      if (/(?:[:.\-–—/|•]|\s+)(?:акт|act)\s*(?:ii|2)\b/i.test(src)) return 2;
-      if (/(?:[:.\-–—/|•]|\s+)(?:акт|act)\s*(?:iii|3)\b/i.test(src)) return 3;
+      if (/(?:[:.\-\u2013\u2014/|•]|\s+)(?:акт|act)\s*(?:ii|2)\b/i.test(src)) return 2;
+      if (/(?:[:.\-\u2013\u2014/|•]|\s+)(?:акт|act)\s*(?:iii|3)\b/i.test(src)) return 3;
       if (/\s+iii$/i.test(noYear)) return 3;
       if (/\s+ii$/i.test(noYear)) return 2;
     }
@@ -1292,9 +1292,9 @@ export function normalizeAnimeFranchiseTitle(rawTitle = '', isAnimeOrSeries = tr
   // 1. Удаляем явные пометки сезона/части/акта/арки в скобках и без скобок (в 2 прохода для составных суффиксов вида «2nd Season Part 2»)
   for (let pass = 0; pass < 2; pass++) {
     s = s.replace(/\s*[\(\[]\s*(?:(?:тв|tv)[\s-]*\d+(?:\s*часть\s*\d+)?|\d+\s*(?:-?[йяе]|ый|ой)?\s*сезон|сезон\s*\d+|season\s*\d+|\d+(?:nd|rd|th)\s*season|(?:second|third|fourth|fifth)\s*season|часть\s*\d+|part\s*\d+|cour\s*\d+|арка\s*[^\)\]]+)\s*[\)\]]/gi, '');
-    s = s.replace(/(?:\s*[:.\-–—/|•]\s*|\s+)(?:(?:тв|tv)[\s-]*\d+|\d+\s*(?:-?[йяе]|ый|ой)?\s*сезон|сезон\s*\d+|season\s*\d+|\d+(?:nd|rd|th)\s+season|(?:second|third|fourth|fifth)\s+season)(?:\s*[:.\-–—/|•].*)?$/gi, '');
-    s = s.replace(/(?:\s*[:.\-–—/|•]\s*|\s+)(?:сезон|season|cour|часть|part)\s*\d+(?:\s*[:.\-–—/|•].*)?$/gi, '');
-    s = s.replace(/(?:\s*[:.\-–—/|•]\s*|\s+)(?:акт|act)\s*(?:i{1,3}|iv|[1-5])(?:\s+\d+)?(?:\s*[:.\-–—/|•].*)?$/gi, '');
+    s = s.replace(/(?:\s*[:.\-\u2013\u2014/|•]\s*|\s+)(?:(?:тв|tv)[\s-]*\d+|\d+\s*(?:-?[йяе]|ый|ой)?\s*сезон|сезон\s*\d+|season\s*\d+|\d+(?:nd|rd|th)\s+season|(?:second|third|fourth|fifth)\s+season)(?:\s*[:.\-\u2013\u2014/|•].*)?$/gi, '');
+    s = s.replace(/(?:\s*[:.\-\u2013\u2014/|•]\s*|\s+)(?:сезон|season|cour|часть|part)\s*\d+(?:\s*[:.\-\u2013\u2014/|•].*)?$/gi, '');
+    s = s.replace(/(?:\s*[:.\-\u2013\u2014/|•]\s*|\s+)(?:акт|act)\s*(?:i{1,3}|iv|[1-5])(?:\s+\d+)?(?:\s*[:.\-\u2013\u2014/|•].*)?$/gi, '');
     s = s.replace(/\s*:\s*(?:арка\s+.+|финал|the\s+final\s+season|santen\s+sensou-hen|восстаньте\s+из\s+тени)$/gi, '');
     s = s.replace(/\s+x([2-5])$/gi, '');
   }
@@ -1305,7 +1305,7 @@ export function normalizeAnimeFranchiseTitle(rawTitle = '', isAnimeOrSeries = tr
     if (lowerClean === prot) {
       return s.replace(/\s{2,}/g, ' ').trim();
     }
-    const protRegex = new RegExp(`^(${prot.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})\\s+(?:[2-9]|1[0-2]|ii|iii|iv)(?:\\s*[:.\\-–—].*)?$`, 'i');
+    const protRegex = new RegExp(`^(${prot.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})\\s+(?:[2-9]|1[0-2]|ii|iii|iv)(?:\\s*[:.\\-\u2013\u2014].*)?$`, 'i');
     const mProt = s.match(protRegex);
     if (mProt) {
       return mProt[1].trim();
@@ -1313,7 +1313,7 @@ export function normalizeAnimeFranchiseTitle(rawTitle = '', isAnimeOrSeries = tr
   }
 
   // 3. Аниме-сериалы идут строго по сезонам, а не по частям: удаляем хвостовой номер сезона (2..12) в конце названия или перед подзаголовком
-  const mSeasonWithSub = s.match(/^(.{2,}?)\s+([2-9]|1[0-2])(?:\s*[:.\-–—]\s*.+)?$/i);
+  const mSeasonWithSub = s.match(/^(.{2,}?)\s+([2-9]|1[0-2])(?:\s*[:.\-\u2013\u2014]\s*.+)?$/i);
   if (mSeasonWithSub) {
     const basePart = mSeasonWithSub[1].trim();
     const fullLower = s.toLowerCase().replace(/ё/g, 'е').replace(/\s{2,}/g, ' ').trim();
@@ -1326,7 +1326,7 @@ export function normalizeAnimeFranchiseTitle(rawTitle = '', isAnimeOrSeries = tr
     return 'Аой Ашито';
   }
 
-  s = s.replace(/[-–—/|•:]\s*$/, '').trim();
+  s = s.replace(/[-\u2013\u2014/|•:]\s*$/, '').trim();
   return s.replace(/\s{2,}/g, ' ').trim();
 }
 
@@ -1355,7 +1355,7 @@ function parseDynamicReleaseDate(rawD, yr = 0) {
 export function isMediaUpcomingOrUnreleased(item) {
   if (!item || typeof item !== 'object') return false;
 
-  // 1. Пользовательская активность: если пользователь уже смотрел или отметил просмотр — релиз точно доступен
+  // 1. Пользовательская активность: если пользователь уже смотрел или отметил просмотр - релиз точно доступен
   const userSt = String(item.user_status || item.bookmark_status || '').toLowerCase().trim();
   if (['completed', 'watching', 'on_hold', 'dropped'].includes(userSt) || Number(item.progress_percent || 0) > 0) {
     return false;
@@ -1408,7 +1408,7 @@ export function isMediaUpcomingOrUnreleased(item) {
     return false;
   }
 
-  // 6. Если карточка уже явно помечена как ожидаемая (или качество «Ожидается») — НЕ затираем датой кинопроката TMDB!
+  // 6. Если карточка уже явно помечена как ожидаемая (или качество «Ожидается») - НЕ затираем датой кинопроката TMDB!
   if (item.is_upcoming === true || item.isUpcoming === true) {
     return true;
   }
@@ -1434,7 +1434,7 @@ export function isMediaUpcomingOrUnreleased(item) {
     return true;
   }
 
-  // 8. ВАЖНО: TMDB release_date — это дата фестивальной/кинотеатральной премьеры, а НЕ цифрового VOD-релиза!
+  // 8. ВАЖНО: TMDB release_date - это дата фестивальной/кинотеатральной премьеры, а НЕ цифрового VOD-релиза!
   // Свежие релизы TMDB (последние 120 дней кинопроката или без даты в текущем году), для которых ещё не подтверждён поток
   // в Lift / FanFilm4K / Kodik, считаются ожидающими цифрового релиза («ОЖИДАЕТСЯ»), пока бэкенд не подтвердит поток.
   if (item.source === 'tmdb' || rawId.startsWith('tmdb_') || item.provider_name) {

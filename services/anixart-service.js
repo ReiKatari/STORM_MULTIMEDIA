@@ -1,15 +1,50 @@
-import { Anixart, FilterSortType, ReleaseCategory } from 'anixapi';
 import { getCache, setCache } from '../db.js';
 import { resolveCanonicalYear, resolveCanonicalGenres, resolveCanonicalMediaType, normalizeAnimeFranchiseTitle, extractSeasonNumberFromTitle } from './canonical-media-intel.js';
 
-const client = new Anixart();
+const ANIXART_API_BASE = 'https://api-s.anixsekai.com';
+const ANIXART_UA = 'AnixartApp/9.0 BETA 19-26073118 (Android 9; SDK 28; x86_64; ROG ASUS AI2201_B; ru)';
+const ANIXART_TIMEOUT_MS = 8000;
 
-function withTimeout(promise, ms = 8000) {
-  let timeoutId;
-  const timeoutPromise = new Promise((_, reject) => {
-    timeoutId = setTimeout(() => reject(new Error(`AniXart request timed out after ${ms}ms`)), ms);
-  });
-  return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timeoutId));
+const FilterSortType = {
+  SortDateUpdate: 0,
+  SortGrade: 1,
+  SortYear: 2,
+  SortPopular: 3
+};
+
+const ReleaseCategory = {
+  Series: 1,
+  Movie: 2
+};
+
+async function anixartRequest(endpointPath, { method = 'GET', body = undefined, apiV2 = false, timeoutMs = ANIXART_TIMEOUT_MS } = {}) {
+  const cleanPath = endpointPath.startsWith('/') ? endpointPath : `/${endpointPath}`;
+  const url = `${ANIXART_API_BASE}${cleanPath}`;
+  const headers = {
+    'User-Agent': ANIXART_UA,
+    'Accept': 'application/json'
+  };
+  if (apiV2) {
+    headers['API-Version'] = 'v2';
+  }
+  const init = {
+    method,
+    headers,
+    signal: AbortSignal.timeout(timeoutMs)
+  };
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    init.body = JSON.stringify(body);
+  }
+  const response = await fetch(url, init);
+  if (!response.ok) {
+    throw new Error(`AniXart HTTP ${response.status} (${cleanPath})`);
+  }
+  const text = await response.text();
+  if (!text || !text.trim()) {
+    throw new Error(`AniXart empty response (${cleanPath})`);
+  }
+  return JSON.parse(text);
 }
 
 /**
@@ -108,42 +143,53 @@ export async function getAnixartDiscover(category = 'popular', page = 0) {
     switch (category) {
       case 'new':
         // Сортировка по дате обновления (Новинки)
-        res = await withTimeout(client.endpoints.filter.filter(pageNum, {
-          sort: FilterSortType.SortDateUpdate || 0
-        }));
+        res = await anixartRequest(`/filter/${pageNum}`, {
+          method: 'POST',
+          body: { sort: FilterSortType.SortDateUpdate }
+        });
         break;
 
       case 'anime-movies':
         // Только полнометражные аниме-фильмы
-        res = await withTimeout(client.endpoints.filter.filter(pageNum, {
-          category_id: ReleaseCategory.Movie || 2,
-          sort: FilterSortType.SortPopular || 3
-        }));
+        res = await anixartRequest(`/filter/${pageNum}`, {
+          method: 'POST',
+          body: {
+            category_id: ReleaseCategory.Movie,
+            sort: FilterSortType.SortPopular
+          }
+        });
         break;
 
       case 'anime-series':
         // Только аниме-сериалы
-        res = await withTimeout(client.endpoints.filter.filter(pageNum, {
-          category_id: ReleaseCategory.Series || 1,
-          sort: FilterSortType.SortPopular || 3
-        }));
+        res = await anixartRequest(`/filter/${pageNum}`, {
+          method: 'POST',
+          body: {
+            category_id: ReleaseCategory.Series,
+            sort: FilterSortType.SortPopular
+          }
+        });
         break;
 
       case 'top-rated':
         // По оценке зрителей
-        res = await withTimeout(client.endpoints.filter.filter(pageNum, {
-          sort: FilterSortType.SortGrade || 1
-        }));
+        res = await anixartRequest(`/filter/${pageNum}`, {
+          method: 'POST',
+          body: { sort: FilterSortType.SortGrade }
+        });
         break;
 
       case 'popular':
       default:
         // Популярные онгоинги и сериалы
-        res = await withTimeout(client.endpoints.discover.watching(pageNum));
+        res = await anixartRequest(`/discover/watching/${pageNum}`, {
+          method: 'POST'
+        });
         if (!res?.content || res.content.length === 0) {
-          res = await withTimeout(client.endpoints.filter.filter(pageNum, {
-            sort: FilterSortType.SortPopular || 3
-          }));
+          res = await anixartRequest(`/filter/${pageNum}`, {
+            method: 'POST',
+            body: { sort: FilterSortType.SortPopular }
+          });
         }
         break;
     }
@@ -180,7 +226,11 @@ export async function searchAnixart(query, page = 0) {
   if (cached) return cached;
 
   try {
-    const res = await withTimeout(client.endpoints.search.releaseSearch(pageNum, { query: cleanQuery }));
+    const res = await anixartRequest(`/search/releases/${pageNum}`, {
+      method: 'POST',
+      body: { query: cleanQuery },
+      apiV2: true
+    });
     const rawList = res?.releases || res?.content || [];
     const items = rawList.map(formatAnimeRelease).filter(Boolean);
 
@@ -212,7 +262,7 @@ export async function getAnixartReleaseDetails(releaseId) {
   if (cached) return cached;
 
   try {
-    const releaseRes = await withTimeout(client.endpoints.release.release(numId));
+    const releaseRes = await anixartRequest(`/release/${numId}`);
     const rel = releaseRes?.release || releaseRes;
     const baseFormatted = formatAnimeRelease(rel);
     if (!baseFormatted) return null;
@@ -220,7 +270,7 @@ export async function getAnixartReleaseDetails(releaseId) {
     // Получаем озвучки (AniLibria, AniDUB, SovetRomantica, Persona99, Студийная Банда и др.)
     let voiceovers = [];
     try {
-      const typesRes = await withTimeout(client.endpoints.episode.types(numId));
+      const typesRes = await anixartRequest(`/episode/${numId}`);
       if (typesRes?.types && Array.isArray(typesRes.types)) {
         voiceovers = typesRes.types.map(t => ({
           id: t.id,
@@ -298,12 +348,12 @@ export async function getAnixartEpisodes(releaseId, typeId) {
   if (cached) return cached;
 
   try {
-    const sourcesRes = await client.endpoints.episode.sources(numReleaseId, numTypeId);
+    const sourcesRes = await anixartRequest(`/episode/${numReleaseId}/${numTypeId}`);
     const sources = sourcesRes?.sources || [];
     if (!sources.length) return [];
 
     const primarySource = sources.find(s => s.name?.toLowerCase().includes('kodik')) || sources[0];
-    const episodesRes = await client.endpoints.episode.episodes(numReleaseId, numTypeId, primarySource.id);
+    const episodesRes = await anixartRequest(`/episode/${numReleaseId}/${numTypeId}/${primarySource.id}`);
     const rawEpisodes = episodesRes?.episodes || [];
 
     const episodes = rawEpisodes.map((ep, idx) => {

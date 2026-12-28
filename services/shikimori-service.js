@@ -145,7 +145,7 @@ export async function searchShikimori(query) {
       if (k === 'cm' || k === 'pv' || k === 'music') return false;
       const ru = String(item.russian || '').toLowerCase();
       const en = String(item.name || '').toLowerCase();
-      if ((/\bmovie\b.*\bspecials?\b/i.test(en) || /алые\s+узы\s*[—-]\s*спецвыпуск/i.test(ru)) && k !== 'movie') return false;
+      if ((/\bmovie\b.*\bspecials?\b/i.test(en) || /алые\s+узы\s*[\u2014-]\s*спецвыпуск/i.test(ru)) && k !== 'movie') return false;
       if (en.includes('he wei dao')) return false;
       return true;
     });
@@ -283,7 +283,7 @@ export async function getShikimoriRelated(animeId) {
       const relEn = String(it.relation || '').toLowerCase().trim();
       const relRu = String(it.relation_russian || '').toLowerCase().trim();
       if (EXCLUDED_RELATIONS.has(relEn) || EXCLUDED_RELATIONS.has(relRu)) continue;
-      if (/алые\s+узы\s*[—-]\s*спецвыпуск/i.test(a.russian || '') || /he\s+wei\s+dao/i.test(a.name || '')) continue;
+      if (/алые\s+узы\s*[\u2014-]\s*спецвыпуск/i.test(a.russian || '') || /he\s+wei\s+dao/i.test(a.name || '')) continue;
 
       const aYear = a.aired_on ? a.aired_on.substring(0, 4) : (a.released_on ? a.released_on.substring(0, 4) : '');
       const relLabel = it.relation_russian || it.relation || 'Связанное';
@@ -334,7 +334,7 @@ export async function getShikimoriRelated(animeId) {
         const mappedKind = KIND_RU_MAP[rawKind] || rawKind || 'tv';
         if (EXCLUDED_KINDS.has(rawKind) || EXCLUDED_KINDS.has(mappedKind)) continue;
         const nTitle = String(node.name || '').trim();
-        if (!nTitle || /алые\s+узы\s*[—-]\s*спецвыпуск/i.test(nTitle) || /he\s+wei\s+dao/i.test(nTitle)) continue;
+        if (!nTitle || /алые\s+узы\s*[\u2014-]\s*спецвыпуск/i.test(nTitle) || /he\s+wei\s+dao/i.test(nTitle)) continue;
 
         const nYear = node.year ? String(node.year) : (node.date ? new Date(node.date * 1000).getFullYear().toString() : '');
         const nAired = node.date ? new Date(node.date * 1000).toISOString().slice(0, 10) : `${nYear || '2099'}-12-31`;

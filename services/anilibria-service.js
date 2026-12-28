@@ -389,7 +389,7 @@ export async function getAniLibriaDetails(releaseId, fallbackTitle = '', options
           sNinthJedi = {
             season_number: 4,
             name: 'Сезон 4: Девятый джедай',
-            subtitle: rel10295.name?.main || 'Звёздные Войны: Видения — Девятый джедай',
+            subtitle: rel10295.name?.main || 'Звёздные Войны: Видения - Девятый джедай',
             release_id: '10295',
             year: '2026',
             episode_count: eps10295.length || 8,
@@ -432,7 +432,7 @@ export async function getAniLibriaDetails(releaseId, fallbackTitle = '', options
           ...sNinthJedi,
           season_number: 4,
           name: 'Сезон 4: Девятый джедай',
-          subtitle: 'Звёздные Войны: Видения — Девятый джедай',
+          subtitle: 'Звёздные Войны: Видения - Девятый джедай',
           year: '2026',
           episodes: s4Eps
         });

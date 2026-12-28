@@ -1,5 +1,5 @@
 /**
- * STORM MULTIMEDIA — Автономный загрузчик переменных окружения (.env) без внешних зависимостей
+ * STORM MULTIMEDIA - Автономный загрузчик переменных окружения (.env) без внешних зависимостей
  */
 import fs from 'node:fs';
 import path from 'node:path';

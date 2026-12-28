@@ -88,14 +88,14 @@
   font-weight: 600 !important;
 }
 
-/* Светлая тема STORM DAY — белый текст на синей акцентной кнопке */
-[data-theme="STORM DAY"] .storm-btn-primary:not(.storm-btn-secondary),
-[data-theme="STORM DAY"] .storm-btn-primary:not(.storm-btn-secondary) > span,
-[data-theme="STORM DAY"] .storm-btn-primary:not(.storm-btn-secondary) > div {
+/* Светлая тема STORM DAY - белый текст на синей акцентной кнопке */
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-btn-primary:not(.storm-btn-secondary),
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-btn-primary:not(.storm-btn-secondary) > span,
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-btn-primary:not(.storm-btn-secondary) > div {
   color: #ffffff !important;
 }
 
-[data-theme="STORM DAY"] .storm-btn-primary:not(.storm-btn-secondary) .storm-btn-subtext {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .storm-btn-primary:not(.storm-btn-secondary) .storm-btn-subtext {
   color: rgba(255, 255, 255, 0.9) !important;
 }
 
@@ -216,42 +216,7 @@
   color: var(--text-muted);
 }
 
-/* Глобальный стандарт всех чекбоксов: сплошной квадрат 4px с неоновой заливкой БЕЗ галочек */
-input[type="checkbox"] {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 20px;
-  height: 20px;
-  border-radius: 4px;
-  background: var(--bg-input);
-  border: 1px solid var(--border-subtle);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4), 0 2px 4px var(--shadow-color);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  cursor: pointer;
-  outline: none;
-  margin: 0;
-  vertical-align: middle;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  position: relative;
-}
-
-input[type="checkbox"]:hover {
-  border-color: var(--border-color);
-  box-shadow: 0 0 8px var(--accent-glow);
-}
-
-input[type="checkbox"]:checked {
-  background: var(--accent) !important;
-  border-color: var(--accent) !important;
-  box-shadow: 0 0 14px var(--accent-glow), inset 0 0 4px rgba(255, 255, 255, 0.4) !important;
-}
-
-input[type="checkbox"]::after {
-  display: none !important;
-}
+/* Закон 72: единый стандарт чекбоксов 16x16px (4px радиус, акцентная заливка + белая галочка) задается storm-hyper-velvet.css */
 
 .storm-checkbox-label {
   display: inline-flex;
@@ -6565,7 +6530,7 @@ body.player-dropdown-active #cinema-modal:has(.player-custom-dropdown.is-open) .
 }
 
 /* ==========================================================================
-   СЕМЕЙНЫЕ ПРОФИЛИ (FAMILY PROFILES SYSTEM — VOLUMETRIC 3D EDITION)
+   СЕМЕЙНЫЕ ПРОФИЛИ (FAMILY PROFILES SYSTEM - VOLUMETRIC 3D EDITION)
    ========================================================================== */
 
 .storm-badge-upcoming {
@@ -7290,8 +7255,8 @@ body.player-dropdown-active #cinema-modal:has(.player-custom-dropdown.is-open) .
   border-right: none;
 }
 
-[data-theme="STORM DAY"] .admin-users-table th,
-[data-theme="STORM DAY"] .admin-users-table td {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .admin-users-table th,
+:is([data-theme="day"], [data-theme="STORM DAY"]) .admin-users-table td {
   border-right: 1px solid rgba(0, 0, 0, 0.12);
   border-bottom: 1px solid rgba(0, 0, 0, 0.08);
 }
@@ -11339,7 +11304,7 @@ body.cinema-focus-active::-webkit-scrollbar,
   }
 }
 
-/* 2. Панель быстрого перехода по лентам на Главной (.home-rails-top-bar) */
+/* 2. Панель быстрого перехода по лентам на Главной (.home-rails-top-bar) - theme-aware (Dark + Light) */
 .home-rails-top-bar {
   grid-column: 1 / -1 !important;
   width: 100% !important;
@@ -11352,9 +11317,9 @@ body.cinema-focus-active::-webkit-scrollbar,
   padding: 12px 16px !important;
   margin: 0 0 22px 0 !important;
   border-radius: 16px !important;
-  background: linear-gradient(135deg, rgba(16, 23, 40, 0.88), rgba(10, 15, 28, 0.94)) !important;
-  border: 1px solid rgba(255, 255, 255, 0.1) !important;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.07) !important;
+  background: var(--surface, rgba(16, 23, 40, 0.90)) !important;
+  border: 1px solid var(--f-top, rgba(255, 255, 255, 0.14)) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18), inset 0 1px 0 var(--f-in-top, rgba(255, 255, 255, 0.08)) !important;
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   overflow: visible !important;
@@ -11389,15 +11354,15 @@ body.cinema-focus-active::-webkit-scrollbar,
   gap: 8px;
   padding: 7px 14px;
   border-radius: 999px;
-  background: linear-gradient(180deg, rgba(30, 41, 59, 0.78) 0%, rgba(15, 23, 42, 0.88) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: var(--text-primary);
+  background: var(--surface-2, rgba(30, 41, 59, 0.82));
+  border: 1px solid var(--f-top, rgba(255, 255, 255, 0.14));
+  color: var(--text, #ffffff);
   font-size: 12.5px;
   font-weight: 700;
   white-space: nowrap;
   cursor: pointer;
   flex-shrink: 0;
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14), inset 0 1px 0 var(--f-in-top, rgba(255, 255, 255, 0.08));
   transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
 }
 
@@ -11405,8 +11370,8 @@ body.cinema-focus-active::-webkit-scrollbar,
 .home-rail-jump-chip.is-active {
   transform: translateY(-1px);
   border-color: var(--accent);
-  background: linear-gradient(135deg, rgba(0, 210, 255, 0.18), rgba(139, 92, 246, 0.18));
-  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45), 0 0 12px var(--accent-glow);
+  background: rgba(var(--accent-rgb, 139, 92, 246), 0.18);
+  box-shadow: 0 4px 12px rgba(var(--accent-rgb, 139, 92, 246), 0.28);
 }
 
 .home-rail-jump-chip:active {
@@ -11424,8 +11389,8 @@ body.cinema-focus-active::-webkit-scrollbar,
   font-weight: 800;
   padding: 2px 7px;
   border-radius: 999px;
-  background: rgba(0, 210, 255, 0.2);
-  border: 1px solid rgba(0, 210, 255, 0.35);
+  background: rgba(var(--accent-rgb, 139, 92, 246), 0.16);
+  border: 1px solid rgba(var(--accent-rgb, 139, 92, 246), 0.36);
   color: var(--accent);
   line-height: 1.1;
 }
@@ -11438,13 +11403,13 @@ body.cinema-focus-active::-webkit-scrollbar,
   align-items: center !important;
   gap: 8px !important;
   padding: 8px 16px !important;
-  border-radius: 12px !important;
+  border-radius: 10px !important;
   font-size: 12.5px !important;
   font-weight: 700 !important;
-  background: linear-gradient(180deg, rgba(30, 41, 59, 0.9) 0%, rgba(15, 23, 42, 0.95) 100%) !important;
-  border: 1px solid rgba(0, 210, 255, 0.32) !important;
-  color: #f8fafc !important;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+  background: var(--surface-2, rgba(30, 41, 59, 0.9)) !important;
+  border: 1px solid var(--f-top, rgba(0, 210, 255, 0.32)) !important;
+  color: var(--text, #f8fafc) !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16), inset 0 1px 0 var(--f-in-top, rgba(255, 255, 255, 0.1)) !important;
   transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease !important;
 }
 
@@ -11874,7 +11839,7 @@ body[data-card-density="compact"] #media-render-container.media-container.view-g
   white-space: nowrap;
 }
 
-/* 5. Прокачанный профиль и центр управления (#profile-modal) — 100% 3D STORM AURORA FLUID */
+/* 5. Прокачанный профиль и центр управления (#profile-modal) - 100% 3D STORM AURORA FLUID */
 .profile-hero-card {
   position: relative;
   display: flex;
@@ -12056,7 +12021,7 @@ body[data-card-density="compact"] #media-render-container.media-container.view-g
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
 
-[data-theme="STORM DAY"] .profile-rank-box {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .profile-rank-box {
   background: rgba(255, 255, 255, 0.86);
   border-color: rgba(15, 23, 42, 0.12);
 }
@@ -12146,7 +12111,7 @@ body[data-card-density="compact"] #media-render-container.media-container.view-g
   box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.5);
 }
 
-[data-theme="STORM DAY"] .profile-xp-bar-track {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .profile-xp-bar-track {
   background: rgba(15, 23, 42, 0.1);
 }
 
@@ -12450,7 +12415,7 @@ body[data-card-density="compact"] #media-render-container.media-container.view-g
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
 }
 
-[data-theme="STORM DAY"] .profile-setting-row {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .profile-setting-row {
   border-bottom-color: rgba(15, 23, 42, 0.08);
 }
 
@@ -12502,7 +12467,7 @@ body[data-card-density="compact"] #media-render-container.media-container.view-g
   transition: all 0.16s ease;
 }
 
-[data-theme="STORM DAY"] .profile-theme-swatch-card {
+:is([data-theme="day"], [data-theme="STORM DAY"]) .profile-theme-swatch-card {
   background: rgba(15, 23, 42, 0.04);
 }
 
@@ -12577,40 +12542,15 @@ body[data-card-density="compact"] #media-render-container.media-container.view-g
   user-select: none;
 }
 
-.storm-toggle-switch .slider {
-  display: none;
-}
+/* Law 72 .storm-toggle-switch .slider rendered as 34x19px capsule by storm-hyper-velvet.css */
 
-.storm-toggle-switch input[type="checkbox"] {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 22px;
-  height: 22px;
-  margin: 0;
-  border-radius: 5px;
-  background: rgba(15, 23, 42, 0.88);
-  border: 1.5px solid rgba(148, 163, 184, 0.48);
-  box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.55), 0 2px 6px rgba(0, 0, 0, 0.3);
-  cursor: pointer;
-  transition: background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.14s ease;
-}
+/* Law 72 toggle input delegated to storm-hyper-velvet.css */
 
-[data-theme="STORM DAY"] .storm-toggle-switch input[type="checkbox"] {
-  background: #e2e8f0;
-  border-color: rgba(15, 23, 42, 0.28);
-  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.15);
-}
+:is([data-theme="day"], [data-theme="STORM DAY"]) /* Law 72 toggle input delegated to storm-hyper-velvet.css */
 
-.storm-toggle-switch input[type="checkbox"]:hover {
-  border-color: var(--accent);
-  transform: translateY(-1px);
-}
+/* Law 72 toggle input delegated to storm-hyper-velvet.css */
 
-.storm-toggle-switch input[type="checkbox"]:checked {
-  background: var(--accent);
-  border-color: rgba(255, 255, 255, 0.55);
-  box-shadow: 0 0 14px var(--accent-glow), 0 3px 8px rgba(0, 0, 0, 0.4);
-}
+/* Law 72 toggle input delegated to storm-hyper-velvet.css */
 
 .storm-toggle-switch input[type="checkbox"]:active {
   transform: translateY(1px) scale(0.95);
@@ -13260,4 +13200,13 @@ body.tv-mode #media-render-container.view-grid {
 .franchise-order-badge {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+/* P1-012 mobile touch targets */
+@media (max-width: 768px) {
+  .inplayer-ctrl-btn {
+    min-height: 40px !important;
+    min-width: 40px !important;
+    padding: 0 10px !important;
+  }
 }

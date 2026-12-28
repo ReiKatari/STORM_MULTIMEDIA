@@ -1,9 +1,10 @@
 @echo off
+setlocal
 chcp 65001 >nul
 title Настройка доступа к stormmultimedia.ru
 
 echo ========================================================
-echo   🌪️  STORM MULTIMEDIA - ПРИВЯЗКА ЛОКАЛЬНОГО ДОМЕНА
+echo   STORM MULTIMEDIA - ПРИВЯЗКА ЛОКАЛЬНОГО ДОМЕНА
 echo ========================================================
 echo.
 
@@ -21,13 +22,23 @@ if not errorlevel 1 (
     goto done
 )
 
-echo 192.168.1.154 stormmultimedia.ru >> "%SystemRoot%\System32\drivers\etc\hosts"
-echo [УСПЕХ] Запись добавлена: 192.168.1.154 stormmultimedia.ru
+if "%STORM_LAN_IP%"=="" (
+    set /p STORM_LAN_IP=Введите LAN IP вашего NAS/сервера (например 192.168.1.100): 
+)
+
+if "%STORM_LAN_IP%"=="" (
+    echo [ОШИБКА] IP-адрес не указан. Операция отменена.
+    pause
+    exit /b 1
+)
+
+echo %STORM_LAN_IP% stormmultimedia.ru >> "%SystemRoot%\System32\drivers\etc\hosts"
+echo [УСПЕХ] Запись добавлена: %STORM_LAN_IP% stormmultimedia.ru
 
 :done
 ipconfig /flushdns >nul 2>&1
 echo [УСПЕХ] Кэш DNS успешно очищен.
-echo Теперь сайт https://stormmultimedia.ru открывается прямо с вашего Synology NAS!
+echo Теперь сайт https://stormmultimedia.ru открывается с вашего сервера!
 echo.
 start "" "https://stormmultimedia.ru"
 pause

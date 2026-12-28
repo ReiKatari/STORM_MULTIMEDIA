@@ -3,8 +3,8 @@
    (ADAPTIVE FORM FACTOR ENGINE: DESKTOP, MOBILE TOUCH, 10-FOOT TV)
    ========================================================================== */
 
-import { toggleTvMode } from './gamepad-tv.js?v=1.8.2';
-import { showToast } from './auth.js?v=1.8.2';
+import { toggleTvMode } from './gamepad-tv.js?v=1.9.0';
+import { showToast } from './auth.js?v=1.9.0';
 
 let currentProfile = 'auto'; // 'auto', 'desktop', 'mobile', 'tv'
 let activeEffectiveProfile = 'desktop';
@@ -112,7 +112,7 @@ export function openFormFactorModal() {
               <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Адаптивный триумвират интерфейсов STORM MULTIMEDIA</div>
             </div>
           </div>
-          <button type="button" class="storm-modal-close" id="form-factor-close-btn" aria-label="Закрыть"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+          <button type="button" class="storm-modal-close" id="form-factor-close-btn" aria-label="Закрыть"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-orange, #fb923c)"/></svg></button>
         </div>
         <div class="storm-modal-body form-factor-fullscreen-body">
           <p style="font-size:14px;color:var(--text-secondary);margin:0 0 6px 0;line-height:1.5;text-align:center;">
@@ -161,7 +161,7 @@ export function openFormFactorModal() {
         const p = card.dataset.profile;
         localStorage.setItem('storm_form_factor_user_explicit', 'true');
         setFormFactorProfile(p, true);
-        modal.classList.remove('is-open');
+        closeFF();
       });
     });
   }
@@ -180,7 +180,7 @@ export function initFormFactorEngine() {
   const saved = localStorage.getItem('storm_form_factor') || 'auto';
   const isExplicitUserChoice = localStorage.getItem('storm_form_factor_user_explicit') === 'true';
 
-  // Если на ПК был сохранен ошибочный профиль 'tv' без явного выбора пользователем через меню — сбрасываем на desktop
+  // Если на ПК был сохранен ошибочный профиль 'tv' без явного выбора пользователем через меню - сбрасываем на desktop
   if (native === 'desktop' && saved === 'tv' && !isExplicitUserChoice) {
     currentProfile = 'desktop';
     activeEffectiveProfile = 'desktop';
@@ -231,7 +231,7 @@ export function initFormFactorEngine() {
   window.addEventListener('keydown', (e) => {
     if (['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
 
-    // Горячая клавиша '/' — быстрый фокус строки поиска
+    // Горячая клавиша '/' - быстрый фокус строки поиска
     if (e.key === '/' && activeEffectiveProfile === 'desktop') {
       e.preventDefault();
       const searchInput = document.getElementById('global-search-input');
@@ -241,7 +241,7 @@ export function initFormFactorEngine() {
       }
     }
 
-    // Горячая клавиша 'F' — полноэкранный режим
+    // Горячая клавиша 'F' - полноэкранный режим
     if ((e.key === 'f' || e.key === 'F' || e.key === 'а' || e.key === 'А') && !e.ctrlKey && !e.altKey && !e.metaKey) {
       if (document.body.classList.contains('cinema-open') || activeEffectiveProfile === 'desktop') {
         e.preventDefault();

@@ -3,7 +3,7 @@
    Генерация QR-кода (с автоопределением LAN IP) и управление ТВ/плеером
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.8.2';
+import { showToast } from './auth.js?v=1.9.0';
 
 let remoteSessionId = localStorage.getItem('storm_remote_session') || ('storm_' + Math.random().toString(36).substring(2, 8));
 localStorage.setItem('storm_remote_session', remoteSessionId);
@@ -60,16 +60,231 @@ export function initRemoteHost() {
   } catch (_) {}
 }
 
+const ICON_PHONE_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" fill="var(--ico-violet, #c084fc)" fill-opacity="0.18"/><line x1="10" y1="18" x2="14" y2="18" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="9" r="2.2" stroke="var(--ico-sky, #38bdf8)" stroke-width="1.8"/></svg>';
+const ICON_STATUS_ONLINE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="var(--ico-emerald, #34d399)" fill-opacity="0.25" stroke="var(--ico-emerald, #34d399)" stroke-width="2"/><circle cx="12" cy="12" r="3.5" fill="var(--ico-lime, #a3e635)"/></svg>';
+const ICON_STATUS_WAIT_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12.5a9.5 9.5 0 0 1 14 0" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linecap="round"/><path d="M8.5 16a5 5 0 0 1 7 0" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="19" r="1.6" fill="var(--ico-amber, #fbbf24)"/></svg>';
+const ICON_COPY_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" fill="var(--ico-sky, #38bdf8)" fill-opacity="0.16"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" stroke="var(--ico-violet, #c084fc)" stroke-width="2" stroke-linecap="round"/></svg>';
+const ICON_LAUNCH_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14 3h7v7" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 14L21 3" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linecap="round"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linecap="round"/></svg>';
+
+function encodeLocalQrMatrix(text) {
+  const bytes = Array.from(new TextEncoder().encode(text));
+  // QR Versions 1..6 (ECC Level L): [version, size, totalDataCodewords, ecPerBlock, alignmentCenters]
+  const versions = [
+    [1, 21, 19, 7, []],
+    [2, 25, 34, 10, [6, 18]],
+    [3, 29, 55, 15, [6, 22]],
+    [4, 33, 80, 20, [6, 26]],
+    [5, 37, 108, 26, [6, 30]],
+    [6, 41, 136, 18, [6, 34]] // V6-L has 2 blocks of (68 data + 18 ec)
+  ];
+  const spec = versions.find(v => bytes.length + 2 <= v[2]);
+  if (!spec) return null;
+
+  const [ver, size, totalData, ecCount, alignCoords] = spec;
+  const gfExp = new Uint8Array(512);
+  const gfLog = new Uint8Array(256);
+  let x = 1;
+  for (let i = 0; i < 255; i++) {
+    gfExp[i] = x;
+    gfLog[x] = i;
+    x <<= 1;
+    if (x & 0x100) x ^= 0x11d;
+  }
+  for (let i = 255; i < 512; i++) gfExp[i] = gfExp[i - 255];
+  const gfMul = (a, b) => (a === 0 || b === 0) ? 0 : gfExp[gfLog[a] + gfLog[b]];
+
+  const rsGenPoly = (deg) => {
+    let poly = [1];
+    for (let i = 0; i < deg; i++) {
+      const next = new Array(poly.length + 1).fill(0);
+      const factor = gfExp[i];
+      for (let j = 0; j < poly.length; j++) {
+        next[j] ^= poly[j];
+        next[j + 1] ^= gfMul(poly[j], factor);
+      }
+      poly = next;
+    }
+    return poly;
+  };
+
+  const rsRemainder = (data, deg) => {
+    const gen = rsGenPoly(deg);
+    const res = new Uint8Array(deg);
+    for (let i = 0; i < data.length; i++) {
+      const factor = data[i] ^ res[0];
+      res.copyWithin(0, 1);
+      res[deg - 1] = 0;
+      for (let j = 0; j < deg; j++) {
+        res[j] ^= gfMul(gen[j + 1], factor);
+      }
+    }
+    return Array.from(res);
+  };
+
+  const bits = [];
+  const pushBits = (val, len) => {
+    for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1);
+  };
+  pushBits(0b0100, 4);
+  pushBits(bytes.length, 8);
+  for (const b of bytes) pushBits(b, 8);
+  const maxBits = totalData * 8;
+  for (let i = 0; i < 4 && bits.length < maxBits; i++) bits.push(0);
+  while (bits.length % 8 !== 0) bits.push(0);
+  const pads = [0xec, 0x11];
+  for (let i = 0; bits.length < maxBits; i++) pushBits(pads[i % 2], 8);
+
+  const dataCw = [];
+  for (let i = 0; i < bits.length; i += 8) {
+    let v = 0;
+    for (let j = 0; j < 8; j++) v = (v << 1) | bits[i + j];
+    dataCw.push(v);
+  }
+
+  let codewords;
+  if (ver === 6) {
+    const b1 = dataCw.slice(0, 68);
+    const b2 = dataCw.slice(68, 136);
+    const ec1 = rsRemainder(b1, ecCount);
+    const ec2 = rsRemainder(b2, ecCount);
+    codewords = [];
+    for (let i = 0; i < 68; i++) { codewords.push(b1[i], b2[i]); }
+    for (let i = 0; i < ecCount; i++) { codewords.push(ec1[i], ec2[i]); }
+  } else {
+    codewords = dataCw.concat(rsRemainder(dataCw, ecCount));
+  }
+
+  const mod = Array.from({ length: size }, () => new Int8Array(size).fill(-1));
+  const reserved = Array.from({ length: size }, () => new Uint8Array(size));
+  const setMod = (r, c, val, isRes = true) => {
+    if (r >= 0 && r < size && c >= 0 && c < size) {
+      mod[r][c] = val;
+      if (isRes) reserved[r][c] = 1;
+    }
+  };
+
+  const placeFinder = (r0, c0) => {
+    for (let dr = -1; dr <= 7; dr++) {
+      for (let dc = -1; dc <= 7; dc++) {
+        const r = r0 + dr, c = c0 + dc;
+        if (r < 0 || r >= size || c < 0 || c >= size) continue;
+        const onBorder = dr === 0 || dr === 6 || dc === 0 || dc === 6;
+        const inCore = dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4;
+        const outside = dr === -1 || dr === 7 || dc === -1 || dc === 7;
+        setMod(r, c, (!outside && (onBorder || inCore)) ? 1 : 0, true);
+      }
+    }
+  };
+  placeFinder(0, 0);
+  placeFinder(0, size - 7);
+  placeFinder(size - 7, 0);
+
+  for (let i = 8; i < size - 8; i++) {
+    setMod(6, i, i % 2 === 0 ? 1 : 0, true);
+    setMod(i, 6, i % 2 === 0 ? 1 : 0, true);
+  }
+  setMod(size - 8, 8, 1, true);
+
+  if (alignCoords.length >= 2) {
+    for (const r0 of alignCoords) {
+      for (const c0 of alignCoords) {
+        if (reserved[r0][c0]) continue;
+        for (let dr = -2; dr <= 2; dr++) {
+          for (let dc = -2; dc <= 2; dc++) {
+            const onEdge = Math.abs(dr) === 2 || Math.abs(dc) === 2;
+            const center = dr === 0 && dc === 0;
+            setMod(r0 + dr, c0 + dc, (onEdge || center) ? 1 : 0, true);
+          }
+        }
+      }
+    }
+  }
+
+  for (let i = 0; i < 9; i++) {
+    if (i !== 6) {
+      reserved[8][i] = 1;
+      reserved[i][8] = 1;
+    }
+  }
+  for (let i = 0; i < 8; i++) {
+    reserved[8][size - 1 - i] = 1;
+    if (i < 7) reserved[size - 1 - i][8] = 1;
+  }
+
+  const allBits = [];
+  for (const cw of codewords) {
+    for (let i = 7; i >= 0; i--) allBits.push((cw >>> i) & 1);
+  }
+  let bitIdx = 0;
+  let dir = -1;
+  for (let col = size - 1; col > 0; col -= 2) {
+    if (col === 6) col--;
+    for (let step = 0; step < size; step++) {
+      const r = dir === -1 ? (size - 1 - step) : step;
+      for (let cOff = 0; cOff < 2; cOff++) {
+        const c = col - cOff;
+        if (!reserved[r][c]) {
+          const bit = bitIdx < allBits.length ? allBits[bitIdx++] : 0;
+          const mask = ((r + c) % 2 === 0) ? 1 : 0;
+          mod[r][c] = bit ^ mask;
+        }
+      }
+    }
+    dir = -dir;
+  }
+
+  // Format string for ECC Level L (01) + Mask 0 (000) -> 0b111011111000100
+  const fmt = 0b111011111000100;
+  for (let i = 0; i < 15; i++) {
+    const bit = (fmt >>> (14 - i)) & 1;
+    if (i < 6) mod[i][8] = bit;
+    else if (i < 8) mod[i + 1][8] = bit;
+    else mod[size - 15 + i][8] = bit;
+
+    if (i < 8) mod[8][size - 1 - i] = bit;
+    else if (i < 9) mod[8][15 - i] = bit;
+    else mod[8][14 - i] = bit;
+  }
+  return mod;
+}
+
+function renderLocalQrCanvas(canvas, url) {
+  if (!canvas) return false;
+  const mod = encodeLocalQrMatrix(url);
+  if (!mod) return false;
+  const size = mod.length;
+  const quiet = 2;
+  const total = size + quiet * 2;
+  const pxSize = 200;
+  const cell = Math.floor(pxSize / total);
+  const offset = Math.floor((pxSize - cell * total) / 2);
+  canvas.width = pxSize;
+  canvas.height = pxSize;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return false;
+  ctx.fillStyle = '#0e1117';
+  ctx.fillRect(0, 0, pxSize, pxSize);
+  ctx.fillStyle = '#00d2ff';
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (mod[r][c] === 1) {
+        ctx.fillRect(offset + (c + quiet) * cell, offset + (r + quiet) * cell, cell, cell);
+      }
+    }
+  }
+  return true;
+}
+
 function updateRemoteModalStatus(connected) {
   const statusEl = document.getElementById('remote-host-status-badge');
   if (!statusEl) return;
   if (connected) {
-    statusEl.innerHTML = '🟢 Смартфон подключен и готов к управлению';
+    statusEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;">${ICON_STATUS_ONLINE_SVG}<span>Смартфон подключен и готов к управлению</span></span>`;
     statusEl.style.background = 'rgba(0, 255, 102, 0.14)';
-    statusEl.style.color = '#00ff66';
-    statusEl.style.borderColor = 'rgba(0, 255, 102, 0.35)';
+    statusEl.style.color = 'var(--ico-emerald, #34d399)';
+    statusEl.style.borderColor = 'rgba(52, 211, 153, 0.35)';
   } else {
-    statusEl.innerHTML = '📡 Ожидание сканирования QR-кода...';
+    statusEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;">${ICON_STATUS_WAIT_SVG}<span>Ожидание сканирования QR-кода...</span></span>`;
     statusEl.style.background = 'rgba(0, 210, 255, 0.12)';
     statusEl.style.color = 'var(--accent-primary, #00d2ff)';
     statusEl.style.borderColor = 'rgba(0, 210, 255, 0.3)';
@@ -109,40 +324,62 @@ export async function openRemoteQrModal() {
     <div class="storm-modal" style="max-width: 460px; text-align: center;">
       <div class="storm-modal-header" style="justify-content: space-between;">
         <div style="display: flex; align-items: center; gap: 8px;">
-          <span style="font-size: 20px;">📱</span>
+          ${ICON_PHONE_SVG}
           <h3 style="margin: 0; font-size: 16px;">Мобильный пульт (STORM Remote 2.0)</h3>
         </div>
-        <button type="button" class="storm-modal-close" id="remote-modal-close-btn" aria-label="Закрыть"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+        <button type="button" class="storm-modal-close" id="remote-modal-close-btn" aria-label="Закрыть"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-orange, #fb923c)"/></svg></button>
       </div>
       <div class="storm-modal-body" style="display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 20px;">
         <div id="remote-host-status-badge" style="font-size: 12px; font-weight: 700; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(0, 210, 255, 0.3); background: rgba(0, 210, 255, 0.12); color: var(--accent-primary, #00d2ff);">
-          ${isRemotePhoneConnected ? '🟢 Смартфон подключен и готов к управлению' : '📡 Ожидание сканирования QR-кода...'}
+          ${isRemotePhoneConnected ? `${ICON_STATUS_ONLINE_SVG} Смартфон подключен и готов к управлению` : `${ICON_STATUS_WAIT_SVG} Ожидание сканирования QR-кода...`}
         </div>
         <p style="font-size: 13px; color: var(--text-secondary); margin: 0; line-height: 1.45;">
           Отсканируйте QR-код камерой смартфона для управления ТВ-интерфейсом, переключением серий, громкостью и голосовым поиском:
         </p>
         <div style="padding: 14px; background: #0e1117; border-radius: 18px; border: 2px solid rgba(0, 210, 255, 0.45); box-shadow: 0 0 28px rgba(0, 210, 255, 0.22);">
-          <img src="${qrApiUrl}" alt="QR-код пульта" style="width: 200px; height: 200px; border-radius: 8px; display: block;" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-          <div style="display: none; width: 200px; height: 200px; align-items: center; justify-content: center; flex-direction: column; gap: 8px; color: #00d2ff; font-size: 12px; padding: 10px;">
-            <span style="font-size: 36px;">📱</span>
-            <span>Откройте ссылку на телефоне:</span>
-            <b style="word-break: break-all; color: #fff;">${remoteUrl}</b>
+          <img id="remote-qr-img" src="${qrApiUrl}" alt="QR-код пульта" style="width: 200px; height: 200px; border-radius: 8px; display: block;">
+          <div id="remote-qr-fallback" style="display: none; width: 200px; min-height: 200px; align-items: center; justify-content: center; flex-direction: column; gap: 8px; color: #00d2ff; font-size: 12px;">
+            <canvas id="remote-qr-fallback-canvas" width="200" height="200" style="width: 200px; height: 200px; border-radius: 8px; display: none;" aria-label="Локальный QR-код пульта"></canvas>
+            <div id="remote-qr-fallback-text" style="display: none; flex-direction: column; align-items: center; gap: 8px; padding: 10px;">
+              ${ICON_PHONE_SVG}
+              <span>Откройте ссылку на телефоне:</span>
+              <b style="word-break: break-all; color: #fff;">${remoteUrl}</b>
+            </div>
           </div>
         </div>
         <div style="font-size: 11.5px; color: var(--text-muted); word-break: break-all; max-width: 380px; background: rgba(255,255,255,0.04); padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border-subtle);">
           Адрес пульта: <b style="color: var(--text-primary);">${remoteUrl}</b>
         </div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;">
-          <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="copy-remote-link-btn">
-            📋 Скопировать ссылку
+          <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="copy-remote-link-btn" style="display:inline-flex;align-items:center;gap:6px;">
+            ${ICON_COPY_SVG}
+            <span>Скопировать ссылку</span>
           </button>
-          <a href="${remoteUrl}" target="_blank" rel="noopener" class="storm-btn storm-btn-primary storm-btn-sm" style="text-decoration: none;">
-            🚀 Открыть веб-пульт
+          <a href="${remoteUrl}" target="_blank" rel="noopener" class="storm-btn storm-btn-primary storm-btn-sm" style="text-decoration: none;display:inline-flex;align-items:center;gap:6px;">
+            ${ICON_LAUNCH_SVG}
+            <span>Открыть веб-пульт</span>
           </a>
         </div>
       </div>
     </div>
   `;
+
+  const qrImg = modal.querySelector('#remote-qr-img');
+  const qrFallback = modal.querySelector('#remote-qr-fallback');
+  const qrCanvas = modal.querySelector('#remote-qr-fallback-canvas');
+  const qrFallbackText = modal.querySelector('#remote-qr-fallback-text');
+  if (qrImg && qrFallback) {
+    qrImg.onerror = () => {
+      qrImg.style.display = 'none';
+      qrFallback.style.display = 'flex';
+      const drawn = renderLocalQrCanvas(qrCanvas, remoteUrl);
+      if (drawn && qrCanvas) {
+        qrCanvas.style.display = 'block';
+      } else if (qrFallbackText) {
+        qrFallbackText.style.display = 'flex';
+      }
+    };
+  }
 
   updateRemoteModalStatus(isRemotePhoneConnected);
 
@@ -241,12 +478,12 @@ export function handleIncomingRemoteAction(data) {
       }
       break;
     case 'next_ep':
-      import('./player.js?v=1.8.2').then(m => {
+      import('./player.js?v=1.9.0').then(m => {
         if (m.playInPlayerNextEpisode) m.playInPlayerNextEpisode();
       }).catch(() => {});
       break;
     case 'prev_ep':
-      import('./player.js?v=1.8.2').then(m => {
+      import('./player.js?v=1.9.0').then(m => {
         if (m.playInPlayerPrevEpisode) m.playInPlayerPrevEpisode();
       }).catch(() => {});
       break;
@@ -260,7 +497,7 @@ export function handleIncomingRemoteAction(data) {
       break;
     }
     case 'toggle_tv_mode':
-      import('./gamepad-tv.js?v=1.8.2').then(m => {
+      import('./gamepad-tv.js?v=1.9.0').then(m => {
         if (m.toggleTvMode) m.toggleTvMode();
       }).catch(() => {});
       break;

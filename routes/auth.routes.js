@@ -305,7 +305,7 @@ export function createAuthRouter({ requireAuth }) {
       const { user, telegramChatId, code } = createTelegramPasswordResetOtp(login);
       const delivered = await dispatchTelegramNotification(
         telegramChatId,
-        `🔑 <b>STORM MULTIMEDIA — Восстановление пароля</b>\n\nАккаунт: <b>${user.username}</b>\nОдноразовый код сброса пароля: <code>${code}</code>\n\n⏳ Код действителен в течение 10 минут.`
+        `🔑 <b>STORM MULTIMEDIA - Восстановление пароля</b>\n\nАккаунт: <b>${user.username}</b>\nОдноразовый код сброса пароля: <code>${code}</code>\n\n⏳ Код действителен в течение 10 минут.`
       );
       if (!delivered) {
         return res.status(400).json({

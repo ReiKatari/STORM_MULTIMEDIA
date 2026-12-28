@@ -1,11 +1,11 @@
-import { trackClientAction } from './achievements.js?v=1.8.2';
+import { trackClientAction } from './achievements.js?v=1.9.0';
 /* ==========================================================================
    STORM MULTIMEDIA - МОДУЛЬ ЗАКЛАДОК, СТАТУСОВ И ПОЛЬЗОВАТЕЛЬСКИХ СПИСКОВ
    ========================================================================== */
 
-import { getToken, showToast } from './auth.js?v=1.8.2';
-import { t } from './i18n.js?v=1.8.2';
-import { normalizeStatus } from './status-icons.js?v=1.8.2';
+import { getToken, showToast } from './auth.js?v=1.9.0';
+import { t } from './i18n.js?v=1.9.0';
+import { normalizeStatus } from './status-icons.js?v=1.9.0';
 
 let memoryBookmarksCache = [];
 const bookmarksByIdMap = new Map();
@@ -447,7 +447,7 @@ export function autoTransitionSeriesToWatching(item, nextSeason = 1, nextEpisode
       progress_percent: 0,
       status: 'watching',
       user_status: 'watching',
-      next_up: `С${nextSeason} • Э${nextEpisode}`,
+      next_up: `С${nextSeason} - Э${nextEpisode}`,
       has_new_episodes: true,
       updated_at: Date.now()
     };
@@ -514,7 +514,7 @@ export function resolveMediaUserStatus(item) {
   const canonTitle = normalizeCanonicalTitleMatch(rawTitle);
   const canonOrig = normalizeCanonicalTitleMatch(origTitle);
 
-  // 1. ????????? ?????????: O(1) ????? ? ???-???????? ?????????? ???? ????????
+  // 1. Быстрый поиск: O(1) доступ в хеш-индексах предзагруженной базы закладок
   if (bookmarksByIdMap.size > 0 || bookmarksByCanonMap.size > 0 || bookmarksByNormTitleMap.size > 0) {
     let match = null;
     if (id && bookmarksByIdMap.has(id)) {
@@ -557,7 +557,7 @@ export function resolveMediaUserStatus(item) {
   }
 
   // Модель Emby и Plex:
-  // Если статус сериала был «Просмотрено» (completed), но у релиза обнаружен новый сезон или новая серия —
+  // Если статус сериала был «Просмотрено» (completed), но у релиза обнаружен новый сезон или новая серия -
   // статус АВТОМАТИЧЕСКИ переключается на «Смотрю» (watching)
   if (resolved === 'completed') {
     const newEpInfo = checkSeriesHasNewEpisodes(item);
@@ -965,7 +965,7 @@ export function markAllSeriesSeasonsAndEpisodes(media, newStatus = 'completed') 
 
   applyForSeasons(seasons);
 
-  // Если сериал помечен с карточки каталога без загруженного списка сезонов — уточняем точные сезоны/серии на сервере
+  // Если сериал помечен с карточки каталога без загруженного списка сезонов - уточняем точные сезоны/серии на сервере
   if (!hasExactSeasons && newStatus === 'completed' && rawTitle) {
     fetch(`/api/media/item?title=${encodeURIComponent(rawTitle)}&source=tmdb&media_type=series`, {
       headers: buildAuthHeaders(false),
@@ -1016,7 +1016,7 @@ export async function saveBookmarkStatus(mediaData, status) {
     }
   } catch {}
 
-  // Если статус завершён/брошен/не буду — немедленно удаляем из Продолжить просмотр
+  // Если статус завершён/брошен/не буду - немедленно удаляем из Продолжить просмотр
   if (normStatus === 'completed' || normStatus === 'dropped' || normStatus === 'wont_watch') {
     removeFromLocalContinueWatching(mediaId, mediaData.title);
   }
@@ -1328,7 +1328,7 @@ export function detectClientYear(item) {
   const t = rawTitle
     .toLowerCase()
     .replace(/[«»"'`]/g, '')
-    .replace(/[:—–-]/g, ' ')
+    .replace(/[:\u2014\u2013-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -1550,7 +1550,7 @@ export function getLocalContinueWatching() {
         seenTitleKeys.add(tKey);
       }
       const t = String(item.title || '').trim().toLowerCase();
-      if (t.includes('fanfilm4k') || t.includes('фан4к –') || t.includes('4к uhd бесплатно')) return false;
+      if (t.includes('fanfilm4k') || t.includes('фан4к -') || t.includes('4к uhd бесплатно')) return false;
 
       // 1. Исключаем не запускавшиеся пользователем видео с фиктивным прогрессом и нежелательные фантомы
       if (t.includes('старик из деревни') || t.includes('святым мечом') || t.includes('katainaka') ||
@@ -1591,7 +1591,7 @@ export function getLocalContinueWatching() {
       const ep = parseInt(item.episode, 10) || 1;
       const isMovie = cleanType === 'movie' || cleanType === 'cartoon' || cleanType === 'anime-movie';
       const isSeries = !isMovie && (cleanType === 'series' || cleanType === 'anime-series' || cleanType === 'cartoon-series' || cleanType === 'tv' || s > 1 || ep > 1);
-      const nextUpText = isSeries ? `С${s} • Э${ep}` : '';
+      const nextUpText = isSeries ? `С${s} - Э${ep}` : '';
       return {
         ...item,
         media_type: cleanType,
@@ -1616,7 +1616,7 @@ export function saveLocalWatchProgress(data) {
   if (!data || !data.media_id) return;
   const cleanTitle = String(data.title || '').trim();
   const tNorm = cleanTitle.toLowerCase();
-  if (!cleanTitle || cleanTitle.includes('FANFILM4K') || cleanTitle.includes('ФАН4К –') || cleanTitle.includes('4К UHD бесплатно')) return;
+  if (!cleanTitle || cleanTitle.includes('FANFILM4K') || cleanTitle.includes('ФАН4К -') || cleanTitle.includes('4К UHD бесплатно')) return;
   if (tNorm.includes('старик из деревни') || tNorm.includes('святым мечом') || tNorm.includes('katainaka')) return;
 
   let pct = typeof data.progress_percent === 'number' ? data.progress_percent : 0;
@@ -1691,7 +1691,7 @@ export function saveLocalWatchProgress(data) {
         return;
       }
     } else {
-      // Фильм полностью просмотрен — переносим в completed и очищаем из Continue Watching
+      // Фильм полностью просмотрен - переносим в completed и очищаем из Continue Watching
       try {
         localStorage.setItem(`storm_status_${data.media_id}`, 'completed');
         localStorage.setItem(`storm_status_title_${cleanTitle.toLowerCase()}`, 'completed');
@@ -1711,7 +1711,7 @@ export function saveLocalWatchProgress(data) {
     setDismissedFromContinueWatching(data.media_id, cleanTitle, false);
     const list = getLocalContinueWatching();
     const now = Date.now();
-    const nextUpText = isSeries ? `С${s} • Э${ep}` : '';
+    const nextUpText = isSeries ? `С${s} - Э${ep}` : '';
 
     const newEntry = {
       media_id: String(data.media_id),
@@ -1872,7 +1872,7 @@ export async function fetchContinueWatching() {
     const isMovie = cleanType === 'movie' || cleanType === 'cartoon' || cleanType === 'anime-movie';
     const isSeries = !isMovie && (item.is_series || cleanType === 'series' || cleanType === 'anime-series' || cleanType === 'cartoon-series' || cleanType === 'tv' || s > 1 || ep > 1);
     const isNext = !isMovie && (item.is_next_episode || item.time_seconds === 0 || item.progress_percent === 0);
-    const nextUpText = isMovie ? '' : (item.next_up_badge || (isNext ? `След.: С${s} • Э${ep}` : `С${s} • Э${ep}`));
+    const nextUpText = isMovie ? '' : (item.next_up_badge || (isNext ? `След.: С${s} - Э${ep}` : `С${s} - Э${ep}`));
     return {
       ...item,
       id: item.media_id || item.id,
@@ -2030,26 +2030,4 @@ export async function deleteCustomListApi(listId) {
     }
   } catch (err) {}
   return false;
-  // 1. ????????? ?????????: O(1) ????? ? ???-???????? ?????????? ???? ????????
-  if (bookmarksByIdMap.size > 0 || bookmarksByCanonMap.size > 0 || bookmarksByNormTitleMap.size > 0) {
-    let match = null;
-    if (id && bookmarksByIdMap.has(id)) {
-      match = bookmarksByIdMap.get(id);
-    } else if (strippedId && bookmarksByStrippedIdMap.has(strippedId)) {
-      match = bookmarksByStrippedIdMap.get(strippedId);
-    } else if (canonTitle && bookmarksByCanonMap.has(canonTitle)) {
-      match = bookmarksByCanonMap.get(canonTitle);
-    } else if (canonOrig && bookmarksByCanonMap.has(canonOrig)) {
-      match = bookmarksByCanonMap.get(canonOrig);
-    } else if (normTitle && bookmarksByNormTitleMap.has(normTitle)) {
-      match = bookmarksByNormTitleMap.get(normTitle);
-    }
-    if (match?.status && match.status !== 'none') {
-      const serverSt = normalizeStatus(match.status || match.user_status || '');
-      if (serverSt && serverSt !== 'none') {
-        return serverSt;
-      }
-    }
-  }
-
 }

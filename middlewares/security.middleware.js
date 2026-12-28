@@ -1,5 +1,5 @@
 /**
- * STORM MULTIMEDIA 1.2.0 — Криптографическая защита, Helmet CSP, XSS-фильтр и валидатор схем (Пункты 3.1, 3.3, 3.5)
+ * STORM MULTIMEDIA 1.2.0 - Криптографическая защита, Helmet CSP, XSS-фильтр и валидатор схем (Пункты 3.1, 3.3, 3.5)
  */
 
 export function helmetSecurityHeadersMiddleware(req, res, next) {
@@ -10,12 +10,15 @@ export function helmetSecurityHeadersMiddleware(req, res, next) {
   res.setHeader(
     'Content-Security-Policy',
     "default-src 'self' https: http: data: blob: ws: wss:; " +
-    "script-src 'self' 'unsafe-inline' 'unsafe-eval' https: http: blob:; " +
+    "script-src 'self' 'unsafe-inline' https: blob:; " +
     "style-src 'self' 'unsafe-inline' https: http:; " +
     "img-src 'self' https: http: data: blob:; " +
     "media-src 'self' https: http: data: blob:; " +
     "frame-src 'self' https: http:; " +
-    "connect-src 'self' https: http: ws: wss:;"
+    "connect-src 'self' https: http: ws: wss:; " +
+    "object-src 'none'; " +
+    "base-uri 'self'; " +
+    "form-action 'self';"
   );
   next();
 }

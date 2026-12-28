@@ -41,10 +41,7 @@ export async function fetchHtml(url, options = {}) {
   };
 
   const tryUrls = [];
-  let cleanUrl = url;
-  if (cleanUrl.includes('v16.fanfilm4k.media')) {
-    cleanUrl = cleanUrl.replace('v16.fanfilm4k.media', 'v17.fanfilm4k.media');
-  }
+  let cleanUrl = String(url || '').replace(/v1[4-6]\.fanfilm4k\.media/gi, 'v17.fanfilm4k.media');
   tryUrls.push(cleanUrl);
 
   const mirrors = ['v17', 'v18'];
@@ -262,15 +259,15 @@ export const KNOWN_RELEASE_YEARS = {
   'изгой один': '2016',
   'rogue one: a star wars story': '2016',
   'rogue one': '2016',
-  'звёздные войны: эпизод 1 — скрытая угроза': '1999',
-  'звёздные войны: эпизод 2 — атака клонов': '2002',
-  'звёздные войны: эпизод 3 — месть ситхов': '2005',
-  'звёздные войны: эпизод 4 — новая надежда': '1977',
-  'звёздные войны: эпизод 5 — империя наносит ответный удар': '1980',
-  'звёздные войны: эпизод 6 — возвращение джедая': '1983',
-  'звёздные войны: эпизод 7 — пробуждение силы': '2015',
-  'звёздные войны: эпизод 8 — последние джедаи': '2017',
-  'звёздные войны: эпизод 9 — скайуокер. восход': '2019',
+  'звёздные войны: эпизод 1 - скрытая угроза': '1999',
+  'звёздные войны: эпизод 2 - атака клонов': '2002',
+  'звёздные войны: эпизод 3 - месть ситхов': '2005',
+  'звёздные войны: эпизод 4 - новая надежда': '1977',
+  'звёздные войны: эпизод 5 - империя наносит ответный удар': '1980',
+  'звёздные войны: эпизод 6 - возвращение джедая': '1983',
+  'звёздные войны: эпизод 7 - пробуждение силы': '2015',
+  'звёздные войны: эпизод 8 - последние джедаи': '2017',
+  'звёздные войны: эпизод 9 - скайуокер. восход': '2019',
   'хан соло: звёздные войны. истории': '2018',
   'звёздные войны: скрытая угроза': '1999',
   'звёздные войны: новая надежда': '1977',
@@ -826,10 +823,7 @@ export async function getFanFilmDetails(idOrUrl) {
     return null;
   }
   const cleanId = extractFanfilmId(idOrUrl);
-  let url = String(idOrUrl).trim();
-  if (url.includes('v16.fanfilm4k.media')) {
-    url = url.replace('v16.fanfilm4k.media', 'v17.fanfilm4k.media');
-  }
+  let url = String(idOrUrl).trim().replace(/v1[4-6]\.fanfilm4k\.media/gi, 'v17.fanfilm4k.media');
   if (!url.startsWith('http')) {
     const knownIdSlugMap = {
       '19137': `${BASE_URL}/19137-videnija-2015.html`,
@@ -843,7 +837,7 @@ export async function getFanFilmDetails(idOrUrl) {
     const lookupKey = cleanId || String(idOrUrl);
     const cachedLink = knownIdSlugMap[lookupKey] || getCache('fanfilm4k', `item_link_${lookupKey}`);
     if (cachedLink) {
-      url = cachedLink.replace('v16.fanfilm4k.media', 'v17.fanfilm4k.media');
+      url = cachedLink.replace(/v1[4-6]\.fanfilm4k\.media/gi, 'v17.fanfilm4k.media');
     } else if (lookupKey.includes('-')) {
       url = `${BASE_URL}/${lookupKey.replace(/\.html$/i, '')}.html`;
     } else {
@@ -860,7 +854,7 @@ export async function getFanFilmDetails(idOrUrl) {
     const $ = cheerio.load(html);
 
     const title = $('h1').first().text().trim() || $('title').text().replace(/смотреть онлайн.*/i, '').trim();
-    if (!$('h1').length || !title || title.includes('FANFILM4K') || title.includes('ФАН4К –')) {
+    if (!$('h1').length || !title || title.includes('FANFILM4K') || title.includes('ФАН4К -')) {
       return null;
     }
     let poster = $('.pmovie__poster img, .poster img').first().attr('src') || $('meta[property="og:image"]').attr('content') || '';
@@ -1137,7 +1131,7 @@ export async function getFanFilmDetails(idOrUrl) {
     console.warn(`[FanFilm4K] Быстрый fallback для ${idOrUrl}:`, err.message);
     const cleanId = extractFanfilmId(idOrUrl);
     const cleanTargetUrl = String(idOrUrl).startsWith('http')
-      ? String(idOrUrl).replace('v16.fanfilm4k.media', 'v17.fanfilm4k.media')
+      ? String(idOrUrl).replace(/v1[4-6]\.fanfilm4k\.media/gi, 'v17.fanfilm4k.media')
       : (cleanId ? `https://v17.fanfilm4k.media/${cleanId}-.html` : `https://v17.fanfilm4k.media/`);
 
     const fallbackPlayers = [{

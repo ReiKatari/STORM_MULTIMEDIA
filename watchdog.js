@@ -60,6 +60,7 @@ let isShuttingDown = false;
 let restartHistory = [];
 let consecutiveHealthFailures = 0;
 let healthCheckTimer = null;
+let restartTimer = null;
 let serverWasEverHealthy = false;
 
 function log(msg) {
@@ -130,7 +131,13 @@ function startServer() {
     log(`⚠️ Обнаружено частое падение процесса (> ${MAX_RAPID_RESTARTS} раз за ${RAPID_RESTART_WINDOW_MS / 1000}с). Охлаждение ${cooldownMs / 1000}с перед перезапуском...`);
   }
 
-  setTimeout(() => {
+  if (restartTimer) {
+    clearTimeout(restartTimer);
+    restartTimer = null;
+  }
+
+  restartTimer = setTimeout(() => {
+    restartTimer = null;
     if (isShuttingDown) return;
 
     log(`🚀 Запуск процесса сервера: ${SERVER_SCRIPT}...`);
@@ -172,6 +179,7 @@ function startServer() {
 
 // Запуск таймера healthcheck
 healthCheckTimer = setInterval(checkHealth, HEALTHCHECK_INTERVAL_MS);
+healthCheckTimer.unref();
 
 // Обработка сигналов завершения супервизора
 function handleShutdown(signal) {
@@ -179,17 +187,25 @@ function handleShutdown(signal) {
   isShuttingDown = true;
   log(`Получен сигнал ${signal}. Завершение работы супервизора и остановка сервера...`);
 
-  if (healthCheckTimer) clearInterval(healthCheckTimer);
+  if (healthCheckTimer) {
+    clearInterval(healthCheckTimer);
+    healthCheckTimer = null;
+  }
+  if (restartTimer) {
+    clearTimeout(restartTimer);
+    restartTimer = null;
+  }
 
   if (currentChild) {
+    const forwardSignal = (signal === 'SIGINT' || signal === 'SIGTERM') ? signal : 'SIGTERM';
     try {
-      currentChild.kill('SIGTERM');
+      currentChild.kill(forwardSignal);
       setTimeout(() => {
         if (currentChild) {
           try { currentChild.kill('SIGKILL'); } catch (_) {}
         }
         removePidFile(); process.exit(0);
-      }, 3000);
+      }, 3000).unref();
     } catch (_) {
       removePidFile(); process.exit(0);
     }

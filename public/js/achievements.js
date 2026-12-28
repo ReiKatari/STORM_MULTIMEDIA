@@ -3,7 +3,7 @@
    Гибридный движок: 100% поддержка Гостевого (локального) и Облачного режимов
    ========================================================================== */
 
-import { getUser } from './auth.js?v=1.8.2';
+import { getUser } from './auth.js?v=1.9.0';
 
 export const ACHIEVEMENTS_CATALOG = [
   // 1. Киномарафон (Фильмы и сериалы)
@@ -250,7 +250,7 @@ export function updateProfileAchievementBadge(list = cachedAchievements) {
   }
 }
 
-// Звуковой сигнал разблокировки достижения (Web Audio API — мягкий кибер-аккорд)
+// Звуковой сигнал разблокировки достижения (Web Audio API - мягкий кибер-аккорд)
 function playAchievementSound() {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -783,7 +783,7 @@ export async function autoSyncAchievementsFromState() {
     const mergedThemes = Array.from(new Set([
       ...(Array.isArray(themeHistA) ? themeHistA : []),
       ...(Array.isArray(themeHistB) ? themeHistB : []),
-      localStorage.getItem('storm_theme') || 'STORM MIDNIGHT'
+      localStorage.getItem('storm_theme') || 'midnight'
     ])).filter(Boolean);
 
     const langHistA = JSON.parse(localStorage.getItem('storm_lang_history') || '[]');
@@ -962,11 +962,11 @@ export async function openAchievementsModal(initialCategory = 'all') {
       <div class="storm-modal storm-achievements-dialog">
         <div class="storm-modal-header">
           <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 auto;">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" stroke="var(--ico-cyan, #22d3ee)"/></svg>
             <h3 class="storm-modal-title" style="margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Достижения и звания</h3>
           </div>
           <button type="button" class="storm-modal-close" id="storm-achievements-close-btn" aria-label="Закрыть" title="Закрыть">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-orange, #fb923c)"/></svg>
           </button>
         </div>
         <div class="storm-modal-body storm-achievements-modal-body" id="storm-achievements-modal-body">

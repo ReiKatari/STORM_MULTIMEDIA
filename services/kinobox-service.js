@@ -43,7 +43,7 @@ export function getAvailablePlayers({ kp_id, imdb_id, lift_id, title, original_t
   let rawTitle = (title || '').trim();
   rawTitle = rawTitle.replace(/\s*[\(\[]?\s*4[KkКк]\s*(?:Ultra\s*HD|UHD)?\s*[\)\]]?/gi, '');
   rawTitle = rawTitle.replace(/\s*\(\d{4}\)\s*$/i, '').trim();
-  const cleanTitle = rawTitle.replace(/[-–—/]\s*$/, '').trim();
+  const cleanTitle = rawTitle.replace(/[-\u2013\u2014/]\s*$/, '').trim();
   const safeTitle = encodeURIComponent(cleanTitle || rawTitle);
   const safeOrigTitle = original_title ? encodeURIComponent(String(original_title).trim()) : '';
   const releaseYear = year ? String(year).trim() : '';
@@ -66,7 +66,7 @@ export function getAvailablePlayers({ kp_id, imdb_id, lift_id, title, original_t
   const seriesFlagParam = isSeries ? '&is_series=1' : '';
 
   // 1. FanFilm 4K Ultra HD
-  let resolvedFanfilmUrl = fanfilm_4k_url ? String(fanfilm_4k_url).replace('v16.fanfilm4k.media', 'v17.fanfilm4k.media') : '';
+  let resolvedFanfilmUrl = fanfilm_4k_url ? String(fanfilm_4k_url).replace(/v1[4-6]\.fanfilm4k\.media/gi, 'v17.fanfilm4k.media') : '';
   if (!resolvedFanfilmUrl && !isUpcoming) {
     const rawId = String(kp_id || '').trim();
     if (source === 'fanfilm4k' && /^\d+$/.test(rawId)) {
@@ -207,7 +207,7 @@ export function getAvailablePlayers({ kp_id, imdb_id, lift_id, title, original_t
         badge: 'ALLOHA',
         status: 'working',
         status_label: '🟢 Онлайн',
-        audio_info: 'Премьерные релизы 2025–2026 и студийный звук',
+        audio_info: 'Премьерные релизы 2025-2026 и студийный звук',
         speed: '⚡ Премиум поток',
         url: `/api/player/kinobox-embed?balancer=alloha${commonBalancerParams}`
       });

@@ -1,43 +1,110 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" dir="ltr" data-theme="midnight">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
   <title>STORM MOBILE REMOTE 2.0 - Пульт управления</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="styles/main.css">
+  <link rel="stylesheet" href="styles/storm-hyper-velvet.css?v=1.9.0">
+  <link rel="stylesheet" href="styles/storm-theme.css?v=1.9.0">
+  <link rel="stylesheet" href="styles/storm-hyperion-2026.css?v=1.9.0">
+  <link rel="stylesheet" href="styles/main.css?v=1.9.0">
+  <script>
+    (function () {
+      try {
+        var hypLightMap = {
+          t01: 'day', t02: 'night', t03: 'midnight', t04: 'day', t05: 'day',
+          t06: 'midnight', t07: 'storm', t08: 'dark', t09: 'elemental',
+          t10: 'fantasy', t11: 'cyberpunk', t12: 'warhammer', t13: 'day'
+        };
+        var hypTheme = localStorage.getItem('storm_hyp_theme') || '';
+        var storedTheme = localStorage.getItem('storm_theme') || '';
+        var theme = storedTheme || (hypTheme && hypLightMap[hypTheme]) || 'midnight';
+        var accent = localStorage.getItem('storm_accent') || '';
+        var lang = localStorage.getItem('storm_lang') || 'ru';
+        var root = document.documentElement;
+        root.setAttribute('data-theme', theme);
+        if (hypTheme) root.setAttribute('data-hyp-theme', hypTheme);
+        if (accent) root.setAttribute('data-accent', accent);
+        root.lang = lang;
+        root.dir = (lang === 'ar' || lang === 'ur') ? 'rtl' : 'ltr';
+        window.__STORM_REMOTE_THEME__ = theme;
+      } catch (_) {}
+    })();
+  </script>
   <style>
-    body {
-      background: #0a0b10;
-      color: #fff;
+    body.remote-page {
+      background: var(--bg, #0d0b18);
+      color: var(--text, #f8fafc);
       margin: 0;
-      padding: 16px;
+      padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
       display: flex;
       flex-direction: column;
-      height: 100vh;
+      min-height: 100dvh;
+      overflow-y: auto;
       box-sizing: border-box;
       touch-action: manipulation;
       user-select: none;
-      font-family: system-ui, -apple-system, sans-serif;
+      font-family: var(--font-family, system-ui, -apple-system, sans-serif);
     }
     .remote-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 10px;
       padding-bottom: 12px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      border-bottom: 1px solid var(--f-outer, rgba(180, 166, 245, 0.16));
     }
     .remote-title {
       font-size: 16px;
       font-weight: 800;
-      color: var(--accent, #00d2ff);
-      display: flex;
+      color: var(--accent, #8b5cf6);
+      display: inline-flex;
       align-items: center;
       gap: 8px;
     }
+    .remote-status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--f-top, rgba(218, 206, 255, 0.30));
+      background: var(--surface, rgba(24, 19, 44, 0.90));
+      color: var(--muted, #c2b8e2);
+      transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+    }
+    .remote-status-badge .remote-status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted, #c2b8e2);
+      flex-shrink: 0;
+    }
+    .remote-status-badge.is-online {
+      background: rgba(52, 211, 153, 0.14);
+      border-color: var(--ico-emerald, #34d399);
+      color: var(--ico-emerald, #34d399);
+    }
+    .remote-status-badge.is-online .remote-status-dot {
+      background: var(--ico-emerald, #34d399);
+      box-shadow: 0 0 8px var(--ico-emerald, #34d399);
+    }
+    .remote-status-badge.is-offline {
+      background: rgba(251, 113, 133, 0.14);
+      border-color: var(--ico-rose, #fb7185);
+      color: var(--ico-rose, #fb7185);
+    }
+    .remote-status-badge.is-offline .remote-status-dot {
+      background: var(--ico-rose, #fb7185);
+      box-shadow: 0 0 8px var(--ico-rose, #fb7185);
+    }
     .remote-mode-switch {
       display: flex;
-      background: rgba(255, 255, 255, 0.05);
+      background: var(--surface, rgba(24, 19, 44, 0.90));
+      border: 1px solid var(--f-top, rgba(218, 206, 255, 0.22));
       border-radius: 10px;
       padding: 3px;
       gap: 4px;
@@ -45,63 +112,85 @@
     }
     .remote-mode-btn {
       flex: 1;
-      padding: 8px;
+      padding: 8px 10px;
       border-radius: 8px;
       border: none;
       background: transparent;
-      color: #94a3b8;
+      color: var(--muted, #c2b8e2);
       font-size: 12px;
       font-weight: 700;
       cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
       transition: all 0.2s ease;
     }
     .remote-mode-btn.active {
-      background: var(--accent, #00d2ff);
-      color: #000;
+      background: linear-gradient(135deg, var(--s-btn-top, var(--accent)), var(--s-btn-bot, var(--accent)));
+      color: var(--accent-fg, #ffffff);
+      box-shadow: 0 2px 10px rgba(var(--accent-rgb, 139, 92, 246), 0.35);
     }
-
     .remote-dpad-container {
       flex: 1;
       display: flex;
       align-items: center;
       justify-content: center;
       margin: 14px 0;
+      min-height: 224px;
     }
     .remote-dpad {
       position: relative;
       width: 220px;
       height: 220px;
-      background: rgba(255, 255, 255, 0.04);
-      border: 2px solid rgba(0, 210, 255, 0.3);
+      background: var(--surface, rgba(24, 19, 44, 0.90));
+      border: 2px solid rgba(var(--accent-rgb, 139, 92, 246), 0.45);
       border-radius: 50%;
-      box-shadow: 0 0 30px rgba(0, 210, 255, 0.15);
+      box-shadow: 0 0 28px rgba(var(--accent-rgb, 139, 92, 246), 0.18);
     }
     .dpad-btn {
       position: absolute;
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      color: #fff;
-      font-size: 20px;
+      background: var(--surface-2, rgba(38, 30, 70, 0.76));
+      border: 1px solid var(--f-top, rgba(218, 206, 255, 0.30));
+      color: var(--text, #f8fafc);
+      font-size: 16px;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
       border-radius: 12px;
-      transition: all 0.1s ease;
+      transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
       touch-action: manipulation;
     }
     .dpad-btn:active {
-      background: var(--accent, #00d2ff);
-      color: #000;
+      background: var(--accent, #8b5cf6);
+      color: var(--accent-fg, #ffffff);
       transform: scale(0.92);
+    }
+    .dpad-btn:focus-visible,
+    .remote-ctrl-btn:focus-visible,
+    .remote-mode-btn:focus-visible,
+    .remote-action-btn:focus-visible,
+    #remote-search-input:focus-visible {
+      outline: 2px solid var(--accent, #8b5cf6);
+      outline-offset: 2px;
     }
     .dpad-up { top: 10px; left: 75px; width: 70px; height: 50px; }
     .dpad-down { bottom: 10px; left: 75px; width: 70px; height: 50px; }
     .dpad-left { top: 75px; left: 10px; width: 50px; height: 70px; }
     .dpad-right { top: 75px; right: 10px; width: 50px; height: 70px; }
-    .dpad-center { top: 75px; left: 75px; width: 70px; height: 70px; border-radius: 50%; font-weight: 800; font-size: 16px; background: rgba(0, 210, 255, 0.15); border-color: var(--accent, #00d2ff); }
-
-    /* Touchpad view */
+    .dpad-center {
+      top: 75px;
+      left: 75px;
+      width: 70px;
+      height: 70px;
+      border-radius: 50%;
+      font-weight: 800;
+      font-size: 16px;
+      background: rgba(var(--accent-rgb, 139, 92, 246), 0.22);
+      border-color: var(--accent, #8b5cf6);
+      color: var(--text, #f8fafc);
+    }
     .remote-touchpad-container {
       flex: 1;
       display: none;
@@ -109,42 +198,44 @@
       align-items: center;
       justify-content: center;
       margin: 14px 0;
+      min-height: 224px;
     }
     .remote-touchpad {
       width: 100%;
       height: 220px;
-      background: rgba(255, 255, 255, 0.03);
-      border: 2px dashed rgba(0, 210, 255, 0.4);
+      background: var(--surface, rgba(24, 19, 44, 0.90));
+      border: 2px dashed rgba(var(--accent-rgb, 139, 92, 246), 0.50);
       border-radius: 16px;
       display: flex;
       align-items: center;
       justify-content: center;
-      color: #64748b;
+      text-align: center;
+      padding: 12px;
+      box-sizing: border-box;
+      color: var(--muted, #c2b8e2);
       font-size: 13px;
       font-weight: 600;
       touch-action: none;
     }
     .remote-touchpad:active {
-      border-color: var(--accent, #00d2ff);
-      background: rgba(0, 210, 255, 0.06);
+      border-color: var(--accent, #8b5cf6);
+      background: rgba(var(--accent-rgb, 139, 92, 246), 0.12);
     }
-
-    /* Volume bar */
     .remote-volume-box {
       display: flex;
       align-items: center;
       gap: 10px;
       margin-bottom: 14px;
       padding: 8px 12px;
-      background: rgba(255, 255, 255, 0.04);
+      background: var(--surface, rgba(24, 19, 44, 0.90));
+      border: 1px solid var(--f-top, rgba(218, 206, 255, 0.24));
       border-radius: 12px;
     }
     .remote-volume-slider {
       flex: 1;
-      accent-color: var(--accent, #00d2ff);
+      accent-color: var(--accent, #8b5cf6);
       height: 6px;
     }
-
     .remote-controls-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -152,121 +243,270 @@
       margin-bottom: 14px;
     }
     .remote-ctrl-btn {
-      background: rgba(255, 255, 255, 0.06);
-      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: var(--surface-2, rgba(38, 30, 70, 0.76));
+      border: 1px solid var(--f-top, rgba(218, 206, 255, 0.28));
       border-radius: 12px;
-      color: #fff;
+      color: var(--text, #f8fafc);
       padding: 10px 4px;
       font-size: 11.5px;
-      font-weight: 600;
+      font-weight: 700;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 4px;
+      justify-content: center;
+      gap: 5px;
       cursor: pointer;
+      transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
     }
     .remote-ctrl-btn:active {
-      background: var(--accent, #00d2ff);
-      color: #000;
+      background: var(--accent, #8b5cf6);
+      color: var(--accent-fg, #ffffff);
+      transform: scale(0.96);
     }
     .remote-search-wrap {
       display: flex;
       gap: 8px;
+      padding-bottom: 4px;
+    }
+    .remote-search-input {
+      flex: 1;
+      min-width: 0;
+      font-size: 14px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--f-top, rgba(218, 206, 255, 0.28));
+      background: var(--surface, rgba(24, 19, 44, 0.90));
+      color: var(--text, #f8fafc);
+    }
+    .remote-search-input::placeholder {
+      color: var(--muted, #c2b8e2);
+    }
+    .remote-action-btn {
+      padding: 10px 14px;
+      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      border: 1px solid var(--f-top, rgba(218, 206, 255, 0.28));
+      background: var(--surface-2, rgba(38, 30, 70, 0.76));
+      color: var(--text, #f8fafc);
+    }
+    .remote-action-btn.is-primary {
+      background: linear-gradient(135deg, var(--s-btn-top, var(--accent)), var(--s-btn-bot, var(--accent)));
+      color: var(--accent-fg, #ffffff);
+      border-color: var(--accent, #8b5cf6);
+    }
+    .remote-action-btn.is-listening {
+      background: rgba(251, 113, 133, 0.25);
+      border-color: var(--ico-rose, #fb7185);
+      box-shadow: 0 0 14px rgba(251, 113, 133, 0.4);
     }
   </style>
 </head>
-<body>
+<body class="remote-page">
+  <script>
+    (function () {
+      try {
+        var t = window.__STORM_REMOTE_THEME__ || 'midnight';
+        document.body.classList.add('theme-' + t);
+      } catch (_) {}
+    })();
+  </script>
+
   <div class="remote-header">
     <div class="remote-title">
-      <span>📱</span> STORM REMOTE 2.0
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="6" y="2.5" width="12" height="19" rx="2.5" fill="var(--ico-violet, #c084fc)" fill-opacity="0.2" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2"/>
+        <circle cx="12" cy="9" r="2.2" stroke="var(--ico-sky, #38bdf8)" stroke-width="1.8"/>
+        <line x1="10" y1="18" x2="14" y2="18" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span>STORM REMOTE 2.0</span>
     </div>
-    <span id="remote-status-badge" style="font-size: 11px; padding: 4px 8px; border-radius: 6px; background: rgba(0, 255, 102, 0.15); color: #00ff66;">🟢 Подключено</span>
+    <span id="remote-status-badge" class="remote-status-badge is-offline" role="status" aria-live="polite">
+      <span class="remote-status-dot" aria-hidden="true"></span>
+      <span id="remote-status-text">Подключение...</span>
+    </span>
   </div>
 
-  <div class="remote-mode-switch">
-    <button class="remote-mode-btn active" id="mode-dpad-btn">🕹️ D-Pad пульт</button>
-    <button class="remote-mode-btn" id="mode-touchpad-btn">🖱️ Сенсорный тачпад</button>
+  <div class="remote-mode-switch" role="tablist" aria-label="Режим пульта">
+    <button type="button" class="remote-mode-btn active" id="mode-dpad-btn" aria-label="Режим D-Pad пульта" aria-pressed="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="3" y="6" width="18" height="12" rx="4" fill="var(--ico-violet, #c084fc)" fill-opacity="0.22" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2"/>
+        <path d="M8 10v4M6 12h4" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="16.5" cy="11" r="1.2" fill="var(--ico-emerald, #34d399)"/>
+        <circle cx="14.5" cy="13.5" r="1.2" fill="var(--ico-rose, #fb7185)"/>
+      </svg>
+      <span>D-Pad пульт</span>
+    </button>
+    <button type="button" class="remote-mode-btn" id="mode-touchpad-btn" aria-label="Режим сенсорного тачпада" aria-pressed="false">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="4" y="3" width="16" height="18" rx="3" fill="var(--ico-sky, #38bdf8)" fill-opacity="0.18" stroke="var(--ico-sky, #38bdf8)" stroke-width="2"/>
+        <path d="M9 12l3-3 3 3m-3-3v6" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>Сенсорный тачпад</span>
+    </button>
   </div>
 
   <div class="remote-dpad-container" id="dpad-view">
     <div class="remote-dpad">
-      <button class="dpad-btn dpad-up" data-action="up">▲</button>
-      <button class="dpad-btn dpad-down" data-action="down">▼</button>
-      <button class="dpad-btn dpad-left" data-action="left">◀</button>
-      <button class="dpad-btn dpad-right" data-action="right">▶</button>
-      <button class="dpad-btn dpad-center" data-action="enter">OK</button>
+      <button type="button" class="dpad-btn dpad-up" data-action="up" aria-label="Вверх">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M6 15l6-6 6 6" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="12" cy="15" r="1.6" fill="var(--ico-violet, #c084fc)"/>
+        </svg>
+      </button>
+      <button type="button" class="dpad-btn dpad-down" data-action="down" aria-label="Вниз">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M6 9l6 6 6-6" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="12" cy="9" r="1.6" fill="var(--ico-violet, #c084fc)"/>
+        </svg>
+      </button>
+      <button type="button" class="dpad-btn dpad-left" data-action="left" aria-label="Влево">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M15 6l-6 6 6 6" stroke="var(--ico-sky, #38bdf8)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="15" cy="12" r="1.6" fill="var(--ico-indigo, #818cf8)"/>
+        </svg>
+      </button>
+      <button type="button" class="dpad-btn dpad-right" data-action="right" aria-label="Вправо">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M9 6l6 6-6 6" stroke="var(--ico-sky, #38bdf8)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="9" cy="12" r="1.6" fill="var(--ico-indigo, #818cf8)"/>
+        </svg>
+      </button>
+      <button type="button" class="dpad-btn dpad-center" data-action="enter" aria-label="Выбрать (OK)">OK</button>
     </div>
   </div>
 
   <div class="remote-touchpad-container" id="touchpad-view">
-    <div class="remote-touchpad" id="virtual-touchpad">
-      Проведите пальцем для навигации • Нажмите для OK
+    <div class="remote-touchpad" id="virtual-touchpad" role="application" aria-label="Сенсорная панель навигации">
+      Проведите пальцем для навигации - Нажмите для OK
     </div>
   </div>
 
   <div class="remote-volume-box">
-    <span>🔈</span>
-    <input type="range" class="remote-volume-slider" id="remote-vol-slider" min="0" max="100" value="80">
-    <span>🔊</span>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <polygon points="11,5 6,9 2,9 2,15 6,15 11,19" fill="var(--ico-sky, #38bdf8)" fill-opacity="0.24" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M15.5 8.5a5 5 0 0 1 0 7" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linecap="round"/>
+    </svg>
+    <input type="range" class="remote-volume-slider" id="remote-vol-slider" min="0" max="100" value="80" aria-label="Громкость">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <polygon points="11,5 6,9 2,9 2,15 6,15 11,19" fill="var(--ico-emerald, #34d399)" fill-opacity="0.24" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linejoin="round"/>
+      <path d="M15.5 8.5a5 5 0 0 1 0 7" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linecap="round"/>
+      <path d="M18.5 5.5a9 9 0 0 1 0 13" stroke="var(--ico-teal, #2dd4bf)" stroke-width="2" stroke-linecap="round"/>
+    </svg>
   </div>
 
   <div class="remote-controls-grid">
-    <button class="remote-ctrl-btn" data-action="back">
-      <span style="font-size: 16px;">↩</span>
+    <button type="button" class="remote-ctrl-btn" data-action="back" aria-label="Назад">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M9 14L4 9l5-5" stroke="var(--ico-amber, #fbbf24)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" stroke="var(--ico-orange, #fb923c)" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
       <span>Назад</span>
     </button>
-    <button class="remote-ctrl-btn" data-action="play_pause">
-      <span style="font-size: 16px;">⏯</span>
+    <button type="button" class="remote-ctrl-btn" data-action="play_pause" aria-label="Пауза и воспроизведение">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <polygon points="4,5 12,12 4,19" fill="var(--ico-emerald, #34d399)" fill-opacity="0.28" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linejoin="round"/>
+        <line x1="16" y1="6" x2="16" y2="18" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.4" stroke-linecap="round"/>
+        <line x1="20" y1="6" x2="20" y2="18" stroke="var(--ico-sky, #38bdf8)" stroke-width="2.4" stroke-linecap="round"/>
+      </svg>
       <span>Пауза</span>
     </button>
-    <button class="remote-ctrl-btn" data-action="home">
-      <span style="font-size: 16px;">🏠</span>
+    <button type="button" class="remote-ctrl-btn" data-action="home" aria-label="Домой">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M3 10.5L12 3l9 7.5" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M5.5 9.8V20h13V9.8" fill="var(--ico-violet, #c084fc)" fill-opacity="0.2" stroke="var(--ico-violet, #c084fc)" stroke-width="2" stroke-linejoin="round"/>
+      </svg>
       <span>Домой</span>
     </button>
-    <button class="remote-ctrl-btn" data-action="toggle_fullscreen">
-      <span style="font-size: 16px;">⛶</span>
+    <button type="button" class="remote-ctrl-btn" data-action="toggle_fullscreen" aria-label="Полноэкранный режим">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4 9V4h5M20 9V4h-5" stroke="var(--ico-sky, #38bdf8)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M4 15v5h5M20 15v5h-5" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
       <span>Экран</span>
     </button>
 
-    <button class="remote-ctrl-btn" data-action="seek_back">
-      <span style="font-size: 16px;">⏪</span>
+    <button type="button" class="remote-ctrl-btn" data-action="seek_back" aria-label="Перемотка назад на 10 секунд">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <polygon points="11,6 3,12 11,18" fill="var(--ico-sky, #38bdf8)" fill-opacity="0.24" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linejoin="round"/>
+        <polygon points="20,6 12,12 20,18" fill="var(--ico-cyan, #22d3ee)" fill-opacity="0.24" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linejoin="round"/>
+      </svg>
       <span>-10 сек</span>
     </button>
-    <button class="remote-ctrl-btn" data-action="mute">
-      <span style="font-size: 16px;">🔇</span>
+    <button type="button" class="remote-ctrl-btn" data-action="mute" aria-label="Выключить или включить звук">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <polygon points="11,5 6,9 2,9 2,15 6,15 11,19" fill="var(--ico-orange, #fb923c)" fill-opacity="0.22" stroke="var(--ico-orange, #fb923c)" stroke-width="2" stroke-linejoin="round"/>
+        <line x1="22" y1="9" x2="16" y2="15" stroke="var(--ico-rose, #fb7185)" stroke-width="2.2" stroke-linecap="round"/>
+        <line x1="16" y1="9" x2="22" y2="15" stroke="var(--ico-rose, #fb7185)" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
       <span>Звук</span>
     </button>
-    <button class="remote-ctrl-btn" data-action="seek_forward">
-      <span style="font-size: 16px;">⏩</span>
+    <button type="button" class="remote-ctrl-btn" data-action="seek_forward" aria-label="Перемотка вперед на 10 секунд">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <polygon points="4,6 12,12 4,18" fill="var(--ico-emerald, #34d399)" fill-opacity="0.24" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linejoin="round"/>
+        <polygon points="13,6 21,12 13,18" fill="var(--ico-teal, #2dd4bf)" fill-opacity="0.24" stroke="var(--ico-teal, #2dd4bf)" stroke-width="2" stroke-linejoin="round"/>
+      </svg>
       <span>+10 сек</span>
     </button>
-    <button class="remote-ctrl-btn" data-action="toggle_ambilight">
-      <span style="font-size: 16px;">🌈</span>
+    <button type="button" class="remote-ctrl-btn" data-action="toggle_ambilight" aria-label="Переключить ауру Ambilight">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="12" cy="12" r="8.5" fill="var(--ico-pink, #f472b6)" fill-opacity="0.18" stroke="var(--ico-violet, #c084fc)" stroke-width="2"/>
+        <circle cx="12" cy="12" r="4" stroke="var(--ico-amber, #fbbf24)" stroke-width="2"/>
+        <circle cx="12" cy="12" r="1.4" fill="var(--ico-cyan, #22d3ee)"/>
+      </svg>
       <span>Аура</span>
     </button>
 
-    <button class="remote-ctrl-btn" data-action="prev_ep">
-      <span style="font-size: 16px;">⏮</span>
+    <button type="button" class="remote-ctrl-btn" data-action="prev_ep" aria-label="Предыдущая серия">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <line x1="6" y1="6" x2="6" y2="18" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.4" stroke-linecap="round"/>
+        <polygon points="19,6 10,12 19,18" fill="var(--ico-sky, #38bdf8)" fill-opacity="0.25" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linejoin="round"/>
+      </svg>
       <span>Пред. серия</span>
     </button>
-    <button class="remote-ctrl-btn" data-action="next_ep">
-      <span style="font-size: 16px;">⏭</span>
+    <button type="button" class="remote-ctrl-btn" data-action="next_ep" aria-label="Следующая серия">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <polygon points="5,6 14,12 5,18" fill="var(--ico-cyan, #22d3ee)" fill-opacity="0.25" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linejoin="round"/>
+        <line x1="18" y1="6" x2="18" y2="18" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.4" stroke-linecap="round"/>
+      </svg>
       <span>След. серия</span>
     </button>
-    <button class="remote-ctrl-btn" data-action="cycle_player">
-      <span style="font-size: 16px;">🔄</span>
+    <button type="button" class="remote-ctrl-btn" data-action="cycle_player" aria-label="Сменить плеер">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M21 12a9 9 0 0 1-15.4 6.4" stroke="var(--ico-teal, #2dd4bf)" stroke-width="2" stroke-linecap="round"/>
+        <path d="M3 12a9 9 0 0 1 15.4-6.4" stroke="var(--ico-lime, #a3e635)" stroke-width="2" stroke-linecap="round"/>
+        <polyline points="16,3 19,6 15,8" stroke="var(--ico-lime, #a3e635)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <polyline points="8,21 5,18 9,16" stroke="var(--ico-teal, #2dd4bf)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
       <span>Плеер</span>
     </button>
-    <button class="remote-ctrl-btn" data-action="toggle_tv_mode">
-      <span style="font-size: 16px;">📺</span>
+    <button type="button" class="remote-ctrl-btn" data-action="toggle_tv_mode" aria-label="Переключить ТВ-режим">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="3" y="5" width="18" height="12" rx="2.5" fill="var(--ico-violet, #c084fc)" fill-opacity="0.2" stroke="var(--ico-violet, #c084fc)" stroke-width="2"/>
+        <line x1="8" y1="20" x2="16" y2="20" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.2" stroke-linecap="round"/>
+        <line x1="12" y1="17" x2="12" y2="20" stroke="var(--ico-sky, #38bdf8)" stroke-width="2"/>
+      </svg>
       <span>ТВ-режим</span>
     </button>
   </div>
 
   <div class="remote-search-wrap">
-    <input type="text" id="remote-search-input" class="storm-input" placeholder="Поиск на ТВ с телефона..." style="flex: 1; font-size: 14px; padding: 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.06); color: #fff;">
-    <button id="remote-voice-btn" class="storm-btn storm-btn-secondary" style="padding: 10px 14px; border-radius: 10px;" title="Голосовой ввод">🎤</button>
-    <button id="remote-search-btn" class="storm-btn storm-btn-primary" style="padding: 10px 16px; border-radius: 10px;">🔍</button>
+    <input type="text" id="remote-search-input" class="storm-input remote-search-input" placeholder="Поиск на ТВ с телефона..." aria-label="Поиск на ТВ с телефона">
+    <button type="button" id="remote-voice-btn" class="storm-btn storm-btn-secondary remote-action-btn" title="Голосовой ввод" aria-label="Голосовой ввод">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="9" y="3" width="6" height="11" rx="3" fill="var(--ico-rose, #fb7185)" fill-opacity="0.22" stroke="var(--ico-rose, #fb7185)" stroke-width="2"/>
+        <path d="M5 11a7 7 0 0 0 14 0" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round"/>
+        <line x1="12" y1="18" x2="12" y2="21" stroke="var(--ico-orange, #fb923c)" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </button>
+    <button type="button" id="remote-search-btn" class="storm-btn storm-btn-primary remote-action-btn is-primary" aria-label="Найти">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" fill="var(--ico-cyan, #22d3ee)" fill-opacity="0.2" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2"/>
+        <path d="M20 20l-4.2-4.2" stroke="var(--ico-amber, #fbbf24)" stroke-width="2.2" stroke-linecap="round"/>
+      </svg>
+    </button>
   </div>
 
   <script>
@@ -274,16 +514,49 @@
     const session = urlParams.get('session') || 'default_room';
 
     let ws = null;
+    let reconnectTimer = null;
+    let reconnectDelay = 1000;
+    const MAX_RECONNECT_DELAY = 15000;
+
+    function setConnectionStatus(online, labelText) {
+      const badge = document.getElementById('remote-status-badge');
+      const textEl = document.getElementById('remote-status-text');
+      if (!badge) return;
+      badge.classList.toggle('is-online', Boolean(online));
+      badge.classList.toggle('is-offline', !online);
+      if (textEl) textEl.textContent = labelText;
+    }
+
+    function scheduleReconnect() {
+      if (reconnectTimer) return;
+      const delay = reconnectDelay;
+      reconnectDelay = Math.min(MAX_RECONNECT_DELAY, reconnectDelay * 2);
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        connectWs();
+      }, delay);
+    }
+
     function connectWs() {
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+        return;
+      }
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      ws = new WebSocket(`${proto}//${window.location.host}/ws/rooms?code=${encodeURIComponent(session)}`);
+      try {
+        ws = new WebSocket(`${proto}//${window.location.host}/ws/rooms?code=${encodeURIComponent(session)}`);
+      } catch (_) {
+        setConnectionStatus(false, 'Переподключение...');
+        scheduleReconnect();
+        return;
+      }
 
       ws.onopen = () => {
-        const badge = document.getElementById('remote-status-badge');
-        if (badge) {
-          badge.textContent = '🟢 В сети';
-          badge.style.color = '#00ff66';
-        }
+        reconnectDelay = 1000;
+        setConnectionStatus(true, 'В сети');
         try {
           ws.send(JSON.stringify({
             type: 'join_remote_session',
@@ -293,13 +566,17 @@
         } catch (_) {}
       };
 
+      ws.onerror = () => {
+        setConnectionStatus(false, 'Ошибка связи...');
+        try {
+          if (ws && ws.readyState === WebSocket.OPEN) ws.close();
+        } catch (_) {}
+      };
+
       ws.onclose = () => {
-        const badge = document.getElementById('remote-status-badge');
-        if (badge) {
-          badge.textContent = '🔴 Переподключение...';
-          badge.style.color = '#ff4444';
-        }
-        setTimeout(connectWs, 2000);
+        ws = null;
+        setConnectionStatus(false, 'Переподключение...');
+        scheduleReconnect();
       };
     }
 
@@ -337,14 +614,18 @@
 
     modeDpadBtn.onclick = () => {
       modeDpadBtn.classList.add('active');
+      modeDpadBtn.setAttribute('aria-pressed', 'true');
       modeTouchpadBtn.classList.remove('active');
+      modeTouchpadBtn.setAttribute('aria-pressed', 'false');
       dpadView.style.display = 'flex';
       touchpadView.style.display = 'none';
     };
 
     modeTouchpadBtn.onclick = () => {
       modeTouchpadBtn.classList.add('active');
+      modeTouchpadBtn.setAttribute('aria-pressed', 'true');
       modeDpadBtn.classList.remove('active');
+      modeDpadBtn.setAttribute('aria-pressed', 'false');
       dpadView.style.display = 'none';
       touchpadView.style.display = 'flex';
     };
@@ -406,8 +687,14 @@
     if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
       const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
       const recognizer = new SpeechRecognition();
-      recognizer.lang = 'ru-RU';
+      const langMap = { ru: 'ru-RU', en: 'en-US', uk: 'uk-UA', de: 'de-DE', es: 'es-ES', fr: 'fr-FR', it: 'it-IT', ja: 'ja-JP', zh: 'zh-CN' };
+      const uiLang = document.documentElement.lang || 'ru';
+      recognizer.lang = langMap[uiLang] || 'ru-RU';
       recognizer.interimResults = true;
+
+      const resetVoiceUi = () => {
+        voiceBtn.classList.remove('is-listening');
+      };
 
       recognizer.onresult = (e) => {
         let interim = '';
@@ -425,12 +712,20 @@
       };
 
       voiceBtn.onclick = () => {
-        voiceBtn.style.background = '#ef4444';
-        recognizer.start();
+        if (voiceBtn.classList.contains('is-listening')) {
+          try { recognizer.stop(); } catch (_) {}
+          resetVoiceUi();
+          return;
+        }
+        voiceBtn.classList.add('is-listening');
+        try {
+          recognizer.start();
+        } catch (_) {
+          resetVoiceUi();
+        }
       };
-      recognizer.onend = () => {
-        voiceBtn.style.background = '';
-      };
+      recognizer.onerror = resetVoiceUi;
+      recognizer.onend = resetVoiceUi;
     } else {
       voiceBtn.style.display = 'none';
     }

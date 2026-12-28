@@ -1,5 +1,5 @@
 /**
- * STORM MULTIMEDIA 1.2.0 — Структурированный JSON-логгер (Пункт 6.5)
+ * STORM MULTIMEDIA 1.2.0 - Структурированный JSON-логгер (Пункт 6.5)
  * Трассировка запросов по X-Request-Id и кольцевой буфер логов для админ-панели.
  */
 import crypto from 'node:crypto';

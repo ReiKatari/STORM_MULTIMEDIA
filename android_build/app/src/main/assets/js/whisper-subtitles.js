@@ -3,9 +3,9 @@
    Синхронное распознавание речи и субтитры без фиктивных фраз и с VAD
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.8.2';
-import { getProAudioMasterNode } from './pro-media-engine.js?v=1.8.2';
-import { getActiveSubtitleText } from './subtitles-manager.js?v=1.8.2';
+import { showToast } from './auth.js?v=1.9.0';
+import { getProAudioMasterNode } from './pro-media-engine.js?v=1.9.0';
+import { getActiveSubtitleText } from './subtitles-manager.js?v=1.9.0';
 
 let isWhisperActive = false;
 let recognition = null;
@@ -98,7 +98,7 @@ function startWhisperEngine(video) {
     // 2. Оценка энергии аудио (VAD)
     checkAudioLevel(currentVid);
 
-    // 3. Если звука нет или пауза более 2.5 сек — скрываем оверлей (никаких фейковых фраз)
+    // 3. Если звука нет или пауза более 2.5 сек - скрываем оверлей (никаких фейковых фраз)
     const timeSinceSpeech = Date.now() - lastSpeechTimestamp;
     if ((currentVid && currentVid.paused) || (timeSinceSpeech > 2500 && !isAudioSpeaking)) {
       if (subtitleOverlay) {

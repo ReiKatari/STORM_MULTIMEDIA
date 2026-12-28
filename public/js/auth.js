@@ -2,7 +2,7 @@
    STORM MULTIMEDIA - МОДУЛЬ АУТЕНТИФИКАЦИИ И ПРОФИЛЯ ПОЛЬЗОВАТЕЛЯ
    ========================================================================== */
 
-import { t, formatDate } from './i18n.js?v=1.8.2';
+import { t, formatDate } from './i18n.js?v=1.9.0';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -661,7 +661,7 @@ function buildStylizedAvatarSvgUri({ c1, c2, accent, kind, visor, glyph }) {
   let art = '';
   if (kind === 'mecha') {
     art = `
-      <polygon points="50,12 82,28 78,70 50,88 22,70 18,28" fill="url(#g_${id})" stroke="${accent}" stroke-width="2.5"/>
+      <polygon points="50,12 82,28 78,70 50,88 22,70 18,28" fill="#191330" stroke="${accent}" stroke-width="2.5"/>
       <polygon points="32,10 42,24 24,28" fill="${accent}" opacity="0.85"/>
       <polygon points="68,10 58,24 76,28" fill="${accent}" opacity="0.85"/>
       <rect x="26" y="38" width="48" height="14" rx="7" fill="#090d16" stroke="${visor}" stroke-width="2"/>
@@ -673,7 +673,7 @@ function buildStylizedAvatarSvgUri({ c1, c2, accent, kind, visor, glyph }) {
     art = `
       <polygon points="20,14 42,32 24,52" fill="${c1}" stroke="${accent}" stroke-width="2"/>
       <polygon points="80,14 58,32 76,52" fill="${c1}" stroke="${accent}" stroke-width="2"/>
-      <path d="M22,42 C22,24 78,24 78,42 C78,66 58,84 50,88 C42,84 22,66 22,42 Z" fill="url(#g_${id})" stroke="${accent}" stroke-width="2.5"/>
+      <path d="M22,42 C22,24 78,24 78,42 C78,66 58,84 50,88 C42,84 22,66 22,42 Z" fill="#191330" stroke="${accent}" stroke-width="2.5"/>
       <path d="M30,46 Q40,39 46,47" stroke="${visor}" stroke-width="3.5" fill="none" stroke-linecap="round"/>
       <path d="M70,46 Q60,39 54,47" stroke="${visor}" stroke-width="3.5" fill="none" stroke-linecap="round"/>
       <polygon points="46,62 54,62 50,69" fill="${visor}"/>
@@ -681,7 +681,7 @@ function buildStylizedAvatarSvgUri({ c1, c2, accent, kind, visor, glyph }) {
     `;
   } else if (kind === 'astro') {
     art = `
-      <circle cx="50" cy="50" r="34" fill="url(#g_${id})" stroke="${accent}" stroke-width="2.8"/>
+      <circle cx="50" cy="50" r="34" fill="#191330" stroke="${accent}" stroke-width="2.8"/>
       <rect x="25" y="32" width="50" height="30" rx="15" fill="#070b14" stroke="${visor}" stroke-width="2.2"/>
       <path d="M32,40 Q50,33 66,42" stroke="${visor}" stroke-width="3" fill="none" stroke-linecap="round" opacity="0.9"/>
       <circle cx="38" cy="49" r="3.5" fill="${accent}"/>
@@ -692,7 +692,7 @@ function buildStylizedAvatarSvgUri({ c1, c2, accent, kind, visor, glyph }) {
     art = `
       <path d="M16,38 L50,14 L84,38 L74,44 L26,44 Z" fill="${c2}" stroke="${accent}" stroke-width="2.2"/>
       <circle cx="50" cy="24" r="6" fill="${visor}"/>
-      <path d="M26,42 L74,42 L68,78 L50,88 L32,78 Z" fill="url(#g_${id})" stroke="${accent}" stroke-width="2.2"/>
+      <path d="M26,42 L74,42 L68,78 L50,88 L32,78 Z" fill="#191330" stroke="${accent}" stroke-width="2.2"/>
       <rect x="31" y="48" width="38" height="11" rx="5.5" fill="#090d16" stroke="${visor}" stroke-width="1.8"/>
       <circle cx="41" cy="53.5" r="3" fill="${visor}"/>
       <circle cx="59" cy="53.5" r="3" fill="${visor}"/>
@@ -700,7 +700,7 @@ function buildStylizedAvatarSvgUri({ c1, c2, accent, kind, visor, glyph }) {
     `;
   } else if (kind === 'royal') {
     art = `
-      <circle cx="50" cy="54" r="30" fill="url(#g_${id})" stroke="${accent}" stroke-width="2.5"/>
+      <circle cx="50" cy="54" r="30" fill="#191330" stroke="${accent}" stroke-width="2.5"/>
       <polygon points="22,38 32,16 44,30 50,12 56,30 68,16 78,38" fill="${visor}" stroke="#ffffff" stroke-width="1.5" stroke-linejoin="round"/>
       <circle cx="39" cy="53" r="4" fill="#ffffff"/>
       <circle cx="61" cy="53" r="4" fill="#ffffff"/>
@@ -708,25 +708,16 @@ function buildStylizedAvatarSvgUri({ c1, c2, accent, kind, visor, glyph }) {
     `;
   } else {
     art = `
-      <rect x="20" y="20" width="60" height="60" rx="22" fill="url(#g_${id})" stroke="${accent}" stroke-width="2.5"/>
+      <rect x="20" y="20" width="60" height="60" rx="22" fill="#191330" stroke="${accent}" stroke-width="2.5"/>
       <circle cx="38" cy="46" r="5" fill="#090d16"/><circle cx="39.5" cy="44.5" r="2" fill="${visor}"/>
       <circle cx="62" cy="46" r="5" fill="#090d16"/><circle cx="63.5" cy="44.5" r="2" fill="${visor}"/>
       <path d="M39,63 Q50,71 61,63" stroke="${visor}" stroke-width="3.2" fill="none" stroke-linecap="round"/>
     `;
   }
   const badge = glyph ? `<text x="50" y="83" text-anchor="middle" font-size="14" font-family="Segoe UI Emoji, Apple Color Emoji, sans-serif">${glyph}</text>` : '';
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
-    <defs>
-      <linearGradient id="bg_${id}" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="${c1}"/>
-        <stop offset="100%" stop-color="${c2}"/>
-      </linearGradient>
-      <linearGradient id="g_${id}" x1="0%" y1="0%" x2="100%" y2="100%">
-        <stop offset="0%" stop-color="#1e293b"/>
-        <stop offset="100%" stop-color="#0f172a"/>
-      </linearGradient>
-    </defs>
-    <rect width="100" height="100" rx="26" fill="url(#bg_${id})"/>
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="120" height="120">
+    <rect width="100" height="100" rx="26" fill="${c2}"/>
+    <path d="M26,0 H100 V62 L0,100 V26 A26,26 0 0,1 26,0 Z" fill="${c1}" opacity="0.62"/>
     <circle cx="50" cy="50" r="44" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="1.5"/>
     ${art}
     ${badge}
@@ -836,7 +827,7 @@ export async function updateProfile(username, email, avatar, bio = '') {
     localStorage.removeItem('storm_profile_bio');
   }
 
-  // Если гость или офлайн-пользователь — создаём/обновляем локальную учётную запись
+  // Если гость или офлайн-пользователь - создаём/обновляем локальную учётную запись
   if (!currentUser) {
     loginOfflineUser(cleanUser);
   }
@@ -1158,21 +1149,21 @@ export function openProfileModal() {
   if (profileLangSelect) {
     profileLangSelect.value = localStorage.getItem('storm_lang') || 'ru';
     profileLangSelect.onchange = (e) => {
-      import('./i18n.js?v=1.8.2').then(m => m.setLanguage(e.target.value));
+      import('./i18n.js?v=1.9.0').then(m => m.setLanguage(e.target.value));
       showToast('🌐 Язык интерфейса обновлён', 'info');
     };
   }
 
   // Синхронизируем счётчик достижений на вкладке сразу при открытии профиля
-  import('./achievements.js?v=1.8.2').then(achMod => {
+  import('./achievements.js?v=1.9.0').then(achMod => {
     achMod.autoSyncAchievementsFromState?.();
   }).catch(() => {});
 
   // Тема оформления, акцент, шрифт и масштаб в настройках профиля
-  import('./theme.js?v=1.8.2').then(themeMod => {
-    const currentTheme = themeMod.getTheme ? themeMod.getTheme() : (localStorage.getItem('storm_theme') || 'STORM MIDNIGHT');
+  import('./theme.js?v=1.9.0').then(themeMod => {
+    const currentTheme = themeMod.getTheme ? themeMod.getTheme() : (localStorage.getItem('storm_theme') || 'midnight');
     const currentAccent = themeMod.getAccent ? themeMod.getAccent() : (localStorage.getItem('storm_accent') || 'default');
-    const currentFont = themeMod.getFont ? themeMod.getFont() : (localStorage.getItem('storm_font') || 'Inter');
+    const currentFont = themeMod.getFont ? themeMod.getFont() : (localStorage.getItem('storm_font') || 'Century Gothic');
     const currentScale = themeMod.getUiScale ? themeMod.getUiScale() : (localStorage.getItem('storm_ui_scale') || '1');
 
     themeMod.syncThemeControlsUI?.(currentTheme);
@@ -1233,7 +1224,7 @@ export function openProfileModal() {
       const val = e.target.value || 'lift_adfree';
       localStorage.setItem('storm_default_player', val);
       localStorage.setItem('storm_default_player_v42_migrated', '1');
-      import('./player.js?v=1.8.2').then(m => {
+      import('./player.js?v=1.9.0').then(m => {
         if (m.setPreferredDefaultPlayerId) m.setPreferredDefaultPlayerId(val);
       }).catch(() => {});
       const selectedOptionText = defaultPlayerSelect.options[defaultPlayerSelect.selectedIndex]?.text || val;
@@ -1247,10 +1238,10 @@ export function openProfileModal() {
     adblockToggle.onchange = (e) => {
       const enabled = e.target.checked;
       localStorage.setItem('storm_adblock_enabled', enabled ? 'true' : 'false');
-      import('./player.js?v=1.8.2').then(m => {
+      import('./player.js?v=1.9.0').then(m => {
         if (m.setAdblockEnabled) m.setAdblockEnabled(enabled);
       }).catch(() => {});
-      import('./ad-shield.js?v=1.8.2').then(m => {
+      import('./ad-shield.js?v=1.9.0').then(m => {
         if (m.setAdShieldEnabled) m.setAdShieldEnabled(enabled);
       }).catch(() => {});
       showToast(enabled ? '🛡️ Защита от рекламы AdShield включена' : '⚪ Блокировка рекламы отключена', 'info');
@@ -1274,7 +1265,7 @@ export function openProfileModal() {
         parsed.watermarkMaskEnabled = enabled;
         localStorage.setItem('storm_cleanview_settings', JSON.stringify(parsed));
       } catch (_) {}
-      import('./ad-shield.js?v=1.8.2').then(m => {
+      import('./ad-shield.js?v=1.9.0').then(m => {
         if (m.setCleanViewMaskEnabled) m.setCleanViewMaskEnabled(enabled);
       }).catch(() => {});
       showToast(enabled ? '✂️ Маскирование водяных знаков CleanView включено' : '⚪ Маска водяных знаков выключена', 'info');
@@ -1287,7 +1278,7 @@ export function openProfileModal() {
     autoskipToggle.onchange = (e) => {
       const enabled = e.target.checked;
       localStorage.setItem('storm_autoskip_intro', enabled ? 'true' : 'false');
-      import('./smart-skip.js?v=1.8.2').then(m => {
+      import('./smart-skip.js?v=1.9.0').then(m => {
         if (m.setAutoSkipIntroEnabled) m.setAutoSkipIntroEnabled(enabled);
       }).catch(() => {});
       showToast(enabled ? '⏩ Автопропуск заставок и титров включен' : '⚪ Автопропуск заставок выключен', 'info');
@@ -1300,7 +1291,7 @@ export function openProfileModal() {
     autonextToggle.onchange = (e) => {
       const enabled = e.target.checked;
       localStorage.setItem('storm_autonext_enabled', enabled ? 'true' : 'false');
-      import('./player.js?v=1.8.2').then(m => {
+      import('./player.js?v=1.9.0').then(m => {
         if (m.setAutoNextEnabled) m.setAutoNextEnabled(enabled);
       }).catch(() => {});
       showToast(enabled ? '⏭ Автопереключение серий и резервный плеер включены' : '⚪ Автопереключение серий выключено', 'info');
@@ -1318,11 +1309,11 @@ export function openProfileModal() {
         ambiAura.classList.toggle('active', enabled);
         ambiAura.style.opacity = enabled ? '0.85' : '0';
       }
-      import('./player.js?v=1.8.2').then(m => {
+      import('./player.js?v=1.9.0').then(m => {
         if (m.setAmbilightEnabled) m.setAmbilightEnabled(enabled);
       }).catch(() => {});
       if (enabled) {
-        import('./achievements.js?v=1.8.2').then(m => m.trackClientAction?.('use_ambilight')).catch(() => {});
+        import('./achievements.js?v=1.9.0').then(m => m.trackClientAction?.('use_ambilight')).catch(() => {});
       }
       showToast(enabled ? '✨ Подсветка Ambilight включена' : '⚪ Подсветка Ambilight выключена', 'info');
     };
@@ -1545,7 +1536,7 @@ export function switchProfileTab(tabName) {
   if (achievements) {
     achievements.style.display = tabName === 'achievements' ? 'block' : 'none';
     if (tabName === 'achievements') {
-      import('./achievements.js?v=1.8.2').then(m => m.renderProfileAchievements(achievements));
+      import('./achievements.js?v=1.9.0').then(m => m.renderProfileAchievements(achievements));
     }
   }
 }
@@ -1615,7 +1606,7 @@ export function initProfileHandlers() {
           bookmarks: JSON.parse(localStorage.getItem('storm_local_bookmarks') || '{}'),
           customLists: JSON.parse(localStorage.getItem('storm_custom_lists') || '[]'),
           continueWatching: JSON.parse(localStorage.getItem('storm_continue_watching') || '[]'),
-          theme: localStorage.getItem('storm_theme') || 'STORM MIDNIGHT',
+          theme: localStorage.getItem('storm_theme') || 'midnight',
           accent: localStorage.getItem('storm_accent') || 'default',
           defaultPlayer: localStorage.getItem('storm_default_player') || 'lift_adfree',
           bio: localStorage.getItem('storm_profile_bio') || ''
@@ -1630,7 +1621,7 @@ export function initProfileHandlers() {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 2000);
-        import('./achievements.js?v=1.8.2').then(m => m.trackClientAction?.('sync_data')).catch(() => {});
+        import('./achievements.js?v=1.9.0').then(m => m.trackClientAction?.('sync_data')).catch(() => {});
         showToast('📥 Резервная копия базы успешно сохранена!', 'success');
       } catch (err) {
         showToast('Ошибка экспорта базы: ' + err.message, 'error');
@@ -2282,14 +2273,14 @@ export function openProfileSwitcherModal() {
         <div class="storm-modal-header" style="justify-content: space-between; padding: 14px 16px;">
           <div style="display: flex; align-items: center; gap: 10px; text-align: left; min-width: 0; flex: 1 1 auto;">
             <div style="width: 34px; height: 34px; flex-shrink: 0; border-radius: 10px; background: rgba(0, 210, 255, 0.14); border: 1px solid rgba(0, 210, 255, 0.35); display: flex; align-items: center; justify-content: center; color: var(--accent, #00d2ff);">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4" stroke="var(--ico-cyan, #22d3ee)"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75" stroke="var(--ico-cyan, #22d3ee)"/></svg>
             </div>
             <div style="min-width: 0;">
               <h3 class="storm-modal-title" style="margin: 0; font-size: 16px;">Семейный доступ</h3>
               <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Профили, рекомендации и детский режим</div>
             </div>
           </div>
-          <button type="button" class="storm-modal-close" id="close-profiles-modal-btn" aria-label="Закрыть" title="Закрыть"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+          <button type="button" class="storm-modal-close" id="close-profiles-modal-btn" aria-label="Закрыть" title="Закрыть"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-orange, #fb923c)"/></svg></button>
         </div>
         <div class="storm-modal-body" id="family-profiles-modal-body" style="padding: 14px 16px; flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;"></div>
         <div class="storm-modal-footer" style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border-subtle); background: var(--bg-tertiary); flex-shrink: 0;">
@@ -2326,7 +2317,7 @@ export function openProfileSwitcherModal() {
             <span class="family-profile-badge ${active.isKid ? 'kid-badge' : 'age-badge'}" style="margin: 0;">${active.isKid ? `🧸 Детский ${active.ageRating || '6+'}` : `🎬 Ценз ${active.ageRating || '18+'}`}</span>
           </div>
           <div style="font-size: 11.5px; color: var(--text-secondary); margin-top: 2px;">
-            ${escapeHtml(active.subtitle || 'Персональное пространство')} • Профилей: ${profilesList.length} из 8
+            ${escapeHtml(active.subtitle || 'Персональное пространство')} - Профилей: ${profilesList.length} из 8
           </div>
         </div>
       </div>
@@ -2372,7 +2363,7 @@ export function openProfileSwitcherModal() {
 
           <div class="family-profile-stats-row">
             <span title="История просмотров">📺 ${stats.watchedCount} просм.</span>
-            <span>•</span>
+            <span>-</span>
             <span title="В избранном и закладках">⭐ ${stats.favCount} избр.</span>
           </div>
 
@@ -2487,7 +2478,7 @@ export function openProfileManagementModal() {
               <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">Аватары, возрастной ценз и PIN-коды</div>
             </div>
           </div>
-          <button type="button" class="storm-modal-close" id="close-manage-profiles-btn" aria-label="Закрыть"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+          <button type="button" class="storm-modal-close" id="close-manage-profiles-btn" aria-label="Закрыть"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-orange, #fb923c)"/></svg></button>
         </div>
         <div class="storm-modal-body" id="manage-profiles-modal-body" style="padding: 14px 16px; flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;"></div>
         <div class="storm-modal-footer" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border-subtle); background: var(--bg-tertiary); flex-shrink: 0;">
@@ -2626,7 +2617,7 @@ export function openProfileEditorModal(profileId = null) {
             <span style="font-size: 18px; flex-shrink: 0;" id="editor-title-icon">✏️</span>
             <h3 class="storm-modal-title" id="editor-title-text" style="margin: 0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Редактирование профиля</h3>
           </div>
-          <button type="button" class="storm-modal-close" id="close-profile-editor-btn" aria-label="Закрыть"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+          <button type="button" class="storm-modal-close" id="close-profile-editor-btn" aria-label="Закрыть"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-orange, #fb923c)"/></svg></button>
         </div>
         <div class="storm-modal-body" id="profile-editor-body" style="padding: 14px 16px; flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;"></div>
         <div class="storm-modal-footer" id="profile-editor-footer" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border-subtle); background: var(--bg-tertiary); flex-shrink: 0;"></div>
@@ -2726,14 +2717,15 @@ export function openProfileEditorModal(profileId = null) {
           <label style="display: block; font-size: 12px; font-weight: 700; color: #ffffff; margin-bottom: 5px;">🎨 Тема оформления профиля</label>
           <select id="editor-theme-pref-select" class="storm-select" style="width: 100%; font-size: 12.5px; padding: 7px 10px; border-radius: 8px;">
             <option value="auto" ${themePrefVal === 'auto' ? 'selected' : ''}>Синхронно с системой (Авто)</option>
-            <option value="dark" ${themePrefVal === 'dark' ? 'selected' : ''}>STORM DARK (Тёмный кибер)</option>
-            <option value="night" ${themePrefVal === 'night' ? 'selected' : ''}>STORM NIGHT (Чёрный OLED)</option>
-            <option value="day" ${themePrefVal === 'day' ? 'selected' : ''}>STORM DAY (Светлая тема)</option>
-            <option value="midnight" ${themePrefVal === 'midnight' ? 'selected' : ''}>STORM MIDNIGHT (Аметистовая ночь)</option>
-            <option value="matrix" ${themePrefVal === 'matrix' ? 'selected' : ''}>STORM MATRIX (Матричный зелёный)</option>
-            <option value="cyberpunk" ${themePrefVal === 'cyberpunk' ? 'selected' : ''}>STORM CYBERPUNK (Неон Найт-Сити)</option>
-            <option value="fantasy" ${themePrefVal === 'fantasy' ? 'selected' : ''}>STORM FANTASY (Королевское золото)</option>
-            <option value="warhammer" ${themePrefVal === 'warhammer' ? 'selected' : ''}>STORM WARHAMMER 40K (Имперская готика)</option>
+            <option value="midnight" ${themePrefVal === 'midnight' ? 'selected' : ''}>MIDNIGHT (Аметистовая ночь)</option>
+            <option value="night" ${themePrefVal === 'night' ? 'selected' : ''}>NIGHT (Черный OLED)</option>
+            <option value="dark" ${themePrefVal === 'dark' ? 'selected' : ''}>DARK (Темный сланец)</option>
+            <option value="day" ${themePrefVal === 'day' ? 'selected' : ''}>DAY (Светлая тема)</option>
+            <option value="fantasy" ${themePrefVal === 'fantasy' ? 'selected' : ''}>FANTASY (Королевское золото)</option>
+            <option value="cyberpunk" ${themePrefVal === 'cyberpunk' ? 'selected' : ''}>CYBERPUNK (Неон Найт-Сити)</option>
+            <option value="warhammer" ${themePrefVal === 'warhammer' ? 'selected' : ''}>WARHAMMER 40K (Имперская готика)</option>
+            <option value="elemental" ${themePrefVal === 'elemental' ? 'selected' : ''}>ELEMENTAL (Природный изумруд)</option>
+            <option value="storm" ${themePrefVal === 'storm' ? 'selected' : ''}>STORM (Плазменный спектр)</option>
           </select>
         </div>
         <div>
@@ -2750,17 +2742,15 @@ export function openProfileEditorModal(profileId = null) {
 
       <!-- Детский режим, возрастной ценз и таймер экранного времени -->
       <div style="background: var(--bg-card); padding: 14px; border-radius: 12px; border: 1px solid var(--border-subtle);">
-        <div class="storm-checkbox-3d-wrap ${isKidMode ? 'checked' : ''}" id="editor-kid-toggle">
-          <div class="storm-checkbox-3d-box">
-            <div class="storm-checkbox-3d-inner"></div>
-          </div>
+        <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
+          <input type="checkbox" class="hv-check" id="editor-kid-toggle" ${isKidMode ? 'checked' : ''} style="margin-top: 2px; flex-shrink: 0;">
           <div>
-            <div style="font-weight: 700; font-size: 13px; color: #ffffff;">Детский профиль и родительский контроль</div>
+            <div style="font-weight: 700; font-size: 13px; color: var(--text);">Детский профиль и родительский контроль</div>
             <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
               Автоматически скрывает фильмы и аниме с ограничением 18+, эротику, жестокость и ужасы.
             </div>
           </div>
-        </div>
+        </label>
 
         <div style="margin-top: 12px; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; padding-left: 34px;">
           <div>
@@ -2788,17 +2778,15 @@ export function openProfileEditorModal(profileId = null) {
 
       <!-- Защита паролем и PIN-кодом -->
       <div style="background: var(--bg-card); padding: 14px; border-radius: 12px; border: 1px solid var(--border-subtle);">
-        <div class="storm-checkbox-3d-wrap ${hasPinLock ? 'checked' : ''}" id="editor-pin-toggle">
-          <div class="storm-checkbox-3d-box">
-            <div class="storm-checkbox-3d-inner"></div>
-          </div>
+        <label style="display: flex; align-items: flex-start; gap: 10px; cursor: pointer;">
+          <input type="checkbox" class="hv-check" id="editor-pin-toggle" ${hasPinLock ? 'checked' : ''} style="margin-top: 2px; flex-shrink: 0;">
           <div>
-            <div style="font-weight: 700; font-size: 13px; color: #ffffff;">Защита профиля PIN-кодом (4 цифры)</div>
+            <div style="font-weight: 700; font-size: 13px; color: var(--text);">Защита профиля PIN-кодом (4 цифры)</div>
             <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">
               Защищает профиль от входа другими членами семьи и блокирует самостоятельный выход из детского режима.
             </div>
           </div>
-        </div>
+        </label>
 
         <div id="editor-pin-input-box" style="margin-top: 12px; display: ${hasPinLock ? 'flex' : 'none'}; align-items: center; gap: 10px; padding-left: 34px; flex-wrap: wrap;">
           <input type="password" id="editor-pin-code-input" class="storm-input" value="${pinVal}" placeholder="4 цифры" maxlength="4" style="width: 110px; font-size: 16px; font-weight: 800; letter-spacing: 4px; text-align: center; padding: 8px 10px; border-radius: 8px;">
@@ -2959,9 +2947,8 @@ export function openProfileEditorModal(profileId = null) {
   }
 
   if (kidToggle) {
-    kidToggle.onclick = () => {
-      isKidMode = !isKidMode;
-      kidToggle.classList.toggle('checked', isKidMode);
+    kidToggle.onchange = () => {
+      isKidMode = Boolean(kidToggle.checked);
       if (isKidMode && ageRatingSelect && ageRatingSelect.value === '18+') {
         ageRatingSelect.value = '6+';
       }
@@ -2972,9 +2959,8 @@ export function openProfileEditorModal(profileId = null) {
   }
 
   if (pinToggle && pinInputBox && pinCodeInput) {
-    pinToggle.onclick = () => {
-      hasPinLock = !hasPinLock;
-      pinToggle.classList.toggle('checked', hasPinLock);
+    pinToggle.onchange = () => {
+      hasPinLock = Boolean(pinToggle.checked);
       pinInputBox.style.display = hasPinLock ? 'flex' : 'none';
       if (hasPinLock && (!pinCodeInput.value || pinCodeInput.value.length < 4)) {
         pinCodeInput.value = '0000';
@@ -3074,7 +3060,7 @@ export function openPinPromptModal(targetProfile, onSuccess, customTitle = null)
             <span style="font-size: 20px;">🔒</span>
             <h3 class="storm-modal-title" id="pin-prompt-header-title" style="margin: 0;">Вход в защищенный профиль</h3>
           </div>
-          <button type="button" class="storm-modal-close" id="close-pin-prompt-btn" aria-label="Закрыть"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg></button>
+          <button type="button" class="storm-modal-close" id="close-pin-prompt-btn" aria-label="Закрыть"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-orange, #fb923c)"/></svg></button>
         </div>
         <div class="storm-modal-body" id="pin-prompt-body" style="padding: 24px 20px;"></div>
       </div>
@@ -3570,7 +3556,7 @@ export async function loadProfileRecoveryConfigUI() {
   if (copyBtn) {
     copyBtn.onclick = async () => {
       if (!currentCodes.length) return;
-      const text = `STORM MULTIMEDIA — Резервные коды восстановления (${currentUser?.username || 'User'}):\n` + currentCodes.join('\n');
+      const text = `STORM MULTIMEDIA - Резервные коды восстановления (${currentUser?.username || 'User'}):\n` + currentCodes.join('\n');
       try {
         await navigator.clipboard.writeText(text);
         showToast('📋 Резервные коды скопированы в буфер обмена!', 'success');

@@ -52,15 +52,15 @@
   });
 })();
 
-import { initTheme, setTheme } from './theme.js?v=1.8.2';
-import { setLanguage, applyTranslations, t } from './i18n.js?v=1.8.2';
-import { checkAuth, login, register, logout, openProfileModal, showToast, getUser, onAuthChanged, initProfileHandlers, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=1.8.2';
-import { fetchUserBookmarks, fetchContinueWatching, getLocalContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=1.8.2';
+import { initTheme, setTheme } from './theme.js?v=1.9.0';
+import { setLanguage, applyTranslations, t } from './i18n.js?v=1.9.0';
+import { checkAuth, login, register, logout, openProfileModal, showToast, getUser, onAuthChanged, initProfileHandlers, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=1.9.0';
+import { fetchUserBookmarks, fetchContinueWatching, getLocalContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=1.9.0';
 let _baselineMod = null;
 let _baselineModPromise = null;
 function loadBaselineCatalogMod() {
   if (_baselineMod) return Promise.resolve(_baselineMod);
-  return (_baselineModPromise ||= import('./catalog-baseline.js?v=1.8.2').then(m => (_baselineMod = m)).catch(() => null));
+  return (_baselineModPromise ||= import('./catalog-baseline.js?v=1.9.0').then(m => (_baselineMod = m)).catch(() => null));
 }
 function getBaselineCatalog(category) {
   if (_baselineMod && typeof _baselineMod.getBaselineCatalog === 'function') {
@@ -76,11 +76,11 @@ function searchBaselineCatalog(q) {
   loadBaselineCatalogMod();
   return [];
 }
-import { getStatusIconSvg } from './status-icons.js?v=1.8.2';
-import { initFormFactorEngine } from './form-factor.js?v=1.8.2';
+import { getStatusIconSvg } from './status-icons.js?v=1.9.0';
+import { initFormFactorEngine } from './form-factor.js?v=1.9.0';
 
 // Ленивая подгрузка тяжёлых подсистем по требованию (Code-Splitting: -75% стартового JS)
-const STORM_ASSET_VER = '1.8.2';
+const STORM_ASSET_VER = '1.9.0';
 
 let _playerModLoaded = null;
 let _playerModPromise = null;
@@ -634,7 +634,7 @@ setInterval(sendUserPresencePing, 60 * 1000);
     const pushHistItem = (h) => {
       if (!h || (!h.media_id && !h.id) || !h.title) return;
       const tStr = String(h.title || '').trim();
-      if (!tStr || tStr.includes('FANFILM4K') || tStr.includes('ФАН4К –')) return;
+      if (!tStr || tStr.includes('FANFILM4K') || tStr.includes('ФАН4К -')) return;
       const nKey = normalizeMediaTitle(tStr, h.original_title || '');
       const idKey = String(h.media_id || h.id);
       if ((nKey && seenHistKeys.has(nKey)) || seenHistKeys.has(idKey)) return;
@@ -980,8 +980,8 @@ const EXIT_MODAL_I18N = {
 
 export function showExitConfirmModal() {
   let modal = document.getElementById('storm-exit-confirm-modal');
-  const lang = (localStorage.getItem('storm_selected_language') || 'ru').toLowerCase();
-  const t = EXIT_MODAL_I18N[lang] || EXIT_MODAL_I18N.ru;
+  const rawLang = (localStorage.getItem('storm_lang') || 'ru').toLowerCase();
+  const t = { title: tr('exit_modal_title') || EXIT_MODAL_I18N.ru.title, text: tr('exit_modal_text') || EXIT_MODAL_I18N.ru.text, cancel: tr('exit_modal_cancel') || EXIT_MODAL_I18N.ru.cancel, confirm: tr('exit_modal_confirm') || EXIT_MODAL_I18N.ru.confirm };
 
   if (!modal) {
     modal = document.createElement('div');
@@ -1042,7 +1042,7 @@ export function closeExitConfirmModal() {
 }
 
 export function handleStormBackNavigation() {
-  // 1. Если открыто окно видеоплеера — закрываем его и остаемся в приложении
+  // 1. Если открыто окно видеоплеера - закрываем его и остаемся в приложении
   const cinemaModal = document.getElementById('cinema-modal');
   if (cinemaModal && (cinemaModal.classList.contains('is-open') || document.body.classList.contains('cinema-open'))) {
     if (typeof closePlayerModal === 'function') {
@@ -1061,7 +1061,7 @@ export function handleStormBackNavigation() {
     return true;
   }
 
-  // 3. Если уже открыто окно подтверждения выхода — закрываем его
+  // 3. Если уже открыто окно подтверждения выхода - закрываем его
   const exitModal = document.getElementById('storm-exit-confirm-modal');
   if (exitModal && exitModal.classList.contains('is-open')) {
     closeExitConfirmModal();
@@ -1083,7 +1083,7 @@ export function handleStormBackNavigation() {
     return true;
   }
 
-  // 6. Если находимся не на главной вкладке — возвращаемся на главную
+  // 6. Если находимся не на главной вкладке - возвращаемся на главную
   if (currentTab && currentTab !== 'home') {
     switchTab('home');
     return true;
@@ -1916,7 +1916,7 @@ function openCardActionSheet(item) {
       item.rating ? `★ ${item.rating}` : '',
       getSourceName(item)
     ].filter(Boolean);
-    subEl.textContent = metaParts.join(' • ');
+    subEl.textContent = metaParts.join(' - ');
   }
 
   const chipsContainer = document.getElementById('action-sheet-status-chips');
@@ -2383,7 +2383,7 @@ export function cleanVideoTitle(str, isAnimeOrSeries = false) {
   // Сезон / ТВ / Часть в скобках и без скобок: (1 сезон), [2 сезон], [ТВ-2], Season 2, 2nd Season
   s = s.replace(/\s*[\(\[]\s*(?:(?:тв|tv)[\s-]*\d+(?:\s*часть\s*\d+)?|\d+\s*(?:-?[йяе]|ый|ой)?\s*сезон|сезон\s*\d+|season\s*\d+|\d+(?:nd|rd|th)\s*season|(?:second|third|fourth|fifth)\s*season|часть\s*\d+|part\s*\d+|cour\s*\d+)\s*[\)\]]/gi, '');
   for (let pass = 0; pass < 2; pass++) {
-    s = s.replace(/(?:\s*[:.\-–—/|•]\s*|\s+)(?:(?:тв|tv)[\s-]*\d+|\d+\s*(?:-?[йяе]|ый|ой)?\s*сезон|сезон\s*\d+|season\s*\d+|\d+(?:nd|rd|th)\s+season|(?:second|third|fourth|fifth)\s+season|часть\s*\d+|part\s*(?:\d+|ii|iii|iv)|cour\s*\d+|акт\s*(?:\d+|ii|iii|iv)|act\s*(?:\d+|ii|iii|iv)|продолжение|финал(?:ьный\s*сезон)?|final\s*season)(?:\s*[:.\-–—/|•].*)?$/gi, '');
+    s = s.replace(/(?:\s*[:.\-\u2013\u2014/|\u2022]\s*|\s+)(?:(?:тв|tv)[\s-]*\d+|\d+\s*(?:-?[йяе]|ый|ой)?\s*сезон|сезон\s*\d+|season\s*\d+|\d+(?:nd|rd|th)\s+season|(?:second|third|fourth|fifth)\s+season|часть\s*\d+|part\s*(?:\d+|ii|iii|iv)|cour\s*\d+|акт\s*(?:\d+|ii|iii|iv)|act\s*(?:\d+|ii|iii|iv)|продолжение|финал(?:ьный\s*сезон)?|final\s*season)(?:\s*[:.\-\u2013\u2014/|\u2022].*)?$/gi, '');
   }
   if (isAnimeOrSeries) {
     s = s.replace(/\s*:\s*арка\s+[^:]+$/i, '');
@@ -2393,7 +2393,7 @@ export function cleanVideoTitle(str, isAnimeOrSeries = false) {
   if (!isProtected) {
     if (isAnimeOrSeries) {
       // В аниме-сериалах и сериалах сезоны не пишутся как части/номера в названии («Аой Ашито 2» -> «Аой Ашито»)
-      const mSub = s.match(/^(.{2,}?)\s+([2-9]|1[0-2])\s*[:.\-–—]\s*(.+)$/i);
+      const mSub = s.match(/^(.{2,}?)\s+([2-9]|1[0-2])\s*[:.\-\u2013\u2014]\s*(.+)$/i);
       if (mSub && mSub[1].trim().length >= 2) {
         const bLower = mSub[1].trim().toLowerCase().replace(/ё/g, 'е');
         if (!PROTECTED_FRANCHISE_NUM_TITLES.includes(bLower)) {
@@ -2409,7 +2409,7 @@ export function cleanVideoTitle(str, isAnimeOrSeries = false) {
       }
     } else {
       // Для фильмов удаляем хвостовой номер ТОЛЬКО если за ним явно следует маркер сезона/арки (сохраняя «Вышка 2», «Гладиатор 2»)
-      const mTrail = s.match(/^(.{3,}?)\s+([2-9]|1[0-2])\s*[:.\-–—]\s*(?:сезон|season|арка|cour).*$/i);
+      const mTrail = s.match(/^(.{3,}?)\s+([2-9]|1[0-2])\s*[:.\-\u2013\u2014]\s*(?:сезон|season|арка|cour).*$/i);
       if (mTrail && mTrail[1].trim().length >= 3) {
         s = mTrail[1].trim();
       }
@@ -2427,7 +2427,7 @@ export function cleanVideoTitle(str, isAnimeOrSeries = false) {
     return 'Star Wars: Visions';
   }
   // Хвостовые разделители
-  s = s.replace(/[-–—/|•:]\s*$/, '').trim();
+  s = s.replace(/[-\u2013\u2014/|\u2022:]\s*$/, '').trim();
   return s.replace(/\s{2,}/g, ' ').trim();
 }
 
@@ -2490,7 +2490,7 @@ export function generateSvgPosterDataUri(title = '') {
   const textNodes = lines.map((ln, idx) =>
     `<text x="300" y="${500 + idx * 44}" text-anchor="middle" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="32" font-weight="800">${ln}</text>`
   ).join('');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" width="600" height="900"><defs><linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="#0b1120"/><stop offset="50%" stop-color="#131c33"/><stop offset="100%" stop-color="#070a12"/></linearGradient></defs><rect width="600" height="900" fill="url(#bg)"/><circle cx="300" cy="280" r="170" fill="#00d2ff" opacity="0.07"/><rect x="28" y="28" width="544" height="844" rx="24" fill="none" stroke="#00d2ff" stroke-opacity="0.28" stroke-width="2"/><text x="300" y="115" text-anchor="middle" fill="#00d2ff" font-family="system-ui,sans-serif" font-size="16" font-weight="800" letter-spacing="2">4K ULTRA HD</text><circle cx="300" cy="300" r="60" fill="#00d2ff" opacity="0.14" stroke="#00d2ff" stroke-opacity="0.45" stroke-width="2"/><polygon points="284,272 284,328 332,300" fill="#00d2ff"/>${textNodes}<text x="300" y="815" text-anchor="middle" fill="#64748b" font-family="system-ui,sans-serif" font-size="15" font-weight="700" letter-spacing="3">STORM MULTIMEDIA</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" width="600" height="900"><rect width="600" height="900" fill="#0d0b18"/><rect x="0" y="0" width="600" height="450" fill="#141026" opacity="0.72"/><circle cx="300" cy="280" r="170" fill="#00d2ff" opacity="0.07"/><rect x="28" y="28" width="544" height="844" rx="24" fill="none" stroke="#00d2ff" stroke-opacity="0.28" stroke-width="2"/><text x="300" y="115" text-anchor="middle" fill="#00d2ff" font-family="system-ui,sans-serif" font-size="16" font-weight="800" letter-spacing="2">4K ULTRA HD</text><circle cx="300" cy="300" r="60" fill="#00d2ff" opacity="0.14" stroke="#00d2ff" stroke-opacity="0.45" stroke-width="2"/><polygon points="284,272 284,328 332,300" fill="#00d2ff"/>${textNodes}<text x="300" y="815" text-anchor="middle" fill="#64748b" font-family="system-ui,sans-serif" font-size="15" font-weight="700" letter-spacing="3">STORM MULTIMEDIA</text></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
@@ -2731,7 +2731,7 @@ window.markMediaIdAsUpcoming = markMediaIdAsUpcoming;
 export function isUpcomingMediaItem(item) {
   if (!item || typeof item !== 'object') return false;
 
-  // 1. Динамический приоритет пользователя: если релиз уже просмотрен или начат — он НЕ «Ожидается»
+  // 1. Динамический приоритет пользователя: если релиз уже просмотрен или начат - он НЕ «Ожидается»
   const resolvedUserSt = String(item.user_status || resolveMediaUserStatus(item) || '').toLowerCase().trim();
   if (['completed', 'watching', 'on_hold', 'dropped'].includes(resolvedUserSt) ||
       Number(item.progress_percent || 0) > 0 ||
@@ -2975,18 +2975,18 @@ export function formatMediaTitle(item) {
   }
 
   const yearMatch = rawTitle.match(/\((\d{4})\)/);
-  if ((!itemYear || itemYear === '0' || itemYear === '—' || itemYear === '2049') && yearMatch) {
+  if ((!itemYear || itemYear === '0' || itemYear === '-' || itemYear === '2049') && yearMatch) {
     const pYear = parseInt(yearMatch[1], 10);
     if (pYear >= 1920 && pYear <= 2028) itemYear = yearMatch[1];
   }
-  if (!itemYear || itemYear === '0' || itemYear === '—' || itemYear === '2049') {
+  if (!itemYear || itemYear === '0' || itemYear === '-' || itemYear === '2049') {
     const ym = `${item.title || ''} ${item.original_title || ''}`.match(/\b(19\d\d|20\d\d)\b/);
     if (ym) {
       const yrNum = parseInt(ym[1], 10);
       if (yrNum >= 1920 && yrNum <= 2028) itemYear = ym[1];
     }
   }
-  if (itemYear && itemYear !== '0' && itemYear !== '—') {
+  if (itemYear && itemYear !== '0' && itemYear !== '-') {
     item.year = itemYear;
   }
 
@@ -3101,7 +3101,7 @@ async function loadCurrentTab() {
           seenContinueTabTitles.add(normK);
         }
         const titleStr = String(h.title || '');
-        if (titleStr.includes('FANFILM4K') || titleStr.includes('ФАН4К –') || titleStr.includes('4К UHD бесплатно')) return false;
+        if (titleStr.includes('FANFILM4K') || titleStr.includes('ФАН4К -') || titleStr.includes('4К UHD бесплатно')) return false;
 
         const status = h.bookmark_status || h.user_status || h.status || '';
         if (excludedStatuses.includes(status)) return false;
@@ -3398,7 +3398,7 @@ function normalizeMediaTitle(title, originalTitle = '', isSeriesOrAnime = false)
       .replace(/ё/g, 'е')
       .replace(/\s*[\(\[][^\)\]]*[\)\]]/gi, ' ')
       .replace(/[«»“”"'`]/g, ' ')
-      .replace(/^\s*\(?(?:сериал|фильм|серия|т\/с|д\/ф|м\/ф|м\/с)\)?\s*[:\-–—]?\s*/gi, '')
+      .replace(/^\s*\(?(?:сериал|фильм|серия|т\/с|д\/ф|м\/ф|м\/с)\)?\s*[:\-\u2013\u2014]?\s*/gi, '')
       .replace(/(?<!\p{L})(?:часть\s+первая|part\s+one|part\s+i)(?!\p{L})/giu, ' 1 ')
       .replace(/(?<!\p{L})(?:часть\s+вторая|part\s+two|part\s+ii)(?!\p{L})/giu, ' 2 ')
       .replace(/(?<!\p{L})(?:часть\s+третья|part\s+three|part\s+iii)(?!\p{L})/giu, ' 3 ')
@@ -3457,7 +3457,7 @@ export function getMediaYear(item) {
   const normTitle = String(item.title || item.original_title || '')
     .toLowerCase()
     .replace(/[«»"'`]/g, '')
-    .replace(/[:—–-]/g, ' ')
+    .replace(/[:\u2014\u2013-]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -3756,7 +3756,7 @@ function deduplicateMediaList(items) {
         merged.title = 'Дандадан';
         merged.media_type = 'anime-series';
         merged.category = 'Аниме-сериал';
-        merged.year = '2024–2025';
+        merged.year = '2024-2025';
         merged.total_seasons = 2;
         merged.anixart_season_ids = { 1: '19675', 2: '20145' };
       }
@@ -3914,9 +3914,9 @@ function renderHeroShowcase(items) {
           </div>
           <h1 class="hero-title">${formattedTitle}</h1>
           <div class="hero-meta-row">
-            ${getMediaYear(item) || item.year ? `<span>${getMediaYear(item) || item.year}</span><span>•</span>` : ''}
+            ${getMediaYear(item) || item.year ? `<span>${getMediaYear(item) || item.year}</span><span>-</span>` : ''}
             <span>${getMediaCategoryLabel(item)}</span>
-            ${genresHtml ? `<span>•</span><div class="hero-genres-chips">${genresHtml}</div>` : ''}
+            ${genresHtml ? `<span>-</span><div class="hero-genres-chips">${genresHtml}</div>` : ''}
           </div>
           <p class="hero-desc">${item.description || 'Высочайшее качество видео и звука в формате 4K Ultra HD. Смотрите онлайн в любое удобное время на STORM MULTIMEDIA.'}</p>
           <div class="hero-actions">
@@ -4176,7 +4176,7 @@ function createRailCardHtml(item, idx, isWide = false, railId = '') {
   const isContinueRail = railId === 'rail-continue' || isWide;
   const yr = getMediaYear(item);
   const catLabel = getMediaCategoryLabel(item, item.media_type || 'movie');
-  const metaText = yr ? `${yr} • ${catLabel}` : catLabel;
+  const metaText = yr ? `${yr} - ${catLabel}` : catLabel;
 
   const currentStatus = resolveMediaUserStatus(item);
   if (currentStatus) item.user_status = currentStatus;
@@ -4227,7 +4227,7 @@ function createRailCardHtml(item, idx, isWide = false, railId = '') {
       : (hasDub ? '<span class="storm-badge storm-badge-dub">Дубляж</span>' : ''));
 
   const bmIcon = item.user_status === 'favorite' ? '❤️' : (item.user_status === 'completed' ? '✅' : (item.user_status ? '🔖' : '＋'));
-  const bmTitle = item.user_status ? `В закладках (${getStatusLabel(item.user_status)}) • Нажмите для смены` : 'Быстро добавить в «В планах»';
+  const bmTitle = item.user_status ? `В закладках (${getStatusLabel(item.user_status)}) - Нажмите для смены` : 'Быстро добавить в «В планах»';
 
   return `
     <div class="rail-item ${isWide ? 'rail-item-wide' : ''}">
@@ -4292,7 +4292,7 @@ async function handleQuickCardBookmark(item, btnEl) {
   if (btnEl) {
     btnEl.classList.add('is-bookmarked');
     btnEl.textContent = nextStatus === 'favorite' ? '❤️' : '🔖';
-    btnEl.title = `В закладках (${getStatusLabel(nextStatus)}) • Нажмите для смены`;
+    btnEl.title = `В закладках (${getStatusLabel(nextStatus)}) - Нажмите для смены`;
   }
 
   try {
@@ -4573,7 +4573,7 @@ export function updateCardsInDOM(mediaId, title = '', status = null, isWatched =
       const hasSt = Boolean(status && status !== 'none');
       bmBtn.classList.toggle('is-bookmarked', hasSt);
       bmBtn.textContent = status === 'favorite' ? '❤️' : (status === 'completed' ? '✅' : (hasSt ? '🔖' : '＋'));
-      bmBtn.title = hasSt ? `В закладках (${getStatusLabel(status)}) • Нажмите для смены` : 'Быстро добавить в «В планах»';
+      bmBtn.title = hasSt ? `В закладках (${getStatusLabel(status)}) - Нажмите для смены` : 'Быстро добавить в «В планах»';
     }
   });
 }
@@ -4728,7 +4728,7 @@ function renderHomeView(items) {
         seenContinueTitles.add(normKey);
       }
       const titleStr = String(i.title || '').trim().toLowerCase();
-      if (titleStr.includes('fanfilm4k') || titleStr.includes('фан4к –') || titleStr.includes('4к uhd бесплатно')) return false;
+      if (titleStr.includes('fanfilm4k') || titleStr.includes('фан4к -') || titleStr.includes('4к uhd бесплатно')) return false;
 
       // 1. Исключаем не запускавшиеся пользователем видео с фиктивным прогрессом и нежелательные фантомы
       if (titleStr.includes('старик из деревни') || titleStr.includes('святым мечом') || titleStr.includes('katainaka') ||
@@ -5018,7 +5018,7 @@ function renderHomeView(items) {
       category: 'Фильм',
       genres: 'Фантастика, Боевик',
       source: 'tmdb',
-      description: 'Хакер Нео узнает шокирующую правду: весь привычный мир — иллюзия, созданная машинами.'
+      description: 'Хакер Нео узнает шокирующую правду: весь привычный мир - иллюзия, созданная машинами.'
     },
     {
       id: 'legend_lotr_1',
@@ -5175,7 +5175,7 @@ function renderHomeView(items) {
       title: 'Во все тяжкие',
       original_title: 'Breaking Bad',
       poster: 'https://image.tmdb.org/t/p/w500/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg',
-      year: '2008–2013',
+      year: '2008-2013',
       rating: 9.5,
       quality: '4K Ultra HD',
       is4K: true,
@@ -5191,7 +5191,7 @@ function renderHomeView(items) {
       title: 'Клан Сопрано',
       original_title: 'The Sopranos',
       poster: 'https://image.tmdb.org/t/p/w500/rweIrveL43TaxUN0akQEaAXL6x0.jpg',
-      year: '1999–2007',
+      year: '1999-2007',
       rating: 9.2,
       quality: '1080p FHD',
       is4K: false,
@@ -5223,7 +5223,7 @@ function renderHomeView(items) {
       title: 'Игра престолов',
       original_title: 'Game of Thrones',
       poster: 'https://image.tmdb.org/t/p/w500/1XS1oqL89opfnbLl8WnZY1O1uJx.jpg',
-      year: '2011–2019',
+      year: '2011-2019',
       rating: 9.2,
       quality: '4K Ultra HD',
       is4K: true,
@@ -5239,7 +5239,7 @@ function renderHomeView(items) {
       title: 'Острые козырьки',
       original_title: 'Peaky Blinders',
       poster: 'https://image.tmdb.org/t/p/w500/vUUqzWa2LnHIVqkaKVlVGkVcZIW.jpg',
-      year: '2013–2022',
+      year: '2013-2022',
       rating: 8.8,
       quality: '4K Ultra HD',
       is4K: true,
@@ -5255,7 +5255,7 @@ function renderHomeView(items) {
       title: 'Шерлок',
       original_title: 'Sherlock',
       poster: 'https://image.tmdb.org/t/p/w500/j1OzoewUK3fA7bjMX8oB1mwyG1P.jpg',
-      year: '2010–2017',
+      year: '2010-2017',
       rating: 9.1,
       quality: '1080p FHD',
       is4K: false,
@@ -5911,7 +5911,7 @@ function renderMediaItems(items) {
       const isWatched = isMediaCardWatched(item);
       const yr = getMediaYear(item);
       const catLabel = getMediaCategoryLabel(item, currentTab);
-      const metaText = yr ? `${yr} • ${catLabel}` : catLabel;
+      const metaText = yr ? `${yr} - ${catLabel}` : catLabel;
 
       const primaryQualityBadge = isUpcoming
         ? '<span class="storm-badge storm-badge-upcoming" style="background:rgba(245,158,11,0.22); border-color:#f59e0b; color:#fbbf24; font-weight:800; text-transform:uppercase;">ОЖИДАЕТСЯ</span>'
@@ -5925,14 +5925,14 @@ function renderMediaItems(items) {
           : (hasDub ? '<span class="storm-badge storm-badge-dub">Дубляж</span>' : ''));
 
       const bmIcon = item.user_status === 'favorite' ? '❤️' : (item.user_status === 'completed' ? '✅' : (item.user_status ? '🔖' : '＋'));
-      const bmTitle = item.user_status ? `В закладках (${getStatusLabel(item.user_status)}) • Нажмите для смены` : 'Быстро добавить в «В планах»';
+      const bmTitle = item.user_status ? `В закладках (${getStatusLabel(item.user_status)}) - Нажмите для смены` : 'Быстро добавить в «В планах»';
 
       const countryStr = Array.isArray(item.countries) ? item.countries[0] : (item.country ? String(item.country).split(',')[0].trim() : '');
       const genreStr = Array.isArray(item.genres) ? item.genres[0] : (item.genres ? String(item.genres).split(',')[0].trim() : '');
       let mobileStripText = '';
       let mobileStripTone = '';
       if (isUpcoming) {
-        mobileStripText = yr ? `Ожидается • ${yr}` : 'Ожидается';
+        mobileStripText = yr ? `Ожидается - ${yr}` : 'Ожидается';
         mobileStripTone = 'is-upcoming';
       } else if (!isCardMovie && cardNextBadge) {
         mobileStripText = String(cardNextBadge).replace(/^▶\s*/, '').trim();
@@ -6181,7 +6181,7 @@ function renderMediaItems(items) {
             </div>
           ` : ''}
           <div class="media-detailed-footer">
-            <span style="font-size:12px;color:var(--text-muted);">${getMediaYear(item) ? `${getMediaYear(item)} • ` : ''}${getMediaCategoryLabel(item, currentTab)} • ${sourceName}</span>
+            <span style="font-size:12px;color:var(--text-muted);">${getMediaYear(item) ? `${getMediaYear(item)} - ` : ''}${getMediaCategoryLabel(item, currentTab)} - ${sourceName}</span>
             <div style="display:flex;gap:8px;align-items:center;">
               <button type="button" class="storm-btn storm-btn-primary storm-btn-sm play-btn">▶ Смотреть</button>
               <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm card-options-btn" title="Опции">⋮</button>
@@ -6261,9 +6261,9 @@ function renderMediaItems(items) {
               <td class="td-center">${getMediaCardImgHtml(poster, item.title, 'media-table-thumb')}</td>
               <td><strong>${formattedTitle}</strong>${(item.next_up_badge || item.next_up) ? ` <span class="storm-badge storm-badge-next-up" style="background:rgba(0, 210, 255, 0.18); border-color:var(--accent); color:var(--accent); font-weight:700; margin-left:6px;">▶ ${item.next_up_badge || item.next_up}</span>` : ''}</td>
               <td class="td-center">${getSourceBadge(item) || `<span class="storm-badge storm-badge-quality">${item.media_type || 'movie'}</span>`}</td>
-              <td class="td-center">${getMediaYear(item) || '—'}</td>
-              <td class="td-center" style="font-weight: 700; color: var(--color-amber);">${item.rating ? `★ ${item.rating}` : '—'}</td>
-              <td class="td-center">${item.user_status ? getStatusBadge(item.user_status) : '—'}</td>
+              <td class="td-center">${getMediaYear(item) || '-'}</td>
+              <td class="td-center" style="font-weight: 700; color: var(--color-amber);">${item.rating ? `★ ${item.rating}` : '-'}</td>
+              <td class="td-center">${item.user_status ? getStatusBadge(item.user_status) : '-'}</td>
               <td class="td-center" style="min-width:110px;">
                 ${item.progress_percent > 0 ? `
                   <div style="font-size:11px;font-weight:700;color:var(--accent);margin-bottom:2px;">${item.progress_percent}%</div>
@@ -6451,7 +6451,7 @@ function getStatusBadge(status) {
 function getSourceBadge(item) {
   const s = (item.source || '').toLowerCase();
   const badges = {
-    lift: { name: 'LIFT 4K • БЕЗ РЕКЛАМЫ', bg: 'linear-gradient(135deg,#00d2ff 0%,#7c3aed 100%)' },
+    lift: { name: 'LIFT 4K - БЕЗ РЕКЛАМЫ', bg: 'linear-gradient(135deg,#00d2ff 0%,#7c3aed 100%)' },
     fanfilm4k: { name: 'FANFILM 4K', bg: 'linear-gradient(135deg,#00d2ff 0%,#0072ff 100%)' },
     anilibria: { name: 'ANILIBRIA', bg: 'linear-gradient(135deg,#e11d48 0%,#9f1239 100%)' },
     anixart: { name: 'ANIXART', bg: 'linear-gradient(135deg,#8b5cf6 0%,#6d28d9 100%)' },
@@ -6585,7 +6585,7 @@ export async function executeSearch(query = null) {
             title: 'Ландыши',
             original_title: 'Ландыши. Такая нежная любовь',
             poster: 'https://pic.rtbcdn.ru/video/2025-01-13/bc/9f/bc9fda6d31c72a8002c8999542e877ab.jpg',
-            year: '2025–2026',
+            year: '2025-2026',
             rating: 8.5,
             quality: '1080p FHD',
             is4K: false,
@@ -6832,7 +6832,7 @@ function initSourceFilterDropdown() {
 
   const sources = [
     { id: 'all', badge: '🌐', name: 'Все источники', desc: 'Объединенная база релизов' },
-    { id: 'lift', badge: '🚀', name: 'Lift 4K (Без рекламы • Все озвучки)', desc: 'Прямой поток до 4K UHD без рекламы, все студии дубляжа и Smart Skip' },
+    { id: 'lift', badge: '🚀', name: 'Lift 4K (Без рекламы - Все озвучки)', desc: 'Прямой поток до 4K UHD без рекламы, все студии дубляжа и Smart Skip' },
     { id: 'rutube', badge: '🔴', name: 'RuTube (Официальный каталог)', desc: 'Лицензионные фильмы, сериалы и шоу в Full HD' },
     { id: 'vkvideo', badge: '🔵', name: 'VK Видео (Фильмы и дубляж)', desc: 'Студийные переводы, новинки и сериалы' },
     { id: 'fanfilm4k', badge: '🎬', name: 'FanFilm4K (4K Ultra HD)', desc: 'Фильмы и сериалы в 4K UHD' },
@@ -7077,11 +7077,11 @@ export function initFilterDropdowns() {
     { id: '2022', name: '2022 год', icon: '🔹' },
     { id: '2021', name: '2021 год', icon: '🔹' },
     { id: '2020', name: '2020 год', icon: '🔹' },
-    { id: '2015-2019', name: '2015 — 2019', icon: '⏳' },
-    { id: '2010-2014', name: '2010 — 2014', icon: '⏳' },
-    { id: '2000-2009', name: '2000 — 2009', icon: '⏳' },
-    { id: '1990-1999', name: '1990 — 1999', icon: '⏳' },
-    { id: '1980-1989', name: '1980 — 1989', icon: '⏳' },
+    { id: '2015-2019', name: '2015 - 2019', icon: '⏳' },
+    { id: '2010-2014', name: '2010 - 2014', icon: '⏳' },
+    { id: '2000-2009', name: '2000 - 2009', icon: '⏳' },
+    { id: '1990-1999', name: '1990 - 1999', icon: '⏳' },
+    { id: '1980-1989', name: '1980 - 1989', icon: '⏳' },
     { id: '1980_down', name: 'До 1980 года', icon: '🏛️' }
   ];
 
@@ -7958,7 +7958,7 @@ export function renderQuickCatalogBar(shownCount = 0) {
     ? `🔍 Поиск: «${escapeHtml(searchQuery.trim())}»`
     : (tabTitles[currentTab] || 'Каталог медиа');
 
-  // Если панель уже отрендерена для текущей вкладки и пользователь печатает в быстром фильтре — обновляем только счётчик
+  // Если панель уже отрендерена для текущей вкладки и пользователь печатает в быстром фильтре - обновляем только счётчик
   const existingInput = qBar.querySelector('#quick-inpage-filter-input');
   if (existingInput && document.activeElement === existingInput) {
     const countBadge = qBar.querySelector('#quick-catalog-count-badge');
@@ -8175,7 +8175,7 @@ function initLiveSearchSuggestions() {
                   <img src="${getSafePosterUrl(it.poster, it.title)}" alt="" class="search-suggestion-poster">
                   <div class="search-suggestion-info">
                     <div class="search-suggestion-title">${escapeHtml(formatMediaTitle(it))}</div>
-                    <div class="search-suggestion-meta">${escapeHtml(getMediaYear(it) || it.year || '2025')} • ${escapeHtml(getMediaCategoryLabel(it))}${it.rating ? ` • ★ ${it.rating}` : ''}</div>
+                    <div class="search-suggestion-meta">${escapeHtml(getMediaYear(it) || it.year || '2025')} - ${escapeHtml(getMediaCategoryLabel(it))}${it.rating ? ` - ★ ${it.rating}` : ''}</div>
                   </div>
                   <span class="search-suggestion-play">▶ Смотреть</span>
                 </div>
@@ -8233,7 +8233,7 @@ function initLiveSearchSuggestions() {
               <img src="${getSafePosterUrl(it.poster, it.title)}" alt="" class="search-suggestion-poster">
               <div class="search-suggestion-info">
                 <div class="search-suggestion-title">${escapeHtml(formatMediaTitle(it))}</div>
-                <div class="search-suggestion-meta">${escapeHtml(getMediaYear(it) || it.year || '')} • ${escapeHtml(getMediaCategoryLabel(it))}${it.rating ? ` • ★ ${it.rating}` : ''}</div>
+                <div class="search-suggestion-meta">${escapeHtml(getMediaYear(it) || it.year || '')} - ${escapeHtml(getMediaCategoryLabel(it))}${it.rating ? ` - ★ ${it.rating}` : ''}</div>
               </div>
               <span class="search-suggestion-play">▶ Открыть</span>
             </div>
@@ -8513,7 +8513,7 @@ function initModals() {
       return markHandled();
     }
 
-    // 8. И только если открыт исключительно видеоплеер — закрываем его
+    // 8. И только если открыт исключительно видеоплеер - закрываем его
     if (cinemaModal && cinemaModal.classList.contains('is-open')) {
       closePlayerModal();
       return markHandled();
@@ -8933,7 +8933,7 @@ function showCardHoverPreview(card, item) {
     <!-- Метаданные и теги жанров -->
     <div class="hover-preview-meta-row">
       <span>🌐 ${sourceName}</span>
-      <span>• ${previewCat}</span>
+      <span>- ${previewCat}</span>
       ${genres.length > 0 ? `
         <div class="hover-preview-tags">
           ${genres.map(g => `<span class="hover-preview-tag">${g}</span>`).join('')}
@@ -8965,7 +8965,7 @@ function showCardHoverPreview(card, item) {
 
   activeHoverPreviewEl = preview;
 
-  // Если у карточки отсутствует реальное описание сюжета — мгновенно подгружаем его с сервера и кэшируем
+  // Если у карточки отсутствует реальное описание сюжета - мгновенно подгружаем его с сервера и кэшируем
   if (!isUpcoming && !hasRealDesc && item) {
     window.__STORM_HOVER_SYNOPSIS_CACHE__ = window.__STORM_HOVER_SYNOPSIS_CACHE__ || new Map();
     const cacheKey = `${item.source || 'all'}_${item.id || ''}_${item.title || ''}`;
@@ -9552,7 +9552,6 @@ function initMobileDrawer() {
     const roomsModal = document.getElementById('rooms-modal');
     if (roomsModal) roomsModal.classList.add('is-open');
   });
-  bindDrawerItem('drawer-family-btn', () => openProfileSwitcherModal());
   bindDrawerItem('drawer-sync-btn', () => {
     const syncModal = document.getElementById('sync-modal');
     if (syncModal) {
@@ -9560,7 +9559,6 @@ function initMobileDrawer() {
       renderSyncModalContent(document.getElementById('sync-modal-body'));
     }
   });
-  bindDrawerItem('drawer-tv-mode-btn', () => toggleTvMode());
   bindDrawerItem('drawer-profile-settings-btn', () => openProfileModal());
 
   const authBtn = document.getElementById('mobile-drawer-auth-btn');
@@ -9579,14 +9577,14 @@ function initMobileDrawer() {
   }
 
   // Синхронизация карточек тем в настройках (обработка клика делегирована theme.js)
-  const currentTheme = localStorage.getItem('storm_theme') || 'STORM MIDNIGHT';
+  const currentTheme = localStorage.getItem('storm_theme') || 'midnight';
   document.querySelectorAll('.drawer-theme-card').forEach(card => {
     const tName = card.dataset.themeName || card.dataset.drawerTheme;
     card.classList.toggle('active', tName === currentTheme);
   });
 
   // Быстрый выбор языка
-  const langSelect = document.getElementById('mobile-drawer-lang-select');
+  const langSelect = document.getElementById('uset-lang-select');
   if (langSelect) {
     langSelect.value = localStorage.getItem('storm_lang') || 'ru';
     langSelect.onchange = (e) => {
@@ -9820,7 +9818,7 @@ export function syncUnifiedSettingsUI() {
     btn.classList.toggle('is-active', btn.dataset.usetLang === activeLang);
   });
 
-  const activeTheme = localStorage.getItem('storm_theme') || 'STORM MIDNIGHT';
+  const activeTheme = localStorage.getItem('storm_theme') || 'midnight';
   document.querySelectorAll('.drawer-theme-card').forEach(card => {
     const tName = card.dataset.themeName || card.dataset.drawerTheme;
     const matched = tName === activeTheme;
@@ -10150,7 +10148,7 @@ export function updateMobileDrawerUser() {
       } else if (authBtn) {
         authBtn.textContent = 'Войти в аккаунт';
       }
-      if (avatarEl) avatarEl.src = 'assets/favicon.svg';
+      if (avatarEl) avatarEl.src = 'assets/avatar_default.svg';
     }
   }
   syncUnifiedSettingsUI();

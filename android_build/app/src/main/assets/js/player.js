@@ -4,22 +4,22 @@
    Ambilight эффекта, пропуска интро/аутро, PiP, субтитров и совместного просмотра
    ========================================================================== */
 
-import { saveBookmarkStatus, deleteBookmark, syncWatchProgress, fetchCustomLists, addItemToCollection, createCustomCollection, detectClientMediaType, detectClientYear } from './bookmarks.js?v=1.8.2';
-import { getUser, showToast } from './auth.js?v=1.8.2';
-import { t } from './i18n.js?v=1.8.2';
-import { trackClientAction } from './achievements.js?v=1.8.2';
-import { renderReviewsSection } from './reviews.js?v=1.8.2';
-import { attachPlayerToRoom, createWatchRoom, joinWatchRoom, leaveWatchRoom, getActiveRoom, renderRoomUi, broadcastEpisodeSync } from './watch-together.js?v=1.8.2';
-import { initSubtitlesManager, renderSubtitlesControls } from './subtitles-manager.js?v=1.8.2';
-import { initSmartSkip, renderChaptersOnTrack, setSmartSkipIntervals } from './smart-skip.js?v=1.8.2';
-import { sendSmartLightsFrame, renderSmartLightsSettings } from './smart-lights.js?v=1.8.2';
-import { toggleWhisperAiSubtitles } from './whisper-subtitles.js?v=1.8.2';
-import { saveMediaForOffline } from './offline-storage.js?v=1.8.2';
-import { renderTorrServerSettings } from './torrserver-client.js?v=1.8.2';
-import { applyProVideoSettings, initProAudioEngine, initVideoUpscalerShaders, stopVideoUpscalerShaders, renderProVideoPanel, renderProAudioPanel, setProAudioNightMode, getProAudioNightMode, applyProAudioSettings } from './pro-media-engine.js?v=1.8.2';
-import { getStatusIconSvg, getStatusLabel, STATUS_LIST } from './status-icons.js?v=1.8.2';
-import { mountCleanViewOverlay, toggleCleanViewModal, initAdSkipper, applyMaskSettings } from './ad-shield.js?v=1.8.2';
-import { resolveFanFilmUrl } from './fanfilm-catalog-intel.js?v=1.8.2';
+import { saveBookmarkStatus, deleteBookmark, syncWatchProgress, fetchCustomLists, addItemToCollection, createCustomCollection, detectClientMediaType, detectClientYear } from './bookmarks.js?v=1.9.0';
+import { getUser, showToast } from './auth.js?v=1.9.0';
+import { t } from './i18n.js?v=1.9.0';
+import { trackClientAction } from './achievements.js?v=1.9.0';
+import { renderReviewsSection } from './reviews.js?v=1.9.0';
+import { attachPlayerToRoom, createWatchRoom, joinWatchRoom, leaveWatchRoom, getActiveRoom, renderRoomUi, broadcastEpisodeSync } from './watch-together.js?v=1.9.0';
+import { initSubtitlesManager, renderSubtitlesControls } from './subtitles-manager.js?v=1.9.0';
+import { initSmartSkip, renderChaptersOnTrack, setSmartSkipIntervals } from './smart-skip.js?v=1.9.0';
+import { sendSmartLightsFrame, renderSmartLightsSettings } from './smart-lights.js?v=1.9.0';
+import { toggleWhisperAiSubtitles } from './whisper-subtitles.js?v=1.9.0';
+import { saveMediaForOffline } from './offline-storage.js?v=1.9.0';
+import { renderTorrServerSettings } from './torrserver-client.js?v=1.9.0';
+import { applyProVideoSettings, initProAudioEngine, initVideoUpscalerShaders, stopVideoUpscalerShaders, renderProVideoPanel, renderProAudioPanel, setProAudioNightMode, getProAudioNightMode, applyProAudioSettings } from './pro-media-engine.js?v=1.9.0';
+import { getStatusIconSvg, getStatusLabel, STATUS_LIST } from './status-icons.js?v=1.9.0';
+import { mountCleanViewOverlay, toggleCleanViewModal, initAdSkipper, applyMaskSettings } from './ad-shield.js?v=1.9.0';
+import { resolveFanFilmUrl } from './fanfilm-catalog-intel.js?v=1.9.0';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -109,7 +109,7 @@ function saveMediaResumeSnapshot(override = {}) {
     return;
   }
 
-  // Если старый снимок на той же серии имел большее время, а сейчас 0 сек без явного переключения серии — не затираем время
+  // Если старый снимок на той же серии имел большее время, а сейчас 0 сек без явного переключения серии - не затираем время
   const titleKey = normalizeResumeTitleKey(cleanT);
   try {
     const prevRaw = localStorage.getItem(`storm_resume_state_${mediaId}`) || (titleKey ? localStorage.getItem(`storm_resume_state_title_${titleKey}`) : null);
@@ -368,7 +368,7 @@ export function resolveMediaResumeState(mediaItem, details = null, options = {})
 
   if (isSeries && mediaId) {
     const seriesAnalysis = analyzeSeriesWatchState(merged, details);
-    // Если ВСЕ вышедшие сезоны и серии уже отмечены просмотренными — ничего не пишем!
+    // Если ВСЕ вышедшие сезоны и серии уже отмечены просмотренными - ничего не пишем!
     if (seriesAnalysis && seriesAnalysis.allAvailableWatched) {
       return null;
     }
@@ -860,7 +860,7 @@ export function setAdblockEnabled(val) {
   }
 }
 
-// Однократная миграция плеера по умолчанию на «Lift 4K и FHD (Без рекламы • Все озвучки)» (lift_adfree)
+// Однократная миграция плеера по умолчанию на «Lift 4K и FHD (Без рекламы - Все озвучки)» (lift_adfree)
 try {
   if (!localStorage.getItem('storm_default_player_v42_migrated')) {
     localStorage.setItem('storm_default_player', 'lift_adfree');
@@ -1091,10 +1091,10 @@ export function toggleCinemaFullscreen() {
   setCinemaFullscreen(!currentlyFs);
 }
 
-const FS_EXPAND_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>';
-const FS_EXIT_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3"/></svg>';
-const LOCK_OPEN_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>';
-const LOCK_CLOSED_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
+const FS_EXPAND_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3" stroke="var(--ico-cyan, #22d3ee)"/></svg>';
+const FS_EXIT_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3"/><path d="M21 8h-3a2 2 0 0 1-2-2V3"/><path d="M3 16h3a2 2 0 0 1 2 2v3"/><path d="M16 21v-3a2 2 0 0 1 2-2h3" stroke="var(--ico-cyan, #22d3ee)"/></svg>';
+const LOCK_OPEN_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1" stroke="var(--ico-cyan, #22d3ee)"/></svg>';
+const LOCK_CLOSED_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4" stroke="var(--ico-orange, #fb923c)"/></svg>';
 
 function sortSeasonsAndEpisodes(seasonsArr) {
   if (!Array.isArray(seasonsArr)) return [];
@@ -2185,7 +2185,7 @@ export function buildUniversalPlayerSuite(mediaItem = {}, cleanTitle = '') {
 
   const suite = [];
 
-  // 1. 4K Ultra HD Плеер (FanFilm4K) — гарантированный приоритет #1
+  // 1. 4K Ultra HD Плеер (FanFilm4K) - гарантированный приоритет #1
   let effective4kUrl = mediaItem.fanfilm_4k_url || '';
   if (!effective4kUrl) {
     effective4kUrl = resolveFanFilmUrl(title) || '';
@@ -2209,7 +2209,7 @@ export function buildUniversalPlayerSuite(mediaItem = {}, cleanTitle = '') {
   const rawLiftId = mediaItem.lift_id || (String(mediaItem.id || '').startsWith('lift_') ? String(mediaItem.id).replace(/^lift_/i, '') : (isLandyshiItem ? '79849' : ''));
   const liftPlayerEntry = {
     id: 'lift_adfree',
-    name: 'Lift 4K и FHD плеер (Без рекламы • Все озвучки)',
+    name: 'Lift 4K и FHD плеер (Без рекламы - Все озвучки)',
     type: 'iframe',
     quality: '4K UHD / 1080p',
     badge: 'LIFT БЕЗ РЕКЛАМЫ',
@@ -2293,7 +2293,7 @@ export function buildUniversalPlayerSuite(mediaItem = {}, cleanTitle = '') {
       badge: 'ALLOHA',
       status: 'working',
       status_label: '🟢 Онлайн',
-      audio_info: 'Премьерные релизы 2025–2026 и студийный звук',
+      audio_info: 'Премьерные релизы 2025-2026 и студийный звук',
       speed: '⚡ Премиум поток',
       url: `/api/player/kinobox-embed?balancer=alloha&title=${safeTitle}${origTitleParam}${yearQuery}${kpParam}${imdbParam}${episodeParam}`
     });
@@ -2859,7 +2859,7 @@ export async function openPlayerModal(mediaItem, options = {}) {
     initialChoice = currentPlayers.find(p => matchesPreferredPlayer(p, preferredId) && isStable(p)) || null;
   }
   if (!initialChoice) {
-    // 🌟 СТРОГИЙ ПРИОРИТЕТ #1: Lift 4K и FHD (Без рекламы • Все озвучки) -> 4K Ultra HD (FanFilm4K)
+    // 🌟 СТРОГИЙ ПРИОРИТЕТ #1: Lift 4K и FHD (Без рекламы - Все озвучки) -> 4K Ultra HD (FanFilm4K)
     const liftOrFourKInitial = currentPlayers.find(p => p.id === 'lift_adfree' && isStable(p))
       || currentPlayers.find(p => isReal4k(p) && isStable(p));
     if (liftOrFourKInitial) {
@@ -3116,7 +3116,7 @@ export async function openPlayerModal(mediaItem, options = {}) {
             }
           }
           if (!defaultPlayer) {
-            // 🌟 СТРОГИЙ ПРИОРИТЕТ #1: Lift 4K и FHD (Без рекламы • Все озвучки) -> 4K Ultra HD (FanFilm4K)
+            // 🌟 СТРОГИЙ ПРИОРИТЕТ #1: Lift 4K и FHD (Без рекламы - Все озвучки) -> 4K Ultra HD (FanFilm4K)
             const fourKPlayer = currentPlayers.find(p => p.id === 'lift_adfree' && isStable(p))
               || currentPlayers.find(p => isReal4k(p) && isStable(p));
             if (fourKPlayer) {
@@ -3384,7 +3384,7 @@ function renderPlayerSources(players) {
   if (validPlayers.length === 0) {
     if (curName) curName.textContent = 'Премьера ожидается';
     if (curBadge) curBadge.textContent = 'РЕЛИЗ';
-    if (curQuality) curQuality.textContent = '—';
+    if (curQuality) curQuality.textContent = '-';
     if (curStatus) curStatus.textContent = '🕒 Скоро';
     list.innerHTML = '<div style="padding: 12px; color: var(--text-muted); font-size: 13px; text-align: center;">Цифровой релиз фильма еще не состоялся</div>';
     return;
@@ -3411,7 +3411,7 @@ function renderPlayerSources(players) {
           </div>
           <div class="player-item-sub-row">
             <span class="player-item-quality-pill ${is4k ? 'pill-4k' : 'pill-fhd'}">${p.quality || '1080p FHD'}</span>
-            <span class="player-item-dot">•</span>
+            <span class="player-item-dot">-</span>
             <span class="player-item-audio">${p.audio_info || 'Оригинал / дубляж'}</span>
           </div>
         </div>
@@ -3457,7 +3457,7 @@ function renderPlayerSources(players) {
       if (!isOpen) {
         closeOtherQuickDropdowns(null);
 
-        // Динамический расчет направления: по умолчанию вверх над видео, если не влезает — от верхнего края вниз
+        // Динамический расчет направления: по умолчанию вверх над видео, если не влезает - от верхнего края вниз
         const triggerRect = trigger.getBoundingClientRect();
         const spaceAbove = triggerRect.top;
         const spaceBelow = window.innerHeight - triggerRect.bottom;
@@ -3720,7 +3720,7 @@ export function switchToNextSource(preferWorking = true) {
     }
     showToast(`⚡ Источник переключен: ${nextPlayer.name}`, 'info');
   } else {
-    // Все доступные источники исчерпаны — останавливаем цикл и показываем экран релиза
+    // Все доступные источники исчерпаны - останавливаем цикл и показываем экран релиза
     stopPlayerFallbackLoop();
   }
 }
@@ -4661,7 +4661,7 @@ export function openSeriesWheelModal() {
     const sObj = seasons.find(s => Number(s.season) === Number(tempWheelSeason)) || seasons[0];
     const epObj = (sObj?.episodes || []).find(e => Number(e.episode) === Number(tempWheelEpisode));
     if (summaryEl) {
-      summaryEl.textContent = `Сезон ${tempWheelSeason} • ${epObj?.name || `Серия ${tempWheelEpisode}`}`;
+      summaryEl.textContent = `Сезон ${tempWheelSeason} - ${epObj?.name || `Серия ${tempWheelEpisode}`}`;
     }
   };
 
@@ -4801,8 +4801,8 @@ export async function openLiftDownloadModal() {
 
   if (subtitleEl) {
     subtitleEl.textContent = isSer
-      ? `${cleanT} — Сезон ${quickBarActiveSeason}, Серия ${quickBarActiveEpisode} • Прямые потоки .m3u8 / .mpd для VLC, IINA, PotPlayer и субтитры .vtt`
-      : `${cleanT} (${currentMedia?.year || ''}) • Прямые потоки 4K VP9/AV1 (.mpd) и Full HD (.m3u8) без рекламы + субтитры .vtt`;
+      ? `${cleanT} - Сезон ${quickBarActiveSeason}, Серия ${quickBarActiveEpisode} - Прямые потоки .m3u8 / .mpd для VLC, IINA, PotPlayer и субтитры .vtt`
+      : `${cleanT} (${currentMedia?.year || ''}) - Прямые потоки 4K VP9/AV1 (.mpd) и Full HD (.m3u8) без рекламы + субтитры .vtt`;
   }
 
   if (externalBar) externalBar.style.display = 'none';
@@ -4925,7 +4925,7 @@ export async function openLiftDownloadModal() {
 
     qualitiesGrid.innerHTML = qualities.map(q => {
       const mbps = q.bandwidth ? `${(q.bandwidth / 1000000).toFixed(1)} Мбит/с` : (q.is_4k ? '18.5 Мбит/с' : '6.8 Мбит/с');
-      const badgeText = q.is_4k ? '4K UHD • VP9/AV1' : `${q.height}p • ${escapeHtml(q.codec || 'HLS')}`;
+      const badgeText = q.is_4k ? '4K UHD - VP9/AV1' : `${q.height}p - ${escapeHtml(q.codec || 'HLS')}`;
       const hlsTarget = q.hlsUrl || (q.protocol === 'hls' ? q.url : '') || bestHlsStream;
       const dashTarget = q.dashUrl || (q.protocol === 'dash' ? q.url : '') || '';
       const primaryTarget = hlsTarget || dashTarget || q.url;
@@ -5197,14 +5197,14 @@ async function updateQuickIframeSrc(opts = {}) {
         const data = await res.json();
         if (data && data.hls_url) {
           playStreamUrl(data.hls_url);
-          showToast(`🎬 ${cleanT}: Сезон ${quickBarActiveSeason} • Серия ${quickBarActiveEpisode}`, 'info');
+          showToast(`🎬 ${cleanT}: Сезон ${quickBarActiveSeason} - Серия ${quickBarActiveEpisode}`, 'info');
           updatePlayerUrl(currentMedia, quickBarActiveSeason, quickBarActiveEpisode, currentActivePlayer);
           highlightActiveEpisodeInGrid(quickBarActiveEpisode);
           updateInPlayerEpisodeInfo();
           return;
         } else if (data && data.embed_url) {
           playStreamUrl(data.embed_url);
-          showToast(`🎬 ${cleanT}: Сезон ${quickBarActiveSeason} • Серия ${quickBarActiveEpisode}`, 'info');
+          showToast(`🎬 ${cleanT}: Сезон ${quickBarActiveSeason} - Серия ${quickBarActiveEpisode}`, 'info');
           updatePlayerUrl(currentMedia, quickBarActiveSeason, quickBarActiveEpisode, currentActivePlayer);
           highlightActiveEpisodeInGrid(quickBarActiveEpisode);
           updateInPlayerEpisodeInfo();
@@ -5225,7 +5225,7 @@ async function updateQuickIframeSrc(opts = {}) {
         const epEmbedUrl = curEpObj?.embed_url || '';
         if (epEmbedUrl) {
           replaceIframeSrcNoHistory(iframe, epEmbedUrl);
-          showToast(`🎬 RuTube: Сезон ${quickBarActiveSeason} • Серия ${quickBarActiveEpisode}`, 'info');
+          showToast(`🎬 RuTube: Сезон ${quickBarActiveSeason} - Серия ${quickBarActiveEpisode}`, 'info');
           updatePlayerUrl(currentMedia, quickBarActiveSeason, quickBarActiveEpisode, currentActivePlayer);
           highlightActiveEpisodeInGrid(quickBarActiveEpisode);
           updateInPlayerEpisodeInfo();
@@ -5236,7 +5236,7 @@ async function updateQuickIframeSrc(opts = {}) {
           const data = await res.json();
           if (data && data.embed_url) {
             replaceIframeSrcNoHistory(iframe, data.embed_url);
-            showToast(`🎬 RuTube: Сезон ${quickBarActiveSeason} • Серия ${quickBarActiveEpisode}`, 'info');
+            showToast(`🎬 RuTube: Сезон ${quickBarActiveSeason} - Серия ${quickBarActiveEpisode}`, 'info');
             updatePlayerUrl(currentMedia, quickBarActiveSeason, quickBarActiveEpisode, currentActivePlayer);
             highlightActiveEpisodeInGrid(quickBarActiveEpisode);
             updateInPlayerEpisodeInfo();
@@ -5257,7 +5257,7 @@ async function updateQuickIframeSrc(opts = {}) {
           const data = await res.json();
           if (data && data.embed_url) {
             replaceIframeSrcNoHistory(iframe, data.embed_url);
-            showToast(`🎬 VK Видео: Сезон ${quickBarActiveSeason} • Серия ${quickBarActiveEpisode}`, 'info');
+            showToast(`🎬 VK Видео: Сезон ${quickBarActiveSeason} - Серия ${quickBarActiveEpisode}`, 'info');
             updatePlayerUrl(currentMedia, quickBarActiveSeason, quickBarActiveEpisode, currentActivePlayer);
             highlightActiveEpisodeInGrid(quickBarActiveEpisode);
             updateInPlayerEpisodeInfo();
@@ -5387,7 +5387,7 @@ async function updateQuickIframeSrc(opts = {}) {
       }
     }
     if (!voiceOnly) {
-      showToast(`🎬 Сезон ${quickBarActiveSeason} • Серия ${quickBarActiveEpisode}`, 'info');
+      showToast(`🎬 Сезон ${quickBarActiveSeason} - Серия ${quickBarActiveEpisode}`, 'info');
     }
     updatePlayerUrl(currentMedia, quickBarActiveSeason, quickBarActiveEpisode, currentActivePlayer);
     highlightActiveEpisodeInGrid(quickBarActiveEpisode);
@@ -5401,7 +5401,7 @@ function highlightActiveEpisodeInGrid(episodeNum) {
   gridEl.querySelectorAll('.series-episode-card').forEach(card => {
     const isAct = parseInt(card.dataset.epNum, 10) === episodeNum;
     card.classList.toggle('active', isAct);
-    // Серия НЕ отмечается просмотренной при выборе — только после просмотра >= 50%
+    // Серия НЕ отмечается просмотренной при выборе - только после просмотра >= 50%
   });
 }
 
@@ -5447,7 +5447,7 @@ function selectQuickEpisode(episodeNum) {
     }
   }
 
-  showToast(`🎬 Сезон ${quickBarActiveSeason} • Серия ${ep}`, 'info');
+  showToast(`🎬 Сезон ${quickBarActiveSeason} - Серия ${ep}`, 'info');
   if (typeof broadcastEpisodeSync === 'function') {
     const voiceVal = document.getElementById('quick-voiceover-val')?.textContent || '';
     broadcastEpisodeSync(quickBarActiveSeason, ep, quickBarActiveTranslationId || '', voiceVal);
@@ -5663,7 +5663,7 @@ function playStreamUrl(url) {
     let videoBox = container.querySelector('.player-video-box');
     let bigPlayBtn = container.querySelector('#storm-video-big-play-btn');
 
-    // ПЕРЕИСПОЛЬЗУЕМ существующий <video> элемент — гарантирует сохранение режима «На весь экран»!
+    // ПЕРЕИСПОЛЬЗУЕМ существующий <video> элемент - гарантирует сохранение режима «На весь экран»!
     if (!video || !videoBox) {
       container.innerHTML = `
         <div class="player-video-box" style="position:relative;width:100%;height:100%;">
@@ -5715,7 +5715,7 @@ function playStreamUrl(url) {
         });
       }
     } else {
-      // Видеоэлемент уже в DOM — мягкий сброс состояния без размонтирования Fullscreen узла
+      // Видеоэлемент уже в DOM - мягкий сброс состояния без размонтирования Fullscreen узла
       try {
         video.pause();
         video.removeAttribute('src');
@@ -6368,7 +6368,7 @@ function showXRayPanel(wrapper) {
         </div>
         <div class="xray-scene-music" title="Официальный саундтрек картины">
           <span>🎵</span>
-          <span id="xray-soundtrack-title"><b>${soundtrack.tracks?.[0]?.title || soundtrack.title}</b> — ${soundtrack.artist}</span>
+          <span id="xray-soundtrack-title"><b>${soundtrack.tracks?.[0]?.title || soundtrack.title}</b> - ${soundtrack.artist}</span>
         </div>
       </div>
 
@@ -6427,7 +6427,7 @@ function showXRayPanel(wrapper) {
           const currentMusicTab = panel.querySelector('#xray-tab-music');
           if (currentMusicTab) renderXRaySoundtrackTab(currentMusicTab, data, panel);
           const stTitle = panel.querySelector('#xray-soundtrack-title');
-          if (stTitle) stTitle.innerHTML = `<b>${data.tracks[0]?.title || data.title}</b> — ${data.artist}`;
+          if (stTitle) stTitle.innerHTML = `<b>${data.tracks[0]?.title || data.title}</b> - ${data.artist}`;
         }
       })
       .catch(() => {});
@@ -7242,9 +7242,9 @@ function updateInPlayerSpeedDisplay(speed) {
   const btn = overlay.querySelector('#inplayer-speed-btn');
   if (btn) {
     btn.innerHTML = `
-      <svg class="inplayer-speed-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 4px;">
+      <svg class="inplayer-speed-svg" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 4px;">
         <circle cx="12" cy="12" r="10"/>
-        <polyline points="12 6 12 12 16 14"/>
+        <polyline points="12 6 12 12 16 14" stroke="var(--ico-cyan, #22d3ee)"/>
       </svg>
       <span>${sp}x</span>
     `;
@@ -7795,7 +7795,7 @@ export function updateInPlayerEpisodeInfo() {
       const totalEps = curSeasonObj?.episodes?.length || 0;
       const curEpIdx = curSeasonObj?.episodes?.findIndex(e => e.episode === quickBarActiveEpisode) ?? -1;
 
-      epText = `📺 С${quickBarActiveSeason} • Э${quickBarActiveEpisode}`;
+      epText = `📺 С${quickBarActiveSeason} - Э${quickBarActiveEpisode}`;
       hasPrev = curEpIdx > 0 || quickBarActiveSeason > 1;
       hasNext = (curEpIdx >= 0 && curEpIdx < totalEps - 1) || quickBarSeriesData.seasons.findIndex(s => s.season === quickBarActiveSeason) < quickBarSeriesData.seasons.length - 1;
     } else if (currentEpisodes && currentEpisodes.length > 0) {
@@ -7894,7 +7894,7 @@ export function playEpisodeByNumber(epNum, seasonNum = null) {
       loadSkipTimes(seasonObj?.release_id || currentMedia.id, ep);
       updateInPlayerEpisodeInfo();
       highlightActiveEpisodeInGrid(ep);
-      showToast(`🎬 Сезон ${sNum} • Серия ${ep}`, 'info');
+      showToast(`🎬 Сезон ${sNum} - Серия ${ep}`, 'info');
       return true;
     }
   }
@@ -7927,7 +7927,7 @@ export function playEpisodeByNumber(epNum, seasonNum = null) {
         }
       })
       .catch(() => {});
-    showToast(`🎬 Сезон ${sNum} • Серия ${ep}`, 'info');
+    showToast(`🎬 Сезон ${sNum} - Серия ${ep}`, 'info');
     updatePlayerUrl(currentMedia, sNum, ep, currentActivePlayer);
     highlightActiveEpisodeInGrid(ep);
     updateInPlayerEpisodeInfo();
@@ -7944,7 +7944,7 @@ export function playEpisodeByNumber(epNum, seasonNum = null) {
         if (epData && epData.embed_url) {
           const ruIdMatch = epData.embed_url.match(/\/embed\/([a-f0-9]{32})/i);
           replaceIframeSrcNoHistory(iframe, (adblockEnabled && ruIdMatch) ? `/api/player/rutube-embed/${ruIdMatch[1]}` : epData.embed_url);
-          showToast(`🎬 Сезон ${sNum} • Серия ${ep}`, 'info');
+          showToast(`🎬 Сезон ${sNum} - Серия ${ep}`, 'info');
           updatePlayerUrl(currentMedia, sNum, ep, currentActivePlayer);
           highlightActiveEpisodeInGrid(ep);
           updateInPlayerEpisodeInfo();
@@ -7962,7 +7962,7 @@ export function playEpisodeByNumber(epNum, seasonNum = null) {
           })
           .catch(() => {});
 
-        showToast(`🎬 Сезон ${sNum} • Серия ${ep}`, 'info');
+        showToast(`🎬 Сезон ${sNum} - Серия ${ep}`, 'info');
         updatePlayerUrl(currentMedia, sNum, ep, currentActivePlayer);
         highlightActiveEpisodeInGrid(ep);
         updateInPlayerEpisodeInfo();
@@ -7980,7 +7980,7 @@ export function playEpisodeByNumber(epNum, seasonNum = null) {
           })
           .catch(() => {});
 
-        showToast(`🎬 Сезон ${sNum} • Серия ${ep}`, 'info');
+        showToast(`🎬 Сезон ${sNum} - Серия ${ep}`, 'info');
         updatePlayerUrl(currentMedia, sNum, ep, currentActivePlayer);
         highlightActiveEpisodeInGrid(ep);
         updateInPlayerEpisodeInfo();
@@ -7997,7 +7997,7 @@ export function playEpisodeByNumber(epNum, seasonNum = null) {
           newUrl += (newUrl.includes('?') ? '&' : '?') + `season=${sNum}&episode=${ep}`;
         }
         replaceIframeSrcNoHistory(iframe, newUrl);
-        showToast(`🎬 Сезон ${sNum} • Серия ${ep}`, 'info');
+        showToast(`🎬 Сезон ${sNum} - Серия ${ep}`, 'info');
         updatePlayerUrl(currentMedia, sNum, ep, currentActivePlayer);
         highlightActiveEpisodeInGrid(ep);
         updateInPlayerEpisodeInfo();
@@ -8032,7 +8032,7 @@ export async function playInPlayerNextEpisode() {
       // Сценарий 1: Следующая серия в текущем сезоне
       if (curEpIdx >= 0 && curEpIdx < curSeasonObj.episodes.length - 1) {
         const nextEp = Number(curSeasonObj.episodes[curEpIdx + 1].episode);
-        showToast(`▶ Сезон ${curSeason} • Серия ${nextEp}`, 'info');
+        showToast(`▶ Сезон ${curSeason} - Серия ${nextEp}`, 'info');
         selectQuickEpisode(nextEp);
         updateInPlayerEpisodeInfo();
         highlightActiveEpisodeInGrid(nextEp);
@@ -8089,7 +8089,7 @@ export async function playInPlayerNextEpisode() {
     if (curIdx >= 0 && curIdx < epsPool.length - 1) {
       const nextEp = epsPool[curIdx + 1];
       const nextEpNum = Number(nextEp.ordinal || nextEp.episode_number || (curIdx + 2));
-      showToast(`▶ Сезон ${curSeason} • Серия ${nextEpNum}`, 'info');
+      showToast(`▶ Сезон ${curSeason} - Серия ${nextEpNum}`, 'info');
       playEpisodeByNumber(nextEpNum, curSeason);
       return;
     }
@@ -8114,7 +8114,7 @@ export async function playInPlayerNextEpisode() {
     if (nextCard && (nextCard.classList.contains('series-episode-card') || nextCard.classList.contains('episode-btn'))) {
       const nextEpNum = parseInt(nextCard.dataset.epNum || nextCard.dataset.episode, 10);
       if (nextEpNum && !isNaN(nextEpNum)) {
-        showToast(`▶ Сезон ${curSeason} • Серия ${nextEpNum}`, 'info');
+        showToast(`▶ Сезон ${curSeason} - Серия ${nextEpNum}`, 'info');
         playEpisodeByNumber(nextEpNum, curSeason);
         return;
       }
@@ -8428,24 +8428,24 @@ export function mountInPlayerOverlay(videoBox) {
         <span class="inplayer-series-name" id="inplayer-series-name">${escapeHtml(currentMedia?.title || '')}</span>
         <div class="inplayer-telemetry-pill" id="inplayer-telemetry-pill" title="Телеметрия потока и статистика буфера">
           <span class="telemetry-dot"></span>
-          <span id="telemetry-text">${(currentMedia?.is_upcoming || (typeof window.isUpcomingMediaItem === 'function' && window.isUpcomingMediaItem(currentMedia))) ? 'Ожидается цифровой релиз' : `${escapeHtml((currentActivePlayer?.quality || currentMedia?.quality || '1080p FHD').replace(/\s*\/.*$/, ''))} • Поток активен`}</span>
+          <span id="telemetry-text">${(currentMedia?.is_upcoming || (typeof window.isUpcomingMediaItem === 'function' && window.isUpcomingMediaItem(currentMedia))) ? 'Ожидается цифровой релиз' : `${escapeHtml((currentActivePlayer?.quality || currentMedia?.quality || '1080p FHD').replace(/\s*\/.*$/, ''))} - Поток активен`}</span>
         </div>
       </div>
       <div class="inplayer-top-actions">
         <button type="button" class="inplayer-ctrl-btn" id="inplayer-voice-btn" title="Выбор студии озвучки и аудиодорожки">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22" stroke="var(--ico-cyan, #22d3ee)"/></svg>
           <span>Озвучка</span>
         </button>
         <button type="button" class="inplayer-ctrl-btn" id="inplayer-episodes-btn" title="Список сезонов и серий" style="${isSeries ? '' : 'display: none;'}">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"/><polyline points="17 2 12 7 7 2"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"/><polyline points="17 2 12 7 7 2" stroke="var(--ico-cyan, #22d3ee)"/></svg>
           <span>Серии</span>
         </button>
         <button type="button" class="inplayer-ctrl-btn" id="inplayer-jog-btn" title="Джог-дайл (роторная покадровая перемотка)">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><line x1="12" y1="3" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="21"/><line x1="3" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="21" y2="12"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3" stroke="var(--ico-cyan, #22d3ee)"/><line x1="12" y1="3" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="21"/><line x1="3" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="21" y2="12" stroke="var(--ico-cyan, #22d3ee)"/></svg>
           <span>Джог</span>
         </button>
         <button type="button" class="inplayer-ctrl-btn" id="inplayer-focus-btn" title="Кинотеатральный режим фокуса (развернуть экран и скрыть боковые панели)">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3" stroke="var(--ico-cyan, #22d3ee)"/></svg>
           <span>Фокус</span>
         </button>
       </div>
@@ -8455,13 +8455,13 @@ export function mountInPlayerOverlay(videoBox) {
     <div class="inplayer-jog-dial-widget" id="inplayer-jog-dial-widget" style="display: none;">
       <div class="jog-dial-header">
         <div class="jog-dial-header-title">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="10"></circle>
-            <circle cx="12" cy="12" r="3"></circle>
+            <circle cx="12" cy="12" r="3" stroke="var(--ico-cyan, #22d3ee)"></circle>
             <line x1="12" y1="2" x2="12" y2="5"></line>
             <line x1="12" y1="19" x2="12" y2="22"></line>
             <line x1="2" y1="12" x2="5" y2="12"></line>
-            <line x1="19" y1="12" x2="22" y2="12"></line>
+            <line x1="19" y1="12" x2="22" y2="12" stroke="var(--ico-cyan, #22d3ee)"></line>
           </svg>
           <span>Джог-дайл</span>
         </div>
@@ -8472,12 +8472,12 @@ export function mountInPlayerOverlay(videoBox) {
       <div class="jog-dial-wheel-wrap" id="jog-dial-wheel-wrap" title="Вращайте по кругу, перетаскивайте или крутите колесико мыши">
         <div class="jog-dial-bezel">
           <svg class="jog-dial-bezel-svg" viewBox="0 0 126 126">
-            <circle cx="63" cy="63" r="58" fill="none" stroke="var(--accent-glow)" stroke-width="1.5" stroke-dasharray="2 6.5"/>
+            <circle cx="63" cy="63" r="58" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="1.5" stroke-dasharray="2 6.5"/>
             <!-- Основные деления 0, 90, 180, 270 град -->
-            <line x1="63" y1="5" x2="63" y2="11" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
-            <line x1="121" y1="63" x2="115" y2="63" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
-            <line x1="63" y1="121" x2="63" y2="115" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
-            <line x1="5" y1="63" x2="11" y2="63" stroke="var(--accent)" stroke-width="2" stroke-linecap="round"/>
+            <line x1="63" y1="5" x2="63" y2="11" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round"/>
+            <line x1="121" y1="63" x2="115" y2="63" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round"/>
+            <line x1="63" y1="121" x2="63" y2="115" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round"/>
+            <line x1="5" y1="63" x2="11" y2="63" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linecap="round"/>
           </svg>
         </div>
         <div class="jog-dial-wheel" id="jog-dial-wheel">
@@ -8817,7 +8817,7 @@ export function mountInPlayerOverlay(videoBox) {
         adjustCinemaModalScale();
         requestAnimationFrame(adjustCinemaModalScale);
         setTimeout(adjustCinemaModalScale, 60);
-        showToast(isFocus ? '👁️ Кинотеатральный режим фокуса включен (Esc — выход)' : 'Режим фокуса выключен', 'info');
+        showToast(isFocus ? '👁️ Кинотеатральный режим фокуса включен (Esc - выход)' : 'Режим фокуса выключен', 'info');
       }
     };
   }
@@ -8876,11 +8876,11 @@ export function mountInPlayerOverlay(videoBox) {
             }
           }
         }
-        tText.textContent = `${resLabel} • 60 FPS • Буфер ${bufSec}с`;
+        tText.textContent = `${resLabel} - 60 FPS - Буфер ${bufSec}с`;
       } else {
         const activeQual = String(currentActivePlayer?.quality || currentMedia?.quality || '1080p FHD').replace(/\s*\/.*$/, '').trim();
         const activeBadge = currentActivePlayer?.id === 'lift_adfree' ? 'Без рекламы' : 'Прямой поток';
-        tText.textContent = `${activeQual} • ${activeBadge} • OK`;
+        tText.textContent = `${activeQual} - ${activeBadge} - OK`;
       }
     }
   }, 2000);
@@ -8947,7 +8947,7 @@ export function mountInPlayerOverlay(videoBox) {
         return;
       }
 
-      // Если открыта любая вложенная шторка (озвучки, серий, джога) — клик закрывает её без скрытия контролов
+      // Если открыта любая вложенная шторка (озвучки, серий, джога) - клик закрывает её без скрытия контролов
       const vs = videoBox.querySelector('#player-inplayer-voice-sheet');
       const es = videoBox.querySelector('#player-inplayer-episodes-sheet');
       const jw = videoBox.querySelector('#inplayer-jog-dial-widget');
@@ -9141,7 +9141,7 @@ function renderWebTorrentPlayer() {
     {
       title: `${title} [1080p FHD / HEVC]`,
       quality: '1080p FHD',
-      codec: 'HEVC H.265 • 10-bit',
+      codec: 'HEVC H.265 - 10-bit',
       dub: 'Официальный дубляж AniLibria',
       size: '3.4 ГБ',
       seeds: 215,
@@ -9150,7 +9150,7 @@ function renderWebTorrentPlayer() {
     {
       title: `${title} [1080p BDRip / Multi-Audio]`,
       quality: '1080p BDRip',
-      codec: 'AVC H.264 • High@L4.1',
+      codec: 'AVC H.264 - High@L4.1',
       dub: 'Дубляж Студийная Банда',
       size: '2.8 ГБ',
       seeds: 184,
@@ -9159,7 +9159,7 @@ function renderWebTorrentPlayer() {
     {
       title: `${title} [720p HD / Быстрый буфер]`,
       quality: '720p HD',
-      codec: 'H.264 • AAC 2.0',
+      codec: 'H.264 - AAC 2.0',
       dub: 'Многоголосый дубляж AniDUB',
       size: '1.4 ГБ',
       seeds: 142,
@@ -9169,7 +9169,7 @@ function renderWebTorrentPlayer() {
     {
       title: `${title} [4K UHD HDR / 2160p]`,
       quality: '4K UHD HDR',
-      codec: 'HEVC H.265 • 10-bit • 60 FPS',
+      codec: 'HEVC H.265 - 10-bit - 60 FPS',
       dub: 'Дубляж Red Head Sound (Dolby Atmos 7.1)',
       size: '18.4 ГБ',
       seeds: 286,
@@ -9178,7 +9178,7 @@ function renderWebTorrentPlayer() {
     {
       title: `${title} [1080p FHD BDRip]`,
       quality: '1080p FHD',
-      codec: 'AVC H.264 • High@L4.1',
+      codec: 'AVC H.264 - High@L4.1',
       dub: 'Дубляж HDRezka Studio (AC3 5.1)',
       size: '6.8 ГБ',
       seeds: 340,
@@ -9187,7 +9187,7 @@ function renderWebTorrentPlayer() {
     {
       title: `${title} [1080p WEB-DL / Студийный]`,
       quality: '1080p WEB',
-      codec: 'AVC • AAC 2.0',
+      codec: 'AVC - AAC 2.0',
       dub: 'Профессиональный дубляж',
       size: '4.2 ГБ',
       seeds: 195,
@@ -9196,7 +9196,7 @@ function renderWebTorrentPlayer() {
     {
       title: `${title} [720p HD Компактный]`,
       quality: '720p HD',
-      codec: 'H.264 • Быстрый старт',
+      codec: 'H.264 - Быстрый старт',
       dub: 'Многоголосый закадровый перевод',
       size: '1.9 ГБ',
       seeds: 120,
@@ -9736,8 +9736,8 @@ function showUpNextCountdownCard(nextEp, secondsToWait) {
       <img src="${escapeHtml(nextEp.still || 'assets/favicon.svg')}" alt="${escapeHtml(nextEp.name)}" class="up-next-thumb" onerror="this.src='assets/favicon.svg'">
       <div class="up-next-timer-svg-box">
         <svg class="up-next-circle-svg" width="44" height="44" viewBox="0 0 44 44">
-          <circle class="up-next-circle-bg" cx="22" cy="22" r="18"></circle>
-          <circle class="up-next-circle-progress" id="up-next-circle-bar" cx="22" cy="22" r="18" stroke-dasharray="${circumference}" stroke-dashoffset="0"></circle>
+          <circle class="up-next-circle-bg" cx="22" cy="22" r="18" stroke="var(--ico-indigo, #818cf8)"></circle>
+          <circle class="up-next-circle-progress" id="up-next-circle-bar" cx="22" cy="22" r="18" stroke-dasharray="${circumference}" stroke-dashoffset="0" fill="var(--ico-cyan, #22d3ee)"></circle>
         </svg>
         <span class="up-next-sec-count" id="up-next-sec-count">${remainingSec}</span>
       </div>
@@ -9745,7 +9745,7 @@ function showUpNextCountdownCard(nextEp, secondsToWait) {
     <div class="up-next-info">
       <div class="up-next-label">Следующая серия</div>
       <div class="up-next-title">${escapeHtml(nextEp.name)}</div>
-      <div class="up-next-sub">Сезон ${nextEp.season || 1} • Серия ${nextEp.episode}</div>
+      <div class="up-next-sub">Сезон ${nextEp.season || 1} - Серия ${nextEp.episode}</div>
     </div>
     <div class="up-next-actions">
       <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="up-next-play-btn">
@@ -9855,13 +9855,13 @@ function updateStatsForNerdsContent(overlay) {
   const video = document.querySelector('#cinema-player-wrapper video');
   const iframe = document.querySelector('#cinema-player-wrapper iframe');
 
-  let res = '—';
-  let viewport = '—';
+  let res = '-';
+  let viewport = '-';
   let bufferHealth = '0.0 с';
   let droppedFrames = '0';
   let totalFrames = '0';
   let dropRate = '0%';
-  let timeStr = '—';
+  let timeStr = '-';
   let engine = iframe ? 'Iframe видеоплеер' : 'HTML5 Native Video';
   let vol = '100%';
   let speed = '1.0x';
@@ -9871,7 +9871,7 @@ function updateStatsForNerdsContent(overlay) {
       res = `${video.videoWidth} × ${video.videoHeight}`;
     }
     viewport = `${video.clientWidth} × ${video.clientHeight}`;
-    timeStr = `${formatSeconds(video.currentTime)} / ${video.duration ? formatSeconds(video.duration) : '—'}`;
+    timeStr = `${formatSeconds(video.currentTime)} / ${video.duration ? formatSeconds(video.duration) : '-'}`;
     vol = `${Math.round(video.volume * 100)}%`;
     speed = `${video.playbackRate}x`;
 
@@ -9946,7 +9946,7 @@ function updateStatsForNerdsContent(overlay) {
       </div>
       <div class="nerd-stat-row">
         <span class="nerd-stat-key">Скорость и громкость:</span>
-        <span class="nerd-stat-val">${speed} • ${vol}</span>
+        <span class="nerd-stat-val">${speed} - ${vol}</span>
       </div>
     </div>
   `;
@@ -10043,7 +10043,7 @@ async function renderInPlayerCastDrawer(body) {
   body.innerHTML = `
     <div class="inplayer-cast-drawer-content">
       <div style="font-size: 12px; font-weight: 700; color: var(--text-muted); margin-bottom: 12px;">
-        В главных ролях (${cast.length}) • Нажмите на актера для фильмографии
+        В главных ролях (${cast.length}) - Нажмите на актера для фильмографии
       </div>
       <div class="inplayer-cast-scroll-row">
         ${cast.map(c => `
@@ -10750,9 +10750,9 @@ function renderPlayerUtilityButtons() {
                     <img src="${pUrl}" alt="${escapeHtml(it.title)}" style="width: 54px; height: 78px; object-fit: cover; border-radius: 6px; flex-shrink: 0;" onerror="this.src='assets/favicon.svg'">
                     <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between;">
                       <div>
-                        <div style="font-size: 10px; color: var(--accent); font-weight: 800;">Часть #${idx + 1} • ${it.year || ''}</div>
+                        <div style="font-size: 10px; color: var(--accent); font-weight: 800;">Часть #${idx + 1} - ${it.year || ''}</div>
                         <div style="font-size: 13px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(it.title)}">${escapeHtml(it.title)}</div>
-                        <div style="font-size: 11px; color: var(--text-muted);">★ ${it.rating || '8.0'} • ${escapeHtml(it.quality || '4K UHD')}</div>
+                        <div style="font-size: 11px; color: var(--text-muted);">★ ${it.rating || '8.0'} - ${escapeHtml(it.quality || '4K UHD')}</div>
                       </div>
                       <span style="font-size: 11px; color: ${isCur ? '#10b981' : 'var(--accent)'}; font-weight: 700;">${isCur ? '● Сейчас открыто' : '▶ Переключить'}</span>
                     </div>
@@ -10983,7 +10983,7 @@ export function startInvisibleEpisodeWatchTracker(media, seasonNum = 1, episodeN
       stopInvisibleEpisodeWatchTracker();
       return;
     }
-    // Если пользователь свернул окно/вкладку — невидимый таймер на паузе
+    // Если пользователь свернул окно/вкладку - невидимый таймер на паузе
     if (document.hidden) return;
 
     // Нативный HTML5 видеоплеер
@@ -11694,7 +11694,7 @@ function renderAniLibriaControls(details, options = {}) {
       season_number: sNum,
       name: s.name || `Сезон ${sNum}`,
       episode_count: sEps.length || s.episode_count || 12,
-      overview: s.overview || currentMedia.description || `Сезон ${sNum} • Официальный Full HD релиз AniLibria.`,
+      overview: s.overview || currentMedia.description || `Сезон ${sNum} - Официальный Full HD релиз AniLibria.`,
       episodes: sEps
     };
   });
@@ -12062,7 +12062,7 @@ function playAnixartEpisode(episode) {
   const existingVBox = container.querySelector('.player-video-box');
 
   if (existingIframe && existingVBox) {
-    // ПЕРЕИСПОЛЬЗУЕМ существующий iframe — гарантирует сохранение режима Fullscreen!
+    // ПЕРЕИСПОЛЬЗУЕМ существующий iframe - гарантирует сохранение режима Fullscreen!
     replaceIframeSrcNoHistory(existingIframe, streamUrl);
   } else {
     container.innerHTML = `
@@ -12330,6 +12330,7 @@ const PROTECTED_FRANCHISE_NUM_TITLES = [
   'кайдзю номер 8', 'кайдзю №8', 'кайдзю № 8', 'kaiju no. 8', 'kaiju no 8',
   'моб психо 100', 'mob psycho 100',
   '86', 'восемьдесят шесть', 'eighty six', 'eighty-six',
+  'ранма 1/2', 'ranma 1/2', '9-1-1',
   'зона 88', 'area 88', 'токио 24-й район', 'гандам 00', 'вавилон 5',
   '1984', '2012', '1917', '9', '300', '24', 'бегущий по лезвию 2049',
   'гладиатор 2', 'дюна: часть вторая', 'дюна 2', 'аватар 2', 'аватар 3',
@@ -12340,7 +12341,7 @@ const PROTECTED_FRANCHISE_NUM_TITLES = [
   'холоп 2', 'бэтмен 2', 'соник 2', 'соник 3', 'ужасающий 2', 'ужасающий 3', 'микки 17'
 ];
 
-export function cleanVideoTitle(str) {
+export function cleanVideoTitle(str, isAnimeOrSeries = false) {
   if (!str) return '';
   let s = String(str).trim();
   // Постер
@@ -12356,18 +12357,23 @@ export function cleanVideoTitle(str) {
   s = s.replace(/\s*[\(\[]\s*(?:фильм|сериал)\s*[\)\]]/gi, '');
   // Сезон / ТВ / Часть в скобках и без скобок: (1 сезон), [2 сезон], [ТВ-2], Season 2, 2nd Season
   s = s.replace(/\s*[\(\[]\s*(?:(?:тв|tv)[\s-]*\d+(?:\s*часть\s*\d+)?|\d+\s*(?:-?[йяе]|ый|ой)?\s*сезон|сезон\s*\d+|season\s*\d+|\d+(?:nd|rd|th)\s*season|часть\s*\d+|part\s*\d+|cour\s*\d+)\s*[\)\]]/gi, '');
-  s = s.replace(/(?:\s*[:.\-–—/|•]\s*|\s+)(?:(?:тв|tv)[\s-]*\d+|\d+\s*(?:-?[йяе]|ый|ой)?\s*сезон|сезон\s*\d+|season\s*\d+|\d+(?:nd|rd|th)\s+season)(?:\s*[:.\-–—/|•].*)?$/gi, '');
+  s = s.replace(/(?:\s*[:.\-\u2013\u2014/|\u2022]\s*|\s+)(?:(?:тв|tv)[\s-]*\d+|\d+\s*(?:-?[йяе]|ый|ой)?\s*сезон|сезон\s*\d+|season\s*\d+|\d+(?:nd|rd|th)\s+season)(?:\s*[:.\-\u2013\u2014/|\u2022].*)?$/gi, '');
   // Удаляем хвостовой номер ТОЛЬКО если за ним явно следует маркер сезона/арки (не обрезая сиквелы фильмов вроде «Вышка 2»)
   const lowerFull = s.toLowerCase().replace(/ё/g, 'е').trim();
   const isProtectedMovieSeq = PROTECTED_FRANCHISE_NUM_TITLES.some(p => lowerFull === p || lowerFull.startsWith(p + ':'));
   if (!isProtectedMovieSeq) {
-    const mTrail = s.match(/^(.{3,}?)\s+([2-9]|1[0-2])\s*[:.\-–—]\s*(?:сезон|season|арка|cour).*$/i);
+    const mTrail = s.match(/^(.{3,}?)\s+([2-9]|1[0-2])\s*[:.\-\u2013\u2014]\s*(?:сезон|season|арка|cour).*$/i);
     if (mTrail && mTrail[1].trim().length >= 3) {
       s = mTrail[1].trim();
+    } else if (isAnimeOrSeries) {
+      const mBare = s.match(/^(.{3,}?)\s+([2-9]|1[0-2])$/);
+      if (mBare && mBare[1].trim().length >= 3) {
+        s = mBare[1].trim();
+      }
     }
   }
   // Хвостовые разделители
-  s = s.replace(/[-–—/|•:]\s*$/, '').trim();
+  s = s.replace(/[-\u2013\u2014/|\u2022:]\s*$/, '').trim();
   return s.replace(/\s{2,}/g, ' ').trim();
 }
 
@@ -12377,7 +12383,7 @@ export function parseFormattedCountries(rawCountries) {
   if (Array.isArray(rawCountries)) {
     list = rawCountries;
   } else if (typeof rawCountries === 'string') {
-    list = rawCountries.split(/[,/|•\n]+/);
+    list = rawCountries.split(/[,/|\u2022\n]+/);
   }
 
   const translations = {
@@ -12562,7 +12568,7 @@ export function parseFormattedGenres(rawGenres, mediaContext = null) {
   if (Array.isArray(rawGenres)) {
     list = rawGenres;
   } else if (typeof rawGenres === 'string' && rawGenres.trim()) {
-    list = rawGenres.split(/[,/|•\n]+/);
+    list = rawGenres.split(/[,/|\u2022\n]+/);
   }
 
   const knownGenres = [
@@ -12607,7 +12613,7 @@ export function parseFormattedGenres(rawGenres, mediaContext = null) {
     if (parts.length > 1 && temp.length === 0) {
       parts.forEach(p => result.push(capitalize(p)));
     } else {
-      const splitWords = text.split(/[,/|•]+/).map(w => w.trim()).filter(Boolean);
+      const splitWords = text.split(/[,/|\u2022]+/).map(w => w.trim()).filter(Boolean);
       splitWords.forEach(w => result.push(capitalize(w)));
     }
   }
@@ -12621,7 +12627,7 @@ export function parseFormattedGenres(rawGenres, mediaContext = null) {
     }
   });
 
-  // Если жанры не пришли от источника — определяем их по названию и контексту описания фильма
+  // Если жанры не пришли от источника - определяем их по названию и контексту описания фильма
   if (unique.length === 0) {
     const ctx = mediaContext || currentMedia || {};
     const text = `${ctx.title || ''} ${ctx.description || ''} ${ctx.slogan || ''} ${ctx.tagline || ''}`.toLowerCase();
@@ -12668,7 +12674,7 @@ export function parseFormattedGenres(rawGenres, mediaContext = null) {
     return cleaned;
   }
 
-  // Если у релиза всего 1–2 жанра — дополняем смежными жанрами для полноценной карточки
+  // Если у релиза всего 1-2 жанра - дополняем смежными жанрами для полноценной карточки
   if (unique.length === 1) {
     const firstLower = unique[0].toLowerCase();
     if (firstLower === 'ужасы') {
@@ -12782,7 +12788,7 @@ if (typeof window !== 'undefined' && !window.__STORM_CINEMA_POPSTATE_BOUND__) {
     );
 
     if (isCinemaOpen) {
-      // Если поверх видеоплеера открыта карточка актёра — закрываем сначала её и восстанавливаем запись плеера
+      // Если поверх видеоплеера открыта карточка актёра - закрываем сначала её и восстанавливаем запись плеера
       const personModal = document.getElementById('person-modal');
       if (personModal && personModal.classList.contains('is-open') && event.state && event.state.stormModal === 'cinema') {
         personModal.classList.remove('is-open');
@@ -12894,9 +12900,9 @@ function renderDetailedMediaInfo(mediaDetails) {
   }
   const formattedDur = formatDurationDisplay(rawDuration);
   const duration = formattedDur || fallbackRuntime;
-  const ratingKp = mediaDetails.rating_kp || mediaDetails.rating || '—';
-  const ratingImdb = mediaDetails.rating_imdb || mediaDetails.rating_tmdb || mediaDetails.rating || '—';
-  const ratingTmdb = mediaDetails.rating_tmdb || mediaDetails.rating || '—';
+  const ratingKp = mediaDetails.rating_kp || mediaDetails.rating || '-';
+  const ratingImdb = mediaDetails.rating_imdb || mediaDetails.rating_tmdb || mediaDetails.rating || '-';
+  const ratingTmdb = mediaDetails.rating_tmdb || mediaDetails.rating || '-';
   const ratingRotten = mediaDetails.rating_rotten || (parseFloat(mediaDetails.rating) ? Math.min(99, Math.round(parseFloat(mediaDetails.rating) * 10.6)) : 82);
   const ratingMeta = mediaDetails.rating_metacritic || (parseFloat(mediaDetails.rating) ? Math.min(98, Math.round(parseFloat(mediaDetails.rating) * 10.1)) : 76);
 
@@ -13514,7 +13520,7 @@ export async function renderCastAndCrewCarousel(mediaDetails) {
     </div>
     <div class="md-cast-track" id="md-cast-track">
       ${combined.map(m => `
-        <div class="md-cast-card" data-person-id="${escapeHtml(String(m.id))}" data-person-name="${escapeHtml(m.name)}" title="${escapeHtml(m.name)} — ${escapeHtml(m.role)}">
+        <div class="md-cast-card" data-person-id="${escapeHtml(String(m.id))}" data-person-name="${escapeHtml(m.name)}" title="${escapeHtml(m.name)} - ${escapeHtml(m.role)}">
           <div class="md-cast-photo-wrap">
             <img src="${getSafePersonPhotoUrl(m.photo)}" alt="${escapeHtml(m.name)}" class="md-cast-photo" loading="lazy" onerror="if(!this.dataset.failed){ this.dataset.failed='1'; this.src='assets/avatar_default.svg'; }">
             ${m.isDirector ? '<span class="md-cast-director-badge">Режиссёр</span>' : ''}
@@ -13614,8 +13620,8 @@ export async function openPersonModal(personId, personName) {
           <h3 class="person-profile-name">${escapeHtml(person.name || personName || '')}</h3>
           <div class="person-profile-meta">
             <span>${escapeHtml(person.known_for || 'Кинематографист')}</span>
-            ${formattedBirthday ? `<span>• Дата рождения: <b>${escapeHtml(formattedBirthday)}</b></span>` : ''}
-            ${person.place_of_birth ? `<span>• ${escapeHtml(person.place_of_birth)}</span>` : ''}
+            ${formattedBirthday ? `<span>- Дата рождения: <b>${escapeHtml(formattedBirthday)}</b></span>` : ''}
+            ${person.place_of_birth ? `<span>- ${escapeHtml(person.place_of_birth)}</span>` : ''}
           </div>
           ${person.biography ? `<p class="person-profile-bio">${escapeHtml(person.biography)}</p>` : ''}
         </div>
@@ -13635,12 +13641,12 @@ export async function openPersonModal(personId, personName) {
           <div class="person-media-card" data-id="${item.id}" data-source="${item.source || 'tmdb'}">
             <div class="person-media-poster-box">
               <img src="${(item.poster && !item.poster.startsWith('assets/') && !item.poster.startsWith('/api/')) ? `/api/media/image-proxy?url=${encodeURIComponent(item.poster)}` : (item.poster || 'assets/favicon.svg')}" alt="${escapeHtml(item.title || '')}" class="person-media-poster" loading="lazy" onerror="this.src='assets/favicon.svg'">
-              <span class="person-media-rating">★ ${item.rating || '—'}</span>
+              <span class="person-media-rating">★ ${item.rating || '-'}</span>
               <span class="person-media-badge-4k" title="Воспроизведение в 4K Ultra HD качестве">4K UHD</span>
             </div>
             <div class="person-media-info">
               <div class="person-media-title" title="${escapeHtml(item.title || '')}">${escapeHtml(item.title || '')}</div>
-              <div class="person-media-year">${item.year || ''} • ${item.media_type === 'series' ? 'Сериал' : 'Фильм'}</div>
+              <div class="person-media-year">${item.year || ''} - ${item.media_type === 'series' ? 'Сериал' : 'Фильм'}</div>
             </div>
           </div>
         `).join('')}
@@ -13935,12 +13941,12 @@ async function renderSeriesSeasons(mediaDetails, initialSeason = null, initialEp
     const backdrop = mediaDetails?.backdrop || mediaDetails?.backdrop_path || currentMedia?.backdrop || '';
     const poster = mediaDetails?.poster || currentMedia?.poster || '';
 
-    // Если primary не пустой и не равен общему постеру/заглушке — используем его
+    // Если primary не пустой и не равен общему постеру/заглушке - используем его
     if (primary && primary !== 'assets/favicon.svg' && primary !== poster) {
       const proxied = proxyMediaImageUrl(primary, cleanT);
       if (proxied) return proxied;
     }
-    // Если есть кадры из галереи релиза — берем кадр по номеру серии
+    // Если есть кадры из галереи релиза - берем кадр по номеру серии
     if (Array.isArray(gallery) && gallery.length > 0) {
       const frameCandidate = gallery[idx % gallery.length];
       const proxiedFrame = proxyMediaImageUrl(frameCandidate, cleanT);
@@ -14057,7 +14063,7 @@ async function renderSeriesSeasons(mediaDetails, initialSeason = null, initialEp
           air_date: ep.air_date || '',
           overview: (ep.overview && ep.overview !== mediaDetails.description) ? ep.overview : ''
         }));
-        seasonOverview = season?.overview || `Официальный релиз AniLibria • ${episodes.length} серий в Full HD качестве.`;
+        seasonOverview = season?.overview || `Официальный релиз AniLibria - ${episodes.length} серий в Full HD качестве.`;
       } else if (mediaDetails.source === 'anixart' && currentEpisodes && currentEpisodes.length > 0) {
         const vName = currentMedia?.voiceovers?.find(v => String(v.id) === String(currentVoiceoverId))?.name || 'AniXart';
         episodes = currentEpisodes.map(ep => ({
@@ -14068,7 +14074,7 @@ async function renderSeriesSeasons(mediaDetails, initialSeason = null, initialEp
           air_date: '',
           overview: (ep.overview && ep.overview !== mediaDetails.description) ? ep.overview : ''
         }));
-        seasonOverview = `Релиз AniXart в озвучке «${vName}» • ${episodes.length} серий.`;
+        seasonOverview = `Релиз AniXart в озвучке «${vName}» - ${episodes.length} серий.`;
       } else {
         const tvId = mediaDetails.tmdb_id || (mediaDetails.source === 'tmdb' ? String(mediaDetails.id).replace('tmdb_', '') : '');
         const cleanSerTitle = cleanVideoTitle(mediaDetails.title || '');
@@ -14080,7 +14086,7 @@ async function renderSeriesSeasons(mediaDetails, initialSeason = null, initialEp
             const data = await res.json();
             episodes = data.episodes || [];
             const isTmdbSeasonOverviewDup = data.overview && mediaDetails.description && data.overview.trim() === mediaDetails.description.trim();
-            seasonOverview = (!isTmdbSeasonOverviewDup && data.overview) || season.overview || `${season.name || `Сезон ${seasonNum}`} • ${episodes.length} серий.`;
+            seasonOverview = (!isTmdbSeasonOverviewDup && data.overview) || season.overview || `${season.name || `Сезон ${seasonNum}`} - ${episodes.length} серий.`;
           }
         } catch (fetchErr) {
           console.warn('Сбой загрузки серий из API:', fetchErr);
@@ -14163,7 +14169,7 @@ async function renderSeriesSeasons(mediaDetails, initialSeason = null, initialEp
         (mediaDetails.description && seasonOverview.startsWith(mediaDetails.description.substring(0, 40)));
 
       const finalSeasonDesc = isSeasonOverviewDuplicate 
-        ? `${season.name || `Сезон ${seasonNum}`} • ${episodes.length} серий в высоком разрешении.` 
+        ? `${season.name || `Сезон ${seasonNum}`} - ${episodes.length} серий в высоком разрешении.` 
         : seasonOverview;
 
       if (infoBox) {
@@ -14416,7 +14422,7 @@ function renderSceneBookmarksDrawer(body, onCloseDrawer) {
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
             <div>
               <div style="font-weight:800;font-size:13.5px;color:#fff;">📌 Добавить метку сцены для «${escapeHtml(cleanT)}»</div>
-              <div style="font-size:11.5px;color:var(--text-muted);">Текущий таймкод: <b style="color:var(--accent);">${curTc}</b> ${checkIfMediaIsSeries(currentMedia) ? `• Сезон ${quickBarActiveSeason || 1}, Серия ${quickBarActiveEpisode || 1}` : ''}</div>
+              <div style="font-size:11.5px;color:var(--text-muted);">Текущий таймкод: <b style="color:var(--accent);">${curTc}</b> ${checkIfMediaIsSeries(currentMedia) ? `- Сезон ${quickBarActiveSeason || 1}, Серия ${quickBarActiveEpisode || 1}` : ''}</div>
             </div>
             <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="capture-4k-frame-btn" style="border-color:rgba(16,185,129,0.45);color:#10b981;">
               📸 Сделать стоп-кадр (.png)
@@ -14445,7 +14451,7 @@ function renderSceneBookmarksDrawer(body, onCloseDrawer) {
                 </button>
                 <div style="min-width:0;">
                   <div style="font-size:13px;font-weight:700;color:#fff;">${escapeHtml(bm.note || 'Любимая сцена')}</div>
-                  <div style="font-size:11px;color:var(--text-muted);">${bm.season ? `Сезон ${bm.season}, Серия ${bm.episode} • ` : ''}${escapeHtml(bm.date || '')}</div>
+                  <div style="font-size:11px;color:var(--text-muted);">${bm.season ? `Сезон ${bm.season}, Серия ${bm.episode} - ` : ''}${escapeHtml(bm.date || '')}</div>
                 </div>
               </div>
               <button type="button" class="storm-btn storm-btn-danger storm-btn-sm del-scene-btn" data-idx="${idx}" style="padding:4px 8px;">✕</button>

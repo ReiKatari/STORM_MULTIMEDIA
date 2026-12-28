@@ -1,6 +1,8 @@
 import './env-loader.js';
 import mysql from 'mysql2/promise';
 
+const IS_TEST_RUNTIME = process.env.NODE_ENV === 'test' || process.execArgv.includes('--test') || process.argv.some(a => typeof a === 'string' && a.includes('.test.'));
+
 let pool = null;
 let activeHost = null;
 let isConnected = false;
@@ -47,6 +49,7 @@ const DB_CONFIG = {
  * защитой от параллельного шторма подключений (single-flight) и кулдауном 60 сек.
  */
 export async function initMariaDb(force = false) {
+  if (IS_TEST_RUNTIME) return null;
   if (pool && isConnected) return pool;
   if (initInFlightPromise) return initInFlightPromise;
   if (!force && lastFailedInitAt > 0 && (Date.now() - lastFailedInitAt) < INIT_RETRY_COOLDOWN_MS) {
@@ -169,6 +172,7 @@ export function getMariaDbHost() {
  * Безопасное выполнение запроса к MariaDB с логированием и перехватом ошибок
  */
 export async function queryMariaDb(sql, params = []) {
+  if (IS_TEST_RUNTIME) return null;
   if (!pool || !isConnected) {
     if (lastFailedInitAt === 0 || (Date.now() - lastFailedInitAt) >= INIT_RETRY_COOLDOWN_MS) {
       try {
@@ -187,7 +191,7 @@ export async function queryMariaDb(sql, params = []) {
     // При потере соединения пробуем восстановить флаг
     if (err.code === 'ECONNREFUSED' || err.code === 'PROTOCOL_CONNECTION_LOST') {
       isConnected = false;
-      setTimeout(() => initMariaDb().catch(() => {}), 5000);
+      if (!IS_TEST_RUNTIME) setTimeout(() => initMariaDb().catch(() => {}), 5000);
     }
     return null;
   }
@@ -234,21 +238,21 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
         ...(sqliteMockRows || []).map(r => Number(r.id))
       ])).filter(id => Number.isFinite(id) && id > 0);
       if (mockIds.length > 0) {
-        const idList = mockIds.join(',');
+        const placeholders = mockIds.map(() => '?').join(',');
         for (const tbl of ['sessions', 'bookmarks', 'watch_history']) {
-          try { await (pool || activePool).query(`DELETE FROM ${tbl} WHERE user_id IN (${idList})`); } catch (_) {}
-          try { sqliteDb.prepare(`DELETE FROM ${tbl} WHERE user_id IN (${idList})`).run(); } catch (_) {}
+          try { await (pool || activePool).query(`DELETE FROM ${tbl} WHERE user_id IN (${placeholders})`, mockIds); } catch (_) {}
+          try { sqliteDb.prepare(`DELETE FROM ${tbl} WHERE user_id IN (${placeholders})`).run(...mockIds); } catch (_) {}
         }
         try {
-          await (pool || activePool).query(`DELETE FROM custom_list_items WHERE list_id IN (SELECT id FROM custom_lists WHERE user_id IN (${idList}))`);
-          await (pool || activePool).query(`DELETE FROM custom_lists WHERE user_id IN (${idList})`);
+          await (pool || activePool).query(`DELETE FROM custom_list_items WHERE list_id IN (SELECT id FROM custom_lists WHERE user_id IN (${placeholders}))`, mockIds);
+          await (pool || activePool).query(`DELETE FROM custom_lists WHERE user_id IN (${placeholders})`, mockIds);
         } catch (_) {}
         try {
-          sqliteDb.prepare(`DELETE FROM custom_list_items WHERE list_id IN (SELECT id FROM custom_lists WHERE user_id IN (${idList}))`).run();
-          sqliteDb.prepare(`DELETE FROM custom_lists WHERE user_id IN (${idList})`).run();
+          sqliteDb.prepare(`DELETE FROM custom_list_items WHERE list_id IN (SELECT id FROM custom_lists WHERE user_id IN (${placeholders}))`).run(...mockIds);
+          sqliteDb.prepare(`DELETE FROM custom_lists WHERE user_id IN (${placeholders})`).run(...mockIds);
         } catch (_) {}
-        try { await (pool || activePool).query(`DELETE FROM users WHERE id IN (${idList})`); } catch (_) {}
-        try { sqliteDb.prepare(`DELETE FROM users WHERE id IN (${idList})`).run(); } catch (_) {}
+        try { await (pool || activePool).query(`DELETE FROM users WHERE id IN (${placeholders})`, mockIds); } catch (_) {}
+        try { sqliteDb.prepare(`DELETE FROM users WHERE id IN (${placeholders})`).run(...mockIds); } catch (_) {}
         console.log(`[MariaDB Sync] Удалено тестовых/моковых аккаунтов: ${mockIds.length}`);
       }
     } catch (e) {
@@ -348,9 +352,12 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
         console.log('[Security MariaDB] Все старые сессии отозваны, чужие записи из watch_history удалены.');
       }
       if (validUserIds.size > 0) {
-        const idList = Array.from(validUserIds).join(',');
-        sqliteDb.prepare(`DELETE FROM bookmarks WHERE user_id NOT IN (${idList})`).run();
-        sqliteDb.prepare(`DELETE FROM watch_history WHERE user_id NOT IN (${idList})`).run();
+        const validIds = Array.from(validUserIds).filter(id => Number.isFinite(id) && id > 0);
+        if (validIds.length > 0) {
+          const placeholders = validIds.map(() => '?').join(',');
+          sqliteDb.prepare(`DELETE FROM bookmarks WHERE user_id NOT IN (${placeholders})`).run(...validIds);
+          sqliteDb.prepare(`DELETE FROM watch_history WHERE user_id NOT IN (${placeholders})`).run(...validIds);
+        }
       }
       const [cwCheck] = await (pool || activePool).query("SELECT data_json FROM media_cache WHERE source = 'system' AND cache_key = 'continue_watching_10min_purge_v3'");
       if (!cwCheck || cwCheck.length === 0) {

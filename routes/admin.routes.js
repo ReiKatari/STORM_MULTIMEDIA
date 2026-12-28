@@ -43,7 +43,7 @@ export function createAdminRouter({ requireAdmin }) {
     l1Cache.clear();
     res.json({
       success: true,
-      message: 'In-Memory L1 LRU ??? ??????? ??????',
+      message: 'In-Memory L1 LRU кэш успешно очищен',
       l1Cache: l1Cache.getStats()
     });
   });

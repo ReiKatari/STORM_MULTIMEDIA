@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { resolveCanonicalMediaType, resolveCanonicalYear, resolveCanonicalGenres } from './services/canonical-media-intel.js';
@@ -55,7 +56,18 @@ export {
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const dbPath = path.join(__dirname, 'storm_multimedia.db');
+const isTestRunner = Boolean(
+  process.env.NODE_ENV === 'test' ||
+  process.env.NODE_TEST_CONTEXT ||
+  process.execArgv.includes('--test') ||
+  process.argv.some(a => a.includes('.test.'))
+);
+const dbPath = process.env.STORM_DB_PATH
+  ? path.resolve(process.env.STORM_DB_PATH)
+  : (isTestRunner
+      ? path.join(os.tmpdir(), `storm_multimedia_test_${process.pid}.db`)
+      : path.join(__dirname, 'storm_multimedia.db'));
+export const ACTIVE_DB_PATH = dbPath;
 
 function openHealthySqliteDatabase(targetPath) {
   let candidate = null;
@@ -86,7 +98,7 @@ function openHealthySqliteDatabase(targetPath) {
       }
     }
   }
-  console.log('[STORM DB Self-Heal] Создана чистая локальная база SQLite — все данные будут синхронизированы из MariaDB 10.');
+  console.log('[STORM DB Self-Heal] Создана чистая локальная база SQLite - все данные будут синхронизированы из MariaDB 10.');
   return new DatabaseSync(targetPath);
 }
 
@@ -101,7 +113,6 @@ process.once('SIGTERM', () => { flushSqliteWal(); process.exit(0); });
 process.once('SIGINT', () => { flushSqliteWal(); process.exit(0); });
 
 // Автоматическая инициализация MariaDB 10 (Synology NAS phpMyAdmin)
-const isTestRunner = Boolean(process.env.NODE_TEST_CONTEXT || process.execArgv.includes('--test') || process.argv.some(a => a.includes('test')));
 if (!isTestRunner) {
   initMariaDb().then(() => {
     syncFromMariaDbToSqlite(db);
@@ -1537,7 +1548,7 @@ export function logWatchProgress(userId, data, opts = {}) {
 
   // Защита от мусорных заголовков и фиктивных открытий без реального просмотра
   const cleanT = String(title || '').trim();
-  if (!cleanT || cleanT.includes('FANFILM4K') || cleanT.includes('ФАН4К –') || cleanT.includes('4К UHD бесплатно')) {
+  if (!cleanT || cleanT.includes('FANFILM4K') || (cleanT.includes('ФАН4К \u2013') || cleanT.includes('ФАН4К -')) || cleanT.includes('4К UHD бесплатно')) {
     return { media_id, season, episode, time_seconds, real_watched_seconds, progress_percent: 0, status: null };
   }
 
@@ -1556,7 +1567,7 @@ export function logWatchProgress(userId, data, opts = {}) {
   const now = Date.now();
   const isSeries = !isMovieType && (cleanMediaType === 'series' || cleanMediaType === 'anime-series' || cleanMediaType === 'cartoon-series' || (safeTotalEpisodes > 1) || (safeSeason > 1) || Boolean(data.is_series));
 
-  const existingHistory = db.prepare('SELECT * FROM watch_history WHERE user_id = ? AND (media_id = ? OR title = ?)').get(userId, String(media_id), cleanT);
+  const existingHistory = db.prepare('SELECT MAX(COALESCE(real_watched_seconds, 0)) AS real_watched_seconds FROM watch_history WHERE user_id = ? AND (media_id = ? OR title = ?)').get(userId, String(media_id), cleanT);
   const cumulativeReal = Math.max(real_watched_seconds, Number(existingHistory?.real_watched_seconds || 0));
 
   // Защита от мусорных заголовков и фиктивных открытий без реального просмотра (< 3 сек)
@@ -1648,19 +1659,22 @@ export function logWatchProgress(userId, data, opts = {}) {
   let targetProgress = progressPercent;
 
   if (isSeries) {
-    // Обновляем статус закладки как 'watching'
-    setBookmark(userId, {
-      media_id,
-      source,
-      title: title || existingBookmark?.title,
-      poster_url: poster_url || existingBookmark?.poster_url,
-      media_type: media_type || existingBookmark?.media_type,
-      status: 'watching',
-      episodes_watched: Math.max(safeEpisode, Number(existingBookmark?.episodes_watched || 0)),
-      total_episodes: safeTotalEpisodes,
-      progress_percent: progressPercent,
-      last_time_seconds: time_seconds
-    });
+    const canMarkWatching = cumulativeReal >= 600 || (existingBookmark && normalizeBookmarkStatus(existingBookmark.status) === 'watching');
+    if (canMarkWatching) {
+      // Обновляем статус закладки как 'watching' только при реальном просмотре >= 600 сек (или уже активной закладке)
+      setBookmark(userId, {
+        media_id,
+        source,
+        title: title || existingBookmark?.title,
+        poster_url: poster_url || existingBookmark?.poster_url,
+        media_type: media_type || existingBookmark?.media_type,
+        status: 'watching',
+        episodes_watched: Math.max(safeEpisode, Number(existingBookmark?.episodes_watched || 0)),
+        total_episodes: safeTotalEpisodes,
+        progress_percent: progressPercent,
+        last_time_seconds: time_seconds
+      });
+    }
 
     if (progressPercent >= 90.0 || data.completed_episode) {
       // Серия досмотрена! Переключаем «Продолжить просмотр» на следующую серию с 0:00
@@ -1731,7 +1745,7 @@ export function logWatchProgress(userId, data, opts = {}) {
       season: targetSeason,
       episode: targetEpisode,
       time_seconds: targetTime,
-      real_watched_seconds: Math.max(600, cumulativeReal),
+      real_watched_seconds: cumulativeReal,
       progress_percent: targetProgress,
       status: 'watching',
       next_up_badge: isSeries ? (targetTime === 0 ? `След.: С${targetSeason} • Э${targetEpisode}` : `С${targetSeason} • Э${targetEpisode}`) : null
@@ -1908,15 +1922,32 @@ export function getContinueWatching(userId, limit = 16) {
     SELECT w.* FROM watch_history w
     WHERE w.user_id = ?
       AND (
-        (w.media_type IN ('movie', 'cartoon', 'anime-movie') AND w.time_seconds >= 600 AND COALESCE(w.real_watched_seconds, w.time_seconds, 0) >= 600 AND w.progress_percent < 90)
+        (w.media_type IN ('movie', 'cartoon', 'anime-movie') AND w.time_seconds >= 600 AND COALESCE(w.real_watched_seconds, 0) >= 600 AND w.progress_percent < 90)
         OR
-        (w.media_type NOT IN ('movie', 'cartoon', 'anime-movie') AND (COALESCE(w.real_watched_seconds, 0) >= 600 OR w.season > 1 OR w.episode > 1 OR w.time_seconds >= 600))
+        (w.media_type NOT IN ('movie', 'cartoon', 'anime-movie') AND COALESCE(w.real_watched_seconds, 0) >= 600)
       )
       AND (w.title NOT LIKE '%FANFILM4K%' AND w.title NOT LIKE '%ФАН4К%')
       AND (w.title NOT LIKE '%старик из деревни%' AND w.title NOT LIKE '%святым мечом%')
     ORDER BY w.updated_at DESC
   `;
   const allRows = db.prepare(query).all(userId);
+  const subThresholdIds = new Set();
+  const subThresholdTitles = new Set();
+  try {
+    const historyMaxRows = db.prepare(`
+      SELECT media_id, title, MAX(COALESCE(real_watched_seconds, 0)) AS max_real
+      FROM watch_history
+      WHERE user_id = ?
+      GROUP BY media_id, title
+    `).all(userId);
+    for (const hr of historyMaxRows) {
+      if (Number(hr.max_real || 0) < 600) {
+        if (hr.media_id) subThresholdIds.add(String(hr.media_id).trim());
+        const hk = normalizeMediaKey(hr.title);
+        if (hk) subThresholdTitles.add(hk);
+      }
+    }
+  } catch (_) {}
 
   // Загружаем все закладки пользователя для проверки статусов и подхвата активных аниме-сериалов
   const userBookmarks = db.prepare('SELECT id, media_id, source, title, original_title, poster_url, media_type, year, status, episodes_watched, total_episodes, watched_episodes_json, updated_at FROM bookmarks WHERE user_id = ?').all(userId);
@@ -1995,7 +2026,7 @@ export function getContinueWatching(userId, limit = 16) {
     const mType = resolveCanonicalMediaType(b.title, '', '', '', b);
     const isMovie = mType === 'movie' || mType === 'cartoon' || mType === 'anime-movie';
 
-    if (st === 'watching' && !isMovie && !canonicalMap.has(key) && !excludedById.has(bId) && !excludedByTitleKey.has(key)) {
+    if (st === 'watching' && !isMovie && !canonicalMap.has(key) && !excludedById.has(bId) && !excludedByTitleKey.has(key) && !subThresholdIds.has(bId) && !subThresholdTitles.has(key)) {
       let epToWatch = 1;
       let seaToWatch = 1;
       try {
@@ -3217,7 +3248,7 @@ export function getAdminUsersOverview() {
     for (const s of userSessions) {
       const meta = sessionMetaMap[s.token.slice(0, 16)] || {};
       const devName = s.device_name || meta.deviceName || (s.user_agent ? parseDeviceNameFromUserAgent(s.user_agent) : 'Web Browser (STORM Client)');
-      const ipAddr = s.ip_address || meta.ipAddress || '192.168.1.x';
+      const ipAddr = s.ip_address || meta.ipAddress || 'local-lan';
       const sessCreatedAt = Number(s.created_at || meta.createdAt || u.created_at || 0);
       const sessLastActive = Number(s.last_active_at || meta.lastActiveAt || sessCreatedAt || 0);
 
@@ -3515,7 +3546,7 @@ try {
 
 
 // ============================================================================
-// STORM MULTIMEDIA 1.2.0 — РАСШИРЕННЫЕ ФУНКЦИИ БЕЗОПАСНОСТИ, ПРОФИЛЕЙ И БД
+// STORM MULTIMEDIA 1.2.0 - РАСШИРЕННЫЕ ФУНКЦИИ БЕЗОПАСНОСТИ, ПРОФИЛЕЙ И БД
 // ============================================================================
 
 // 1. Монитор активных сессий и управление подключёнными устройствами

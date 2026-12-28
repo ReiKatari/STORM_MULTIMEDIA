@@ -4,8 +4,8 @@
    сортировка, спойлер-блоки и верифицированные рецензии кинокритиков
    ========================================================================== */
 
-import { getUser, showToast } from './auth.js?v=1.8.2';
-import { trackClientAction } from './achievements.js?v=1.8.2';
+import { getUser, showToast } from './auth.js?v=1.9.0';
+import { trackClientAction } from './achievements.js?v=1.9.0';
 
 // Форматирование даты строго по стандарту dd.MM.yyyy (Правило 5.2)
 function formatStormDate(timestamp) {
@@ -221,7 +221,7 @@ export async function renderReviewsSection(containerElement, mediaItem) {
     const total = reviews.length;
     if (total === 0) {
       return {
-        avg: '—',
+        avg: '-',
         recPercent: 0,
         total: 0,
         dist: { excellent: 0, good: 0, average: 0, poor: 0 },

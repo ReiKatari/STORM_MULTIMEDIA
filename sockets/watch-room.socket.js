@@ -1,5 +1,5 @@
 // ==========================================
-// WATCH TOGETHER 2.0 & GRACEFUL WS HANDLER (????? 2.2, 6.1, 6.10)
+// WATCH TOGETHER 2.0 & GRACEFUL WS HANDLER (Пункты 2.2, 6.1, 6.10)
 // ==========================================
 
 export function handleWatchTogether2SocketEvent({ ws, data, currentRoomCode, currentUser, watchRooms }) {
@@ -17,7 +17,7 @@ export function handleWatchTogether2SocketEvent({ ws, data, currentRoomCode, cur
       const statusMsg = JSON.stringify({
         type: 'room_buffer_sync',
         userId: currentUser?.id,
-        username: currentUser?.username || '???????',
+        username: currentUser?.username || 'Зритель',
         isBuffering: Boolean(data.isBuffering),
         anyBuffering,
         participants: Array.from(room.participants.values())
@@ -33,9 +33,9 @@ export function handleWatchTogether2SocketEvent({ ws, data, currentRoomCode, cur
     case 'floating_reaction': {
       const reactMsg = JSON.stringify({
         type: 'floating_reaction',
-        emoji: String(data.emoji || '??').slice(0, 8),
+        emoji: String(data.emoji || '🔥').slice(0, 8),
         x: Math.min(Math.max(Number(data.x) || 50, 5), 95),
-        user: currentUser?.username || data.user || '???????',
+        user: currentUser?.username || data.user || 'Зритель',
         timestamp: Date.now()
       });
       for (const [client] of room.participants) {
@@ -52,7 +52,7 @@ export function handleWatchTogether2SocketEvent({ ws, data, currentRoomCode, cur
       const chatObj = {
         id: `msg_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         userId: currentUser?.id || 'guest',
-        username: currentUser?.username || '???????',
+        username: currentUser?.username || 'Зритель',
         avatar: currentUser?.avatar || null,
         text,
         time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
@@ -82,7 +82,7 @@ export function notifyAllSocketsServerRestarting(wss) {
   if (!wss || !wss.clients) return;
   const msg = JSON.stringify({
     type: 'server_restarting',
-    message: '?????? ???????????, ??????????????? ????? 2 ???????...',
+    message: 'Сервер перезапускается, переподключение через 2 секунды...',
     timestamp: Date.now()
   });
   for (const client of wss.clients) {
