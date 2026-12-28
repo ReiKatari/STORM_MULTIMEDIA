@@ -71,13 +71,13 @@
 
 <div>
 
-**Plattformuebergreifendes 4K-Ultra-HD-Medienportal und Heimkino mit ueber 18 Quellen, Dual-Untertiteln, STORM X-Ray, Watch Together und Smart-TV-Oberflaeche.**
+**Plattformuebergreifendes 4K-Ultra-HD-Medienportal und Heimkino mit über 18 Quellen, Dual-Untertiteln, STORM X-Ray, Watch Together und Smart-TV-Oberfläche.**
 
-- Aggregation von mehr als 18 Medienquellen mit ausfallsicherem Multi-Balancer bis 4K Ultra HD sowie P2P-Streaming ueber WebTorrent und TorrServer.
-- Dual-Untertitel-Studio und Live-Woerterbuch mit automatischer Pause beim Klicken, Lautschrift, Sprachausgabe und persoenlichem Wortschatz.
-- Spoilerfreier KI-Saisonrueckblick, STORM X-Ray Szenenradar fuer Darsteller und Soundtracks sowie verlustfreie 4K-PNG-Schnappschuesse ohne UI.
+- Aggregation von mehr als 18 Medienquellen mit ausfallsicherem Multi-Balancer bis 4K Ultra HD sowie P2P-Streaming über WebTorrent und TorrServer.
+- Dual-Untertitel-Studio und Live-Wörterbuch mit automatischer Pause beim Klicken, Lautschrift, Sprachausgabe und persoenlichem Wortschatz.
+- Spoilerfreier KI-Saisonrueckblick, STORM X-Ray Szenenradar für Darsteller und Soundtracks sowie verlustfreie 4K-PNG-Schnappschuesse ohne UI.
 - Watch Together Kinosaal mit Sprachchat und Voice Audio Ducking sowie kabelloses Smart TV Casting via DLNA, Chromecast und AirPlay.
-- Native Apps fuer Windows, Android und Android TV, lokale PC/NAS-Mediathek mit Range-Streaming, 9 STORM AURORA FLUID Designs und 11 Sprachen.
+- Native Apps für Windows, Android und Android TV, lokale PC/NAS-Mediathek mit Range-Streaming, 9 STORM AURORA FLUID Designs und 11 Sprachen.
 
 Installiere das Windows-Setup oder die Android-APK aus den Releases oder starte das Webportal per npm install und npm start bzw. docker compose up -d.
 
