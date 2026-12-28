@@ -1,6 +1,6 @@
 {
   "name": "storm-multimedia",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "STORM MULTIMEDIA - Премиальный мультимедийный кинотеатр, агрегатор и медиакомбайн",
   "engines": {
     "node": ">=22.13.0"

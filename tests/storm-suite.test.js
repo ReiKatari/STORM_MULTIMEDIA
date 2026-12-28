@@ -36,7 +36,7 @@ import {
   db
 } from '../db.js';
 
-describe('STORM MULTIMEDIA 1.9.0 - Automated Quality & Security Suite', () => {
+describe('STORM MULTIMEDIA 1.9.1 - Automated Quality & Security Suite', () => {
   after(async () => {
     try { flushWatchProgressBatch(); } catch (_) {}
     try { await closeMariaDbPool(); } catch (_) {}
@@ -577,7 +577,7 @@ describe('Test 13: STORM HYPER VELVET 2.0.0 Design Parity, 16-Lang RTL & Rule #2
 });
 
 describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Remote Parity', () => {
-  it('enforces STORM HYPERION 2026 assets, Law 72/75 UI invariants, native AniXart REST, CSP hardening, and version 1.9.0 sync', async () => {
+  it('enforces STORM HYPERION 2026 assets, Law 72/75 UI invariants, native AniXart REST, CSP hardening, and version 1.9.1 sync', async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
     const root = process.cwd();
@@ -628,9 +628,9 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     assert.equal(/\.storm-toggle-switch\s+\.slider\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide .storm-toggle-switch .slider');
     assert.equal(/input\[type="checkbox"\]:checked::after\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide checkbox ::after checkmark');
 
-    // 3. Version 1.9.0 parity & PWA precache
-    assert.ok(appJs.includes("STORM_ASSET_VER = '1.9.0'") || appJs.includes('STORM_ASSET_VER = "1.9.0"'), 'app.js STORM_ASSET_VER must be 1.9.0');
-    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '1.9.0'") || updaterJs.includes('CURRENT_APP_VERSION = "1.9.0"'), 'updater.js CURRENT_APP_VERSION must be 1.9.0');
+    // 3. Version 1.9.1 parity & PWA precache
+    assert.ok(appJs.includes("STORM_ASSET_VER = '1.9.1'") || appJs.includes('STORM_ASSET_VER = "1.9.1"'), 'app.js STORM_ASSET_VER must be 1.9.1');
+    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '1.9.1'") || updaterJs.includes('CURRENT_APP_VERSION = "1.9.1"'), 'updater.js CURRENT_APP_VERSION must be 1.9.1');
     assert.ok(swJs.includes('storm-hyperion-2026.css') && swJs.includes('storm-hyperion-2026.js'), 'sw.js must precache STORM HYPERION 2026 modules');
 
     // 4. GPL-2.0 anixapi removed; native REST exports preserved
