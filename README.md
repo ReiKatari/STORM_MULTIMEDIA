@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/icon.png" alt="STORM MULTIMEDIA" width="128" height="128"/>
+</p>
+
 <h1 align="center">STORM MULTIMEDIA</h1>
 
 > 💡 **STORM MULTIMEDIA** - современный кроссплатформенный мультимедийный портал, настольное приложение для Windows и нативное Android-приложение для комфортного просмотра фильмов, сериалов, аниме и мультфильмов в ультра-высоком качестве (включая 4K Ultra HD), созданный в дизайн-системе **STORM HYPERION 2026** экосистемы STORM SOFT.
