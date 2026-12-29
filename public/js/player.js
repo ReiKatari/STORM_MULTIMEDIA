@@ -4,22 +4,22 @@
    Ambilight эффекта, пропуска интро/аутро, PiP, субтитров и совместного просмотра
    ========================================================================== */
 
-import { saveBookmarkStatus, deleteBookmark, syncWatchProgress, fetchCustomLists, addItemToCollection, createCustomCollection, detectClientMediaType, detectClientYear } from './bookmarks.js?v=1.9.3';
-import { getUser, showToast } from './auth.js?v=1.9.3';
-import { t } from './i18n.js?v=1.9.3';
-import { trackClientAction } from './achievements.js?v=1.9.3';
-import { renderReviewsSection } from './reviews.js?v=1.9.3';
-import { attachPlayerToRoom, createWatchRoom, joinWatchRoom, leaveWatchRoom, getActiveRoom, renderRoomUi, broadcastEpisodeSync } from './watch-together.js?v=1.9.3';
-import { initSubtitlesManager, renderSubtitlesControls } from './subtitles-manager.js?v=1.9.3';
-import { initSmartSkip, renderChaptersOnTrack, setSmartSkipIntervals } from './smart-skip.js?v=1.9.3';
-import { sendSmartLightsFrame, renderSmartLightsSettings } from './smart-lights.js?v=1.9.3';
-import { toggleWhisperAiSubtitles } from './whisper-subtitles.js?v=1.9.3';
-import { saveMediaForOffline } from './offline-storage.js?v=1.9.3';
-import { renderTorrServerSettings } from './torrserver-client.js?v=1.9.3';
-import { applyProVideoSettings, initProAudioEngine, initVideoUpscalerShaders, stopVideoUpscalerShaders, renderProVideoPanel, renderProAudioPanel, setProAudioNightMode, getProAudioNightMode, applyProAudioSettings, getStormNativeDeviceProfile, isAudioPassthroughEnabled, hasActiveProAudioDsp, getVideoUpscalerShader, isLowPowerGpuDevice } from './pro-media-engine.js?v=1.9.3';
-import { getStatusIconSvg, getStatusLabel, STATUS_LIST } from './status-icons.js?v=1.9.3';
-import { mountCleanViewOverlay, toggleCleanViewModal, initAdSkipper, applyMaskSettings } from './ad-shield.js?v=1.9.3';
-import { resolveFanFilmUrl } from './fanfilm-catalog-intel.js?v=1.9.3';
+import { saveBookmarkStatus, deleteBookmark, syncWatchProgress, fetchCustomLists, addItemToCollection, createCustomCollection, detectClientMediaType, detectClientYear, resolveMediaUserStatus, saveSeriesCompletedMeta } from './bookmarks.js?v=1.9.4';
+import { getUser, showToast } from './auth.js?v=1.9.4';
+import { t } from './i18n.js?v=1.9.4';
+import { trackClientAction } from './achievements.js?v=1.9.4';
+import { renderReviewsSection } from './reviews.js?v=1.9.4';
+import { attachPlayerToRoom, createWatchRoom, joinWatchRoom, leaveWatchRoom, getActiveRoom, renderRoomUi, broadcastEpisodeSync } from './watch-together.js?v=1.9.4';
+import { initSubtitlesManager, renderSubtitlesControls } from './subtitles-manager.js?v=1.9.4';
+import { initSmartSkip, renderChaptersOnTrack, setSmartSkipIntervals } from './smart-skip.js?v=1.9.4';
+import { sendSmartLightsFrame, renderSmartLightsSettings } from './smart-lights.js?v=1.9.4';
+import { toggleWhisperAiSubtitles } from './whisper-subtitles.js?v=1.9.4';
+import { saveMediaForOffline } from './offline-storage.js?v=1.9.4';
+import { renderTorrServerSettings } from './torrserver-client.js?v=1.9.4';
+import { applyProVideoSettings, initProAudioEngine, initVideoUpscalerShaders, stopVideoUpscalerShaders, renderProVideoPanel, renderProAudioPanel, setProAudioNightMode, getProAudioNightMode, applyProAudioSettings, getStormNativeDeviceProfile, isAudioPassthroughEnabled, hasActiveProAudioDsp, getVideoUpscalerShader, isLowPowerGpuDevice } from './pro-media-engine.js?v=1.9.4';
+import { getStatusIconSvg, getStatusLabel, STATUS_LIST } from './status-icons.js?v=1.9.4';
+import { mountCleanViewOverlay, toggleCleanViewModal, initAdSkipper, applyMaskSettings } from './ad-shield.js?v=1.9.4';
+import { resolveFanFilmUrl } from './fanfilm-catalog-intel.js?v=1.9.4';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -29,6 +29,85 @@ function escapeHtml(str) {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#039;');
+}
+
+function formatSeconds(totalSeconds) {
+  const sec = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+  const hrs = Math.floor(sec / 3600);
+  const mins = Math.floor((sec % 3600) / 60);
+  const rem = sec % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  }
+  return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+}
+
+function appendLiftPlaybackParams(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl.includes('/api/player/lift-embed')) return rawUrl;
+  let out = rawUrl;
+  if (!/[?&]autoplay=/i.test(out)) {
+    out += (out.includes('?') ? '&' : '?') + 'autoplay=1';
+  } else {
+    out = out.replace(/([?&])autoplay=0\b/i, '$1autoplay=1');
+  }
+  const isTv = typeof document !== 'undefined' && document.body && document.body.classList.contains('tv-mode');
+  if (isTv && !/[?&]tv=/i.test(out)) {
+    out += '&tv=1';
+  }
+  return out;
+}
+
+const SINGLETON_BALANCER_KEYS = new Set([
+  'lift_adfree', 'kinobox_universal', 'hdrezka_stream', 'collaps_stream',
+  'alloha_stream', 'kodik_direct', 'videocdn_stream', 'rhs_stream',
+  'bazon_stream', 'anixart_stream', 'anilibria_hls', 'vidsrc_player',
+  'fanfilm4k_uhd', 'webtorrent'
+]);
+
+function canonicalizePlayerDedupUrl(rawUrl) {
+  const str = String(rawUrl || '').trim();
+  if (!str) return '';
+  try {
+    const u = new URL(str, typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+    const cleanParams = new URLSearchParams();
+    const ignoreKeys = new Set(['autoplay', 'autoPlay', 'tv', 't', '_', 'ts', 'rnd']);
+    const keys = Array.from(u.searchParams.keys()).sort();
+    for (const k of keys) {
+      if (ignoreKeys.has(k)) continue;
+      cleanParams.set(k, u.searchParams.get(k) || '');
+    }
+    const qs = cleanParams.toString();
+    return `${u.origin}${u.pathname.replace(/\/+$/, '')}${qs ? '?' + qs : ''}`.toLowerCase();
+  } catch (_) {
+    return str.toLowerCase();
+  }
+}
+
+function deduplicatePlayerSources(players = []) {
+  const seenPairs = new Set();
+  const seenSingleton = new Map();
+  const deduped = [];
+  for (const p of (players || [])) {
+    if (!p || !p.url) continue;
+    const normId = normalizeSourcePriorityKey(p.id || p.balancer || p.name || '');
+    const cleanUrl = canonicalizePlayerDedupUrl(p.url);
+    const pairKey = `${normId}::${cleanUrl}`;
+    if (seenPairs.has(pairKey)) continue;
+    if (normId && SINGLETON_BALANCER_KEYS.has(normId) && seenSingleton.has(normId)) {
+      const existingIdx = seenSingleton.get(normId);
+      const existing = deduped[existingIdx];
+      if (existing && p.verified_working && !existing.verified_working) {
+        deduped[existingIdx] = { ...existing, ...p };
+      }
+      continue;
+    }
+    seenPairs.add(pairKey);
+    if (normId && SINGLETON_BALANCER_KEYS.has(normId)) {
+      seenSingleton.set(normId, deduped.length);
+    }
+    deduped.push(p);
+  }
+  return deduped;
 }
 
 let currentMedia = null;
@@ -1629,7 +1708,10 @@ export function getSafeCleanStreamUrl(rawUrl) {
       .replace(/^https?:\/\/cache-[a-z0-9-]+\.libria\.fun\//i, 'https://cache.libria.fun/')
       .split('?')[0];
   }
-  streamUrl = streamUrl.replace(/([?&])(autoplay|autoPlay)=1\b/g, '$1$2=0');
+  const isInternalAutoplayEmbed = /\/api\/player\/(?:lift-embed|anixart-embed|kinobox-embed)\b/i.test(streamUrl);
+  if (!isInternalAutoplayEmbed) {
+    streamUrl = streamUrl.replace(/([?&])(autoplay|autoPlay)=1\b/g, '$1$2=0');
+  }
 
   const currentAdblock = isAdblockEnabled();
   vpnBypassEnabled = localStorage.getItem('storm_vpn_bypass') === 'true';
@@ -2225,6 +2307,11 @@ function initFullscreenControls() {
       }
     }
 
+    // В ТВ-режиме пространственный движок D-Pad (gamepad-tv.js) сам управляет стрелками (перемотка на видео vs переход к панели плеера)
+    if (document.body.classList.contains('tv-mode') && (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'ArrowUp' || k === 'ArrowDown')) {
+      return;
+    }
+
     // Снимаем фокус с кнопок и ссылок, чтобы стрелки не переключали меню
     if (k === 'ArrowLeft' || k === 'ArrowRight' || k === ' ' || k === 'ArrowUp' || k === 'ArrowDown') {
       if (activeEl && activeEl !== document.body && typeof activeEl.blur === 'function') {
@@ -2244,7 +2331,6 @@ function initFullscreenControls() {
     if (k === 'ArrowLeft' || k === 'j' || k === 'J' || k === 'о' || k === 'О') {
       e.preventDefault();
       e.stopPropagation();
-      sendSeekDelta(-10);
       triggerDoubleTapRipple(document.getElementById('player-tap-indicator-left'), false);
       return;
     }
@@ -2253,7 +2339,6 @@ function initFullscreenControls() {
     if (k === 'ArrowRight' || k === 'l' || k === 'L' || k === 'д' || k === 'Д') {
       e.preventDefault();
       e.stopPropagation();
-      sendSeekDelta(10);
       triggerDoubleTapRipple(document.getElementById('player-tap-indicator-right'), true);
       return;
     }
@@ -2497,6 +2582,13 @@ export function sendSeekDelta(secondsDelta) {
     { key: 'kodik_player_api', value: { action: 'seek', delta: secondsDelta } }
   ];
   document.querySelectorAll('#cinema-player-wrapper iframe, .cinema-player-iframe').forEach(iframe => {
+    const src = String(iframe.getAttribute('src') || '');
+    if (src.includes('/api/player/lift-embed') || src.includes('/api/player/adblock-proxy') || src.includes('liftw.ws')) {
+      try {
+        iframe.contentWindow?.postMessage({ type: 'STORM_SEEK_DELTA', delta: secondsDelta }, '*');
+      } catch {}
+      return;
+    }
     seekMsgs.forEach(msg => {
       try {
         iframe.contentWindow?.postMessage(msg, '*');
@@ -2914,7 +3006,7 @@ export function buildUniversalPlayerSuite(mediaItem = {}, cleanTitle = '') {
     status_label: '🟢 Без рекламы',
     audio_info: 'Прямой поток 4K VP9/AV1 и 1080p, все озвучки СНГ (RHS, Дубляж, TVShows, HDRezka, LostFilm) + субтитры и превью таймлайна',
     speed: '🚀 Прямой CDN без рекламы',
-    url: `/api/player/lift-embed?title=${safeTitle}&original_title=${encodeURIComponent(mediaItem.original_title || '')}${yearQuery}${kpParam}${imdbParam}&lift_id=${encodeURIComponent(rawLiftId)}&is_series=${isSeries ? '1' : '0'}${episodeParam}`,
+    url: appendLiftPlaybackParams(`/api/player/lift-embed?title=${safeTitle}&original_title=${encodeURIComponent(mediaItem.original_title || '')}${yearQuery}${kpParam}${imdbParam}&lift_id=${encodeURIComponent(rawLiftId)}&is_series=${isSeries ? '1' : '0'}${episodeParam}`),
     is_recommended: !isAnime,
     recommended_badge: !isAnime ? '🔥 Без рекламы 4K' : ''
   };
@@ -3413,6 +3505,7 @@ export async function openPlayerModal(mediaItem, options = {}) {
   lastAutoSwitchMessageAt = 0;
   const openSessionToken = ++mediaOpenSequence;
   currentMediaSessionToken = openSessionToken;
+  clearFranchiseOrderSection();
   toggleInPlayerEpisodesSheet(null, false);
 
   const modal = document.getElementById('cinema-modal');
@@ -3547,8 +3640,8 @@ export async function openPlayerModal(mediaItem, options = {}) {
 
   // 🛡️ ГАРАНТИЯ ИСТОЧНИКОВ: Создаем полный универсальный набор онлайн-плееров сразу!
   // Никакой источник никогда не пропадает, даже при задержке сети или таймауте
-  const fallbackSuite = buildUniversalPlayerSuite(currentMedia, cleanTitle);
-  currentPlayers = [...fallbackSuite];
+    const fallbackSuite = deduplicatePlayerSources(buildUniversalPlayerSuite(currentMedia, cleanTitle));
+    currentPlayers = [...fallbackSuite];
   renderPlayerSources(currentPlayers);
 
   // Определяем стартовый рекомендуемый плеер с учетом типа контента (Аниме: AniXart #1; Фильмы/Сериалы: Lift 4K #1)
@@ -3700,9 +3793,7 @@ export async function openPlayerModal(mediaItem, options = {}) {
         if (!dp || !dp.url) return;
         if (isDomestic && (dp.id === 'lostfilm_player' || dp.id === 'rhs_player')) return;
         if (normalizeSourcePriorityKey(dp.id) === 'fanfilm4k_uhd' && !isDirectFanFilmUrl(dp.url)) return;
-        if (!mergedPlayers.some(mp => mp.id === dp.id)) {
-          mergedPlayers.push(dp);
-        }
+        mergedPlayers.push(dp);
       });
     }
     if (!isDetailsStrictlyUpcoming) {
@@ -3710,13 +3801,11 @@ export async function openPlayerModal(mediaItem, options = {}) {
       enrichedFallbackSuite.forEach(fp => {
         if (!fp || !fp.url) return;
         if (isDomestic && (fp.id === 'lostfilm_player' || fp.id === 'rhs_player')) return;
-        if (!mergedPlayers.some(mp => mp.id === fp.id)) {
-          mergedPlayers.push(fp);
-        }
+        mergedPlayers.push(fp);
       });
     }
 
-    currentPlayers = applyPreflightWorkingSources(mergedPlayers, preflightSources, currentMedia);
+    currentPlayers = deduplicatePlayerSources(applyPreflightWorkingSources(deduplicatePlayerSources(mergedPlayers), preflightSources, currentMedia));
 
     // Обновляем описание и рендерим галерею кадров / скриншотов
     if (details.description) {
@@ -3847,6 +3936,7 @@ export async function openPlayerModal(mediaItem, options = {}) {
 
 export function closePlayerModal(options = {}) {
   const fromPopState = Boolean(options && options.fromPopState);
+  clearFranchiseOrderSection();
   const modal = document.getElementById('cinema-modal');
   if (modal) {
     const wasOpen = modal.classList.contains('is-open') || document.body.classList.contains('cinema-open');
@@ -3961,6 +4051,7 @@ export function closePlayerModal(options = {}) {
     quickBarSeriesData = null;
     currentEpisodes = [];
     currentEpisodeIndex = 1;
+    clearFranchiseOrderSection();
     toggleInPlayerEpisodesSheet(null, false);
 
     document.body.classList.remove('player-dropdown-active', 'quick-dropdown-active');
@@ -4012,6 +4103,7 @@ function renderPlayerSources(players) {
   // 🌟 Умный приоритет источников по типу контента (Аниме: AniXart #1; Фильмы/Сериалы: Lift 4K #1) + Pre-flight буст
   const isWorking = p => p && p.status !== 'broken' && !p.status_label?.includes('Недоступен');
   validPlayers = validPlayers.filter(p => !(normalizeSourcePriorityKey(p.id) === 'fanfilm4k_uhd' && !isDirectFanFilmUrl(p.url)));
+  validPlayers = deduplicatePlayerSources(validPlayers);
   validPlayers = sortPlayersByContentPriority(validPlayers, currentMedia);
 
   if (validPlayers.length === 0 && !currentMedia?.is_upcoming) {
@@ -6008,6 +6100,7 @@ async function updateQuickIframeSrc(opts = {}) {
           if (activeVoiceName) {
             newUrl = setOrReplaceQueryParam(newUrl, 'voice', activeVoiceName);
           }
+          newUrl = appendLiftPlaybackParams(newUrl);
           if (newUrl !== curSrc) {
             replaceIframeSrcNoHistory(iframe, newUrl);
           }
@@ -6613,7 +6706,8 @@ function playStreamUrl(url) {
   const isLiftPlayer = typeof url === 'string' && url.includes('/api/player/lift-embed');
 
   if (isLiftPlayer) {
-    initSeriesQuickBar(url);
+    streamUrl = appendLiftPlaybackParams(streamUrl);
+    initSeriesQuickBar(streamUrl);
   } else if (isFanfilmOrStravers) {
     const titleParam = currentMedia?.title ? `&title=${encodeURIComponent(currentMedia.title)}` : '';
     const yearParam = currentMedia?.year ? `&year=${encodeURIComponent(currentMedia.year)}` : '';
@@ -13863,13 +13957,21 @@ function renderDetailedMediaInfo(mediaDetails) {
     ? Math.round(Number(mediaDetails.rating_metacritic))
     : null;
 
-  // Дедупликация рейтингов: если апстрим скопировал один и тот же балл во все 3 поля, не плодим дубликаты
-  if (ratingKp && ratingImdb && ratingTmdb && ratingKp === ratingImdb && ratingImdb === ratingTmdb) {
+  // Дедупликация синтетических/зеркальных TMDB-оценок без потери реальных совпадений KP и IMDb из Lift
+  const srcLower = String(mediaDetails.source || currentMedia?.source || '').toLowerCase();
+  const hasKpId = Boolean(mediaDetails.kp_id || mediaDetails.kinopoisk_id || currentMedia?.kp_id || currentMedia?.kinopoisk_id);
+  const hasImdbId = Boolean(mediaDetails.imdb_id || currentMedia?.imdb_id);
+  const isLiftOrigin = srcLower === 'lift' || Boolean(mediaDetails.lift_id || currentMedia?.lift_id);
+
+  if (!hasKpId && srcLower === 'tmdb' && ratingKp && ratingTmdb && ratingKp === ratingTmdb) {
     ratingKp = null;
+  }
+  if (!hasImdbId && srcLower === 'tmdb' && ratingImdb && ratingTmdb && ratingImdb === ratingTmdb) {
     ratingImdb = null;
-    ratingTmdb = null;
-  } else if (ratingKp && ratingImdb && ratingKp === ratingImdb && !mediaDetails.kp_id) {
+  }
+  if (!hasKpId && !isLiftOrigin && ratingKp && ratingImdb && ratingTmdb && ratingKp === ratingImdb && ratingImdb === ratingTmdb) {
     ratingKp = null;
+    if (!hasImdbId) ratingImdb = null;
   }
   const posterBadgeRating = ratingKp || ratingImdb || ratingTmdb || rawBaseRating || '-';
   const ratingPills = [];
@@ -14152,6 +14254,19 @@ let isAutoWatchChronology = localStorage.getItem('storm_autowatch_chronology') !
 let currentFranchiseItems = [];
 let currentFranchiseActiveIndex = -1;
 
+export function clearFranchiseOrderSection() {
+  currentFranchiseItems = [];
+  currentFranchiseActiveIndex = -1;
+  const section = document.getElementById('franchise-order-section');
+  if (section) section.style.display = 'none';
+  const listEl = document.getElementById('franchise-items-list');
+  if (listEl) listEl.innerHTML = '';
+  const controlsWrap = document.getElementById('franchise-header-controls');
+  if (controlsWrap) controlsWrap.remove();
+  const titleEl = document.getElementById('franchise-order-title');
+  if (titleEl) titleEl.textContent = 'Порядок просмотра и хронология';
+}
+
 export async function renderFranchiseOrder(mediaItem) {
   const section = document.getElementById('franchise-order-section');
   const listEl = document.getElementById('franchise-items-list');
@@ -14160,6 +14275,12 @@ export async function renderFranchiseOrder(mediaItem) {
   const indicator = document.getElementById('franchise-autowatch-indicator');
 
   if (!section || !listEl || !mediaItem) return;
+
+  const reqToken = currentMediaSessionToken;
+  const isSessionStillValid = () => (
+    reqToken === currentMediaSessionToken &&
+    Boolean(document.getElementById('cinema-modal')?.classList.contains('is-open'))
+  );
 
   // Инициализация кнопки «Автопросмотр хронологии»
   if (toggleBtn) {
@@ -14183,6 +14304,7 @@ export async function renderFranchiseOrder(mediaItem) {
     });
 
     const res = await fetch(`/api/media/franchise?${params.toString()}`);
+    if (!isSessionStillValid()) return;
     if (!res.ok) {
       section.style.display = 'none';
       return;
@@ -14195,6 +14317,7 @@ export async function renderFranchiseOrder(mediaItem) {
     }
 
     const data = await res.json();
+    if (!isSessionStillValid()) return;
     if (!data || !Array.isArray(data.items) || data.items.length <= 1) {
       section.style.display = 'none';
       currentFranchiseItems = [];
@@ -14209,21 +14332,52 @@ export async function renderFranchiseOrder(mediaItem) {
 
     const currentTitleNorm = (mediaItem.title || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
     const currentIdStr = String(mediaItem.id || '');
+    currentFranchiseActiveIndex = currentFranchiseItems.findIndex(item => {
+      const itemTitleNorm = (item.title || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+      return String(item.id) === currentIdStr || (currentTitleNorm && (itemTitleNorm === currentTitleNorm || itemTitleNorm.includes(currentTitleNorm)));
+    });
 
-    // Проверяем список просмотренных картин для отметок в таймлайне
-    let watchedIds = new Set();
-    try {
-      const bRes = await fetch('/api/bookmarks?status=completed');
-      if (bRes.ok) {
-        const bList = await bRes.json();
-        if (Array.isArray(bList)) {
-          bList.forEach(b => {
-            if (b.media_id) watchedIds.add(String(b.media_id));
-            if (b.title) watchedIds.add(String(b.title).toLowerCase().trim());
-          });
+    // Проверяем список просмотренных картин без 401-спама для гостей
+    const watchedIds = new Set();
+    const token = String(localStorage.getItem('storm_token') || '').trim();
+    const user = typeof getUser === 'function' ? getUser() : null;
+    const isAuthenticatedUser = Boolean(
+      token &&
+      !token.startsWith('offline_') &&
+      !token.startsWith('guest_') &&
+      user &&
+      user.id &&
+      Number(user.id) !== 9999 &&
+      !user.isGuest
+    );
+    if (isAuthenticatedUser) {
+      try {
+        const bRes = await fetch('/api/bookmarks?status=completed', {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (!isSessionStillValid()) return;
+        if (bRes.ok) {
+          const bList = await bRes.json();
+          if (!isSessionStillValid()) return;
+          if (Array.isArray(bList)) {
+            bList.forEach(b => {
+              if (b.media_id) watchedIds.add(String(b.media_id));
+              if (b.title) watchedIds.add(String(b.title).toLowerCase().trim());
+            });
+          }
         }
-      }
-    } catch {}
+      } catch (_) {}
+    } else {
+      currentFranchiseItems.forEach(item => {
+        if (resolveMediaUserStatus(item) === 'completed') {
+          if (item.id) watchedIds.add(String(item.id));
+          if (item.tmdb_id) watchedIds.add(String(item.tmdb_id));
+          if (item.title) watchedIds.add(String(item.title).toLowerCase().trim());
+        }
+      });
+    }
+
+    if (!isSessionStillValid()) return;
 
     let franchiseSortMode = localStorage.getItem('storm_franchise_sort') || 'chronology';
     let franchiseBranchFilter = 'all';
@@ -14253,7 +14407,7 @@ export async function renderFranchiseOrder(mediaItem) {
       listEl.innerHTML = itemsToRender.map((item, idx) => {
         const itemTitleNorm = (item.title || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
         const isCurrent = String(item.id) === currentIdStr || itemTitleNorm === currentTitleNorm || itemTitleNorm.includes(currentTitleNorm);
-        const isWatched = watchedIds.has(String(item.id)) || watchedIds.has(String(item.tmdb_id)) || watchedIds.has((item.title || '').toLowerCase().trim());
+        const isWatched = watchedIds.has(String(item.id)) || watchedIds.has(String(item.tmdb_id)) || watchedIds.has((item.title || '').toLowerCase().trim()) || resolveMediaUserStatus(item) === 'completed';
         const orderLabel = franchiseSortMode === 'release' 
           ? (item.year ? `${item.year} г.` : `Часть ${idx + 1}`) 
           : (item.relation || item.order_label || (item.order ? `Часть ${item.order}` : `Часть ${idx + 1}`));
@@ -14341,6 +14495,7 @@ export async function renderFranchiseOrder(mediaItem) {
 
     // Центрируем горизонтальный скролл на текущей части без вертикального сдвига окна
     setTimeout(() => {
+      if (!isSessionStillValid()) return;
       const activeCard = listEl.querySelector('.franchise-card.current');
       if (activeCard) {
         const offset = activeCard.offsetLeft - (listEl.clientWidth / 2) + (activeCard.clientWidth / 2);
@@ -14350,7 +14505,9 @@ export async function renderFranchiseOrder(mediaItem) {
 
   } catch (err) {
     console.warn('[Franchise Order UI]:', err.message);
-    section.style.display = 'none';
+    if (reqToken === currentMediaSessionToken) {
+      section.style.display = 'none';
+    }
   }
 }
 
@@ -15708,6 +15865,9 @@ if (typeof window !== 'undefined' && !window._stormResumeUnloadAttached) {
 }
 
 if (typeof window !== 'undefined') {
+  window.openPlayerModal = openPlayerModal;
+  window.closePlayerModal = closePlayerModal;
+  window.showInPlayerControls = showInPlayerControls;
   window.addEventListener('storm:android-pip', (ev) => {
     const active = Boolean(ev && ev.detail && ev.detail.active);
     document.body.classList.toggle('android-pip-active', active);

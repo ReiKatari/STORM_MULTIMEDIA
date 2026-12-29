@@ -105,7 +105,7 @@ export async function searchTvdb(query, type = null) {
       id: first.tvdb_id || first.id,
       title: first.name || cleanQ,
       year: first.year ? String(first.year) : (first.first_air_time ? String(first.first_air_time).slice(0, 4) : ''),
-      release_date: first.first_air_time || first.release_date || (first.year ? `${first.year}-01-01` : ''),
+      release_date: first.first_air_time || first.release_date || '',
       type: first.type || type,
       poster: first.image_url || first.poster || ''
     };
@@ -190,11 +190,13 @@ export async function resolveMediaPremiereAndYear({
     const ym = resReleaseDate.match(/\b(19\d\d|20\d\d)\b/);
     if (ym) resYear = ym[1];
   }
-  if (resYear && (!resReleaseDate || !resReleaseDate.includes(resYear))) {
-    resReleaseDate = `${resYear}-01-01`;
+  if (resYear && resReleaseDate && !resReleaseDate.includes(resYear)) {
+    resReleaseDate = '';
   }
   if (resReleaseDate && (!resPremiere || resPremiere === 'Не указана' || resPremiere.includes('undefined'))) {
     resPremiere = formatRussianDate(resReleaseDate);
+  } else if (!resReleaseDate && resYear && (!resPremiere || resPremiere === 'Не указана' || resPremiere.includes('undefined'))) {
+    resPremiere = `${resYear} год`;
   }
 
   // 3. Запрос в TheTVDB v4
@@ -273,10 +275,6 @@ export async function resolveMediaPremiereAndYear({
     if (ym && parseInt(ym[1], 10) <= 2028 && parseInt(ym[1], 10) >= 1920) {
       resYear = ym[1];
     }
-  }
-
-  if (resYear && !resReleaseDate) {
-    resReleaseDate = `${resYear}-01-01`;
   }
 
   if (!resPremiere || resPremiere === 'Не указана' || resPremiere.includes('undefined')) {

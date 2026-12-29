@@ -9,10 +9,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Typeface
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -30,9 +32,11 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognizerIntent
+import android.text.TextUtils
 import android.util.LruCache
 import android.util.Rational
 import android.view.Display
+import android.view.Gravity
 import android.view.KeyEvent
 import android.view.Surface
 import android.view.SurfaceView
@@ -52,6 +56,9 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
@@ -69,6 +76,9 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
 import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
 import java.net.URL
 import java.net.URLDecoder
 import java.net.URLEncoder
@@ -81,6 +91,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.HostnameVerifier
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
@@ -172,6 +183,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var webView: WebView
     private lateinit var customViewContainer: FrameLayout
     private lateinit var rootLayout: FrameLayout
+    private var splashOverlay: FrameLayout? = null
+    private val splashDismissed = AtomicBoolean(false)
+    private val splashTimeoutRunnable = Runnable { dismissSplashOverlay() }
     private var customView: View? = null
     private var customViewCallback: WebChromeClient.CustomViewCallback? = null
 
@@ -179,8 +193,11 @@ class MainActivity : ComponentActivity() {
     private val localLanUrl = "http://192.168.1.154:3900/"
     private val liftPrimaryIp = "89.42.231.205"
     @Volatile private var isRemoteServerOnline: Boolean = false
+    @Volatile private var useBundledFrontend: Boolean = true
     @Volatile private var activeServerBaseUrl: String = "https://stormmultimedia.ru"
     @Volatile private var lastKnownWebViewUrl: String? = null
+    private val initialProbeDone = AtomicBoolean(false)
+    private val initialProbeLatch = CountDownLatch(1)
     private val isActivityDestroyed = AtomicBoolean(false)
     private val activeProbeThreads = Collections.synchronizedList(mutableListOf<Thread>())
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -256,6 +273,195 @@ class MainActivity : ComponentActivity() {
         val pm = packageManager
         pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
                 pm.hasSystemFeature("android.hardware.type.television")
+    }
+
+    private fun getInstalledApkVersion(): String {
+        return try {
+            packageManager.getPackageInfo(packageName, 0).versionName?.takeIf { it.isNotBlank() } ?: "1.9.4"
+        } catch (_: Throwable) {
+            "1.9.4"
+        }
+    }
+
+    private fun compareSemver(a: String, b: String): Int {
+        fun parseParts(raw: String): List<Int> {
+            val cleaned = raw.trim()
+                .removePrefix("v")
+                .removePrefix("V")
+                .substringBefore('-')
+                .substringBefore('+')
+            if (cleaned.isBlank()) return listOf(0, 0, 0)
+            return cleaned.split('.').map { it.trim().toIntOrNull() ?: 0 }
+        }
+        val pa = parseParts(a)
+        val pb = parseParts(b)
+        val maxLen = max(max(pa.size, pb.size), 3)
+        for (i in 0 until maxLen) {
+            val va = pa.getOrElse(i) { 0 }
+            val vb = pb.getOrElse(i) { 0 }
+            if (va != vb) return va.compareTo(vb)
+        }
+        return 0
+    }
+
+    private fun isStormPrimaryHost(host: String?): Boolean {
+        val normalized = host?.trim()?.lowercase(Locale.ROOT) ?: return false
+        return normalized == "stormmultimedia.ru" || normalized == "www.stormmultimedia.ru"
+    }
+
+    private fun isStormDomainHost(host: String?): Boolean {
+        val normalized = host?.trim()?.lowercase(Locale.ROOT) ?: return false
+        return normalized == "stormmultimedia.ru" || normalized.endsWith(".stormmultimedia.ru")
+    }
+
+    private fun isLoopbackHost(host: String?): Boolean {
+        val normalized = host?.trim()?.lowercase(Locale.ROOT)?.trim('[', ']') ?: return false
+        return normalized == "localhost" || normalized == "127.0.0.1" || normalized == "::1"
+    }
+
+    private fun extractNormalizedHost(rawUrl: String?): String? {
+        if (rawUrl.isNullOrBlank()) return null
+        return try {
+            Uri.parse(rawUrl.trim()).host?.trim()?.lowercase(Locale.ROOT)?.trim('[', ']')?.takeIf { it.isNotBlank() }
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun isConfiguredLanHost(host: String?): Boolean {
+        val normalized = host?.trim()?.lowercase(Locale.ROOT)?.trim('[', ']') ?: return false
+        if (normalized.isBlank()) return false
+        val allowedHosts = mutableSetOf<String>()
+        extractNormalizedHost(localLanUrl)?.let { allowedHosts.add(it) }
+        extractNormalizedHost(getSavedCustomLanUrl())?.let { allowedHosts.add(it) }
+        extractNormalizedHost(activeServerBaseUrl)?.let { activeHost ->
+            if (isLanOrLoopbackHost(activeHost)) {
+                allowedHosts.add(activeHost)
+            }
+        }
+        return normalized in allowedHosts
+    }
+
+    private fun isPrivateOrRestrictedAddress(addr: InetAddress): Boolean {
+        if (addr.isAnyLocalAddress ||
+            addr.isLoopbackAddress ||
+            addr.isLinkLocalAddress ||
+            addr.isSiteLocalAddress ||
+            addr.isMulticastAddress
+        ) {
+            return true
+        }
+        val bytes = addr.address
+        if (addr is Inet4Address && bytes.size == 4) {
+            val b0 = bytes[0].toInt() and 0xFF
+            val b1 = bytes[1].toInt() and 0xFF
+            if (b0 == 0 || b0 == 10 || b0 == 127 || b0 >= 224) return true
+            if (b0 == 169 && b1 == 254) return true
+            if (b0 == 172 && b1 in 16..31) return true
+            if (b0 == 192 && b1 == 168) return true
+            if (b0 == 100 && b1 in 64..127) return true
+        } else if (addr is Inet6Address && bytes.size == 16) {
+            val b0 = bytes[0].toInt() and 0xFF
+            val b1 = bytes[1].toInt() and 0xFF
+            if ((b0 and 0xFE) == 0xFC) return true
+            if (b0 == 0xFE && (b1 and 0xC0) == 0x80) return true
+            val isIpv4Mapped = (0 until 10).all { bytes[it].toInt() == 0 } &&
+                (bytes[10].toInt() and 0xFF) == 0xFF &&
+                (bytes[11].toInt() and 0xFF) == 0xFF
+            if (isIpv4Mapped) {
+                val v4b0 = bytes[12].toInt() and 0xFF
+                val v4b1 = bytes[13].toInt() and 0xFF
+                if (v4b0 == 0 || v4b0 == 10 || v4b0 == 127 || v4b0 >= 224) return true
+                if (v4b0 == 169 && v4b1 == 254) return true
+                if (v4b0 == 172 && v4b1 in 16..31) return true
+                if (v4b0 == 192 && v4b1 == 168) return true
+                if (v4b0 == 100 && v4b1 in 64..127) return true
+            }
+        }
+        return false
+    }
+
+    private fun isSafeExternalHttpUrl(rawUrl: String?, allowConfiguredLan: Boolean = false): Boolean {
+        val trimmed = rawUrl?.trim() ?: return false
+        if (trimmed.isEmpty() || trimmed.length > 4096) return false
+        if (trimmed.any { it.code < 0x20 || it.code == 0x7F }) return false
+        val parsed = try { URL(trimmed) } catch (_: Throwable) { return false }
+        val protocol = parsed.protocol?.lowercase(Locale.ROOT) ?: return false
+        if (protocol != "http" && protocol != "https") return false
+        val host = parsed.host?.trim()?.lowercase(Locale.ROOT)?.trim('[', ']') ?: return false
+        if (host.isEmpty()) return false
+
+        if (allowConfiguredLan && isConfiguredLanHost(host)) {
+            return true
+        }
+
+        if (host == "localhost" ||
+            host.endsWith(".localhost") ||
+            host.endsWith(".local") ||
+            host == "ip6-localhost" ||
+            host == "ip6-loopback" ||
+            host == "metadata" ||
+            host == "metadata.google.internal"
+        ) {
+            return false
+        }
+
+        if (host.contains(':')) {
+            val ipv6 = host.substringBefore('%')
+            if (ipv6 == "::1" || ipv6 == "::" ||
+                ipv6.startsWith("fc") || ipv6.startsWith("fd") ||
+                ipv6.startsWith("fe8") || ipv6.startsWith("fe9") ||
+                ipv6.startsWith("fea") || ipv6.startsWith("feb") ||
+                ipv6.startsWith("ff")
+            ) {
+                return false
+            }
+            return try {
+                val addr = InetAddress.getByName(ipv6)
+                !isPrivateOrRestrictedAddress(addr)
+            } catch (_: Throwable) {
+                false
+            }
+        }
+
+        val looksNumericIp = host.all { it.isDigit() || it == '.' } ||
+            host.startsWith("0x") ||
+            host.split('.').all { seg ->
+                seg.isNotEmpty() && (
+                    seg.all { it.isDigit() } ||
+                        (seg.startsWith("0x") && seg.length > 2 && seg.substring(2).all { it.isDigit() || it in 'a'..'f' })
+                    )
+            }
+        if (looksNumericIp) {
+            val parts = host.split('.')
+            if (parts.size != 4) return false
+            val octets = parts.map { seg ->
+                if (seg.length > 1 && seg.startsWith("0")) return false
+                seg.toIntOrNull() ?: return false
+            }
+            if (octets.any { it !in 0..255 }) return false
+            val b0 = octets[0]
+            val b1 = octets[1]
+            if (b0 == 0 || b0 == 10 || b0 == 127 || b0 >= 224) return false
+            if (b0 == 169 && b1 == 254) return false
+            if (b0 == 172 && b1 in 16..31) return false
+            if (b0 == 192 && b1 == 168) return false
+            if (b0 == 100 && b1 in 64..127) return false
+            return true
+        }
+
+        return true
+    }
+
+    private fun isResolvedHostSafe(host: String, allowConfiguredLan: Boolean): Boolean {
+        val normalized = host.trim().lowercase(Locale.ROOT).trim('[', ']')
+        if (allowConfiguredLan && isConfiguredLanHost(normalized)) return true
+        return try {
+            val addrs = InetAddress.getAllByName(normalized)
+            addrs.isNotEmpty() && addrs.none { isPrivateOrRestrictedAddress(it) }
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     private fun isLanOrLoopbackHost(host: String?): Boolean {
@@ -334,11 +540,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private val lanHostnameVerifier = HostnameVerifier { hostname, _ ->
-        isLanOrLoopbackHost(hostname)
+        isLoopbackHost(hostname) || isConfiguredLanHost(hostname)
     }
 
-    private fun probeUrlHealth(targetUrl: String, timeoutMs: Int): Boolean {
-        if (isActivityDestroyed.get()) return false
+    private fun probeServerHealthVersion(targetUrl: String, timeoutMs: Int): Pair<Boolean, String?> {
+        if (isActivityDestroyed.get()) return Pair(false, null)
         var conn: HttpURLConnection? = null
         return try {
             val url = URL(targetUrl)
@@ -347,16 +553,42 @@ class MainActivity : ComponentActivity() {
                 readTimeout = timeoutMs
                 requestMethod = "GET"
                 instanceFollowRedirects = true
-                if (this is HttpsURLConnection && isLanOrLoopbackHost(url.host) && permissiveSslSocketFactory != null) {
+                setRequestProperty("Accept", "application/json")
+                if (this is HttpsURLConnection &&
+                    (isLoopbackHost(url.host) || isConfiguredLanHost(url.host)) &&
+                    permissiveSslSocketFactory != null
+                ) {
                     sslSocketFactory = permissiveSslSocketFactory
                     hostnameVerifier = lanHostnameVerifier
                 }
             }
             conn.connect()
             val code = conn.responseCode
-            code in 200..399
+            if (code !in 200..399) {
+                return Pair(false, null)
+            }
+            val bodyBytes = try {
+                conn.inputStream.use { readStreamBounded(it, 16_384) }
+            } catch (_: Throwable) {
+                null
+            }
+            val version = if (bodyBytes != null && bodyBytes.isNotEmpty()) {
+                try {
+                    val json = JSONObject(String(bodyBytes, Charsets.UTF_8))
+                    json.optString("version", "")
+                        .ifBlank { json.optString("appVersion", "") }
+                        .ifBlank { json.optString("serverVersion", "") }
+                        .trim()
+                        .ifBlank { null }
+                } catch (_: Throwable) {
+                    null
+                }
+            } else {
+                null
+            }
+            Pair(true, version)
         } catch (_: Throwable) {
-            false
+            Pair(false, null)
         } finally {
             try { conn?.disconnect() } catch (_: Throwable) {}
         }
@@ -385,8 +617,8 @@ class MainActivity : ComponentActivity() {
             requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
         }
 
-        window.statusBarColor = Color.parseColor("#0a0d14")
-        window.navigationBarColor = Color.parseColor("#0a0d14")
+        window.statusBarColor = Color.parseColor("#0a091c")
+        window.navigationBarColor = Color.parseColor("#0a091c")
         WindowCompat.setDecorFitsSystemWindows(window, false)
         captureDefaultDisplayMode()
 
@@ -395,7 +627,7 @@ class MainActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(Color.parseColor("#0a0d14"))
+            setBackgroundColor(Color.parseColor("#0a091c"))
             setPadding(0, 0, 0, 0)
         }
         hideSystemUI()
@@ -414,12 +646,16 @@ class MainActivity : ComponentActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
-            setBackgroundColor(Color.parseColor("#0a0d14"))
+            setBackgroundColor(Color.parseColor("#0a091c"))
         }
 
+        splashOverlay = createSplashOverlay()
+
         rootLayout.addView(webView)
+        splashOverlay?.let { rootLayout.addView(it) }
         rootLayout.addView(customViewContainer)
         setContentView(rootLayout)
+        mainHandler.postDelayed(splashTimeoutRunnable, 3500L)
 
         ViewCompat.setOnApplyWindowInsetsListener(rootLayout) { _, insets ->
             val density = resources.displayMetrics.density
@@ -443,6 +679,128 @@ class MainActivity : ComponentActivity() {
         ensureStormRootStorageAndPermissions()
 
         loadAppContent()
+    }
+
+    private fun createSplashOverlay(): FrameLayout {
+        val density = resources.displayMetrics.density
+        fun dp(value: Int): Int = (value * density).roundToInt()
+
+        val overlay = FrameLayout(this).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+            setBackgroundColor(Color.parseColor("#0a091c"))
+            isClickable = true
+            isFocusable = false
+        }
+
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.CENTER
+            )
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+        }
+
+        val titleView = TextView(this).apply {
+            text = "STORM MULTIMEDIA"
+            setTextColor(Color.WHITE)
+            textSize = if (isTvDevice) 28f else 22f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            letterSpacing = 0.10f
+            gravity = Gravity.CENTER
+        }
+
+        val subtitleView = TextView(this).apply {
+            text = if (isTvDevice) "4K ULTRA HD - ANDROID TV" else "4K ULTRA HD - Загрузка..."
+            setTextColor(Color.parseColor("#38bdf8"))
+            textSize = if (isTvDevice) 14f else 12f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            letterSpacing = 0.08f
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(8)
+            }
+        }
+
+        val spinner = ProgressBar(this, null, android.R.attr.progressBarStyle).apply {
+            isIndeterminate = true
+            indeterminateTintList = ColorStateList.valueOf(Color.parseColor("#00d2ff"))
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+                topMargin = dp(20)
+            }
+        }
+
+        column.addView(titleView)
+        column.addView(subtitleView)
+        column.addView(spinner)
+        overlay.addView(column)
+        return overlay
+    }
+
+    private fun dismissSplashOverlay() {
+        if (!splashDismissed.compareAndSet(false, true)) return
+        mainHandler.removeCallbacks(splashTimeoutRunnable)
+        runOnUiThread {
+            val overlay = splashOverlay ?: return@runOnUiThread
+            if (isActivityDestroyed.get() || isFinishing || isDestroyed) {
+                try {
+                    if (::rootLayout.isInitialized) rootLayout.removeView(overlay)
+                } catch (_: Throwable) {}
+                splashOverlay = null
+                return@runOnUiThread
+            }
+            overlay.animate()
+                .alpha(0f)
+                .setDuration(220L)
+                .withEndAction {
+                    try {
+                        if (::rootLayout.isInitialized) rootLayout.removeView(overlay)
+                    } catch (_: Throwable) {}
+                    splashOverlay = null
+                }
+                .start()
+        }
+    }
+
+    private fun loadBundledIndexHtml(baseUrl: String = primaryUrl) {
+        if (isActivityDestroyed.get() || isFinishing || isDestroyed || !::webView.isInitialized) return
+        val normalizedBase = "${baseUrl.trimEnd('/')}/"
+        try {
+            val html = assets.open("index.html").bufferedReader().use { it.readText() }
+            lastKnownWebViewUrl = normalizedBase
+            webView.loadDataWithBaseURL(
+                normalizedBase,
+                html,
+                "text/html",
+                "UTF-8",
+                normalizedBase
+            )
+        } catch (_: Exception) {
+            lastKnownWebViewUrl = normalizedBase
+            webView.loadUrl(normalizedBase)
+        }
+    }
+
+    private fun hasActiveNetworkConnection(): Boolean {
+        return try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+            val activeNet = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(activeNet) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+        } catch (_: Throwable) {
+            true
+        }
     }
 
     private fun getActiveDisplay(): Display? {
@@ -555,122 +913,163 @@ class MainActivity : ComponentActivity() {
 
     private fun loadAppContent() {
         if (isActivityDestroyed.get()) return
+        val apkVersion = getInstalledApkVersion()
+
+        // Instant local-first boot: paint bundled APK index.html immediately (<500ms) while probing WAN + LAN in background
+        useBundledFrontend = true
+        activeServerBaseUrl = "https://stormmultimedia.ru"
+        runOnUiThread {
+            loadBundledIndexHtml(primaryUrl)
+        }
+
         val loaderThread = Thread {
-            if (isActivityDestroyed.get()) return@Thread
-            val customLanUrl = getSavedCustomLanUrl()
-            val hasCustomLan = customLanUrl.isNotBlank()
-            val onLocalNet = isOnLocalWifiOrEthernet()
-            val shouldProbeLan = hasCustomLan || onLocalNet
-            val lanCandidateUrl = if (hasCustomLan) customLanUrl else localLanUrl
-            val lanBase = lanCandidateUrl.trimEnd('/')
-
-            val wanOk = AtomicBoolean(false)
-            val lanOk = AtomicBoolean(false)
-            val lanDone = AtomicBoolean(!shouldProbeLan)
-            val firstSuccessLatch = CountDownLatch(1)
-            val lanDoneLatch = CountDownLatch(if (shouldProbeLan) 1 else 0)
-            val remainingPrimary = AtomicInteger(if (shouldProbeLan) 2 else 1)
-            val startMs = System.currentTimeMillis()
-
-            val tWan = Thread {
-                try {
-                    val ok = probeUrlHealth("https://stormmultimedia.ru/api/health", 2200)
-                    wanOk.set(ok)
-                    if (ok) firstSuccessLatch.countDown()
-                } finally {
-                    if (remainingPrimary.decrementAndGet() == 0) {
-                        firstSuccessLatch.countDown()
-                    }
+            try {
+                if (isActivityDestroyed.get()) return@Thread
+                if (!hasActiveNetworkConnection()) {
+                    isRemoteServerOnline = false
+                    useBundledFrontend = true
+                    activeServerBaseUrl = "https://stormmultimedia.ru"
+                    return@Thread
                 }
-            }.apply { isDaemon = true }
-            activeProbeThreads.add(tWan)
-            tWan.start()
 
-            if (shouldProbeLan) {
-                val lanTimeoutMs = if (hasCustomLan) 900 else LAN_PROBE_FAST_WINDOW_MS.toInt()
-                val tLan = Thread {
+                val customLanUrl = getSavedCustomLanUrl()
+                val hasCustomLan = customLanUrl.isNotBlank()
+                val onLocalNet = isOnLocalWifiOrEthernet()
+                val shouldProbeLan = hasCustomLan || onLocalNet
+                val lanCandidateUrl = if (hasCustomLan) customLanUrl else localLanUrl
+                val lanBase = lanCandidateUrl.trimEnd('/')
+
+                val wanOk = AtomicBoolean(false)
+                val lanOk = AtomicBoolean(false)
+                val wanVersion = AtomicReference<String?>(null)
+                val lanVersion = AtomicReference<String?>(null)
+                val lanDone = AtomicBoolean(!shouldProbeLan)
+                val firstSuccessLatch = CountDownLatch(1)
+                val lanDoneLatch = CountDownLatch(if (shouldProbeLan) 1 else 0)
+                val remainingPrimary = AtomicInteger(if (shouldProbeLan) 2 else 1)
+                val startMs = System.currentTimeMillis()
+
+                val tWan = Thread {
                     try {
-                        val ok = probeUrlHealth("$lanBase/api/health", lanTimeoutMs)
-                        lanOk.set(ok)
+                        val (ok, ver) = probeServerHealthVersion("https://stormmultimedia.ru/api/health", 2200)
+                        wanVersion.set(ver)
+                        wanOk.set(ok)
                         if (ok) firstSuccessLatch.countDown()
                     } finally {
-                        lanDone.set(true)
-                        lanDoneLatch.countDown()
                         if (remainingPrimary.decrementAndGet() == 0) {
                             firstSuccessLatch.countDown()
                         }
                     }
                 }.apply { isDaemon = true }
-                activeProbeThreads.add(tLan)
-                tLan.start()
-            }
+                activeProbeThreads.add(tWan)
+                tWan.start()
 
-            try {
-                firstSuccessLatch.await(2250, TimeUnit.MILLISECONDS)
-            } catch (_: Throwable) {}
-            if (isActivityDestroyed.get()) return@Thread
+                if (shouldProbeLan) {
+                    val lanTimeoutMs = if (hasCustomLan) 900 else LAN_PROBE_FAST_WINDOW_MS.toInt()
+                    val tLan = Thread {
+                        try {
+                            val (ok, ver) = probeServerHealthVersion("$lanBase/api/health", lanTimeoutMs)
+                            lanVersion.set(ver)
+                            lanOk.set(ok)
+                            if (ok) firstSuccessLatch.countDown()
+                        } finally {
+                            lanDone.set(true)
+                            lanDoneLatch.countDown()
+                            if (remainingPrimary.decrementAndGet() == 0) {
+                                firstSuccessLatch.countDown()
+                            }
+                        }
+                    }.apply { isDaemon = true }
+                    activeProbeThreads.add(tLan)
+                    tLan.start()
+                }
 
-            // Only wait up to 240ms for a user-configured LAN URL so WAN is never stalled
-            if (hasCustomLan && !lanOk.get() && !lanDone.get()) {
-                val lanGraceRemaining = LAN_PROBE_FAST_WINDOW_MS - (System.currentTimeMillis() - startMs)
-                if (lanGraceRemaining > 0L) {
-                    try {
-                        lanDoneLatch.await(lanGraceRemaining, TimeUnit.MILLISECONDS)
-                    } catch (_: Throwable) {}
-                }
-            }
-            if (isActivityDestroyed.get()) return@Thread
-
-            if (lanOk.get() && (hasCustomLan || !wanOk.get())) {
-                isRemoteServerOnline = true
-                activeServerBaseUrl = lanBase
-                runOnUiThread {
-                    if (isActivityDestroyed.get() || isFinishing || isDestroyed || !::webView.isInitialized) return@runOnUiThread
-                    lastKnownWebViewUrl = lanCandidateUrl
-                    webView.loadUrl(lanCandidateUrl)
-                }
-                return@Thread
-            }
-            if (wanOk.get()) {
-                isRemoteServerOnline = true
-                activeServerBaseUrl = "https://stormmultimedia.ru"
-                runOnUiThread {
-                    if (isActivityDestroyed.get() || isFinishing || isDestroyed || !::webView.isInitialized) return@runOnUiThread
-                    lastKnownWebViewUrl = primaryUrl
-                    webView.loadUrl(primaryUrl)
-                }
-                return@Thread
-            }
-            if (lanOk.get()) {
-                isRemoteServerOnline = true
-                activeServerBaseUrl = lanBase
-                runOnUiThread {
-                    if (isActivityDestroyed.get() || isFinishing || isDestroyed || !::webView.isInitialized) return@runOnUiThread
-                    lastKnownWebViewUrl = lanCandidateUrl
-                    webView.loadUrl(lanCandidateUrl)
-                }
-                return@Thread
-            }
-
-            isRemoteServerOnline = false
-            runOnUiThread {
-                if (isActivityDestroyed.get() || isFinishing || isDestroyed || !::webView.isInitialized) return@runOnUiThread
                 try {
-                    val html = assets.open("index.html").bufferedReader().use { it.readText() }
-                    lastKnownWebViewUrl = primaryUrl
-                    webView.loadDataWithBaseURL(
-                        "https://stormmultimedia.ru/",
-                        html,
-                        "text/html",
-                        "UTF-8",
-                        "https://stormmultimedia.ru/"
-                    )
-                } catch (_: Exception) {
-                    lastKnownWebViewUrl = primaryUrl
-                    webView.loadUrl(primaryUrl)
+                    firstSuccessLatch.await(2250, TimeUnit.MILLISECONDS)
+                } catch (_: Throwable) {}
+                if (isActivityDestroyed.get()) return@Thread
+
+                // Only wait up to 240ms for a user-configured LAN URL so WAN is never stalled
+                if (hasCustomLan && !lanOk.get() && !lanDone.get()) {
+                    val lanGraceRemaining = LAN_PROBE_FAST_WINDOW_MS - (System.currentTimeMillis() - startMs)
+                    if (lanGraceRemaining > 0L) {
+                        try {
+                            lanDoneLatch.await(lanGraceRemaining, TimeUnit.MILLISECONDS)
+                        } catch (_: Throwable) {}
+                    }
                 }
+                if (isActivityDestroyed.get()) return@Thread
+
+                if (lanOk.get() && (hasCustomLan || !wanOk.get())) {
+                    val lanVer = lanVersion.get()
+                    val lanVersionAtLeastApk = lanVer != null && compareSemver(lanVer, apkVersion) >= 0
+                    isRemoteServerOnline = true
+                    activeServerBaseUrl = lanBase
+                    if (lanVersionAtLeastApk) {
+                        useBundledFrontend = false
+                        runOnUiThread {
+                            if (isActivityDestroyed.get() || isFinishing || isDestroyed || !::webView.isInitialized) return@runOnUiThread
+                            lastKnownWebViewUrl = lanCandidateUrl
+                            webView.loadUrl(lanCandidateUrl)
+                        }
+                    } else {
+                        // Keep bundled APK static assets (newer version) while routing API calls to LAN
+                        useBundledFrontend = true
+                        runOnUiThread {
+                            loadBundledIndexHtml(lanCandidateUrl)
+                        }
+                    }
+                    return@Thread
+                }
+
+                if (wanOk.get()) {
+                    val wanVer = wanVersion.get()
+                    isRemoteServerOnline = true
+                    activeServerBaseUrl = "https://stormmultimedia.ru"
+                    if (wanVer != null && compareSemver(wanVer, apkVersion) > 0) {
+                        // Remote WAN is strictly newer than bundled APK -> load live remote frontend
+                        useBundledFrontend = false
+                        runOnUiThread {
+                            if (isActivityDestroyed.get() || isFinishing || isDestroyed || !::webView.isInitialized) return@runOnUiThread
+                            lastKnownWebViewUrl = primaryUrl
+                            webView.loadUrl(primaryUrl)
+                        }
+                    } else {
+                        // Remote WAN matches APK (no jarring reload needed) or is older (prevent downgrade)
+                        useBundledFrontend = true
+                    }
+                    return@Thread
+                }
+
+                if (lanOk.get()) {
+                    val lanVer = lanVersion.get()
+                    val lanVersionAtLeastApk = lanVer != null && compareSemver(lanVer, apkVersion) >= 0
+                    isRemoteServerOnline = true
+                    activeServerBaseUrl = lanBase
+                    if (lanVersionAtLeastApk) {
+                        useBundledFrontend = false
+                        runOnUiThread {
+                            if (isActivityDestroyed.get() || isFinishing || isDestroyed || !::webView.isInitialized) return@runOnUiThread
+                            lastKnownWebViewUrl = lanCandidateUrl
+                            webView.loadUrl(lanCandidateUrl)
+                        }
+                    } else {
+                        useBundledFrontend = true
+                        runOnUiThread {
+                            loadBundledIndexHtml(lanCandidateUrl)
+                        }
+                    }
+                    return@Thread
+                }
+
+                isRemoteServerOnline = false
+                useBundledFrontend = true
+                activeServerBaseUrl = "https://stormmultimedia.ru"
+            } finally {
+                initialProbeDone.set(true)
+                initialProbeLatch.countDown()
             }
-        }
+        }.apply { isDaemon = true }
         activeProbeThreads.add(loaderThread)
         loaderThread.start()
     }
@@ -707,7 +1106,7 @@ class MainActivity : ComponentActivity() {
         } catch (_: Throwable) {
             null
         }
-        val pkgVersion = pkgInfo?.versionName ?: "1.9.3"
+        val pkgVersion = getInstalledApkVersion()
         val versionCode = if (pkgInfo != null) {
             try {
                 PackageInfoCompat.getLongVersionCode(pkgInfo)
@@ -723,7 +1122,8 @@ class MainActivity : ComponentActivity() {
         try {
             val prefs = getSharedPreferences("storm_webview_prefs", MODE_PRIVATE)
             if (prefs.getString("last_version", "") != cacheVersionKey) {
-                webView.clearCache(true)
+                // RAM-only trim on update; query-string asset versioning already busts JS/CSS cleanly
+                webView.clearCache(false)
                 prefs.edit().putString("last_version", cacheVersionKey).apply()
             }
         } catch (_: Throwable) {}
@@ -787,7 +1187,12 @@ class MainActivity : ComponentActivity() {
     private fun createAssetResponse(mimeType: String, assetPath: String): WebResourceResponse? {
         return try {
             val stream = assets.open(assetPath)
-            WebResourceResponse(mimeType, "UTF-8", 200, "OK", corsHeaders(mimeType), stream)
+            val encoding = if (mimeType.startsWith("text/") ||
+                mimeType.contains("javascript") ||
+                mimeType.contains("json") ||
+                mimeType.contains("svg")
+            ) "UTF-8" else null
+            WebResourceResponse(mimeType, encoding, 200, "OK", corsHeaders(mimeType), stream)
         } catch (_: Exception) {
             null
         }
@@ -1030,31 +1435,52 @@ class MainActivity : ComponentActivity() {
         maxBytes: Int = MAX_IMAGE_DOWNLOAD_BYTES
     ): Pair<String, ByteArray>? {
         return try {
-            val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-                connectTimeout = timeoutMs
-                readTimeout = timeoutMs
-                instanceFollowRedirects = true
-                requestMethod = "GET"
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
-                if (!referer.isNullOrBlank()) {
-                    setRequestProperty("Referer", referer)
+            var currentUrl = urlStr.trim()
+            var hops = 0
+            while (hops <= 4) {
+                if (!isSafeExternalHttpUrl(currentUrl, allowConfiguredLan = true)) {
+                    return null
                 }
-            }
-            try {
-                val code = conn.responseCode
-                if (code in 200..299) {
-                    if (conn.contentLengthLong > maxBytes.toLong()) {
-                        return null
+                val parsed = URL(currentUrl)
+                if (!isResolvedHostSafe(parsed.host, allowConfiguredLan = true)) {
+                    return null
+                }
+                val conn = (parsed.openConnection() as HttpURLConnection).apply {
+                    connectTimeout = timeoutMs
+                    readTimeout = timeoutMs
+                    instanceFollowRedirects = false
+                    requestMethod = "GET"
+                    setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36")
+                    if (!referer.isNullOrBlank()) {
+                        setRequestProperty("Referer", referer)
                     }
-                    val ct = conn.contentType ?: "application/octet-stream"
-                    val bytes = conn.inputStream.use { readStreamBounded(it, maxBytes) } ?: return null
-                    if (bytes.size > 64) Pair(ct, bytes) else null
-                } else {
-                    null
+                    if (this is HttpsURLConnection && isConfiguredLanHost(parsed.host) && permissiveSslSocketFactory != null) {
+                        sslSocketFactory = permissiveSslSocketFactory
+                        hostnameVerifier = lanHostnameVerifier
+                    }
                 }
-            } finally {
-                try { conn.disconnect() } catch (_: Throwable) {}
+                try {
+                    val code = conn.responseCode
+                    if (code in 300..399) {
+                        val location = conn.getHeaderField("Location")?.trim() ?: return null
+                        currentUrl = URL(parsed, location).toString()
+                        hops++
+                        continue
+                    }
+                    if (code in 200..299) {
+                        if (conn.contentLengthLong > maxBytes.toLong()) {
+                            return null
+                        }
+                        val ct = conn.contentType ?: "application/octet-stream"
+                        val bytes = conn.inputStream.use { readStreamBounded(it, maxBytes) } ?: return null
+                        return if (bytes.size > 64) Pair(ct, bytes) else null
+                    }
+                    return null
+                } finally {
+                    try { conn.disconnect() } catch (_: Throwable) {}
+                }
             }
+            null
         } catch (_: Throwable) {
             null
         }
@@ -1375,6 +1801,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun buildRuTubeEmbedHtml(ruId: String): WebResourceResponse {
+        val safeRuId = TextUtils.htmlEncode(ruId.filter { it.isLetterOrDigit() || it == '_' || it == '-' })
         val html = """
             <!DOCTYPE html>
             <html>
@@ -1384,7 +1811,7 @@ class MainActivity : ComponentActivity() {
               <style>html,body,iframe{margin:0;padding:0;width:100%;height:100%;background:#000;border:0;overflow:hidden;}</style>
             </head>
             <body>
-              <iframe src="https://rutube.ru/play/embed/$ruId?skinColor=00d2ff" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>
+              <iframe src="https://rutube.ru/play/embed/$safeRuId?skinColor=00d2ff" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>
             </body>
             </html>
         """.trimIndent()
@@ -1445,7 +1872,11 @@ class MainActivity : ComponentActivity() {
         }
 
         // Если передан внешний iframe URL (например, vk.com, vidsrc, kodik) в adblock-proxy / kodik-embed
-        if (directUrl.startsWith("http") && !directUrl.contains("fanfilm4k")) {
+        if (directUrl.isNotBlank() &&
+            !directUrl.lowercase(Locale.ROOT).contains("fanfilm4k") &&
+            isSafeExternalHttpUrl(directUrl)
+        ) {
+            val escapedDirectUrl = TextUtils.htmlEncode(directUrl.trim())
             val html = """
                 <!DOCTYPE html>
                 <html>
@@ -1455,7 +1886,7 @@ class MainActivity : ComponentActivity() {
                   <style>html,body,iframe{margin:0;padding:0;width:100%;height:100%;background:#000;border:0;overflow:hidden;}</style>
                 </head>
                 <body>
-                  <iframe src="$directUrl" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>
+                  <iframe src="$escapedDirectUrl" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>
                 </body>
                 </html>
             """.trimIndent()
@@ -1562,13 +1993,35 @@ class MainActivity : ComponentActivity() {
       }
     } catch (_) {}
   }
+  function doPlay() {
+    try { if (window.app && typeof window.app.play === 'function') { window.app.play(); return; } } catch (_) {}
+    var v = document.querySelector('video');
+    if (v) v.play().catch(function(){});
+  }
+  function doPause() {
+    try { if (window.app && typeof window.app.pause === 'function') { window.app.pause(); return; } } catch (_) {}
+    var v = document.querySelector('video');
+    if (v) v.pause();
+  }
+  function doTogglePlayPause() {
+    var v = document.querySelector('video');
+    var isPaused = v ? v.paused : (window.app && typeof window.app.paused === 'boolean' ? window.app.paused : false);
+    if (isPaused) doPlay();
+    else doPause();
+  }
   window.addEventListener('message', function(e) {
     var d = e.data || {};
     if (typeof d === 'string') { try { d = JSON.parse(d); } catch (_) { d = {}; } }
     var vidEl = document.querySelector('video');
-    if ((d.type === 'STORM_SEEK_DELTA' || d.action === 'seek') && vidEl) {
+    if (d.type === 'STORM_SEEK_DELTA' || d.action === 'seek' || d.event === 'seek') {
       var ds = Number(d.delta !== undefined ? d.delta : d.val) || 0;
-      if (ds) vidEl.currentTime = Math.max(0, Math.min(vidEl.duration || Infinity, (vidEl.currentTime || 0) + ds));
+      if (ds) {
+        if (vidEl) {
+          vidEl.currentTime = Math.max(0, Math.min(vidEl.duration || Infinity, (vidEl.currentTime || 0) + ds));
+        } else if (window.app && typeof window.app.seek === 'function') {
+          try { window.app.seek(ds); } catch (_) {}
+        }
+      }
     }
     if (d.type === 'STORM_SEEK_TO' && vidEl && d.time !== undefined) {
       vidEl.currentTime = Math.max(0, Number(d.time) || 0);
@@ -1576,11 +2029,37 @@ class MainActivity : ComponentActivity() {
     if ((d.type === 'STORM_SET_SPEED' || d.action === 'speed') && vidEl && d.speed) {
       vidEl.playbackRate = Number(d.speed) || 1;
     }
-    if (d.type === 'STORM_PLAY_PAUSE' && vidEl) {
-      if (d.action === 'pause') vidEl.pause();
-      else if (d.action === 'play') vidEl.play().catch(function(){});
-      else if (vidEl.paused) vidEl.play().catch(function(){});
-      else vidEl.pause();
+    if (d.type === 'STORM_PLAY_PAUSE' || d.event === 'toggle' || d.action === 'toggle' || d.event === 'play' || d.event === 'pause') {
+      var playAct = d.action || d.event || '';
+      if (playAct === 'pause') doPause();
+      else if (playAct === 'play') doPlay();
+      else doTogglePlayPause();
+    }
+    if (d.type === 'STORM_SET_VOLUME' || d.action === 'volume' || d.event === 'volume') {
+      var rawVol = Number(d.volume !== undefined ? d.volume : d.val);
+      if (!isNaN(rawVol)) {
+        var clampedVol = Math.max(0, Math.min(1, rawVol));
+        try {
+          if (window.app && window.app._settings && window.app._settings.ctrl && window.app._settings.ctrl.volume) {
+            window.app._settings.ctrl.volume.value = clampedVol;
+          } else if (window.app && typeof window.app.volume === 'function') {
+            window.app.volume(clampedVol);
+          }
+        } catch (_) {}
+        if (vidEl) {
+          vidEl.volume = clampedVol;
+          if (clampedVol > 0 && vidEl.muted) vidEl.muted = false;
+        }
+      }
+    }
+    if (d.type === 'STORM_SET_MUTE' || d.action === 'mute' || d.event === 'mute') {
+      var nextMuted = (typeof d.muted === 'boolean') ? d.muted : (vidEl ? !vidEl.muted : true);
+      try {
+        if (window.app && typeof window.app.mute === 'function') {
+          window.app.mute(nextMuted);
+        }
+      } catch (_) {}
+      if (vidEl) vidEl.muted = nextMuted;
     }
     if (d.type === 'STORM_SET_AUDIO' && (d.name || typeof d.index === 'number')) {
       userChangedAudio = true;
@@ -1595,6 +2074,27 @@ class MainActivity : ComponentActivity() {
       } catch (_) {}
     }
   });
+  document.addEventListener('keydown', function(ev) {
+    var key = ev.key || '';
+    var code = ev.keyCode || ev.which || 0;
+    var isTargetKey = (
+      key === 'Enter' || key === 'Select' || key === 'DPAD_CENTER' ||
+      key === 'ArrowUp' || key === 'Up' ||
+      key === 'ArrowDown' || key === 'Down' ||
+      key === 'ArrowLeft' || key === 'Left' ||
+      key === 'ArrowRight' || key === 'Right' ||
+      key === 'Escape' || key === 'Back' || key === 'GoBack' || key === 'Backspace' ||
+      code === 13 || code === 23 || code === 66 ||
+      code === 19 || code === 20 || code === 21 || code === 22 ||
+      code === 37 || code === 38 || code === 39 || code === 40 ||
+      code === 27 || code === 4 || code === 8
+    );
+    if (isTargetKey) {
+      try {
+        window.parent.postMessage({ type: 'STORM_IFRAME_KEY', key: key, keyCode: code }, '*');
+      } catch (_) {}
+    }
+  }, true);
   var tmr = setInterval(function() {
     if (!window.app || !app._settings || !app._settings.ctrl) return;
     clearInterval(tmr);
@@ -1847,7 +2347,8 @@ class MainActivity : ComponentActivity() {
         val path = uri.path ?: "/api/"
 
         if (path == "/api/health" || path == "/api/player/health") {
-            return createJsonResponse("""{"status":"ok","native_android":true,"version":"1.9.3"}""")
+            val verJson = JSONObject.quote(getInstalledApkVersion())
+            return createJsonResponse("""{"status":"ok","native_android":true,"version":$verJson}""")
         }
 
         if (path == "/api/media/image-proxy") {
@@ -1995,19 +2496,9 @@ class MainActivity : ComponentActivity() {
                 if (isActivityDestroyed.get() || isFinishing || isDestroyed) return
                 if (request?.isForMainFrame == true) {
                     isRemoteServerOnline = false
-                    try {
-                        val html = assets.open("index.html").bufferedReader().use { it.readText() }
-                        lastKnownWebViewUrl = "https://stormmultimedia.ru/"
-                        view?.loadDataWithBaseURL(
-                            "https://stormmultimedia.ru/",
-                            html,
-                            "text/html",
-                            "UTF-8",
-                            "https://stormmultimedia.ru/"
-                        )
-                    } catch (_: Throwable) {
-                        loadAppContent()
-                    }
+                    useBundledFrontend = true
+                    activeServerBaseUrl = "https://stormmultimedia.ru"
+                    loadBundledIndexHtml(primaryUrl)
                 }
             }
 
@@ -2038,6 +2529,9 @@ class MainActivity : ComponentActivity() {
                 super.onPageFinished(view, url)
                 if (isActivityDestroyed.get() || isFinishing || isDestroyed) return
                 lastKnownWebViewUrl = url ?: lastKnownWebViewUrl
+                if (!url.isNullOrBlank() && url != "about:blank") {
+                    dismissSplashOverlay()
+                }
                 val density = resources.displayMetrics.density
                 val rootInsets = ViewCompat.getRootWindowInsets(rootLayout)
                 val bars = rootInsets?.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -2054,13 +2548,19 @@ class MainActivity : ComponentActivity() {
             ): WebResourceResponse? {
                 val url = request?.url ?: return super.shouldInterceptRequest(view, request)
                 val method = request.method ?: "GET"
-                val host = url.host?.lowercase()
+                val host = url.host?.lowercase(Locale.ROOT)
                 val reqPath = url.path ?: "/"
+                val isStormOrActiveLanHost = isStormPrimaryHost(host) || isConfiguredLanHost(host)
+
+                // Wait briefly for initial health probe only on /api/* requests (static assets never wait)
+                if (reqPath.startsWith("/api/") && isStormOrActiveLanHost && !initialProbeDone.get()) {
+                    try {
+                        initialProbeLatch.await(1500, TimeUnit.MILLISECONDS)
+                    } catch (_: Throwable) {}
+                }
+
                 if (!method.equals("GET", ignoreCase = true)) {
-                    if (!isRemoteServerOnline &&
-                        (host == "stormmultimedia.ru" || host == "www.stormmultimedia.ru" || isLanOrLoopbackHost(host)) &&
-                        reqPath.startsWith("/api/")
-                    ) {
+                    if (!isRemoteServerOnline && isStormOrActiveLanHost && reqPath.startsWith("/api/")) {
                         if (method.equals("OPTIONS", ignoreCase = true)) {
                             return WebResourceResponse(
                                 "text/plain",
@@ -2076,38 +2576,50 @@ class MainActivity : ComponentActivity() {
                     return super.shouldInterceptRequest(view, request)
                 }
 
-                if (!isRemoteServerOnline && (host == "stormmultimedia.ru" || host == "www.stormmultimedia.ru")) {
-                    val path = url.path ?: "/"
+                val isBundledHost = isStormPrimaryHost(host) ||
+                    (useBundledFrontend && host != null && host == extractNormalizedHost(activeServerBaseUrl) && isConfiguredLanHost(host))
+
+                if ((useBundledFrontend || !isRemoteServerOnline) && isBundledHost) {
+                    val path = reqPath
                     if (path == "/" || path == "/index.html") {
                         return createAssetResponse("text/html", "index.html") ?: super.shouldInterceptRequest(view, request)
                     }
                     if (path == "/remote.html") {
                         return createAssetResponse("text/html", "remote.html") ?: super.shouldInterceptRequest(view, request)
                     }
-
-                    if (path.startsWith("/api/")) {
-                        return handleStormApiIntercept(url)
+                    if (path == "/sw.js") {
+                        return createAssetResponse("application/javascript", "sw.js") ?: super.shouldInterceptRequest(view, request)
                     }
-
-                    if (path.startsWith("/styles/") || path.startsWith("/js/") || path.startsWith("/assets/") || path.startsWith("/vendor/") || path == "/manifest.json") {
+                    if (path.startsWith("/styles/") ||
+                        path.startsWith("/js/") ||
+                        path.startsWith("/assets/") ||
+                        path.startsWith("/vendor/") ||
+                        path == "/manifest.json"
+                    ) {
                         val assetPath = path.removePrefix("/")
                         val cleanPath = assetPath.substringBefore("?")
-                        val mimeType = when {
-                            cleanPath.endsWith(".css") -> "text/css"
-                            cleanPath.endsWith(".js") -> "application/javascript"
-                            cleanPath.endsWith(".svg") -> "image/svg+xml"
-                            cleanPath.endsWith(".png") -> "image/png"
-                            cleanPath.endsWith(".jpg") || cleanPath.endsWith(".jpeg") -> "image/jpeg"
-                            cleanPath.endsWith(".webp") -> "image/webp"
-                            cleanPath.endsWith(".ico") -> "image/x-icon"
-                            cleanPath.endsWith(".woff2") -> "font/woff2"
-                            cleanPath.endsWith(".woff") -> "font/woff"
-                            cleanPath.endsWith(".ttf") -> "font/ttf"
-                            cleanPath.endsWith(".json") -> "application/json"
-                            else -> "application/octet-stream"
+                        if (!cleanPath.contains("..") && !cleanPath.contains("\\")) {
+                            val mimeType = when {
+                                cleanPath.endsWith(".css") -> "text/css"
+                                cleanPath.endsWith(".js") -> "application/javascript"
+                                cleanPath.endsWith(".svg") -> "image/svg+xml"
+                                cleanPath.endsWith(".png") -> "image/png"
+                                cleanPath.endsWith(".jpg") || cleanPath.endsWith(".jpeg") -> "image/jpeg"
+                                cleanPath.endsWith(".webp") -> "image/webp"
+                                cleanPath.endsWith(".ico") -> "image/x-icon"
+                                cleanPath.endsWith(".woff2") -> "font/woff2"
+                                cleanPath.endsWith(".woff") -> "font/woff"
+                                cleanPath.endsWith(".ttf") -> "font/ttf"
+                                cleanPath.endsWith(".json") -> "application/json"
+                                else -> "application/octet-stream"
+                            }
+                            return createAssetResponse(mimeType, cleanPath) ?: super.shouldInterceptRequest(view, request)
                         }
-                        return createAssetResponse(mimeType, cleanPath) ?: super.shouldInterceptRequest(view, request)
                     }
+                }
+
+                if (!isRemoteServerOnline && isStormOrActiveLanHost && reqPath.startsWith("/api/")) {
+                    return handleStormApiIntercept(url)
                 }
 
                 // Прозрачный DNS-обход для прямых запросов к *.liftw.ws внутри плеерных iframe на Android
@@ -2173,8 +2685,9 @@ class MainActivity : ComponentActivity() {
                                urlStr.contains("preroll") ||
                                urlStr.contains("midroll")
 
-                    val isWhitelisted = host.contains("stormmultimedia.ru") ||
-                                        isLanOrLoopbackHost(host) ||
+                    val isWhitelisted = isStormDomainHost(host) ||
+                                        isLoopbackHost(host) ||
+                                        isConfiguredLanHost(host) ||
                                        host.contains("tmdb.org") ||
                                        host.contains("themoviedb.org") ||
                                        host.contains("wsrv.nl") ||
@@ -2211,7 +2724,7 @@ class MainActivity : ComponentActivity() {
                 } catch (_: Throwable) {
                     null
                 }
-                if (isLanOrLoopbackHost(host)) {
+                if (isLoopbackHost(host) || isConfiguredLanHost(host)) {
                     handler?.proceed()
                 } else {
                     handler?.cancel()
@@ -2513,15 +3026,18 @@ class MainActivity : ComponentActivity() {
     private fun isTrustedOrigin(urlStr: String?): Boolean {
         if (urlStr.isNullOrBlank()) return false
         val uri = try { Uri.parse(urlStr) } catch (_: Throwable) { return false }
-        val scheme = uri.scheme?.lowercase() ?: return false
+        val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return false
         if (scheme == "file") {
             return urlStr.startsWith("file:///android_asset/")
         }
-        if (scheme != "http" && scheme != "https") return false
-        val host = uri.host?.lowercase() ?: return false
-        return host == "stormmultimedia.ru" ||
-            host == "www.stormmultimedia.ru" ||
-            isLanOrLoopbackHost(host)
+        val host = uri.host?.trim()?.lowercase(Locale.ROOT)?.trim('[', ']') ?: return false
+        if (scheme == "https" && isStormPrimaryHost(host)) {
+            return true
+        }
+        if (scheme == "http" || scheme == "https") {
+            return isLoopbackHost(host) || isConfiguredLanHost(host)
+        }
+        return false
     }
 
     private inline fun runOnUiIfTrustedOrigin(crossinline action: () -> Unit) {
@@ -3145,7 +3661,7 @@ class MainActivity : ComponentActivity() {
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.MATCH_PARENT
                     )
-                    setBackgroundColor(Color.parseColor("#0a0d14"))
+                    setBackgroundColor(Color.parseColor("#0a091c"))
                 }
                 webView = freshWebView
                 if (::rootLayout.isInitialized) {
@@ -3158,15 +3674,13 @@ class MainActivity : ComponentActivity() {
                 val targetUrl = lastKnownWebViewUrl?.takeIf { it.isNotBlank() }
                     ?: "${activeServerBaseUrl.trimEnd('/')}/"
                 val targetHost = try { Uri.parse(targetUrl).host } catch (_: Throwable) { null }
-                if (isRemoteServerOnline || isLanOrLoopbackHost(targetHost)) {
+                if (useBundledFrontend) {
+                    loadBundledIndexHtml(targetUrl)
+                } else if (isRemoteServerOnline || isLoopbackHost(targetHost) || isConfiguredLanHost(targetHost)) {
                     webView.loadUrl(targetUrl)
                 } else {
-                    try {
-                        val html = assets.open("index.html").bufferedReader().use { it.readText() }
-                        webView.loadDataWithBaseURL(primaryUrl, html, "text/html", "UTF-8", primaryUrl)
-                    } catch (_: Throwable) {
-                        webView.loadUrl(targetUrl)
-                    }
+                    useBundledFrontend = true
+                    loadBundledIndexHtml(primaryUrl)
                 }
             } catch (_: Throwable) {
                 if (!didCrash) {
@@ -3269,6 +3783,30 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 return true
+            }
+            KeyEvent.KEYCODE_DPAD_CENTER,
+            KeyEvent.KEYCODE_ENTER -> {
+                if (isTvDevice && customView == null && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && ::webView.isInitialized) {
+                    val kc = event.keyCode
+                    val js = """
+                        (function() {
+                            var ae = document.activeElement;
+                            if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT' || ae.isContentEditable)) {
+                                return;
+                            }
+                            var cinema = document.getElementById('cinema-modal');
+                            var cinemaOpen = !!(cinema && (cinema.classList.contains('is-open') || cinema.classList.contains('active') || document.body.classList.contains('cinema-open')));
+                            if (cinemaOpen && ae && ae.tagName === 'IFRAME' && cinema.contains(ae)) {
+                                var iframeSrc = String(ae.getAttribute('src') || ae.src || '');
+                                var isManagedBridgeIframe = iframeSrc.indexOf('/api/player/lift-embed') !== -1 || iframeSrc.indexOf('/api/player/anixart-embed') !== -1;
+                                if (!isManagedBridgeIframe && typeof window.__stormHandleNativeTvKey === 'function') {
+                                    window.__stormHandleNativeTvKey($kc);
+                                }
+                            }
+                        })();
+                    """.trimIndent()
+                    webView.evaluateJavascript(js, null)
+                }
             }
         }
         return super.dispatchKeyEvent(event)
@@ -3398,11 +3936,7 @@ class MainActivity : ComponentActivity() {
 
         @android.webkit.JavascriptInterface
         fun getAppVersion(): String {
-            return try {
-                packageManager.getPackageInfo(packageName, 0).versionName ?: "1.9.3"
-            } catch (_: Throwable) {
-                "1.9.3"
-            }
+            return getInstalledApkVersion()
         }
 
         @android.webkit.JavascriptInterface
@@ -3479,6 +4013,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         isActivityDestroyed.set(true)
         mainHandler.removeCallbacksAndMessages(null)
+        splashOverlay = null
         try {
             mediaSession?.isActive = false
             mediaSession?.release()

@@ -4,7 +4,7 @@
  * мониторинг пользователей, сессий, CDN-балансеров, L1 кэша и СУБД MariaDB 10.
  */
 
-import { showToast } from './auth.js?v=1.9.3';
+import { showToast } from './auth.js?v=1.9.4';
 
 let adminDataCache = null;
 let adminBalancersCache = null;

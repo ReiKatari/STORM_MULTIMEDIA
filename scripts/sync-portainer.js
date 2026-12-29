@@ -68,39 +68,18 @@ function createTar(files) {
   return Buffer.concat(chunks);
 }
 
-async function ensureFastBootWrappers(host, port, jwt, epId, containerId) {
-  try {
-    const setupCmd = [
-      'if [ ! -f /usr/local/bin/npm.real ]; then mv /usr/local/bin/npm /usr/local/bin/npm.real; fi',
-      'printf "#!/bin/sh\\nif [ \\"\\$1\\" = \\"install\\" ] && [ -d \\"/app/node_modules/express\\" ]; then exit 0; fi\\nexec /usr/local/bin/npm.real \\"\\$@\\"\\n" > /usr/local/bin/npm',
-      'chmod +x /usr/local/bin/npm',
-      'if [ ! -f /sbin/apk.real ]; then cp /sbin/apk /sbin/apk.real; fi',
-      'printf "#!/bin/sh\\nif [ \\"\\$1\\" = \\"add\\" ] && [ -f \\"/usr/bin/wget\\" ]; then exit 0; fi\\nexec /sbin/apk.real \\"\\$@\\"\\n" > /sbin/apk',
-      'chmod +x /sbin/apk'
-    ].join(' && ');
-
-    const exRes = await fetch(`http://${host}:${port}/api/endpoints/${epId}/docker/containers/${containerId}/exec`, {
-      method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + jwt, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ AttachStdout: true, AttachStderr: true, Cmd: ['sh', '-c', setupCmd] })
-    });
-    if (exRes.ok) {
-      const { Id } = await exRes.json();
-      await fetch(`http://${host}:${port}/api/endpoints/${epId}/docker/exec/${Id}/start`, {
-        method: 'POST',
-        headers: { 'Authorization': 'Bearer ' + jwt, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ Detach: false, Tty: true })
-      });
-    }
-  } catch (_) {}
-}
-
 export async function syncToPortainer(options = {}) {
   const host = options.host || process.env.PORTAINER_HOST || process.env.DB_HOST_FALLBACK || '127.0.0.1';
   const port = Number(options.port || process.env.PORTAINER_PORT || 9000);
   const username = options.username || process.env.PORTAINER_USER || '';
   const password = options.password || process.env.PORTAINER_PASSWORD || '';
+  const publicHealthUrl = String(options.publicHealthUrl || process.env.PUBLIC_HEALTH_URL || '').trim();
+  const pkgJson = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+  const expectedVersion = String(pkgJson.version || '').trim();
 
+  if (!expectedVersion) {
+    throw new Error('Не удалось прочитать версию проекта из package.json');
+  }
   if (!username || !password) {
     throw new Error('Укажите PORTAINER_HOST, PORTAINER_USER и PORTAINER_PASSWORD в локальном файле .env');
   }
@@ -150,7 +129,7 @@ export async function syncToPortainer(options = {}) {
     }
   } catch (_) {}
 
-  const rootFiles = ['package.json', 'env-loader.js', 'server.js', 'db.js', 'mariadb.js', 'tsconfig.json', '.env'];
+  const rootFiles = ['package.json', 'env-loader.js', 'watchdog.js', 'server.js', 'db.js', 'mariadb.js', 'tsconfig.json'];
   const filePaths = Array.from(new Set([
     ...rootFiles,
     ...collectDirFiles('services'),
@@ -159,7 +138,7 @@ export async function syncToPortainer(options = {}) {
     ...collectDirFiles('sockets'),
     ...collectDirFiles('types'),
     ...collectDirFiles('public')
-  ]));
+  ])).filter(rel => rel !== '.env' && !rel.endsWith('/.env') && !rel.endsWith('\\.env'));
 
   const tarFiles = [];
   for (const rel of filePaths) {
@@ -187,29 +166,66 @@ export async function syncToPortainer(options = {}) {
   if (!uploadRes.ok) throw new Error('Upload error: ' + uploadRes.status);
   console.log('[Portainer Sync] Файлы успешно обновлены.');
 
-  await ensureFastBootWrappers(host, port, jwt, epId, stormContainer.Id);
-
   console.log('[Portainer Sync] Перезапуск контейнера...');
   const restartRes = await fetch(`http://${host}:${port}/api/endpoints/${epId}/docker/containers/${stormContainer.Id}/restart?t=2`, {
     method: 'POST',
     headers: { 'Authorization': 'Bearer ' + jwt }
   });
+  if (!restartRes.ok) {
+    throw new Error(`Container restart failed: HTTP ${restartRes.status}`);
+  }
   console.log(`[Portainer Sync] Перезапуск завершен (HTTP ${restartRes.status})`);
 
-  for (let i = 0; i < 15; i++) {
+  let verifiedLocal = false;
+  let lastLocalVersion = '';
+  for (let i = 0; i < 20; i++) {
     await new Promise(r => setTimeout(r, 1000));
     try {
-      const hRes = await fetch(`http://${host}:3900/api/health`);
+      const hRes = await fetch(`http://${host}:3900/api/health`, { signal: AbortSignal.timeout(4000) });
       if (hRes.ok) {
         const hJson = await hRes.json();
-        console.log(`[Portainer Sync] Сервер онлайн (версия ${hJson.version}, БД: ${hJson.database?.driver})`);
-        break;
+        lastLocalVersion = String(hJson.version || '').trim();
+        console.log(`[Portainer Sync] Сервер онлайн (версия ${lastLocalVersion}, ожидалось ${expectedVersion}, БД: ${hJson.database?.driver})`);
+        if (lastLocalVersion === expectedVersion) {
+          verifiedLocal = true;
+          break;
+        }
       }
     } catch (_) {}
+  }
+
+  if (!verifiedLocal) {
+    throw new Error(`Version verification failed on http://${host}:3900/api/health: expected ${expectedVersion}, observed ${lastLocalVersion || 'unreachable'}`);
+  }
+
+  if (publicHealthUrl) {
+    let verifiedPublic = false;
+    let lastPublicVersion = '';
+    for (let i = 0; i < 8; i++) {
+      try {
+        const pubRes = await fetch(publicHealthUrl, { signal: AbortSignal.timeout(5000) });
+        if (pubRes.ok) {
+          const pubJson = await pubRes.json();
+          lastPublicVersion = String(pubJson.version || '').trim();
+          console.log(`[Portainer Sync] Публичный health (${publicHealthUrl}): версия ${lastPublicVersion}`);
+          if (lastPublicVersion === expectedVersion) {
+            verifiedPublic = true;
+            break;
+          }
+        }
+      } catch (_) {}
+      await new Promise(r => setTimeout(r, 1000));
+    }
+    if (!verifiedPublic) {
+      throw new Error(`Public health version mismatch at ${publicHealthUrl}: expected ${expectedVersion}, observed ${lastPublicVersion || 'unreachable'}`);
+    }
   }
 }
 
 // Если запущен напрямую из CLI
 if (process.argv[1] && process.argv[1].endsWith('sync-portainer.js')) {
-  syncToPortainer().catch(console.error);
+  syncToPortainer().catch((err) => {
+    console.error('[Portainer Sync] ОШИБКА:', err?.message || err);
+    process.exit(1);
+  });
 }

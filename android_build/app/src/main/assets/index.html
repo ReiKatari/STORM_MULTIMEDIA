@@ -102,22 +102,37 @@
         var savedLang = (localStorage.getItem('storm_lang') || localStorage.getItem('storm_language') || 'auto').toLowerCase();
         var effLang = savedLang === 'auto' ? ((navigator.language || 'ru').toLowerCase().split(/[-_]/)[0]) : savedLang;
         r.setAttribute('dir', (effLang === 'ar' || effLang === 'ur') ? 'rtl' : 'ltr');
+
+        // P0-303: Synchronous Android TV / Kickpi KP1 pre-paint detection (zero desktop-to-TV flash)
+        var tvBridge = window.StormAndroidBridge || window.StormNativeApp;
+        var isTvPrePaint = Boolean(
+          (tvBridge && typeof tvBridge.isTvDevice === 'function' && tvBridge.isTvDevice()) ||
+          /AndroidTV|Kickpi|KP1|Leanback|SmartTV|GoogleTV/i.test(navigator.userAgent || '') ||
+          localStorage.getItem('storm_tv_mode') === 'true'
+        );
+        if (isTvPrePaint) {
+          r.classList.add('tv-mode', 'form-factor-tv');
+          r.setAttribute('data-tv-mode', 'true');
+          window.__STORM_INIT_TV_MODE__ = true;
+        }
       } catch (_) {}
     })();
   </script>
-  <script src="/js/error-boundary.js?v=1.9.3"></script>
-  <script src="/js/db-state-engine.js?v=1.9.3"></script>
+  <script src="/js/error-boundary.js?v=1.9.4"></script>
+  <script src="/js/db-state-engine.js?v=1.9.4"></script>
   <script>
     (function() {
-      var VER = '1.9.3';
+      var VER = '1.9.4';
       window.__STORM_SW_MANAGED__ = true;
 
-      // Автоматическая очистка устаревшего Service Worker и битых кэшей ES-модулей (строго для http/https)
+      // P1-405: Надежная очистка старых кэшей storm-multimedia-* и немедленное обновление Service Worker
       var isHttpOrigin = /^https?:$/i.test(window.location.protocol);
+      var needsUpgradeReload = false;
       try {
         var cleanedVer = localStorage.getItem('storm_sw_clean_ver');
         if (isHttpOrigin && cleanedVer !== VER) {
           var isLegacyV3 = !cleanedVer;
+          needsUpgradeReload = Boolean(cleanedVer && cleanedVer !== VER);
           var hadController = Boolean(navigator.serviceWorker && navigator.serviceWorker.controller);
           var tasks = [];
           if (window.caches && typeof caches.keys === 'function') {
@@ -125,7 +140,10 @@
               caches.keys().then(function(keys) {
                 return Promise.all(
                   keys.map(function(k) {
-                    return k.indexOf(VER) === -1 ? caches.delete(k) : Promise.resolve();
+                    if (k.indexOf(VER) === -1 && (isLegacyV3 || k.indexOf('storm-multimedia') !== -1 || k.indexOf('storm-') !== -1)) {
+                      return caches.delete(k);
+                    }
+                    return Promise.resolve();
                   })
                 );
               }).catch(function() {})
@@ -174,17 +192,41 @@
       window.addEventListener('error', function(e) { healBrokenModule(String((e && e.message) || '')); }, true);
       window.addEventListener('unhandledrejection', function(e) { healBrokenModule(String((e && e.reason && (e.reason.message || e.reason)) || '')); });
 
-      // Отложенная регистрация Service Worker v4 после отрисовки витрины
-      if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
-        window.addEventListener('load', function() {
-          setTimeout(function() {
-            navigator.serviceWorker.register('/sw.js?v=' + VER, { updateViaCache: 'none' }).then(function(reg) {
-              if (reg && reg.waiting) {
-                reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-              }
-            }).catch(function() {});
-          }, 1500);
+      // Немедленная регистрация и обновление Service Worker с однократной перезагрузкой при controllerchange
+      if (isHttpOrigin && 'serviceWorker' in navigator) {
+        var swReloadTriggered = false;
+        var hadInitialController = Boolean(navigator.serviceWorker.controller);
+        navigator.serviceWorker.addEventListener('controllerchange', function() {
+          if (swReloadTriggered || !hadInitialController) return;
+          if (!needsUpgradeReload && sessionStorage.getItem('storm_sw_reloaded_' + VER)) return;
+          if (sessionStorage.getItem('storm_sw_reloaded_' + VER)) return;
+          swReloadTriggered = true;
+          try { sessionStorage.setItem('storm_sw_reloaded_' + VER, '1'); } catch (_) {}
+          window.location.reload();
         });
+
+        var activateWaiting = function(reg) {
+          if (reg && reg.waiting) {
+            try { reg.waiting.postMessage({ type: 'SKIP_WAITING' }); } catch (_) {}
+          }
+        };
+
+        navigator.serviceWorker.register('/sw.js?v=' + VER, { updateViaCache: 'none' }).then(function(reg) {
+          if (!reg) return;
+          activateWaiting(reg);
+          reg.addEventListener('updatefound', function() {
+            var worker = reg.installing;
+            if (!worker) return;
+            worker.addEventListener('statechange', function() {
+              if (worker.state === 'installed' && navigator.serviceWorker.controller) {
+                try { worker.postMessage({ type: 'SKIP_WAITING' }); } catch (_) {}
+              }
+            });
+          });
+          if (typeof reg.update === 'function') {
+            reg.update().catch(function() {});
+          }
+        }).catch(function() {});
       }
     })();
   </script>
@@ -192,27 +234,27 @@
   <link rel="manifest" href="/manifest.json">
 
   <!-- Параллельная предзагрузка критического ядра ES-модулей витрины -->
-  <link rel="modulepreload" href="/js/app.js?v=1.9.3">
-  <link rel="modulepreload" href="/js/theme.js?v=1.9.3">
-  <link rel="modulepreload" href="/js/i18n.js?v=1.9.3">
-  <link rel="modulepreload" href="/js/auth.js?v=1.9.3">
-  <link rel="modulepreload" href="/js/bookmarks.js?v=1.9.3">
-  <link rel="modulepreload" href="/js/status-icons.js?v=1.9.3">
-  <link rel="modulepreload" href="/js/form-factor.js?v=1.9.3">
+  <link rel="modulepreload" href="/js/app.js?v=1.9.4">
+  <link rel="modulepreload" href="/js/theme.js?v=1.9.4">
+  <link rel="modulepreload" href="/js/i18n.js?v=1.9.4">
+  <link rel="modulepreload" href="/js/auth.js?v=1.9.4">
+  <link rel="modulepreload" href="/js/bookmarks.js?v=1.9.4">
+  <link rel="modulepreload" href="/js/status-icons.js?v=1.9.4">
+  <link rel="modulepreload" href="/js/form-factor.js?v=1.9.4">
 
   <!-- Локальные системные гарнитуры STORM HYPERION 2026 (100% offline zero-CDN, Century Gothic default) -->
   <!-- Стили дизайн-системы STORM SOFT -->
-  <link rel="stylesheet" href="/styles/storm-hyper-velvet.css?v=1.9.3">
-  <link rel="stylesheet" href="/styles/storm-theme.css?v=1.9.3">
-  <link rel="stylesheet" href="/styles/components.css?v=1.9.3">
-  <link rel="stylesheet" href="/styles/main.css?v=1.9.3">
-  <link rel="stylesheet" href="/styles/storm-hyperion-2026.css?v=1.9.3">
-  <link rel="stylesheet" href="/styles/tv-mode.css?v=1.9.3" id="storm-tv-mode-css" media="print" onload="this.media='all'">
-  <script>try{if(localStorage.getItem('storm_tv_mode')==='true')document.getElementById('storm-tv-mode-css').media='all';}catch(_){}</script>
-  <noscript><link rel="stylesheet" href="/styles/tv-mode.css?v=1.9.3"></noscript>
+  <link rel="stylesheet" href="/styles/storm-hyper-velvet.css?v=1.9.4">
+  <link rel="stylesheet" href="/styles/storm-theme.css?v=1.9.4">
+  <link rel="stylesheet" href="/styles/components.css?v=1.9.4">
+  <link rel="stylesheet" href="/styles/main.css?v=1.9.4">
+  <link rel="stylesheet" href="/styles/storm-hyperion-2026.css?v=1.9.4">
+  <link rel="stylesheet" href="/styles/tv-mode.css?v=1.9.4" id="storm-tv-mode-css" media="print" onload="this.media='all'">
+  <script>try{if(window.__STORM_INIT_TV_MODE__||localStorage.getItem('storm_tv_mode')==='true'){var tvLink=document.getElementById('storm-tv-mode-css');if(tvLink)tvLink.media='all';}}catch(_){}</script>
+  <noscript><link rel="stylesheet" href="/styles/tv-mode.css?v=1.9.4"></noscript>
 </head>
 <body data-active-tab="home">
-  <script>try{if(window.__STORM_INIT_BODY_CLASS__){document.body.classList.add(window.__STORM_INIT_BODY_CLASS__);}}catch(_){}</script>
+  <script>try{if(window.__STORM_INIT_BODY_CLASS__){document.body.classList.add(window.__STORM_INIT_BODY_CLASS__);}if(window.__STORM_INIT_TV_MODE__){document.body.classList.add('tv-mode','form-factor-tv');}}catch(_){}</script>
 
   <!-- Закрепленная зона: Шапка, Вкладки и Фильтры (Sticky Header Container) -->
   <div class="storm-sticky-header-container" id="storm-sticky-header-container">
@@ -276,10 +318,6 @@
           <span id="active-profile-avatar-icon">👑</span> <span id="active-profile-name-label" class="btn-text">Семья</span>
         </button>
 
-        <button class="storm-btn storm-btn-secondary storm-btn-sm" id="header-sync-btn" title="Синхронизация списков (Shikimori, MAL, Кинопоиск) и резервный бэкап" aria-label="Синхронизация списков (Shikimori, MAL, Кинопоиск) и резервный бэкап">
-          <span>🔄</span>
-        </button>
-
         <span class="hyp-nav-sep" aria-hidden="true"></span>
 
         <!-- Группа 3: Профиль, аккаунт и настройки -->
@@ -292,7 +330,7 @@
           <span>Войти</span>
         </button>
 
-        <button class="storm-btn storm-btn-sm" id="admin-dashboard-btn" style="display: none; background: linear-gradient(135deg, rgba(245, 158, 11, 0.25) 0%, rgba(217, 119, 6, 0.15) 100%); border: 1px solid rgba(245, 158, 11, 0.5); color: #f59e0b; font-weight: 700;" title="Панель администратора пользователей (ReiKatari)" aria-label="Панель администратора пользователей (ReiKatari)">
+        <button class="storm-btn storm-btn-sm" id="admin-dashboard-btn" style="display: none; background: color-mix(in srgb, var(--ico-amber, #f59e0b) 16%, var(--hyp-surf-2, var(--bg-tertiary))); border: 1px solid color-mix(in srgb, var(--ico-amber, #f59e0b) 55%, var(--hyp-border)); color: var(--hyp-fg, var(--text-primary)); font-weight: 700;" title="Панель администратора пользователей (ReiKatari)" aria-label="Панель администратора пользователей (ReiKatari)">
           <span>👑</span> <span class="btn-text">Дашборд</span>
         </button>
 
@@ -301,7 +339,7 @@
           <span class="btn-text">Настройки</span>
         </button>
 
-        <button class="user-profile-btn" id="user-profile-btn" style="display: none;" aria-label="user profile btn">
+        <button class="user-profile-btn" id="user-profile-btn" style="display: none;" aria-label="Открыть профиль пользователя">
           <img src="assets/avatar_default.svg" alt="Avatar" class="user-avatar-img" id="user-avatar-img" onerror="this.src='assets/avatar_default.svg'">
           <span id="user-name-label">Пользователь</span>
         </button>
@@ -324,54 +362,54 @@
             <svg width="20" height="20" viewBox="0 0 24 24" fill="var(--ico-indigo, #818cf8)"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2" fill="var(--ico-cyan, #22d3ee)"/><circle cx="12" cy="19" r="2" fill="var(--ico-cyan, #22d3ee)"/></svg>
           </button>
           <div class="storm-mobile-overflow-menu" id="storm-mobile-overflow-menu">
-            <div class="storm-mobile-overflow-group-label">Каталог и отображение</div>
-            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="columns" id="storm-overflow-cols-btn" aria-label="storm overflow cols btn">
+            <div class="storm-mobile-overflow-group-label" data-i18n="overflow_cat_display">Каталог и отображение</div>
+            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="columns" id="storm-overflow-cols-btn" aria-label="Выбрать сетку карточек">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-              <span id="storm-overflow-cols-label">Вид: 3 колонки</span>
+              <span id="storm-overflow-cols-label" data-i18n="overflow_view_cols">Сетка: 3 колонки</span>
             </button>
-            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="filters" aria-label="Действие">
+            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="filters" aria-label="Фильтры и сортировка">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-              <span>Фильтры и сортировка</span>
+              <span data-i18n="overflow_filters">Фильтры и сортировка</span>
             </button>
-            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="refresh" aria-label="Действие">
+            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="refresh" aria-label="Обновить каталог">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14" stroke="var(--ico-cyan, #22d3ee)"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-              <span>Обновить каталог</span>
+              <span data-i18n="overflow_refresh">Обновить каталог</span>
             </button>
             <div class="storm-mobile-overflow-divider"></div>
-            <div class="storm-mobile-overflow-group-label">Сервисы STORM</div>
-            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="rooms" aria-label="Действие">
+            <div class="storm-mobile-overflow-group-label" data-i18n="overflow_services">Сервисы STORM</div>
+            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="rooms" aria-label="Кинозал">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4" stroke="var(--ico-cyan, #22d3ee)"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-              <span>Кинозал (Совместно)</span>
+              <span data-i18n="overflow_rooms">Кинозал</span>
             </button>
-            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="achievements" aria-label="Действие">
+            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="achievements" aria-label="Достижения">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-              <span>Достижения</span>
+              <span data-i18n="overflow_achievements">Достижения</span>
             </button>
-            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="recommender" aria-label="Действие">
+            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="recommender" aria-label="ИИ-советник">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-              <span>ИИ-советник</span>
+              <span data-i18n="overflow_recommender">ИИ-советник</span>
             </button>
-            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="calendar" aria-label="Действие">
+            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="calendar" aria-label="Календарь релизов">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-              <span>Календарь релизов</span>
+              <span data-i18n="overflow_calendar">Календарь релизов</span>
             </button>
-            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="remote" aria-label="Действие">
+            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="remote" aria-label="STORM REMOTE">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-              <span>Пульт STORM REMOTE</span>
+              <span data-i18n="overflow_remote">STORM REMOTE</span>
             </button>
             <div class="storm-mobile-overflow-divider"></div>
-            <div class="storm-mobile-overflow-group-label">Профиль и система</div>
-            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="family" aria-label="Действие">
+            <div class="storm-mobile-overflow-group-label" data-i18n="overflow_profile_sys">Профиль и система</div>
+            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="family" aria-label="Семейный доступ">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22" stroke="var(--ico-sky, #38bdf8)"/></svg>
-              <span>Семейный доступ</span>
+              <span data-i18n="overflow_family">Семейный доступ</span>
             </button>
-            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="account" aria-label="Действие">
+            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="account" aria-label="Аккаунт">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-              <span id="storm-overflow-account-label">Аккаунт</span>
+              <span id="storm-overflow-account-label" data-i18n="overflow_account">Аккаунт</span>
             </button>
-            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="settings" aria-label="Действие">
+            <button type="button" class="storm-mobile-overflow-item" data-overflow-action="settings" aria-label="Настройки">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" stroke="var(--ico-sky, #38bdf8)"/></svg>
-              <span>Настройки</span>
+              <span data-i18n="overflow_settings">Настройки</span>
             </button>
           </div>
         </div>
@@ -382,18 +420,18 @@
   <!-- Стилизованные плашки категорий контента (Quick Tabs) -->
   <nav class="storm-tabs-bar">
     <div class="storm-tabs-inner">
-      <button class="storm-tab-btn active" data-tab="home" data-i18n="tab_home" aria-label="Действие">Главная</button>
-      <button class="storm-tab-btn" data-tab="new" data-i18n="tab_new" aria-label="Действие">Новинки</button>
-      <button class="storm-tab-btn" data-tab="movies" data-i18n="tab_movies" aria-label="Действие">Фильмы</button>
-      <button class="storm-tab-btn" data-tab="series" data-i18n="tab_series" aria-label="Действие">Сериалы</button>
-      <button class="storm-tab-btn" data-tab="cartoons" data-i18n="tab_cartoons" aria-label="Действие">Мультфильмы</button>
-      <button class="storm-tab-btn" data-tab="cartoon-series" data-i18n="tab_cartoon_series" aria-label="Действие">Мультсериалы</button>
-      <button class="storm-tab-btn" data-tab="anime-movies" data-i18n="tab_anime_movies" aria-label="Действие">Аниме-фильмы</button>
-      <button class="storm-tab-btn" data-tab="anime-series" data-i18n="tab_anime_series" aria-label="Действие">Аниме-сериалы</button>
-      <button class="storm-tab-btn storm-tab-continue" data-tab="continue" data-i18n="tab_continue" aria-label="Действие">Продолжить просмотр</button>
-      <button class="storm-tab-btn storm-tab-history" data-tab="history" data-i18n="tab_history" aria-label="Действие">История просмотров</button>
-      <button class="storm-tab-btn storm-tab-bookmarks" data-tab="bookmarks" data-i18n="tab_bookmarks" aria-label="Действие">Мои списки и закладки</button>
-      <button class="storm-tab-btn storm-tab-offline" data-tab="offline" data-i18n="tab_offline" title="Сохраненные релизы в IndexedDB" aria-label="Сохраненные релизы в IndexedDB">Офлайн-просмотр</button>
+      <button class="storm-tab-btn active" data-tab="home" data-i18n="tab_home" aria-label="Главная">Главная</button>
+      <button class="storm-tab-btn" data-tab="new" data-i18n="tab_new" aria-label="Новинки">Новинки</button>
+      <button class="storm-tab-btn" data-tab="movies" data-i18n="tab_movies" aria-label="Фильмы">Фильмы</button>
+      <button class="storm-tab-btn" data-tab="series" data-i18n="tab_series" aria-label="Сериалы">Сериалы</button>
+      <button class="storm-tab-btn" data-tab="cartoons" data-i18n="tab_cartoons" aria-label="Мультфильмы">Мультфильмы</button>
+      <button class="storm-tab-btn" data-tab="cartoon-series" data-i18n="tab_cartoon_series" aria-label="Мультсериалы">Мультсериалы</button>
+      <button class="storm-tab-btn" data-tab="anime-movies" data-i18n="tab_anime_movies" aria-label="Аниме-фильмы">Аниме-фильмы</button>
+      <button class="storm-tab-btn" data-tab="anime-series" data-i18n="tab_anime_series" aria-label="Аниме-сериалы">Аниме-сериалы</button>
+      <button class="storm-tab-btn storm-tab-continue" data-tab="continue" data-i18n="tab_continue" aria-label="Продолжить просмотр">Продолжить просмотр</button>
+      <button class="storm-tab-btn storm-tab-history" data-tab="history" data-i18n="tab_history" aria-label="История просмотров">История просмотров</button>
+      <button class="storm-tab-btn storm-tab-bookmarks" data-tab="bookmarks" data-i18n="tab_bookmarks" aria-label="Мои списки и закладки">Мои списки и закладки</button>
+      <button class="storm-tab-btn storm-tab-offline" data-tab="offline" data-i18n="tab_offline" title="Сохраненные релизы в IndexedDB" aria-label="Офлайн-просмотр">Офлайн-просмотр</button>
     </div>
   </nav>
 
@@ -731,7 +769,7 @@
             </div>
 
             <!-- Фрейм видеоплеера с поддержкой сенсорных жестов -->
-            <div class="cinema-player-container" id="cinema-player-container">
+            <div class="cinema-player-container" id="cinema-player-container" tabindex="0">
               <div class="cinema-player-wrapper" id="cinema-player-wrapper">
                 <!-- Заполняется динамически -->
               </div>
@@ -752,7 +790,7 @@
 
               <!-- Оверлей полной блокировки экрана от случайных касаний -->
               <div class="player-screen-locked-overlay" id="player-screen-locked-overlay" style="display: none;">
-                <button type="button" class="player-unlock-btn" id="player-unlock-btn" aria-label="player unlock btn">
+                <button type="button" class="player-unlock-btn" id="player-unlock-btn" aria-label="Разблокировать экран">
                   <span class="unlock-icon">🔒</span>
                   <span class="unlock-label">Удерживайте 1 сек для разблокировки</span>
                 </button>
@@ -851,7 +889,7 @@
             </div>
 
             <!-- Панель действий: Индикатор прогресса, статусы и коллекция -->
-            <div style="margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 12px;">
+            <div class="player-actions-footer" style="margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 12px;">
               <!-- Прогресс просмотра -->
               <div class="player-progress-area" style="position: relative;">
                 <div style="display: flex; justify-content: space-between; font-size: 12px; font-weight: 600; margin-bottom: 6px;">
@@ -968,9 +1006,9 @@
             </div>
             <input type="password" class="storm-input" id="login-password" placeholder="Введите пароль" autocomplete="current-password">
           </div>
-          <button type="submit" class="storm-btn storm-btn-primary" id="login-submit-btn" style="width: 100%; margin-bottom: 10px;" data-i18n="auth_login_submit" aria-label="login submit btn">Войти в аккаунт</button>
-          <button type="button" class="storm-btn storm-btn-secondary" id="open-tv-code-btn" style="width: 100%; margin-bottom: 10px;" aria-label="open tv code btn">📺 Войти по коду с ТВ</button>
-          <button type="button" class="storm-btn storm-btn-outline" id="guest-login-btn" style="width: 100%; margin-bottom: 14px;" data-i18n="auth_guest_login" aria-label="guest login btn">Войти как гость</button>
+          <button type="submit" class="storm-btn storm-btn-primary" id="login-submit-btn" style="width: 100%; margin-bottom: 10px;" data-i18n="auth_login_submit" aria-label="Войти в аккаунт">Войти в аккаунт</button>
+          <button type="button" class="storm-btn storm-btn-secondary" id="open-tv-code-btn" style="width: 100%; margin-bottom: 10px;" aria-label="Войти по коду с ТВ">📺 Войти по коду с ТВ</button>
+          <button type="button" class="storm-btn storm-btn-outline" id="guest-login-btn" style="width: 100%; margin-bottom: 14px;" data-i18n="auth_guest_login" aria-label="Войти как гость">Войти как гость</button>
           <div style="text-align: center; font-size: 13px; color: var(--text-muted);">
             <span data-i18n="auth_no_account">Ещё нет аккаунта?</span> <a href="#" id="switch-to-register" style="color: var(--accent); font-weight: 600; text-decoration: none;" data-i18n="auth_register">Регистрация</a>
           </div>
@@ -1010,7 +1048,7 @@
             <label data-i18n="auth_password">Пароль</label>
             <input type="password" class="storm-input" id="reg-password" placeholder="Не менее 6 символов" autocomplete="new-password">
           </div>
-          <button type="submit" class="storm-btn storm-btn-primary" id="register-submit-btn" style="width: 100%; margin-bottom: 14px;" data-i18n="auth_register_submit" aria-label="register submit btn">Создать аккаунт</button>
+          <button type="submit" class="storm-btn storm-btn-primary" id="register-submit-btn" style="width: 100%; margin-bottom: 14px;" data-i18n="auth_register_submit" aria-label="Создать аккаунт">Создать аккаунт</button>
           <div style="text-align: center; font-size: 13px; color: var(--text-muted);">
             <span data-i18n="auth_have_account">Уже есть аккаунт?</span> <a href="#" id="switch-to-login" style="color: var(--accent); font-weight: 600; text-decoration: none;" data-i18n="auth_login">Войти</a>
           </div>
@@ -1036,7 +1074,7 @@
             <label>Новый пароль (не менее 6 символов)</label>
             <input type="password" class="storm-input" id="rec-new-password" placeholder="Введите новый пароль" autocomplete="new-password">
           </div>
-          <button type="submit" class="storm-btn storm-btn-primary" id="rec-submit-btn" style="width: 100%; margin-bottom: 12px;" aria-label="rec submit btn">🔑 Сбросить пароль и войти</button>
+          <button type="submit" class="storm-btn storm-btn-primary" id="rec-submit-btn" style="width: 100%; margin-bottom: 12px;" aria-label="Сбросить пароль и войти">🔑 Сбросить пароль и войти</button>
           <div style="text-align: center; font-size: 13px; color: var(--text-muted);">
             <a href="#" id="recovery-back-to-login" style="color: var(--accent); font-weight: 600; text-decoration: none;">← Вернуться ко входу в аккаунт</a>
           </div>
@@ -1055,10 +1093,10 @@
       <div class="storm-modal-body">
         <!-- Вкладки профиля -->
         <div class="profile-tab-links">
-          <button class="profile-tab-link active" data-ptab="overview" data-i18n="profile_tab_overview" aria-label="Действие">📊 Обзор и статистика</button>
-          <button class="profile-tab-link" data-ptab="achievements" id="profile-tab-achievements" aria-label="profile tab achievements">🏆 Достижения (0/54)</button>
-          <button class="profile-tab-link" data-ptab="edit" data-i18n="profile_tab_edit" aria-label="Действие">🎨 Аватарка и данные</button>
-          <button class="profile-tab-link" data-ptab="security" data-i18n="profile_tab_security" aria-label="Действие">🛡️ Безопасность и бэкап</button>
+          <button class="profile-tab-link active" data-ptab="overview" data-i18n="profile_tab_overview" aria-label="Обзор и статистика">📊 Обзор и статистика</button>
+          <button class="profile-tab-link" data-ptab="achievements" id="profile-tab-achievements" aria-label="Достижения">🏆 Достижения (0/54)</button>
+          <button class="profile-tab-link" data-ptab="edit" data-i18n="profile_tab_edit" aria-label="Аватарка и данные">🎨 Аватарка и данные</button>
+          <button class="profile-tab-link" data-ptab="security" data-i18n="profile_tab_security" aria-label="Безопасность и бэкап">🛡️ Безопасность и бэкап</button>
         </div>
 
         <!-- 1. Обзор и статистика -->
@@ -1240,112 +1278,15 @@
             </button>
           </div>
 
-          <!-- Быстрый переход в единый центр настроек интерфейса -->
+          <!-- Быстрый переход в единый центр настроек интерфейса, плеера и обновлений -->
           <div class="profile-settings-card" style="margin-top: 16px; flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
             <div>
-              <div class="profile-setting-title hv-field-label" data-i18n="profile_custom_header">Оформление, язык и макет STORM HYPERION 2026</div>
-              <div class="profile-setting-desc">13 тем, 13 акцентов, 11 шрифтов, масштаб, структура навигации и 16 языков находятся в едином окне настроек</div>
+              <div class="profile-setting-title hv-field-label" data-i18n="profile_custom_header">Оформление, плеер, язык и обновления</div>
+              <div class="profile-setting-desc">13 тем STORM HYPERION 2026, настройки плеера, 16 языков и проверка обновлений находятся в едином окне настроек</div>
             </div>
-            <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="profile-open-unified-settings-btn" aria-label="Открыть настройки интерфейса">
+            <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="profile-open-unified-settings-btn" aria-label="Открыть единые настройки">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-              <span>Открыть настройки интерфейса</span>
-            </button>
-          </div>
-
-          <!-- Настройки плеера по умолчанию, блокировки рекламы и воспроизведения -->
-          <div class="profile-settings-card" style="margin-top: 12px;">
-            <div class="profile-settings-card-header">
-              <span>🎬</span>
-              <span data-i18n="profile_player_header">Плеер, качество 4K UHD и защита от рекламы</span>
-            </div>
-
-            <div class="profile-setting-row">
-              <div>
-                <div class="profile-setting-title" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                  <span data-i18n="profile_default_player_title">Плеер по умолчанию</span>
-                  <span class="storm-badge" style="font-size: 10px; padding: 2px 6px; background: rgba(16, 185, 129, 0.18); color: #10b981; border: 1px solid rgba(16, 185, 129, 0.35);">Без рекламы - Автопропуск</span>
-                </div>
-                <div class="profile-setting-desc" data-i18n="profile_default_player_desc">Открывает любые фильмы и сериалы сразу в чистом мультитрековом плеере с автопропуском заставок</div>
-              </div>
-              <select class="storm-select" id="profile-default-player-select" style="min-width: 250px;">
-                <option value="lift_adfree" selected>🔥 Lift 4K и FHD (Без рекламы - Все озвучки)</option>
-                <option value="fanfilm4k_uhd">💎 4K Ultra HD плеер (FanFilm4K)</option>
-                <option value="kinobox_universal">⚡ Kinobox мультиплеер (FHD)</option>
-                <option value="kodik_direct">🎙️ Kodik (Озвучки и субтитры)</option>
-                <option value="vk_video_stream">🚀 VK Видео (Скоростной CDN)</option>
-                <option value="rutube_direct_hls">📺 RuTube (Прямой HLS поток)</option>
-              </select>
-            </div>
-
-            <div class="profile-setting-row">
-              <div>
-                <div class="profile-setting-title" data-i18n="profile_adblock_title">Блокировка рекламы и VAST-вставок (AdShield)</div>
-                <div class="profile-setting-desc" data-i18n="profile_adblock_desc">Вырезание рекламных роликов, баннеров и ускорение вставок в 16 раз</div>
-              </div>
-              <label class="storm-toggle-switch">
-                <input type="checkbox" id="profile-adblock-toggle" checked>
-                <span class="slider"></span>
-              </label>
-            </div>
-
-            <div class="profile-setting-row">
-              <div>
-                <div class="profile-setting-title" data-i18n="profile_cleanview_title">Маскирование водяных знаков (CleanView)</div>
-                <div class="profile-setting-desc" data-i18n="profile_cleanview_desc">Бесшовное оптическое скрытие вшитых логотипов букмекеров</div>
-              </div>
-              <label class="storm-toggle-switch">
-                <input type="checkbox" id="profile-cleanview-toggle">
-                <span class="slider"></span>
-              </label>
-            </div>
-
-            <div class="profile-setting-row">
-              <div>
-                <div class="profile-setting-title" data-i18n="profile_autoskip_title">Автопропуск заставок и титров (Smart Skip)</div>
-                <div class="profile-setting-desc" data-i18n="profile_autoskip_desc">Автоматический переход через опенинги и показ кнопки пропуска</div>
-              </div>
-              <label class="storm-toggle-switch">
-                <input type="checkbox" id="profile-autoskip-toggle" checked>
-                <span class="slider"></span>
-              </label>
-            </div>
-
-            <div class="profile-setting-row">
-              <div>
-                <div class="profile-setting-title" data-i18n="profile_autonext_title">Автопереключение серий и резервный плеер</div>
-                <div class="profile-setting-desc" data-i18n="profile_autonext_desc">Бесшовный переход к следующей серии и автозамена при сбое источника</div>
-              </div>
-              <label class="storm-toggle-switch">
-                <input type="checkbox" id="profile-autonext-toggle" checked>
-                <span class="slider"></span>
-              </label>
-            </div>
-
-            <div class="profile-setting-row" style="border-bottom: none; padding-bottom: 0;">
-              <div>
-                <div class="profile-setting-title" data-i18n="profile_ambilight_title">Кинотеатральная подсветка Ambilight</div>
-                <div class="profile-setting-desc" data-i18n="profile_ambilight_desc">Динамическое фоновое свечение вокруг экрана плеера</div>
-              </div>
-              <label class="storm-toggle-switch">
-                <input type="checkbox" id="profile-ambilight-toggle" checked>
-                <span class="slider"></span>
-              </label>
-            </div>
-          </div>
-
-          <!-- Проверка обновлений STORM MULTIMEDIA -->
-          <div class="profile-settings-card" style="margin-top: 12px; flex-direction: row; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-            <div>
-              <div style="font-weight: 700; font-size: 13px;">Обновления и релизы</div>
-              <div style="font-size: 11px; color: var(--text-muted);" id="profile-app-version-label">STORM MULTIMEDIA 1.9.3 - Официальный релиз</div>
-              <div style="font-size: 10.5px; margin-top: 4px; display: flex; gap: 10px; align-items: center;">
-                <a href="https://stormgamesworld.ru/programs?repo=STORM_MULTIMEDIA" target="_blank" rel="noopener" style="color: var(--accent); text-decoration: none; font-weight: 600;">🌐 STORM GAMES WORLD GIT</a>
-                <span style="color: var(--text-muted); opacity: 0.5;">-</span>
-                <a href="https://github.com/ReiKatari/STORM_MULTIMEDIA/releases" target="_blank" rel="noopener" style="color: var(--text-secondary); text-decoration: none;">🐙 GitHub Releases</a>
-              </div>
-            </div>
-            <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="profile-check-update-btn" aria-label="profile check update btn">
-              <span>🔄</span> Проверить обновления
+              <span>Открыть настройки</span>
             </button>
           </div>
         </div>
@@ -1381,7 +1322,7 @@
 
             <!-- Случайная аватарка или своя ссылка -->
             <div style="display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap;">
-              <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="random-avatar-btn" aria-label="random avatar btn">🎲 Случайный аватар</button>
+              <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="random-avatar-btn" aria-label="Случайный аватар">🎲 Случайный аватар</button>
               <label class="storm-btn storm-btn-secondary storm-btn-sm" style="margin: 0; cursor: pointer;">
                 📁 Загрузить с устройства
                 <input type="file" id="avatar-file-input" accept="image/*" style="display: none;">
@@ -1408,7 +1349,7 @@
               <input type="text" class="storm-input" id="edit-profile-bio" maxlength="90" placeholder="Например: Люблю киберпанк, аниме и кино в 4K UHD">
             </div>
 
-            <button type="submit" class="storm-btn storm-btn-primary" style="width: 100%;" aria-label="Действие">💾 Сохранить изменения профиля</button>
+            <button type="submit" class="storm-btn storm-btn-primary" style="width: 100%;" aria-label="Сохранить изменения профиля">💾 Сохранить изменения профиля</button>
           </form>
         </div>
 
@@ -1527,14 +1468,14 @@
                 <label>Повторите новый пароль:</label>
                 <input type="password" class="storm-input" id="confirm-password" required autocomplete="new-password">
               </div>
-              <button type="submit" class="storm-btn storm-btn-primary" style="width: 100%;" aria-label="Действие">Обновить пароль</button>
+              <button type="submit" class="storm-btn storm-btn-primary" style="width: 100%;" aria-label="Обновить пароль">Обновить пароль</button>
             </form>
           </div>
         </div>
 
         <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-subtle); display: flex; gap: 10px; flex-wrap: wrap;">
           <button type="button" class="storm-btn storm-btn-secondary" style="flex: 1 1 220px;" id="profile-register-switch-btn" aria-label="profile register switch btn">✨ Новый аккаунт / Сменить профиль</button>
-          <button type="button" class="storm-btn storm-btn-danger" style="flex: 1 1 220px;" id="profile-logout-btn" data-i18n="auth_logout" aria-label="profile logout btn">Выйти из аккаунта</button>
+          <button type="button" class="storm-btn storm-btn-danger" style="flex: 1 1 220px;" id="profile-logout-btn" data-i18n="auth_logout" aria-label="Выйти из аккаунта">Выйти из аккаунта</button>
         </div>
       </div>
     </div>
@@ -1609,121 +1550,121 @@
         <div class="mobile-drawer-user-card mobile-drawer-user-compact" id="mobile-drawer-user-card">
           <img src="assets/avatar_default.svg" alt="Avatar" class="mobile-drawer-avatar" id="mobile-drawer-avatar" onerror="this.src='assets/avatar_default.svg'">
           <div class="mobile-drawer-user-info">
-            <div class="mobile-drawer-user-name" id="mobile-drawer-username">Гость</div>
-            <div class="mobile-drawer-user-status" id="mobile-drawer-user-status">Войдите для синхронизации</div>
+            <div class="mobile-drawer-user-name" id="mobile-drawer-username" data-i18n="drawer_guest">Гость</div>
+            <div class="mobile-drawer-user-status" id="mobile-drawer-user-status" data-i18n="drawer_guest_status">Войдите для синхронизации</div>
           </div>
-          <button type="button" class="storm-btn storm-btn-primary storm-btn-sm mobile-drawer-auth-btn" id="mobile-drawer-auth-btn" aria-label="mobile drawer auth btn">
-            <span id="mobile-drawer-auth-text">Войти</span>
+          <button type="button" class="storm-btn storm-btn-primary storm-btn-sm mobile-drawer-auth-btn" id="mobile-drawer-auth-btn" aria-label="Войти в аккаунт">
+            <span id="mobile-drawer-auth-text" data-i18n="drawer_login">Войти</span>
           </button>
         </div>
 
-        <div class="mobile-drawer-section-title">Каталог</div>
+        <div class="mobile-drawer-section-title" data-i18n="drawer_catalog">Каталог</div>
         <div class="mobile-drawer-cat-grid">
-          <button type="button" class="mobile-drawer-cat-btn is-active" data-drawer-tab="new" aria-label="Действие">
+          <button type="button" class="mobile-drawer-cat-btn is-active" data-drawer-tab="new" aria-label="Новинки">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-            <span>Новинки</span>
+            <span data-i18n="tab_new">Новинки</span>
           </button>
-          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="home" aria-label="Действие">
+          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="home" aria-label="Главная">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-            <span>Главная</span>
+            <span data-i18n="tab_home">Главная</span>
           </button>
-          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="movies" aria-label="Действие">
+          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="movies" aria-label="Фильмы">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-            <span>Фильмы</span>
+            <span data-i18n="tab_movies">Фильмы</span>
           </button>
-          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="series" aria-label="Действие">
+          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="series" aria-label="Сериалы">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="15" rx="2" ry="2"/><polyline points="17 2 12 7 7 2" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-            <span>Сериалы</span>
+            <span data-i18n="tab_series">Сериалы</span>
           </button>
-          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="cartoons" aria-label="Действие">
+          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="cartoons" aria-label="Мультфильмы">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-            <span>Мультфильмы</span>
+            <span data-i18n="tab_cartoons">Мультфильмы</span>
           </button>
-          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="cartoon-series" aria-label="Действие">
+          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="cartoon-series" aria-label="Мультсериалы">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="18" x2="12" y2="21" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-            <span>Мультсериалы</span>
+            <span data-i18n="tab_cartoon_series">Мультсериалы</span>
           </button>
-          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="anime-movies" aria-label="Действие">
+          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="anime-movies" aria-label="Аниме-фильмы">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8h6.1l-4.9 3.6 1.9 5.8-5-3.6-5 3.6 1.9-5.8-4.9-3.6h6.1z"/></svg>
-            <span>Аниме-фильмы</span>
+            <span data-i18n="tab_anime_movies">Аниме-фильмы</span>
           </button>
-          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="anime-series" aria-label="Действие">
+          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="anime-series" aria-label="Аниме-сериалы">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M6 10h12M9 10v10M15 10v10"/></svg>
-            <span>Аниме-сериалы</span>
+            <span data-i18n="tab_anime_series">Аниме-сериалы</span>
           </button>
         </div>
 
-        <div class="mobile-drawer-section-title">Моя медиатека</div>
+        <div class="mobile-drawer-section-title" data-i18n="drawer_library">Моя медиатека</div>
         <div class="mobile-drawer-cat-grid">
-          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="continue" aria-label="Действие">
+          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="continue" aria-label="Продолжить просмотр">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-            <span>Продолжить</span>
+            <span data-i18n="drawer_continue">Продолжить</span>
           </button>
-          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="bookmarks" aria-label="Действие">
+          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="bookmarks" aria-label="Закладки">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
-            <span>Закладки</span>
+            <span data-i18n="drawer_bookmarks">Закладки</span>
           </button>
-          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="history" aria-label="Действие">
+          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="history" aria-label="История просмотров">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-            <span>История</span>
+            <span data-i18n="drawer_history">История</span>
           </button>
-          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="offline" aria-label="Действие">
+          <button type="button" class="mobile-drawer-cat-btn" data-drawer-tab="offline" aria-label="Офлайн-просмотр">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10" stroke="var(--ico-cyan, #22d3ee)"/><line x1="12" y1="15" x2="12" y2="3" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-            <span>Офлайн</span>
+            <span data-i18n="drawer_offline">Офлайн</span>
           </button>
         </div>
 
-        <div class="mobile-drawer-section-title" id="mobile-drawer-services-section">Сервисы STORM</div>
+        <div class="mobile-drawer-section-title" id="mobile-drawer-services-section" data-i18n="drawer_services">Сервисы STORM</div>
         <div class="mobile-drawer-cat-grid">
-          <button type="button" class="mobile-drawer-cat-btn" id="drawer-open-rooms-btn" aria-label="drawer open rooms btn">
+          <button type="button" class="mobile-drawer-cat-btn" id="drawer-open-rooms-btn" aria-label="Кинозал">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4" stroke="var(--ico-cyan, #22d3ee)"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-            <span>Кинозал</span>
+            <span data-i18n="overflow_rooms">Кинозал</span>
           </button>
-          <button type="button" class="mobile-drawer-cat-btn" id="drawer-open-achievements-btn" aria-label="drawer open achievements btn">
+          <button type="button" class="mobile-drawer-cat-btn" id="drawer-open-achievements-btn" aria-label="Достижения">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-            <span>Достижения</span>
+            <span data-i18n="overflow_achievements">Достижения</span>
           </button>
-          <button type="button" class="mobile-drawer-cat-btn" id="drawer-open-family-btn" aria-label="drawer open family btn">
+          <button type="button" class="mobile-drawer-cat-btn" id="drawer-open-family-btn" aria-label="Семейный доступ">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-            <span>Семья</span>
+            <span data-i18n="overflow_family">Семейный доступ</span>
           </button>
-          <button type="button" class="mobile-drawer-cat-btn" id="drawer-open-recommender-btn" aria-label="drawer open recommender btn">
+          <button type="button" class="mobile-drawer-cat-btn" id="drawer-open-recommender-btn" aria-label="ИИ-советник">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-            <span>ИИ-советник</span>
+            <span data-i18n="overflow_recommender">ИИ-советник</span>
           </button>
-          <button type="button" class="mobile-drawer-cat-btn" id="drawer-open-calendar-btn" aria-label="drawer open calendar btn">
+          <button type="button" class="mobile-drawer-cat-btn" id="drawer-open-calendar-btn" aria-label="Календарь релизов">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-            <span>Календарь</span>
+            <span data-i18n="overflow_calendar">Календарь релизов</span>
           </button>
-          <button type="button" class="mobile-drawer-cat-btn" id="drawer-open-sync-btn" aria-label="drawer open sync btn">
+          <button type="button" class="mobile-drawer-cat-btn" id="drawer-open-sync-btn" aria-label="Синхронизация">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14" stroke="var(--ico-cyan, #22d3ee)"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-            <span>Синхрон.</span>
+            <span data-i18n="drawer_sync">Синхронизация</span>
           </button>
-          <button type="button" class="mobile-drawer-cat-btn" id="drawer-open-remote-btn" aria-label="drawer open remote btn">
+          <button type="button" class="mobile-drawer-cat-btn" id="drawer-open-remote-btn" aria-label="STORM REMOTE">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2" ry="2"/><line x1="12" y1="18" x2="12.01" y2="18" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-            <span>Пульт ТВ</span>
+            <span data-i18n="drawer_remote">STORM REMOTE</span>
           </button>
-          <button type="button" class="mobile-drawer-cat-btn" id="drawer-open-formfactor-btn" aria-label="drawer open formfactor btn">
+          <button type="button" class="mobile-drawer-cat-btn" id="drawer-open-formfactor-btn" aria-label="Режим экрана">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-            <span>Режим экрана</span>
+            <span data-i18n="drawer_form_factor">Режим экрана</span>
           </button>
         </div>
       </div>
 
       <div class="mobile-drawer-footer">
-        <button type="button" class="mobile-drawer-cat-btn mobile-drawer-footer-btn" id="drawer-open-filters-btn" aria-label="drawer open filters btn">
+        <button type="button" class="mobile-drawer-cat-btn mobile-drawer-footer-btn" id="drawer-open-filters-btn" aria-label="Фильтры">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
-          <span>Фильтры</span>
+          <span data-i18n="drawer_filters">Фильтры</span>
         </button>
-        <button type="button" class="mobile-drawer-cat-btn mobile-drawer-footer-btn mobile-drawer-settings-trigger" id="drawer-open-unified-settings-btn" aria-label="drawer open unified settings btn">
+        <button type="button" class="mobile-drawer-cat-btn mobile-drawer-footer-btn mobile-drawer-settings-trigger" id="drawer-open-unified-settings-btn" aria-label="Настройки">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" stroke="var(--ico-sky, #38bdf8)"/></svg>
-          <span>Настройки</span>
+          <span data-i18n="drawer_settings">Настройки</span>
         </button>
       </div>
     </aside>
   </div>
 
-  <!-- Единый компактный 5-вкладочный центр настроек STORM MULTIMEDIA 1.9.3 -->
+  <!-- Единый компактный 5-вкладочный центр настроек STORM MULTIMEDIA 1.9.4 -->
   <div class="storm-modal-backdrop" id="storm-unified-settings-modal">
     <div class="storm-modal storm-settings-center-dialog">
       <div class="storm-modal-header storm-settings-center-header">
@@ -1910,19 +1851,6 @@
               </div>
             </div>
 
-            <div class="storm-settings-group-label hv-field-label" data-i18n="uset_group_themes" style="margin-top:10px;">Темы оформления STORM (9 тем)</div>
-            <div class="drawer-theme-strip storm-uset-theme-grid hv-icon-grid" id="mobile-drawer-theme-strip" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px;">
-              <button type="button" class="drawer-theme-card hv-facet-field hv-icon-tile is-active" data-drawer-theme="midnight" data-theme-name="MIDNIGHT" aria-label="MIDNIGHT"><span class="drawer-theme-swatch" style="background:linear-gradient(135deg,#0d0b18,#8b5cf6);"></span><span class="hv-icon-label-slot"><span class="hv-icon-label">MIDNIGHT</span></span></button>
-              <button type="button" class="drawer-theme-card hv-facet-field hv-icon-tile" data-drawer-theme="night" data-theme-name="NIGHT" aria-label="NIGHT"><span class="drawer-theme-swatch" style="background:linear-gradient(135deg,#040508,#06b6d4);"></span><span class="hv-icon-label-slot"><span class="hv-icon-label">NIGHT</span></span></button>
-              <button type="button" class="drawer-theme-card hv-facet-field hv-icon-tile" data-drawer-theme="dark" data-theme-name="DARK" aria-label="DARK"><span class="drawer-theme-swatch" style="background:linear-gradient(135deg,#111318,#3b82f6);"></span><span class="hv-icon-label-slot"><span class="hv-icon-label">DARK</span></span></button>
-              <button type="button" class="drawer-theme-card hv-facet-field hv-icon-tile" data-drawer-theme="day" data-theme-name="DAY" aria-label="DAY"><span class="drawer-theme-swatch" style="background:linear-gradient(135deg,#f4f6fb,#2563eb);"></span><span class="hv-icon-label-slot"><span class="hv-icon-label">DAY</span></span></button>
-              <button type="button" class="drawer-theme-card hv-facet-field hv-icon-tile" data-drawer-theme="fantasy" data-theme-name="FANTASY" aria-label="FANTASY"><span class="drawer-theme-swatch" style="background:linear-gradient(135deg,#0e1324,#f59e0b);"></span><span class="hv-icon-label-slot"><span class="hv-icon-label">FANTASY</span></span></button>
-              <button type="button" class="drawer-theme-card hv-facet-field hv-icon-tile" data-drawer-theme="cyberpunk" data-theme-name="CYBERPUNK" aria-label="CYBERPUNK"><span class="drawer-theme-swatch" style="background:linear-gradient(135deg,#0b0a10,#ec4899);"></span><span class="hv-icon-label-slot"><span class="hv-icon-label">CYBERPUNK</span></span></button>
-              <button type="button" class="drawer-theme-card hv-facet-field hv-icon-tile" data-drawer-theme="warhammer" data-theme-name="WARHAMMER 40K" aria-label="WARHAMMER 40K"><span class="drawer-theme-swatch" style="background:linear-gradient(135deg,#0c0a08,#d97706);"></span><span class="hv-icon-label-slot"><span class="hv-icon-label">WARHAMMER 40K</span></span></button>
-              <button type="button" class="drawer-theme-card hv-facet-field hv-icon-tile" data-drawer-theme="elemental" data-theme-name="ELEMENTAL" aria-label="ELEMENTAL"><span class="drawer-theme-swatch" style="background:linear-gradient(135deg,#091318,#14b8a6);"></span><span class="hv-icon-label-slot"><span class="hv-icon-label">ELEMENTAL</span></span></button>
-              <button type="button" class="drawer-theme-card hv-facet-field hv-icon-tile" data-drawer-theme="storm" data-theme-name="STORM" aria-label="STORM"><span class="drawer-theme-swatch" style="background:linear-gradient(135deg,#070b1a,#06b6d4);"></span><span class="hv-icon-label-slot"><span class="hv-icon-label">STORM</span></span></button>
-            </div>
-
             <div class="storm-settings-group-label hv-field-label" data-i18n="uset_group_accents" style="margin-top:10px;">Цвет акцента подсветки (13 акцентов)</div>
             <div class="storm-settings-compact-group">
               <div class="storm-settings-card-row storm-settings-card-row-stack">
@@ -1955,7 +1883,7 @@
               </div>
               <div class="storm-settings-card-row storm-settings-card-row-stack">
                 <div class="storm-settings-row-info">
-                  <strong data-i18n="uset_hyp_views">4 вида макета</strong>
+                  <strong>Стиль карточек и плотность (HYPERION)</strong>
                 </div>
                 <div class="hyp-control-grid" id="hypViewGrid"></div>
               </div>
@@ -2011,7 +1939,75 @@
 
           <!-- ВКЛАДКА 3: ПЛЕЕР И СОН -->
           <div class="storm-settings-pane" data-uset-pane="player" data-uset-panel="player">
-            <div class="storm-settings-group-label hv-field-label" data-i18n="uset_group_sleep">Таймер сна и управление экраном</div>
+            <div class="storm-settings-group-label hv-field-label" data-i18n="profile_player_header">Плеер, качество 4K UHD и защита от рекламы</div>
+            <div class="storm-settings-compact-group">
+              <div class="storm-settings-card-row">
+                <div class="storm-settings-row-info">
+                  <strong data-i18n="profile_default_player_title">Плеер по умолчанию</strong>
+                  <small data-i18n="profile_default_player_desc">Чистый мультитрековый плеер 4K/FHD с автопропуском заставок</small>
+                </div>
+                <select class="storm-select hv-facet-field" id="profile-default-player-select" aria-label="Плеер по умолчанию" style="min-width:210px;height:32px;">
+                  <option value="lift_adfree" selected>Lift 4K и FHD (Без рекламы - Все озвучки)</option>
+                  <option value="fanfilm4k_uhd">4K Ultra HD плеер (FanFilm4K)</option>
+                  <option value="kinobox_universal">Kinobox мультиплеер (FHD)</option>
+                  <option value="kodik_direct">Kodik (Озвучки и субтитры)</option>
+                  <option value="vk_video_stream">VK Видео (Скоростной CDN)</option>
+                  <option value="rutube_direct_hls">RuTube (Прямой HLS поток)</option>
+                </select>
+              </div>
+              <div class="storm-settings-card-row">
+                <div class="storm-settings-row-info">
+                  <strong data-i18n="profile_adblock_title">Блокировка рекламы и VAST-вставок (AdShield)</strong>
+                  <small data-i18n="profile_adblock_desc">Вырезание рекламных роликов, баннеров и ускорение вставок в 16 раз</small>
+                </div>
+                <label class="storm-toggle-switch">
+                  <input type="checkbox" id="profile-adblock-toggle" checked>
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="storm-settings-card-row">
+                <div class="storm-settings-row-info">
+                  <strong data-i18n="profile_cleanview_title">Маскирование водяных знаков (CleanView)</strong>
+                  <small data-i18n="profile_cleanview_desc">Бесшовное оптическое скрытие вшитых логотипов букмекеров</small>
+                </div>
+                <label class="storm-toggle-switch">
+                  <input type="checkbox" id="profile-cleanview-toggle">
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="storm-settings-card-row">
+                <div class="storm-settings-row-info">
+                  <strong data-i18n="profile_autoskip_title">Автопропуск заставок и титров (Smart Skip)</strong>
+                  <small data-i18n="profile_autoskip_desc">Автоматический переход через опенинги и показ кнопки пропуска</small>
+                </div>
+                <label class="storm-toggle-switch">
+                  <input type="checkbox" id="profile-autoskip-toggle" checked>
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="storm-settings-card-row">
+                <div class="storm-settings-row-info">
+                  <strong data-i18n="profile_autonext_title">Автопереключение серий и резервный плеер</strong>
+                  <small data-i18n="profile_autonext_desc">Бесшовный переход к следующей серии и автозамена при сбое источника</small>
+                </div>
+                <label class="storm-toggle-switch">
+                  <input type="checkbox" id="profile-autonext-toggle" checked>
+                  <span class="slider"></span>
+                </label>
+              </div>
+              <div class="storm-settings-card-row">
+                <div class="storm-settings-row-info">
+                  <strong data-i18n="profile_ambilight_title">Кинотеатральная подсветка Ambilight</strong>
+                  <small data-i18n="profile_ambilight_desc">Динамическое фоновое свечение вокруг экрана плеера</small>
+                </div>
+                <label class="storm-toggle-switch">
+                  <input type="checkbox" id="profile-ambilight-toggle" checked>
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="storm-settings-group-label hv-field-label" data-i18n="uset_group_sleep" style="margin-top:10px;">Таймер сна и управление экраном</div>
             <div class="storm-settings-compact-group">
               <div class="storm-settings-card-row storm-settings-card-row-stack">
                 <div class="storm-settings-row-info">
@@ -2062,7 +2058,7 @@
             <div class="storm-settings-group-label hv-field-label" data-i18n="uset_group_social">Социальные сервисы и облако</div>
             <div class="storm-settings-compact-group">
               <div class="storm-settings-card-row">
-                <div class="storm-settings-row-info"><strong data-i18n="uset_cinema_hall">Кинозал (Совместный просмотр)</strong><small data-i18n="uset_cinema_hall_desc">Комнаты, чат и синхронизация</small></div>
+                <div class="storm-settings-row-info"><strong data-i18n="uset_cinema_hall">Кинозал</strong><small data-i18n="uset_cinema_hall_desc">Комнаты, чат и синхронизация</small></div>
                 <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="drawer-rooms-btn" data-i18n="uset_btn_open" aria-label="Открыть кинозал">Открыть</button>
               </div>
               <div class="storm-settings-card-row">
@@ -2104,7 +2100,7 @@
                 <div class="storm-settings-row-info"><strong data-i18n="uset_server">Сервер</strong><small id="uset-server-status-label">stormmultimedia.ru</small></div>
               </div>
               <div class="storm-settings-card-row">
-                <div class="storm-settings-row-info"><strong data-i18n="uset_version">Версия</strong><small id="uset-app-version-label">1.9.3</small></div>
+                <div class="storm-settings-row-info"><strong data-i18n="uset_version">Версия</strong><small id="uset-app-version-label">1.9.4</small></div>
                 <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="uset-check-updates-btn" data-i18n="uset_btn_updates" aria-label="Проверить обновления">Обновления</button>
               </div>
               <div class="storm-settings-card-row">
@@ -2128,59 +2124,59 @@
         </button>
       </div>
       <div class="storm-layout-picker-grid" id="storm-layout-picker-grid">
-        <button type="button" class="storm-uset-layout-card" data-layout="grid-3" aria-label="Действие">
+        <button type="button" class="storm-uset-layout-card" data-layout="grid-3" aria-label="Сетка: 3 колонки">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2"><rect x="2" y="4" width="5" height="16" rx="1"/><rect x="9.5" y="4" width="5" height="16" rx="1"/><rect x="17" y="4" width="5" height="16" rx="1" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-          <span>Сетка: 3 колонки</span>
+          <span data-i18n="uset_layout_grid3">Сетка: 3 колонки</span>
         </button>
-        <button type="button" class="storm-uset-layout-card" data-layout="grid-2" aria-label="Действие">
+        <button type="button" class="storm-uset-layout-card" data-layout="grid-2" aria-label="Сетка: 2 колонки">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2"><rect x="3" y="4" width="7.5" height="16" rx="1"/><rect x="13.5" y="4" width="7.5" height="16" rx="1" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-          <span>Сетка: 2 колонки</span>
+          <span data-i18n="uset_layout_grid2">Сетка: 2 колонки</span>
         </button>
-        <button type="button" class="storm-uset-layout-card" data-layout="grid-4" aria-label="Действие">
+        <button type="button" class="storm-uset-layout-card" data-layout="grid-4" aria-label="Сетка: 4 колонки">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2"><rect x="2" y="4" width="3.8" height="16" rx="1"/><rect x="7.4" y="4" width="3.8" height="16" rx="1"/><rect x="12.8" y="4" width="3.8" height="16" rx="1"/><rect x="18.2" y="4" width="3.8" height="16" rx="1" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-          <span>Сетка: 4 колонки</span>
+          <span data-i18n="uset_layout_grid4">Сетка: 4 колонки</span>
         </button>
-        <button type="button" class="storm-uset-layout-card" data-layout="grid-1" aria-label="Действие">
+        <button type="button" class="storm-uset-layout-card" data-layout="grid-1" aria-label="Крупные (1 колонка)">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
-          <span>Крупные (1 колонка)</span>
+          <span data-i18n="uset_layout_grid1">Крупные (1 колонка)</span>
         </button>
-        <button type="button" class="storm-uset-layout-card" data-layout="compact-list" aria-label="Действие">
+        <button type="button" class="storm-uset-layout-card" data-layout="compact-list" aria-label="Компактный список">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-          <span>Компактный список</span>
+          <span data-i18n="uset_layout_compact">Компактный список</span>
         </button>
-        <button type="button" class="storm-uset-layout-card" data-layout="detailed-list" aria-label="Действие">
+        <button type="button" class="storm-uset-layout-card" data-layout="detailed-list" aria-label="Подробный список">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2"><rect x="3" y="4" width="6" height="7" rx="1"/><line x1="12" y1="5" x2="21" y2="5"/><line x1="12" y1="9" x2="18" y2="9"/><rect x="3" y="13" width="6" height="7" rx="1"/><line x1="12" y1="14" x2="21" y2="14"/><line x1="12" y1="18" x2="18" y2="18" stroke="var(--ico-cyan, #22d3ee)"/></svg>
-          <span>Подробный список</span>
+          <span data-i18n="uset_layout_detailed">Подробный список</span>
         </button>
       </div>
     </div>
   </div>
   <nav class="storm-bottom-nav" id="storm-bottom-nav">
-    <button type="button" class="storm-bottom-nav-item active" data-bottom-tab="home" id="bnav-home" aria-label="bnav home">
+    <button type="button" class="storm-bottom-nav-item active" data-bottom-tab="home" id="bnav-home" aria-label="Главная">
       <span class="storm-bottom-nav-icon">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22" stroke="var(--ico-cyan, #22d3ee)"/></svg>
       </span>
       <span class="storm-bottom-nav-label" data-i18n="bottom_nav_home">Главная</span>
     </button>
-    <button type="button" class="storm-bottom-nav-item" data-bottom-tab="catalog" id="bnav-catalog" aria-label="bnav catalog">
+    <button type="button" class="storm-bottom-nav-item" data-bottom-tab="catalog" id="bnav-catalog" aria-label="Каталог">
       <span class="storm-bottom-nav-icon">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="15" x="2" y="7" rx="2" ry="2"/><polyline points="17 2 12 7 7 2" stroke="var(--ico-cyan, #22d3ee)"/></svg>
       </span>
       <span class="storm-bottom-nav-label" data-i18n="bottom_nav_catalog">Каталог</span>
     </button>
-    <button type="button" class="storm-bottom-nav-item" data-bottom-tab="search" id="bnav-search" aria-label="bnav search">
+    <button type="button" class="storm-bottom-nav-item" data-bottom-tab="search" id="bnav-search" aria-label="Поиск">
       <span class="storm-bottom-nav-icon">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ico-cyan, #22d3ee)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65" stroke="var(--ico-sky, #38bdf8)"/></svg>
       </span>
       <span class="storm-bottom-nav-label" data-i18n="bottom_nav_search">Поиск</span>
     </button>
-    <button type="button" class="storm-bottom-nav-item" data-bottom-tab="bookmarks" id="bnav-bookmarks" aria-label="bnav bookmarks">
+    <button type="button" class="storm-bottom-nav-item" data-bottom-tab="bookmarks" id="bnav-bookmarks" aria-label="Закладки">
       <span class="storm-bottom-nav-icon">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ico-cyan, #22d3ee)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg>
       </span>
       <span class="storm-bottom-nav-label" data-i18n="bottom_nav_bookmarks">Закладки</span>
     </button>
-    <button type="button" class="storm-bottom-nav-item" data-bottom-tab="more" id="bnav-more" aria-label="bnav more">
+    <button type="button" class="storm-bottom-nav-item" data-bottom-tab="more" id="bnav-more" aria-label="Ещё">
       <span class="storm-bottom-nav-icon">
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" stroke="var(--ico-cyan, #22d3ee)"/></svg>
       </span>
@@ -2209,10 +2205,10 @@
         <div class="filter-sheet-section">
           <div class="filter-sheet-section-title">📅 Сортировка</div>
           <div class="filter-chips-grid" id="filter-sheet-sorts">
-            <button type="button" class="filter-chip is-active" data-sort="newest" aria-label="Действие">По дате</button>
-            <button type="button" class="filter-chip" data-sort="popular" aria-label="Действие">По популярности</button>
-            <button type="button" class="filter-chip" data-sort="rating" aria-label="Действие">По рейтингу</button>
-            <button type="button" class="filter-chip" data-sort="title" aria-label="Действие">По названию</button>
+            <button type="button" class="filter-chip is-active" data-sort="newest" aria-label="Сортировка по дате">По дате</button>
+            <button type="button" class="filter-chip" data-sort="popular" aria-label="Сортировка по популярности">По популярности</button>
+            <button type="button" class="filter-chip" data-sort="rating" aria-label="Сортировка по рейтингу">По рейтингу</button>
+            <button type="button" class="filter-chip" data-sort="title" aria-label="Сортировка по названию">По названию</button>
           </div>
         </div>
 
@@ -2220,16 +2216,16 @@
         <div class="filter-sheet-section">
           <div class="filter-sheet-section-title">★ Минимальный рейтинг</div>
           <div class="filter-chips-grid" id="filter-sheet-ratings">
-            <button type="button" class="filter-chip is-active" data-rating="0" aria-label="Действие">Любой</button>
-            <button type="button" class="filter-chip" data-rating="5.0" aria-label="Действие">5.0+</button>
-            <button type="button" class="filter-chip" data-rating="5.5" aria-label="Действие">5.5+</button>
-            <button type="button" class="filter-chip" data-rating="6.0" aria-label="Действие">6.0+</button>
-            <button type="button" class="filter-chip" data-rating="6.5" aria-label="Действие">6.5+</button>
-            <button type="button" class="filter-chip" data-rating="7.0" aria-label="Действие">7.0+</button>
-            <button type="button" class="filter-chip" data-rating="7.5" aria-label="Действие">7.5+</button>
-            <button type="button" class="filter-chip" data-rating="8.0" aria-label="Действие">8.0+</button>
-            <button type="button" class="filter-chip" data-rating="8.5" aria-label="Действие">8.5+</button>
-            <button type="button" class="filter-chip" data-rating="9.0" aria-label="Действие">9.0+</button>
+            <button type="button" class="filter-chip is-active" data-rating="0" aria-label="Любой рейтинг">Любой</button>
+            <button type="button" class="filter-chip" data-rating="5.0" aria-label="Рейтинг 5.0+">5.0+</button>
+            <button type="button" class="filter-chip" data-rating="5.5" aria-label="Рейтинг 5.5+">5.5+</button>
+            <button type="button" class="filter-chip" data-rating="6.0" aria-label="Рейтинг 6.0+">6.0+</button>
+            <button type="button" class="filter-chip" data-rating="6.5" aria-label="Рейтинг 6.5+">6.5+</button>
+            <button type="button" class="filter-chip" data-rating="7.0" aria-label="Рейтинг 7.0+">7.0+</button>
+            <button type="button" class="filter-chip" data-rating="7.5" aria-label="Рейтинг 7.5+">7.5+</button>
+            <button type="button" class="filter-chip" data-rating="8.0" aria-label="Рейтинг 8.0+">8.0+</button>
+            <button type="button" class="filter-chip" data-rating="8.5" aria-label="Рейтинг 8.5+">8.5+</button>
+            <button type="button" class="filter-chip" data-rating="9.0" aria-label="Рейтинг 9.0+">9.0+</button>
           </div>
         </div>
 
@@ -2237,14 +2233,14 @@
         <div class="filter-sheet-section">
           <div class="filter-sheet-section-title">🌍 Страна производства</div>
           <div class="filter-chips-grid" id="filter-sheet-countries">
-            <button type="button" class="filter-chip is-active" data-country="all" aria-label="Действие">Все страны</button>
-            <button type="button" class="filter-chip" data-country="foreign" aria-label="Действие">🌍 Зарубежные (кроме РФ)</button>
-            <button type="button" class="filter-chip" data-country="Россия" aria-label="Действие">🇷🇺 Только Россия</button>
-            <button type="button" class="filter-chip" data-country="США" aria-label="Действие">🇺🇸 США</button>
-            <button type="button" class="filter-chip" data-country="Великобритания" aria-label="Действие">🇬🇧 Великобритания</button>
-            <button type="button" class="filter-chip" data-country="Корея Южная" aria-label="Действие">🇰🇷 Южная Корея</button>
-            <button type="button" class="filter-chip" data-country="Япония" aria-label="Действие">🇯🇵 Япония</button>
-            <button type="button" class="filter-chip" data-country="Франция" aria-label="Действие">🇫🇷 Франция</button>
+            <button type="button" class="filter-chip is-active" data-country="all" aria-label="Все страны">Все страны</button>
+            <button type="button" class="filter-chip" data-country="foreign" aria-label="Зарубежные (кроме РФ)">🌍 Зарубежные (кроме РФ)</button>
+            <button type="button" class="filter-chip" data-country="Россия" aria-label="Только Россия">🇷🇺 Только Россия</button>
+            <button type="button" class="filter-chip" data-country="США" aria-label="США">🇺🇸 США</button>
+            <button type="button" class="filter-chip" data-country="Великобритания" aria-label="Великобритания">🇬🇧 Великобритания</button>
+            <button type="button" class="filter-chip" data-country="Корея Южная" aria-label="Южная Корея">🇰🇷 Южная Корея</button>
+            <button type="button" class="filter-chip" data-country="Япония" aria-label="Япония">🇯🇵 Япония</button>
+            <button type="button" class="filter-chip" data-country="Франция" aria-label="Франция">🇫🇷 Франция</button>
           </div>
         </div>
 
@@ -2252,20 +2248,20 @@
         <div class="filter-sheet-section">
           <div class="filter-sheet-section-title">📅 Год выпуска</div>
           <div class="filter-chips-grid" id="filter-sheet-years">
-            <button type="button" class="filter-chip is-active" data-year="all" aria-label="Действие">Все года</button>
-            <button type="button" class="filter-chip" data-year="2026" aria-label="Действие">2026</button>
-            <button type="button" class="filter-chip" data-year="2025" aria-label="Действие">2025</button>
-            <button type="button" class="filter-chip" data-year="2024" aria-label="Действие">2024</button>
-            <button type="button" class="filter-chip" data-year="2023" aria-label="Действие">2023</button>
-            <button type="button" class="filter-chip" data-year="2022" aria-label="Действие">2022</button>
-            <button type="button" class="filter-chip" data-year="2021" aria-label="Действие">2021</button>
-            <button type="button" class="filter-chip" data-year="2020" aria-label="Действие">2020</button>
-            <button type="button" class="filter-chip" data-year="2015-2019" aria-label="Действие">2015-2019</button>
-            <button type="button" class="filter-chip" data-year="2010-2014" aria-label="Действие">2010-2014</button>
-            <button type="button" class="filter-chip" data-year="2000-2009" aria-label="Действие">2000-2009</button>
-            <button type="button" class="filter-chip" data-year="1990-1999" aria-label="Действие">1990-1999</button>
-            <button type="button" class="filter-chip" data-year="1980-1989" aria-label="Действие">1980-1989</button>
-            <button type="button" class="filter-chip" data-year="1980_down" aria-label="Действие">До 1980</button>
+            <button type="button" class="filter-chip is-active" data-year="all" aria-label="Все года">Все года</button>
+            <button type="button" class="filter-chip" data-year="2026" aria-label="2026 год">2026</button>
+            <button type="button" class="filter-chip" data-year="2025" aria-label="2025 год">2025</button>
+            <button type="button" class="filter-chip" data-year="2024" aria-label="2024 год">2024</button>
+            <button type="button" class="filter-chip" data-year="2023" aria-label="2023 год">2023</button>
+            <button type="button" class="filter-chip" data-year="2022" aria-label="2022 год">2022</button>
+            <button type="button" class="filter-chip" data-year="2021" aria-label="2021 год">2021</button>
+            <button type="button" class="filter-chip" data-year="2020" aria-label="2020 год">2020</button>
+            <button type="button" class="filter-chip" data-year="2015-2019" aria-label="2015-2019 годы">2015-2019</button>
+            <button type="button" class="filter-chip" data-year="2010-2014" aria-label="2010-2014 годы">2010-2014</button>
+            <button type="button" class="filter-chip" data-year="2000-2009" aria-label="2000-2009 годы">2000-2009</button>
+            <button type="button" class="filter-chip" data-year="1990-1999" aria-label="1990-1999 годы">1990-1999</button>
+            <button type="button" class="filter-chip" data-year="1980-1989" aria-label="1980-1989 годы">1980-1989</button>
+            <button type="button" class="filter-chip" data-year="1980_down" aria-label="До 1980 года">До 1980</button>
           </div>
         </div>
 
@@ -2421,7 +2417,7 @@
   </div>
 
   <!-- Модуль приложения -->
-  <script type="module" src="/js/app.js?v=1.9.3"></script>
+  <script type="module" src="/js/app.js?v=1.9.4"></script>
 
   <!-- Интеллектуальный сторожевой таймер (Watchdog): резервное восстановление при обрыве мобильной сети -->
   <script>
@@ -2454,7 +2450,7 @@
           } else {
             var s = document.createElement('script');
             s.type = 'module';
-            s.src = '/js/app.js?v=1.9.3&retry=' + Date.now();
+            s.src = '/js/app.js?v=1.9.4&retry=' + Date.now();
             document.body.appendChild(s);
           }
         }
@@ -2477,8 +2473,6 @@
     </div>
   </div>
 
-  <div class="hyp-overlay" id="hypBPOverlay" hidden style="display:none !important;" aria-hidden="true"></div>
-
   <!-- STORM HYPERION 2026: Справка горячих клавиш (?) -->
   <div class="hyp-overlay" id="hypHotkeysOverlay" role="dialog" aria-modal="true" aria-label="Горячие клавиши STORM HYPERION 2026">
     <div class="hyp-cmd-dialog hyp-glass hv-panel">
@@ -2488,6 +2482,8 @@
       </div>
       <div class="hyp-hotkeys-grid">
         <div class="hyp-hotkey-row hv-facet-field" style="margin-bottom:8px;"><span>Палитра команд</span><span class="hyp-kbd">Ctrl+K</span></div>
+        <div class="hyp-hotkey-row hv-facet-field" style="margin-bottom:8px;"><span>Полный экран / возврат</span><span class="hyp-kbd">F11</span></div>
+        <div class="hyp-hotkey-row hv-facet-field" style="margin-bottom:8px;"><span>Свернуть / развернуть сайдбар</span><span class="hyp-kbd">Ctrl+B</span></div>
         <div class="hyp-hotkey-row hv-facet-field" style="margin-bottom:8px;"><span>5 структур навигации</span><span class="hyp-kbd">Alt+1..5</span></div>
         <div class="hyp-hotkey-row hv-facet-field" style="margin-bottom:8px;"><span>Справка клавиш</span><span class="hyp-kbd">?</span></div>
         <div class="hyp-hotkey-row hv-facet-field" style="margin-bottom:8px;"><span>Сброс ширины сайдбара</span><span class="hyp-kbd">2x клик</span></div>
@@ -2496,7 +2492,7 @@
     </div>
   </div>
 
-  <script defer src="/js/storm-uniform-icon-grid.js?v=1.9.3"></script>
-  <script defer src="/js/storm-hyperion-2026.js?v=1.9.3"></script>
+  <script defer src="/js/storm-uniform-icon-grid.js?v=1.9.4"></script>
+  <script defer src="/js/storm-hyperion-2026.js?v=1.9.4"></script>
 </body>
 </html>

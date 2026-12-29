@@ -4,10 +4,10 @@
    настроения, компании и семантического запроса зрителя
    ========================================================================== */
 
-import { fetchUserBookmarks, fetchContinueWatching, saveBookmarkStatus } from './bookmarks.js?v=1.9.3';
+import { fetchUserBookmarks, fetchContinueWatching, saveBookmarkStatus } from './bookmarks.js?v=1.9.4';
 const openPlayerModal = (...args) => (typeof window !== 'undefined' && window.openPlayerModal ? window.openPlayerModal(...args) : console.warn('Player modal not ready'));
-import { showToast } from './auth.js?v=1.9.3';
-import { getBaselineCatalog } from './catalog-baseline.js?v=1.9.3';
+import { showToast } from './auth.js?v=1.9.4';
+import { getBaselineCatalog } from './catalog-baseline.js?v=1.9.4';
 
 let advisorState = {
   mood: 'personal',

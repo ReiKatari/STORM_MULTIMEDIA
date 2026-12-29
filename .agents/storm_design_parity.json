@@ -4,7 +4,7 @@
   "design_system": "STORM HYPERION 2026",
   "design_system_version": "3.0.0",
   "hyperion_edition": "2026",
-  "manifest_sha256": "f266f989b61456684166f519faa0bf438ec994d4622d1b45e9a894e35407f425",
+  "manifest_sha256": "0857811274f100758a014109fbfa58c4eaff5999341727cdd33b3082f8857025",
   "rust_migration_status": "CURRENT_STACK_KEEP_UNTIL_CONFIRMED",
   "council_plugin": ".agents/plugins/storm-team-multimedia",
   "council_version": "7.0.0",

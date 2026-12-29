@@ -3,7 +3,7 @@
    Поддержка протоколов WLED, Philips Hue, Yeelight и Webhook
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.3';
+import { showToast } from './auth.js?v=1.9.4';
 
 let lightsConfig = {
   enabled: false,

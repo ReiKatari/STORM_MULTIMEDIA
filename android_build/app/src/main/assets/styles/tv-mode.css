@@ -227,22 +227,9 @@ body.tv-mode .mobile-filter-sheet-trigger {
   display: none;
 }
 
-body.tv-mode .storm-filters-toggle-btn {
-  display: inline-flex !important;
-  align-items: center;
-  gap: 8px;
-  font-weight: 700;
-  font-size: 13px;
-  height: 32px;
-  padding: 0 14px;
-  border-radius: 6px !important;
-  background: color-mix(in srgb, var(--hyp-surf-2, var(--surface-2)) 90%, transparent);
-  border: 1px solid var(--hyp-border-hi);
-  color: var(--hyp-fg, var(--text));
-  margin-right: 8px;
-  box-shadow: none;
-  cursor: pointer;
-  transition: border-color 0.18s ease, background 0.18s ease, transform 0.15s ease;
+body.tv-mode .storm-filters-toggle-btn,
+body.tv-mode #storm-filters-toggle-btn {
+  display: none !important;
 }
 
 body.tv-mode .storm-filters-toggle-btn .storm-toggle-icon {
@@ -383,29 +370,151 @@ body.tv-mode #cinema-modal.storm-modal-backdrop.is-open {
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  padding: 16px !important;
+  padding: 12px !important;
 }
 
 body.tv-mode .storm-modal,
 body.tv-mode .storm-modal-dialog {
   max-width: 94vw !important;
-  max-height: 90vh !important;
+  max-height: 92vh !important;
   border-radius: 8px !important;
 }
 
-body.tv-mode .cinema-modal-dialog {
-  --cinema-player-max-w: min(92vw, 1680px);
+body.tv-mode #cinema-modal .cinema-modal-dialog {
+  --cinema-player-max-w: min(96vw, 1680px);
   max-width: var(--cinema-player-max-w) !important;
   width: var(--cinema-player-max-w) !important;
-  height: 90vh !important;
-  max-height: 90vh !important;
+  height: 94vh !important;
+  max-height: 94vh !important;
   margin: auto !important;
   border-radius: 8px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
 }
 
-body.tv-mode .cinema-player-wrapper {
-  height: 68vh !important;
+body.tv-mode #cinema-modal .storm-modal-header {
+  position: relative !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  padding: 8px 16px !important;
+  flex-shrink: 0 !important;
+}
+
+body.tv-mode #cinema-modal .storm-modal-header .cinema-header-title-group {
+  display: flex !important;
+  min-width: 0 !important;
+  flex: 1 1 auto !important;
+}
+
+body.tv-mode #cinema-modal .cinema-header-actions {
+  position: static !important;
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  pointer-events: auto !important;
+}
+
+body.tv-mode #cinema-modal .storm-modal-body {
+  padding: 10px 16px 28px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  flex: 1 1 auto !important;
+  height: auto !important;
+  max-height: none !important;
+}
+
+body.tv-mode #cinema-modal .cinema-main-column {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 8px !important;
+  height: auto !important;
+  max-height: none !important;
+}
+
+body.tv-mode #cinema-modal .cinema-player-container,
+body.tv-mode #cinema-modal .cinema-player-wrapper {
+  height: clamp(280px, calc(100dvh - 160px), 74vh) !important;
+  max-height: calc(100dvh - 160px) !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+  flex-shrink: 0 !important;
+  position: relative !important;
+  z-index: 2 !important;
   border-radius: 8px !important;
+  background: #000000 !important;
+  order: 1 !important;
+}
+
+body.tv-mode #cinema-modal .cinema-player-wrapper {
+  height: 100% !important;
+  max-height: 100% !important;
+}
+
+body.tv-mode #cinema-modal .player-video-box,
+body.tv-mode #cinema-modal .cinema-player-iframe,
+body.tv-mode #cinema-modal #storm-video-player {
+  width: 100% !important;
+  height: 100% !important;
+  max-height: 100% !important;
+}
+
+body.tv-mode #cinema-modal #player-series-quick-bar:not([style*="display: none"]):not([style*="display:none"]) {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-shrink: 0 !important;
+  position: relative !important;
+  z-index: 4 !important;
+  order: 2 !important;
+}
+
+body.tv-mode #cinema-modal #player-selector-dropdown-wrap {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 8px !important;
+  flex-shrink: 0 !important;
+  margin: 4px 0 0 !important;
+  position: relative !important;
+  z-index: 4 !important;
+  order: 3 !important;
+}
+
+body.tv-mode #cinema-modal #player-fallback-bar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  flex-shrink: 0 !important;
+  margin: 0 !important;
+  position: relative !important;
+  z-index: 3 !important;
+  order: 4 !important;
+}
+
+body.tv-mode #cinema-modal #player-resume-prompt-banner:not([style*="display: none"]):not([style*="display:none"]) {
+  position: relative !important;
+  z-index: 3 !important;
+  flex-shrink: 0 !important;
+  order: 5 !important;
+}
+
+body.tv-mode #cinema-modal .franchise-order-section,
+body.tv-mode #cinema-modal #cinema-modal-desc-wrap,
+body.tv-mode #cinema-modal .series-seasons-container,
+body.tv-mode #cinema-modal #anixart-controls-container,
+body.tv-mode #cinema-modal #player-utility-actions,
+body.tv-mode #cinema-modal .player-actions-footer,
+body.tv-mode #cinema-modal .cinema-side-column,
+body.tv-mode #cinema-modal #cinema-reviews-container {
+  position: relative !important;
+  z-index: 1 !important;
+  margin-top: 14px !important;
+  order: 10 !important;
 }
 
 /* ==========================================================================
@@ -1226,4 +1335,287 @@ body.tv-mode .search-shortcut-hint,
 body.tv-mode .hyp-tb-btn .hyp-kbd,
 body.tv-mode .hyp-sidebar-cmd-btn .hyp-kbd {
   display: none !important;
+}
+
+/* ==========================================================================
+   P0-301 / P1-301 / P1-302: ANDROID TV / KICKPI KP1 960x540 CSS PX LAYOUT
+   - Total header <= 100px (< 19% of 540px), unpinned on scroll, zero right clip
+   - Single-row horizontal tabs (<= 34px) + 5-column crisp card grid above slim HUD
+   - Full-stage 16:9 TV player with compact 1-row control bar & zero franchise overlap
+   ========================================================================== */
+@media (max-width: 1100px), (max-height: 640px) {
+  body.tv-mode {
+    padding: 6px 14px !important;
+    font-size: 14px !important;
+  }
+
+  body.tv-mode .storm-sticky-header-container {
+    position: relative !important;
+    top: auto !important;
+    box-shadow: none !important;
+    margin-bottom: 6px !important;
+    border-radius: 6px !important;
+  }
+
+  body.tv-mode .storm-navbar {
+    padding: 5px 12px !important;
+    min-height: 40px !important;
+  }
+
+  body.tv-mode .storm-navbar-inner {
+    gap: 8px !important;
+    min-height: 34px !important;
+  }
+
+  body.tv-mode .storm-brand {
+    gap: 7px !important;
+  }
+
+  body.tv-mode .storm-brand-logo {
+    width: 28px !important;
+    height: 28px !important;
+  }
+
+  body.tv-mode .storm-brand-title {
+    font-size: 15px !important;
+    letter-spacing: 0.3px !important;
+  }
+
+  body.tv-mode .storm-brand-sub {
+    display: none !important;
+  }
+
+  body.tv-mode #storm-search-box,
+  body.tv-mode .storm-search-box {
+    flex: 1 1 130px !important;
+    min-width: 110px !important;
+    max-width: 240px !important;
+    margin: 0 4px !important;
+  }
+
+  body.tv-mode .storm-search-input {
+    height: 32px !important;
+    min-height: 32px !important;
+    font-size: 13px !important;
+    padding: 0 56px 0 30px !important;
+  }
+
+  body.tv-mode .storm-search-icon {
+    font-size: 13px !important;
+    left: 10px !important;
+  }
+
+  body.tv-mode .storm-nav-actions {
+    gap: 5px !important;
+    flex-wrap: nowrap !important;
+  }
+
+  body.tv-mode .storm-nav-actions .storm-btn-sm {
+    height: 30px !important;
+    padding: 0 8px !important;
+    font-size: 12px !important;
+  }
+
+  body.tv-mode #header-remote-btn,
+  body.tv-mode #header-family-btn,
+  body.tv-mode #header-rooms-btn,
+  body.tv-mode #header-profile-btn,
+  body.tv-mode #header-recommender-btn .btn-text,
+  body.tv-mode #header-calendar-btn .btn-text,
+  body.tv-mode #desktop-unified-settings-btn .btn-text,
+  body.tv-mode #form-factor-label,
+  body.tv-mode .hyp-nav-sep {
+    display: none !important;
+  }
+
+  body.tv-mode .storm-tabs-bar {
+    padding: 2px 10px 4px !important;
+    overflow: visible !important;
+  }
+
+  body.tv-mode .storm-tabs-inner {
+    flex-wrap: wrap !important;
+    overflow: visible !important;
+    padding: 3px 4px !important;
+    gap: 5px !important;
+  }
+
+  body.tv-mode .storm-tab-btn[data-tab="cartoon-series"],
+  body.tv-mode .storm-tab-btn[data-tab="anime-movies"],
+  body.tv-mode .storm-tab-btn[data-tab="history"],
+  body.tv-mode .storm-tab-btn[data-tab="offline"] {
+    display: none !important;
+  }
+
+  body.tv-mode .storm-tab-btn {
+    padding: 4px 8px !important;
+    height: 26px !important;
+    font-size: 11.5px !important;
+    line-height: 1.1 !important;
+  }
+
+  body.tv-mode .storm-toolbar,
+  body.tv-mode #storm-filters-toggle-btn {
+    display: none !important;
+  }
+
+  body.tv-mode .storm-main-container {
+    padding: 4px 4px 44px !important;
+  }
+
+  body.tv-mode .media-container.view-grid,
+  body.tv-mode .rail-carousel,
+  body.tv-mode .rail-carousel[style*="--rail-cols"] {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+    padding-bottom: 42px !important;
+  }
+
+  body.tv-mode .storm-media-rail[data-rail="continue"] .rail-carousel,
+  body.tv-mode .rail-carousel:has(.rail-item-wide) {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 12px !important;
+  }
+
+  body.tv-mode .media-card-poster {
+    aspect-ratio: 2 / 2.75 !important;
+  }
+
+  body.tv-mode .media-card-content {
+    padding: 6px 8px !important;
+  }
+
+  body.tv-mode .media-card-title {
+    font-size: 13px !important;
+    line-height: 1.22 !important;
+  }
+
+  body.tv-mode .media-card-meta {
+    font-size: 11px !important;
+  }
+
+  body.tv-mode .storm-pagination-host {
+    margin-bottom: 44px !important;
+  }
+
+  body.tv-mode .storm-tv-hud-bar {
+    bottom: 6px !important;
+    padding: 4px 12px !important;
+    border-radius: 6px !important;
+  }
+
+  body.tv-mode .tv-hud-inner {
+    gap: 12px !important;
+  }
+
+  body.tv-mode .tv-hud-item {
+    font-size: 11.5px !important;
+    gap: 5px !important;
+  }
+
+  body.tv-mode .tv-hud-label {
+    font-size: 11px !important;
+  }
+
+  body.tv-mode .tv-key-badge {
+    min-width: 19px !important;
+    height: 19px !important;
+    font-size: 10px !important;
+  }
+
+  /* 960x540 Kickpi KP1 Cinema Modal: 1-column stack, crisp 16:9 stage + 1-row controls below */
+  body.tv-mode #cinema-modal.storm-modal-backdrop.is-open {
+    padding: 6px !important;
+  }
+
+  body.tv-mode #cinema-modal .cinema-modal-dialog {
+    width: 98vw !important;
+    max-width: 98vw !important;
+    height: 96vh !important;
+    max-height: 96vh !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+  }
+
+  body.tv-mode #cinema-modal .storm-modal-header {
+    padding: 5px 10px !important;
+    min-height: 36px !important;
+  }
+
+  body.tv-mode #cinema-modal .storm-modal-title {
+    font-size: 15px !important;
+  }
+
+  body.tv-mode #cinema-modal .storm-modal-body {
+    padding: 6px 10px 24px !important;
+  }
+
+  body.tv-mode #cinema-modal .cinema-layout-grid {
+    display: grid !important;
+    grid-template-columns: 1fr !important;
+    gap: 12px !important;
+  }
+
+  body.tv-mode #cinema-modal .cinema-player-container {
+    height: clamp(260px, calc(100dvh - 148px), 74vh) !important;
+    max-height: calc(100dvh - 148px) !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+    flex-shrink: 0 !important;
+  }
+
+  body.tv-mode #cinema-modal .cinema-player-wrapper {
+    height: 100% !important;
+    max-height: 100% !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+    flex-shrink: 0 !important;
+  }
+
+  body.tv-mode #cinema-modal #player-series-quick-bar:not([style*="display: none"]):not([style*="display:none"]) {
+    padding: 2px 0 !important;
+    gap: 6px !important;
+  }
+
+  body.tv-mode #cinema-modal #player-series-quick-bar .quick-dropdown-trigger {
+    height: 32px !important;
+    padding: 4px 10px !important;
+    font-size: 12.5px !important;
+  }
+
+  body.tv-mode #cinema-modal #player-selector-dropdown-wrap {
+    margin: 2px 0 0 !important;
+    gap: 6px !important;
+  }
+
+  body.tv-mode #cinema-modal #player-selector-dropdown-wrap .player-dropdown-trigger {
+    height: 34px !important;
+    padding: 4px 12px !important;
+    font-size: 12.5px !important;
+  }
+
+  body.tv-mode #cinema-modal #under-player-lift-download-btn {
+    height: 34px !important;
+    padding: 4px 12px !important;
+    font-size: 12px !important;
+  }
+
+  body.tv-mode #cinema-modal #player-fallback-bar {
+    padding: 5px 10px !important;
+    font-size: 12px !important;
+  }
+
+  body.tv-mode #cinema-modal #player-fallback-bar .player-fallback-btn {
+    padding: 5px 12px !important;
+    font-size: 12px !important;
+  }
+
+  body.tv-mode .storm-toast-container,
+  body.tv-mode #toast-container,
+  body.tv-mode #storm-achievement-toast-container {
+    bottom: 44px !important;
+    right: 16px !important;
+  }
 }

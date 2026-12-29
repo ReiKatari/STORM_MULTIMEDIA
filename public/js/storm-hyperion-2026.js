@@ -5,8 +5,7 @@
    - 5 Navigation Structures (s1..s5, Alt+1..5) + Law 75 Bounded Resizable Sidebar
    - 5 Law-61 Multi-Color Icon Packs (zero inline SVG gradient ID collisions)
    - Static Theme Surfaces (zero background canvas shader overhead)
-   - Command Palette (Ctrl+K) + Big Picture 10-Foot (Alt+B) + Hotkeys (?)
-   - Opt-In Web Audio Tactile UI Sound Synthesizer (StormUiAudio)
+   - Command Palette (Ctrl+K) + Law 77 Fullscreen (F11) + Hotkeys (?)
    ============================================================================ */
 
 (function (global) {
@@ -100,13 +99,28 @@
     return byLegacy ? byLegacy.id : 't03';
   }
 
-  const NAV_ITEMS = [
+  const DOCK_NAV_ITEMS = [
     { tab: 'home',         label: 'Главная',    ico: 'home' },
     { tab: 'movies',       label: 'Фильмы',     ico: 'play' },
     { tab: 'series',       label: 'Сериалы',    ico: 'layers' },
     { tab: 'anime-series', label: 'Аниме',      ico: 'palette' },
     { tab: 'continue',     label: 'Продолжить', ico: 'cloud' },
     { tab: 'bookmarks',    label: 'Закладки',   ico: 'shield' }
+  ];
+
+  const NAV_ITEMS = [
+    { tab: 'home',           label: 'Главная',       ico: 'home',     group: 'catalog' },
+    { tab: 'new',            label: 'Новинки',       ico: 'spark',    group: 'catalog' },
+    { tab: 'movies',         label: 'Фильмы',        ico: 'play',     group: 'catalog' },
+    { tab: 'series',         label: 'Сериалы',       ico: 'layers',   group: 'catalog' },
+    { tab: 'cartoons',       label: 'Мультфильмы',   ico: 'smile',    group: 'catalog' },
+    { tab: 'cartoon-series', label: 'Мультсериалы',  ico: 'tv',       group: 'catalog' },
+    { tab: 'anime-movies',   label: 'Аниме-фильмы',  ico: 'star',     group: 'catalog' },
+    { tab: 'anime-series',   label: 'Аниме-сериалы', ico: 'palette',  group: 'catalog' },
+    { tab: 'continue',       label: 'Продолжить',    ico: 'cloud',    group: 'library' },
+    { tab: 'history',        label: 'История',       ico: 'clock',    group: 'library' },
+    { tab: 'bookmarks',      label: 'Закладки',      ico: 'shield',   group: 'library' },
+    { tab: 'offline',        label: 'Офлайн',        ico: 'download', group: 'library' }
   ];
 
   const SIDEBAR_DEFAULT = 248;
@@ -133,10 +147,8 @@
     iconPack: normalizeIconPack(readStore('storm_hyp_icon_pack', 'studio_3d')),
     glassDepth: Math.min(3, Math.max(1, parseInt(readStore('storm_hyp_glass', '2'), 10) || 2)),
     lowPower: hasExplicitLowPowerPref() ? (readStore('storm_hyp_low_power', '0') === '1') : isAutoLowPowerDevice(),
-    soundOn: readStore('storm_hyp_sound', '0') === '1',
     iconOnly: readStore('storm_hyp_icon_only', '0') === '1',
     sidebarWidth: Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, parseInt(readStore('storm_hyp_sidebar_w', String(SIDEBAR_DEFAULT)), 10) || SIDEBAR_DEFAULT)),
-    bpIndex: 0,
     cmdIndex: 0
   };
 
@@ -151,11 +163,17 @@
 
     const glyphs = {
       home: `<path d="M3 10.5L12 3l9 7.5" stroke="var(--ico-cyan, #22d3ee)" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/><path d="M5.5 9.8V20h13V9.8" fill="var(--ico-violet, #c084fc)" fill-opacity="${fillOp}" stroke="var(--ico-violet, #c084fc)" stroke-width="${sw}" stroke-linejoin="round"/>`,
+      spark: `<polygon points="12,2.5 14.9,8.4 21.4,9.3 16.7,13.9 17.8,20.4 12,17.3 6.2,20.4 7.3,13.9 2.6,9.3 9.1,8.4" fill="var(--ico-amber, #fbbf24)" fill-opacity="${fillOp}" stroke="var(--ico-amber, #fbbf24)" stroke-width="${sw}" stroke-linejoin="round"/>`,
       play: `<circle cx="12" cy="12" r="9.5" fill="var(--ico-emerald, #34d399)" fill-opacity="${fillOp}" stroke="var(--ico-emerald, #34d399)" stroke-width="${sw}"/><polygon points="10,8 17,12 10,16" fill="var(--ico-cyan, #22d3ee)"/>`,
       layers: `<polygon points="12,3 21,8 12,13 3,8" fill="var(--ico-indigo, #818cf8)" fill-opacity="${fillOp}" stroke="var(--ico-indigo, #818cf8)" stroke-width="${sw}" stroke-linejoin="round"/><polyline points="3,13 12,18 21,13" stroke="var(--ico-sky, #38bdf8)" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/><polyline points="3,17 12,21.5 21,17" stroke="var(--ico-cyan, #22d3ee)" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`,
+      smile: `<circle cx="12" cy="12" r="9" fill="var(--ico-lime, #a3e635)" fill-opacity="${fillOp}" stroke="var(--ico-emerald, #34d399)" stroke-width="${sw}"/><path d="M8.5 14.2c1 1.5 2.2 2.2 3.5 2.2s2.5-.7 3.5-2.2" stroke="var(--ico-cyan, #22d3ee)" stroke-width="${sw}" stroke-linecap="round"/><circle cx="9.2" cy="9.8" r="1.2" fill="var(--ico-amber, #fbbf24)"/><circle cx="14.8" cy="9.8" r="1.2" fill="var(--ico-amber, #fbbf24)"/>`,
+      tv: `<rect x="3" y="5" width="18" height="13" rx="2" fill="var(--ico-sky, #38bdf8)" fill-opacity="${fillOp}" stroke="var(--ico-indigo, #818cf8)" stroke-width="${sw}"/><line x1="8" y1="21" x2="16" y2="21" stroke="var(--ico-cyan, #22d3ee)" stroke-width="${sw}" stroke-linecap="round"/><line x1="12" y1="18" x2="12" y2="21" stroke="var(--ico-cyan, #22d3ee)" stroke-width="${sw}" stroke-linecap="round"/>`,
+      star: `<path d="M12 3l2.4 5.4 5.9.6-4.5 3.9 1.4 5.8L12 15.6 6.8 18.7l1.4-5.8-4.5-3.9 5.9-.6L12 3Z" fill="var(--ico-pink, #f472b6)" fill-opacity="${fillOp}" stroke="var(--ico-rose, #fb7185)" stroke-width="${sw}" stroke-linejoin="round"/>`,
       palette: `<circle cx="12" cy="12" r="9" fill="var(--ico-pink, #f472b6)" fill-opacity="${fillOp}" stroke="var(--ico-violet, #c084fc)" stroke-width="${sw}"/><circle cx="9" cy="10" r="1.4" fill="var(--ico-amber, #fbbf24)"/><circle cx="14.5" cy="9" r="1.4" fill="var(--ico-cyan, #22d3ee)"/><circle cx="15" cy="14" r="1.4" fill="var(--ico-emerald, #34d399)"/>`,
       cloud: `<path d="M6.5 18h11a4 4 0 0 0 .5-7.95A5.5 5.5 0 0 0 7.2 8.7 3.8 3.8 0 0 0 6.5 18Z" fill="var(--ico-sky, #38bdf8)" fill-opacity="${fillOp}" stroke="var(--ico-sky, #38bdf8)" stroke-width="${sw}" stroke-linejoin="round"/><path d="M12 11v5m0 0-2-2m2 2 2-2" stroke="var(--ico-emerald, #34d399)" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`,
+      clock: `<circle cx="12" cy="12" r="9" fill="var(--ico-teal, #2dd4bf)" fill-opacity="${fillOp}" stroke="var(--ico-cyan, #22d3ee)" stroke-width="${sw}"/><polyline points="12,7 12,12 15.5,14" stroke="var(--ico-amber, #fbbf24)" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`,
       shield: `<path d="M12 3l7.5 3v6c0 4.5-3.2 7.8-7.5 9-4.3-1.2-7.5-4.5-7.5-9V6L12 3Z" fill="var(--ico-rose, #fb7185)" fill-opacity="${fillOp}" stroke="var(--ico-pink, #f472b6)" stroke-width="${sw}" stroke-linejoin="round"/><path d="M9 12.2l2 2 4-4.2" stroke="var(--ico-amber, #fbbf24)" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`,
+      download: `<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke="var(--ico-indigo, #818cf8)" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/><polyline points="7,10 12,15 17,10" stroke="var(--ico-emerald, #34d399)" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/><line x1="12" y1="15" x2="12" y2="3" stroke="var(--ico-cyan, #22d3ee)" stroke-width="${sw}" stroke-linecap="round"/>`,
       search: `<circle cx="11" cy="11" r="7" fill="var(--ico-cyan, #22d3ee)" fill-opacity="${fillOp}" stroke="var(--ico-cyan, #22d3ee)" stroke-width="${sw}"/><path d="M20 20l-4.2-4.2" stroke="var(--ico-violet, #c084fc)" stroke-width="${sw}" stroke-linecap="round"/>`,
       settings: `<circle cx="12" cy="12" r="3.2" fill="var(--ico-amber, #fbbf24)" fill-opacity="${fillOp}" stroke="var(--ico-amber, #fbbf24)" stroke-width="${sw}"/><path d="M12 2.8v2.4M12 18.8v2.4M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M2.8 12h2.4M18.8 12h2.4M4.9 19.1l1.7-1.7M17.4 6.6l1.7-1.7" stroke="var(--ico-sky, #38bdf8)" stroke-width="${sw}" stroke-linecap="round"/>`
     };
@@ -163,34 +181,62 @@
   }
 
   /* --------------------------------------------------------------------------
-     Team 60: Web Audio Tactile UI Sound Synthesizer (Opt-In)
+     Law 77: F11 Fullscreen Toggle & Exact Pre-Fullscreen State Restore
      -------------------------------------------------------------------------- */
-  let audioCtx = null;
-  function playUiTone(kind) {
-    return; // UI sound disabled on web showcase
-    try {
-      const AC = global.AudioContext || global.webkitAudioContext;
-      if (!AC) return;
-      if (!audioCtx) audioCtx = new AC();
-      if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-      const now = audioCtx.currentTime;
-      const osc = audioCtx.createOscillator();
-      const gain = audioCtx.createGain();
-      osc.type = 'sine';
-      if (kind === 'open') {
-        osc.frequency.setValueAtTime(640, now);
-        osc.frequency.exponentialRampToValueAtTime(420, now + 0.085);
-      } else {
-        osc.frequency.setValueAtTime(520, now);
-        osc.frequency.exponentialRampToValueAtTime(780, now + 0.055);
+  let preFullscreenState = null;
+
+  function isStormFullscreenActive() {
+    return Boolean(
+      document.fullscreenElement ||
+      document.webkitFullscreenElement ||
+      document.documentElement.classList.contains('storm-fullscreen')
+    );
+  }
+
+  function applyFullscreenRestoreCleanup() {
+    document.documentElement.classList.remove('storm-fullscreen');
+    document.documentElement.dataset.stormFullscreen = '0';
+    if (preFullscreenState) {
+      const snap = preFullscreenState;
+      preFullscreenState = null;
+      try {
+        window.scrollTo(snap.scrollX, snap.scrollY);
+      } catch (_) {}
+    }
+    syncStickyHeaderOffset();
+  }
+
+  function toggleFullscreen(forceTarget) {
+    const active = isStormFullscreenActive();
+    const enter = typeof forceTarget === 'boolean' ? forceTarget : !active;
+    if (enter) {
+      if (!preFullscreenState) {
+        preFullscreenState = {
+          scrollX: window.scrollX || 0,
+          scrollY: window.scrollY || 0
+        };
       }
-      gain.gain.setValueAtTime(0.035, now);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.09);
-      osc.connect(gain);
-      gain.connect(audioCtx.destination);
-      osc.start(now);
-      osc.stop(now + 0.095);
+      document.documentElement.classList.add('storm-fullscreen');
+      document.documentElement.dataset.stormFullscreen = '1';
+      try {
+        const req = document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen;
+        if (typeof req === 'function' && !document.fullscreenElement && !document.webkitFullscreenElement) {
+          const pr = req.call(document.documentElement);
+          if (pr && typeof pr.catch === 'function') pr.catch(() => {});
+        }
+      } catch (_) {}
+      syncStickyHeaderOffset();
+      return true;
+    }
+    try {
+      const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+      if (typeof exitFn === 'function' && (document.fullscreenElement || document.webkitFullscreenElement)) {
+        const pr = exitFn.call(document);
+        if (pr && typeof pr.catch === 'function') pr.catch(() => {});
+      }
     } catch (_) {}
+    applyFullscreenRestoreCleanup();
+    return false;
   }
 
   /* --------------------------------------------------------------------------
@@ -248,7 +294,6 @@
         iconPack: normalizeIconPack(state.iconPack),
         glassDepth: state.glassDepth,
         lowPower: Boolean(state.lowPower),
-        soundOn: Boolean(state.soundOn),
         iconOnly: Boolean(state.iconOnly),
         sidebarWidth: state.sidebarWidth
       };
@@ -310,7 +355,6 @@
     writeStore('storm_hyp_theme', found.id);
     writeStore('storm_theme', found.ssot);
     applyStateToDom(Boolean(opts && opts.fromUser));
-    playUiTone('click');
   }
 
   function dispatchLayoutChanged(reason) {
@@ -333,7 +377,6 @@
     writeStore('storm_hyp_view', mode);
     applyStateToDom(Boolean(opts && opts.fromUser));
     dispatchLayoutChanged('viewMode');
-    playUiTone('click');
   }
 
   function setStructure(structId, opts) {
@@ -342,7 +385,6 @@
     writeStore('storm_hyp_struct', structId);
     applyStateToDom(Boolean(opts && opts.fromUser));
     dispatchLayoutChanged('structure');
-    playUiTone('click');
   }
 
   function setIconPack(packId, opts) {
@@ -351,7 +393,6 @@
     state.iconPack = normalized;
     writeStore('storm_hyp_icon_pack', normalized);
     applyStateToDom(Boolean(opts && opts.fromUser));
-    playUiTone('click');
   }
 
   function setGlassDepth(depth, opts) {
@@ -364,14 +405,6 @@
     state.lowPower = !state.lowPower;
     writeStore('storm_hyp_low_power', state.lowPower ? '1' : '0');
     applyStateToDom(true);
-    playUiTone('click');
-  }
-
-  function toggleSound() {
-    state.soundOn = !state.soundOn;
-    writeStore('storm_hyp_sound', state.soundOn ? '1' : '0');
-    applyStateToDom(true);
-    if (state.soundOn) playUiTone('open');
   }
 
   function toggleIconOnly() {
@@ -379,7 +412,6 @@
     writeStore('storm_hyp_icon_only', state.iconOnly ? '1' : '0');
     applyStateToDom(true);
     dispatchLayoutChanged('iconOnly');
-    playUiTone('click');
   }
 
   function stepUiScale(delta) {
@@ -391,7 +423,6 @@
     if (sel) sel.value = String(next);
     syncControlsUi();
     dispatchLayoutChanged('scale');
-    playUiTone('click');
   }
 
   /* --------------------------------------------------------------------------
@@ -462,7 +493,6 @@
       writeStore('storm_hyp_sidebar_w', SIDEBAR_DEFAULT);
       persistEcosystemProfile({ fromUser: true });
       dispatchLayoutChanged('sidebarReset');
-      playUiTone('click');
     });
   }
 
@@ -475,23 +505,36 @@
     document.querySelectorAll('.hyp-nav-btn[data-hyp-tab]').forEach(btn => {
       btn.classList.toggle('is-active', btn.getAttribute('data-hyp-tab') === tab);
     });
-    playUiTone('click');
   }
 
   function renderNavigationShellIcons() {
-    const buildButtons = (container) => {
-      if (!container) return;
-      const activeTab = document.body?.getAttribute('data-active-tab') || 'home';
-      container.innerHTML = NAV_ITEMS.map(it =>
-        `<button type="button" class="hyp-nav-btn ${activeTab === it.tab ? 'is-active' : ''}" data-hyp-tab="${it.tab}" aria-label="${it.label}" title="${it.label}">${renderIconSvg(it.ico, 17)}<span class="hyp-nav-label">${it.label}</span></button>`
-      ).join('');
-    };
-    buildButtons(document.getElementById('hypSidebarNav'));
-    buildButtons(document.getElementById('hypBottomDock'));
+    const activeTab = document.body?.getAttribute('data-active-tab') || 'home';
+    const renderBtn = (it) =>
+      `<button type="button" class="hyp-nav-btn ${activeTab === it.tab ? 'is-active' : ''}" data-hyp-tab="${it.tab}" aria-label="${it.label}" title="${it.label}">${renderIconSvg(it.ico, 17)}<span class="hyp-nav-label">${it.label}</span></button>`;
+
+    const sidebarEl = document.getElementById('hypSidebarNav');
+    if (sidebarEl) {
+      if (state.structId === 's4') {
+        sidebarEl.innerHTML = DOCK_NAV_ITEMS.map(renderBtn).join('');
+      } else {
+        const catalogItems = NAV_ITEMS.filter(it => it.group === 'catalog');
+        const libraryItems = NAV_ITEMS.filter(it => it.group === 'library');
+        sidebarEl.innerHTML =
+          `<div class="hyp-nav-group-label">Каталог</div>` +
+          catalogItems.map(renderBtn).join('') +
+          `<div class="hyp-nav-group-label">Медиатека</div>` +
+          libraryItems.map(renderBtn).join('');
+      }
+    }
+
+    const dockEl = document.getElementById('hypBottomDock');
+    if (dockEl) {
+      dockEl.innerHTML = DOCK_NAV_ITEMS.map(renderBtn).join('');
+    }
   }
 
   /* --------------------------------------------------------------------------
-     Command Palette (Ctrl+K), Big Picture (Alt+B), Hotkeys (?)
+     Command Palette (Ctrl+K), Fullscreen (F11), Hotkeys (?)
      -------------------------------------------------------------------------- */
   function buildCommandItems() {
     const items = [];
@@ -501,6 +544,8 @@
     HYPERION_THEMES.forEach(t => items.push({ label: `Тема: ${t.name}`, hint: t.light ? 'Светлая' : 'Темная', run: () => setHyperionTheme(t.id, { fromUser: true }) }));
     ICON_PACKS.forEach(p => items.push({ label: `Иконки: ${p.label}`, hint: p.id, run: () => setIconPack(p.id, { fromUser: true }) }));
 
+    items.push({ label: 'Полный экран / возврат', hint: 'F11', run: () => toggleFullscreen() });
+    items.push({ label: 'Свернуть / развернуть сайдбар', hint: 'Ctrl+B', run: () => toggleIconOnly() });
     items.push({ label: 'Открыть единые настройки', hint: 'Настройки', run: () => document.getElementById('desktop-unified-settings-btn')?.click() });
     return items;
   }
@@ -542,7 +587,6 @@
       renderCmdList('');
       setTimeout(() => inp.focus(), 20);
     }
-    playUiTone('open');
   }
 
   function openHotkeysModal() {
@@ -564,21 +608,6 @@
     if (closeBtn && typeof closeBtn.focus === 'function') {
       setTimeout(() => closeBtn.focus({ preventScroll: true }), 20);
     }
-    playUiTone('open');
-  }
-
-  function toggleBigPicture() {
-    const ov = document.getElementById('hypBPOverlay');
-    if (ov) ov.classList.remove('open');
-    syncControlsUi();
-  }
-
-  function focusBigPictureTile(idx) {
-    const tiles = Array.from(document.querySelectorAll('#hypBPGrid .hyp-bp-tile'));
-    if (!tiles.length) return;
-    state.bpIndex = (idx + tiles.length) % tiles.length;
-    tiles.forEach((t, i) => t.classList.toggle('is-focused', i === state.bpIndex));
-    tiles[state.bpIndex].focus();
   }
 
   function closeAllOverlays(options) {
@@ -586,7 +615,7 @@
       global.unregisterEscapeHandler('hyp-cmd-overlay');
       global.unregisterEscapeHandler('hyp-hotkeys-overlay');
     }
-    ['hypCmdOverlay', 'hypBPOverlay', 'hypHotkeysOverlay'].forEach(id => {
+    ['hypCmdOverlay', 'hypHotkeysOverlay'].forEach(id => {
       document.getElementById(id)?.classList.remove('open');
     });
     syncControlsUi();
@@ -604,21 +633,6 @@
     if (scaleVal) {
       const s = parseFloat(readStore('storm_ui_scale', '1')) || 1;
       scaleVal.textContent = Math.round(s * 100) + '%';
-    }
-    const ecoBtn = document.getElementById('hypEcoBtn');
-    if (ecoBtn) {
-      ecoBtn.classList.toggle('active', state.lowPower);
-      ecoBtn.textContent = state.lowPower ? 'Эко: ВКЛ' : 'Эко';
-    }
-    const sndBtn = document.getElementById('hypSoundBtn');
-    if (sndBtn) {
-      sndBtn.classList.toggle('active', state.soundOn);
-      sndBtn.textContent = state.soundOn ? 'Звук: ВКЛ' : 'Звук';
-    }
-    const bpBtn = document.getElementById('hypBPBtn');
-    if (bpBtn) {
-      const open = Boolean(document.getElementById('hypBPOverlay')?.classList.contains('open'));
-      bpBtn.classList.toggle('active', open);
     }
     const ioBtn = document.getElementById('hypSidebarIconOnlyBtn');
     if (ioBtn) {
@@ -699,24 +713,11 @@
         return;
       }
 
-      const bpTile = e.target?.closest?.('.hyp-bp-tile[data-bp-tab]');
-      if (bpTile) {
-        const tab = bpTile.getAttribute('data-bp-tab');
-        toggleBigPicture(false);
-        if (tab === 'settings') {
-          document.getElementById('desktop-unified-settings-btn')?.click();
-        } else {
-          navigateToTab(tab);
-        }
-        return;
-      }
-
       const act = e.target?.closest?.('[data-hyp-act]')?.getAttribute('data-hyp-act');
       if (act === 'openCmd') openCommandPalette();
-      else if (act === 'toggleBP') toggleBigPicture();
       else if (act === 'openHotkeys') openHotkeysModal();
       else if (act === 'toggleEco') toggleLowPower();
-      else if (act === 'toggleSound') toggleSound();
+      else if (act === 'toggleFullscreen') toggleFullscreen();
       else if (act === 'toggleIconOnly') toggleIconOnly();
       else if (act === 'scaleDown') stepUiScale(-0.05);
       else if (act === 'scaleReset') stepUiScale(0);
@@ -751,14 +752,41 @@
       }
     });
 
-    window.addEventListener('keydown', (e) => {
-      const tag = (e.target && e.target.tagName) || '';
-      const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    const isTypingTarget = (target) => {
+      if (!target) return false;
+      const tag = String(target.tagName || '').toUpperCase();
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(target.isContentEditable);
+    };
 
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement && !document.webkitFullscreenElement && document.documentElement.classList.contains('storm-fullscreen')) {
+        applyFullscreenRestoreCleanup();
+      }
+    };
+    document.addEventListener('fullscreenchange', onFullscreenChange);
+    document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+
+    window.addEventListener('keydown', (e) => {
+      const typing = isTypingTarget(e.target);
+
+      if ((e.code === 'F11' || e.key === 'F11') && !typing) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleFullscreen();
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyK' || e.key.toLowerCase() === 'k')) {
         e.preventDefault();
         e.stopPropagation();
         openCommandPalette();
+        return;
+      }
+
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.code === 'KeyB' || e.key.toLowerCase() === 'b') && !typing) {
+        e.preventDefault();
+        e.stopPropagation();
+        toggleIconOnly();
         return;
       }
 
@@ -767,7 +795,7 @@
         setStructure('s' + e.key, { fromUser: true });
         return;
       }
-      if (!typing && e.key === '?') {
+      if (!typing && (e.key === '?' || e.code === 'F1')) {
         e.preventDefault();
         openHotkeysModal();
         return;
@@ -803,18 +831,16 @@
         }
       }
 
-      const bpOpen = document.getElementById('hypBPOverlay')?.classList.contains('open');
-      if (bpOpen) {
-        if (e.key === 'Escape') { e.preventDefault(); toggleBigPicture(false); return; }
-        if (e.key === 'ArrowRight') { e.preventDefault(); focusBigPictureTile(state.bpIndex + 1); return; }
-        if (e.key === 'ArrowLeft') { e.preventDefault(); focusBigPictureTile(state.bpIndex - 1); return; }
-        if (e.key === 'ArrowDown') { e.preventDefault(); focusBigPictureTile(state.bpIndex + 3); return; }
-        if (e.key === 'ArrowUp') { e.preventDefault(); focusBigPictureTile(state.bpIndex - 3); return; }
-      }
-
-      if (e.key === 'Escape' && typeof global.registerEscapeHandler !== 'function' && document.getElementById('hypHotkeysOverlay')?.classList.contains('open')) {
-        e.preventDefault();
-        closeAllOverlays();
+      if (e.key === 'Escape') {
+        if (typeof global.registerEscapeHandler !== 'function' && document.getElementById('hypHotkeysOverlay')?.classList.contains('open')) {
+          e.preventDefault();
+          closeAllOverlays();
+          return;
+        }
+        if (!e.defaultPrevented && isStormFullscreenActive() && !document.querySelector('.storm-modal-backdrop.is-open, .hyp-overlay.open')) {
+          e.preventDefault();
+          toggleFullscreen(false);
+        }
       }
     }, true);
   }
@@ -871,13 +897,35 @@
   function syncStickyHeaderOffset() {
     const hdr = document.getElementById('storm-sticky-header-container');
     if (!hdr) return;
-    const h = Math.max(48, Math.ceil(hdr.getBoundingClientRect().height));
-    document.documentElement.style.setProperty('--storm-sticky-h', h + 'px');
+    const rect = hdr.getBoundingClientRect();
+    const isUnpinned = hdr.getAttribute('data-sticky-unpinned') === 'true';
+    const topOffset = isUnpinned
+      ? Math.max(0, Math.ceil(rect.bottom))
+      : Math.max(48, Math.ceil(rect.height));
+    document.documentElement.style.setProperty('--storm-sticky-h', topOffset + 'px');
+  }
+
+  let stickyScrollRaf = 0;
+  function scheduleStickyHeaderSync() {
+    if (stickyScrollRaf) return;
+    stickyScrollRaf = requestAnimationFrame(() => {
+      stickyScrollRaf = 0;
+      syncStickyHeaderOffset();
+    });
   }
 
   function syncActiveSidebarTab() {
     const activeTab = (document.body && document.body.getAttribute('data-active-tab')) || 'home';
-    document.querySelectorAll('.hyp-nav-btn[data-hyp-tab]').forEach(btn => {
+    document.querySelectorAll('#hypSidebarNav .hyp-nav-btn[data-hyp-tab]').forEach(btn => {
+      const target = btn.getAttribute('data-hyp-tab');
+      const isMatch = state.structId === 's4'
+        ? (target === activeTab ||
+          (target === 'anime-series' && activeTab === 'anime-movies') ||
+          (target === 'series' && activeTab === 'cartoon-series'))
+        : (target === activeTab);
+      btn.classList.toggle('is-active', isMatch);
+    });
+    document.querySelectorAll('#hypBottomDock .hyp-nav-btn[data-hyp-tab]').forEach(btn => {
       const target = btn.getAttribute('data-hyp-tab');
       const isMatch = target === activeTab ||
         (target === 'anime-series' && activeTab === 'anime-movies') ||
@@ -899,6 +947,12 @@
     if (hdr && typeof ResizeObserver === 'function') {
       new ResizeObserver(() => syncStickyHeaderOffset()).observe(hdr);
     }
+    if (hdr && typeof MutationObserver === 'function') {
+      new MutationObserver(() => syncStickyHeaderOffset()).observe(hdr, {
+        attributes: true,
+        attributeFilter: ['data-sticky-unpinned', 'class', 'style']
+      });
+    }
     if (document.body && typeof MutationObserver === 'function') {
       new MutationObserver(() => {
         syncActiveSidebarTab();
@@ -909,6 +963,7 @@
         attributeFilter: ['data-active-tab', 'class']
       });
     }
+    window.addEventListener('scroll', scheduleStickyHeaderSync, { passive: true });
     window.addEventListener('resize', () => {
       syncStickyHeaderOffset();
       syncPointerShortcutHints();
@@ -935,16 +990,15 @@
     setIconPack,
     setGlassDepth,
     toggleLowPower,
-    toggleSound,
+    toggleFullscreen,
     toggleIconOnly,
     stepUiScale,
     openCommandPalette,
     openHotkeysModal,
-    toggleBigPicture,
     closeAllOverlays,
     syncEcosystemProfile: persistEcosystemProfile,
     syncPointerShortcutHints,
-    playUiTone,
+    syncStickyHeaderOffset,
     renderIconSvg
   };
 

@@ -1,11 +1,11 @@
-import { trackClientAction } from './achievements.js?v=1.9.3';
+import { trackClientAction } from './achievements.js?v=1.9.4';
 /* ==========================================================================
    STORM MULTIMEDIA - МОДУЛЬ ЗАКЛАДОК, СТАТУСОВ И ПОЛЬЗОВАТЕЛЬСКИХ СПИСКОВ
    ========================================================================== */
 
-import { getToken, showToast } from './auth.js?v=1.9.3';
-import { t } from './i18n.js?v=1.9.3';
-import { normalizeStatus } from './status-icons.js?v=1.9.3';
+import { getToken, showToast } from './auth.js?v=1.9.4';
+import { t } from './i18n.js?v=1.9.4';
+import { normalizeStatus } from './status-icons.js?v=1.9.4';
 
 let memoryBookmarksCache = [];
 const bookmarksByIdMap = new Map();

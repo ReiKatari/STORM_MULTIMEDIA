@@ -4,8 +4,18 @@
    сортировка, спойлер-блоки и верифицированные рецензии кинокритиков
    ========================================================================== */
 
-import { getUser, showToast } from './auth.js?v=1.9.3';
-import { trackClientAction } from './achievements.js?v=1.9.3';
+import { getUser, showToast } from './auth.js?v=1.9.4';
+import { trackClientAction } from './achievements.js?v=1.9.4';
+
+function escapeHtml(str) {
+  if (str === null || str === undefined) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 // Форматирование даты строго по стандарту dd.MM.yyyy (Правило 5.2)
 function formatStormDate(timestamp) {
@@ -366,7 +376,7 @@ export async function renderReviewsSection(containerElement, mediaItem) {
       <!-- Форма создания рецензии в стиле Luno с расширенным WYSIWYG -->
       <div class="review-compose-card" id="review-compose-card" style="display: none;">
         <h5 style="margin: 0 0 14px 0; font-size: 16px; font-weight: 800; color: #00f0ff; display: flex; align-items: center; gap: 8px;">
-          <span>✍️</span> Ваша рецензия на «${mediaItem.title || 'релиз'}»
+          <span>✍️</span> Ваша рецензия на «${escapeHtml(mediaItem.title || 'релиз')}»
         </h5>
 
         <!-- Выбор тональности отзыва (Luno Tone Selector) -->

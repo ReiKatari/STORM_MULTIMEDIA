@@ -36,7 +36,7 @@ import {
   db
 } from '../db.js';
 
-describe('STORM MULTIMEDIA 1.9.3 - Automated Quality & Security Suite', () => {
+describe('STORM MULTIMEDIA 1.9.4 - Automated Quality & Security Suite', () => {
   after(async () => {
     try { flushWatchProgressBatch(); } catch (_) {}
     try { await closeMariaDbPool(); } catch (_) {}
@@ -377,11 +377,9 @@ describe('STORM MULTIMEDIA 1.9.3 - Automated Quality & Security Suite', () => {
     const validThemes = entriesMatch
       ? new Set([...entriesMatch[1].matchAll(/key:\s*'([^']+)'/g)].map(m => m[1]))
       : new Set([...themesMatch[1].matchAll(/'([^']+)'/g)].map(m => m[1]));
-    const htmlThemes = [...indexHtml.matchAll(/data-drawer-theme="([^"]+)"/g)].map(m => m[1]);
-    assert.ok(htmlThemes.length >= 9, 'Drawer/settings must expose theme cards');
-    for (const th of htmlThemes) {
-      assert.ok(validThemes.has(th), `data-drawer-theme="${th}" must exist in THEMES`);
-    }
+    assert.ok(validThemes.size >= 9, 'theme.js must define at least 9 canonical themes');
+    assert.ok(indexHtml.includes('id="hypThemeGrid"'), 'Unified settings must expose single 13-theme #hypThemeGrid picker');
+    assert.equal(indexHtml.includes('id="mobile-drawer-theme-strip"'), false, 'Duplicate 9-theme #mobile-drawer-theme-strip must be removed (P0-505)');
 
     // Modal close button anti-squish rules
     const closeIdx = compCss.indexOf('.storm-modal-close {');
@@ -577,12 +575,13 @@ describe('Test 13: STORM HYPER VELVET 2.0.0 Design Parity, 16-Lang RTL & Rule #2
 });
 
 describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Remote Parity', () => {
-  it('enforces STORM HYPERION 2026 assets, Law 72/75 UI invariants, native AniXart REST, CSP hardening, and version 1.9.3 sync', async () => {
+  it('enforces STORM HYPERION 2026 assets, Law 72/75 UI invariants, native AniXart REST, CSP hardening, and version 1.9.4 sync', async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
     const root = process.cwd();
 
     const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-hyperion-2026.css'), 'utf8');
+    const themeCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-theme.css'), 'utf8');
     const hypJs = fs.readFileSync(path.join(root, 'public', 'js', 'storm-hyperion-2026.js'), 'utf8');
     const compCss = fs.readFileSync(path.join(root, 'public', 'styles', 'components.css'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
@@ -595,11 +594,14 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     const secMw = fs.readFileSync(path.join(root, 'middlewares', 'security.middleware.js'), 'utf8');
     const serverJs = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
 
-    // 1. STORM HYPERION 2026: 13 themes t01..t13, 4 views, 5 structures, Law 75 sidebar resizer, overlays
+    // 1. STORM HYPERION 2026: 13 themes t01..t13 (SSOT in storm-theme.css, deduplicated P2-511), 4 views, 5 structures, Law 75 sidebar resizer, Law 77 F11, overlays
     for (let i = 1; i <= 13; i++) {
       const tid = 't' + String(i).padStart(2, '0');
-      assert.ok(hypCss.includes(`data-hyp-theme="${tid}"`), `Missing HYPERION 2026 theme ${tid} in storm-hyperion-2026.css`);
+      assert.ok(themeCss.includes(`data-hyp-theme="${tid}"`), `Missing HYPERION 2026 theme ${tid} in storm-theme.css`);
     }
+    assert.equal(hypCss.includes('html[data-hyp-theme="t02"]'), false, 'storm-hyperion-2026.css must not duplicate t01..t13 blocks from storm-theme.css (P2-511)');
+    assert.equal(hypCss.includes('.hyp-bp-dialog') || hypCss.includes('#hypBPOverlay'), false, 'Dead Big Picture CSS rules must be removed from storm-hyperion-2026.css (P2-511)');
+    assert.ok(hypJs.includes("e.code === 'F11'") && hypJs.includes('requestFullscreen') && hypJs.includes('exitFullscreen') && hypJs.includes('toggleFullscreen'), 'Law 77 F11 fullscreen toggle/restore must be wired in storm-hyperion-2026.js');
     for (const view of ['flagship', 'compact', 'minimal', 'cybergrid']) {
       assert.ok(hypJs.includes(`'${view}'`) || hypJs.includes(`"${view}"`), `Missing HYPERION 2026 view mode ${view} in storm-hyperion-2026.js`);
     }
@@ -617,7 +619,8 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
       hypCss.includes('overflow-x: hidden !important'),
       'Icon-Only sidebar mode must hide brand/meta/command labels and prevent horizontal overflow'
     );
-    assert.ok(hypJs.includes('StormHyperion') && hypJs.includes('StormUiAudio'), 'Missing StormHyperion / StormUiAudio runtime');
+    assert.ok(hypJs.includes('StormHyperion'), 'Missing StormHyperion runtime');
+    assert.equal(hypJs.includes('playUiTone') || hypJs.includes('toggleBigPicture') || hypJs.includes('toggleSound'), false, 'Dead playUiTone / toggleBigPicture / toggleSound stubs must be removed (P2-511)');
     assert.equal(indexHtml.includes('id="hypShaderCanvas"'), false, '#hypShaderCanvas must be removed');
     assert.equal(indexHtml.includes('<footer class="storm-footer"'), false, '<footer class="storm-footer"> must be removed');
     assert.equal(/<footer\b/i.test(remoteHtml), false, 'remote.html must not contain <footer>');
@@ -625,7 +628,7 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     assert.ok(indexHtml.includes('id="storm-pagination-host"'), 'Missing #storm-pagination-host');
     assert.ok(hypCss.includes('.hyp-control-grid') && hypCss.includes('#hypViewGrid') && hypCss.includes('#hypStructGrid') && hypCss.includes('#hypIconPackGrid') && hypCss.includes('#hypThemeGrid'), 'Missing equal-column .hyp-control-grid CSS rules');
     assert.ok(indexHtml.includes('id="hypCmdOverlay"'), 'Missing #hypCmdOverlay');
-    assert.ok(indexHtml.includes('id="hypBPOverlay"'), 'Missing #hypBPOverlay');
+    assert.equal(indexHtml.includes('id="hypBPOverlay"'), false, 'Dead #hypBPOverlay scaffolding must be removed (P2-511)');
     assert.ok(indexHtml.includes('id="hypHotkeysOverlay"'), 'Missing #hypHotkeysOverlay');
     assert.ok(/class="[^"]*\bsidebar-resizer\b/.test(indexHtml), 'Missing .sidebar-resizer handle');
 
@@ -633,9 +636,9 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     assert.equal(/\.storm-toggle-switch\s+\.slider\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide .storm-toggle-switch .slider');
     assert.equal(/input\[type="checkbox"\]:checked::after\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide checkbox ::after checkmark');
 
-    // 3. Version 1.9.3 parity & PWA precache
-    assert.ok(appJs.includes("STORM_ASSET_VER = '1.9.3'") || appJs.includes('STORM_ASSET_VER = "1.9.3"'), 'app.js STORM_ASSET_VER must be 1.9.3');
-    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '1.9.3'") || updaterJs.includes('CURRENT_APP_VERSION = "1.9.3"'), 'updater.js CURRENT_APP_VERSION must be 1.9.3');
+    // 3. Version 1.9.4 parity & PWA precache
+    assert.ok(appJs.includes("STORM_ASSET_VER = '1.9.4'") || appJs.includes('STORM_ASSET_VER = "1.9.4"'), 'app.js STORM_ASSET_VER must be 1.9.4');
+    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '1.9.4'") || updaterJs.includes('CURRENT_APP_VERSION = "1.9.4"'), 'updater.js CURRENT_APP_VERSION must be 1.9.4');
     assert.ok(swJs.includes('storm-hyperion-2026.css') && swJs.includes('storm-hyperion-2026.js'), 'sw.js must precache STORM HYPERION 2026 modules');
 
     // 4. GPL-2.0 anixapi removed; native REST exports preserved
@@ -691,9 +694,9 @@ describe('Test 15: Multi-Device HYPERION 2026 Unification, Zero Horizontal Scrol
     assert.equal(/\.storm-tabs-inner[\s\S]{0,300}overflow-x\s*:\s*auto/i.test(tvCss), false, 'tv-mode.css .storm-tabs-inner must wrap without horizontal scrolling');
     assert.ok(hypCss.includes('flex-wrap: wrap !important;') && hypCss.includes('overflow: visible !important;'), 'storm-hyperion-2026.css must enforce wrapped visible tabs');
 
-    // 3. Home rails structured header & zero-horizontal-scroll grid paging
-    assert.ok(appJs.includes('home-rails-bar-head') && appJs.includes('rail-pager-group'), 'app.js must render structured home rails bar and grid pager');
-    assert.ok(compCss.includes('minmax(275px, 1fr)'), 'components.css home rail chips must be wide enough for zero truncation');
+    // 3. Home rails structured header & zero-horizontal-scroll grid paging (deduplicated P1-504)
+    assert.ok(appJs.includes('rail-pager-group') && appJs.includes('btn-edit-home-sections'), 'app.js must render grid pager and compact customize button without redundant jump bar');
+    assert.equal(appJs.includes('home-rails-top-bar'), false, 'Redundant #home-rails-top-bar must be removed (P1-504)');
 
     // 4. Landscape smartphone detection & silent TV mode boot
     assert.ok(formFactorJs.includes('Math.min(') && formFactorJs.includes('shortSide <= 768'), 'form-factor.js must detect landscape phones via shortSide <= 768');
@@ -860,5 +863,239 @@ describe('Test 17: 1.9.3 Kickpi KP1 Hardware TV Optimization & STORM MINERVA v1.
     assert.ok(appJs.includes('__STORM_ESCAPE_STACK__') && appJs.includes('registerEscapeHandler'), 'Centralized LIFO Escape stack must be present');
     assert.ok(hypCss.includes('content-visibility: auto') && mainCss.includes('overflow-anchor: none'), 'List rendering optimizations must be active');
     assert.ok(swJs.includes('ignoreSearch: true') && swJs.includes('trimCache'), 'Service Worker must use ignoreSearch offline fallback and bounded LRU trimCache');
+  });
+});
+
+describe('Test 18: 1.9.4 Android TV 960x540 Kickpi KP1 Layout, Banner & Native Security (P0-301..P2-302, P0-611)', () => {
+  it('guards mobile landscape rules from TV mode, ensures crisp 320x180dp TV banners, instant local boot, and WebView SSRF/XSS hardening', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const root = process.cwd();
+
+    const mainCss = fs.readFileSync(path.join(root, 'public', 'styles', 'main.css'), 'utf8');
+    const tvCss = fs.readFileSync(path.join(root, 'public', 'styles', 'tv-mode.css'), 'utf8');
+    const indexHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
+    const gpJs = fs.readFileSync(path.join(root, 'public', 'js', 'gamepad-tv.js'), 'utf8');
+    const ffJs = fs.readFileSync(path.join(root, 'public', 'js', 'form-factor.js'), 'utf8');
+    const mainKt = fs.readFileSync(path.join(root, 'android_build', 'app', 'src', 'main', 'java', 'com', 'reikatari', 'stormmultimedia', 'MainActivity.kt'), 'utf8');
+    const manifestXml = fs.readFileSync(path.join(root, 'android_build', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
+
+    // P0-301: Mobile landscape media query must guard against TV mode & hide franchise section
+    const mlIdx = mainCss.indexOf('@media (max-height: 600px) and (orientation: landscape)');
+    assert.ok(mlIdx !== -1, 'Mobile landscape media query must exist in main.css');
+    const mlBlock = mainCss.slice(mlIdx, mlIdx + 12000);
+    assert.ok(mlBlock.includes('body:not(.tv-mode):not(.form-factor-tv)'), 'Mobile landscape media query must exclude TV mode');
+    assert.ok(mlBlock.includes('.franchise-order-section'), 'Mobile landscape hidden list must include .franchise-order-section');
+
+    // P0-302 & P1-301 & P1-302: TV 960x540 player stage, focusable video container & zero horizontal scroll
+    assert.ok(indexHtml.includes('id="cinema-player-container"') && /id="cinema-player-container"[^>]*tabindex="0"|tabindex="0"[^>]*id="cinema-player-container"/.test(indexHtml), '#cinema-player-container must have tabindex="0"');
+    assert.ok(tvCss.includes('@media (max-width: 1100px), (max-height: 640px)'), 'tv-mode.css must include 960x540 Kickpi KP1 responsive block');
+    assert.equal(/\.storm-tabs-inner[\s\S]{0,300}overflow-x\s*:\s*auto/i.test(tvCss), false, 'tv-mode.css must never horizontally scroll tabs');
+    assert.ok(gpJs.includes('STORM_PLAY_PAUSE') && gpJs.includes('STORM_IFRAME_KEY') && gpJs.includes('__stormHandleNativeTvKey'), 'gamepad-tv.js must unify Play/Pause, iframe key forwarding, and native TV key bridge');
+    assert.ok(/android\[-_ \]\?tv/i.test(ffJs) && ffJs.includes('nativeBridgeIsTv') && ffJs.includes('isExplicitUserChoice'), 'form-factor.js must force TV mode on native Android TV');
+
+    // P0-303, P1-303, P0-611, P2-302: Local-first boot, version guard, splash, banners, SSRF/XSS hardening
+    assert.ok(mainKt.includes('useBundledFrontend') && mainKt.includes('compareSemver') && mainKt.includes('createSplashOverlay'), 'MainActivity must implement instant local-first boot, semver guard, and native splash');
+    assert.ok(mainKt.includes('isSafeExternalHttpUrl') && mainKt.includes('TextUtils.htmlEncode') && mainKt.includes('isStormDomainHost'), 'MainActivity must enforce SSRF, XSS HTML encoding, and exact stormmultimedia.ru host matching');
+    assert.equal(mainKt.includes('host.contains("stormmultimedia.ru")'), false, 'MainActivity must not use loose substring host.contains("stormmultimedia.ru")');
+    assert.equal(mainKt.includes('webView.clearCache(true)'), false, 'MainActivity must use RAM-only clearCache(false) on update');
+    assert.equal(fs.existsSync(path.join(root, 'android_build', 'app', 'src', 'main', 'res', 'drawable', 'tv_banner.xml')), false, 'Conflicting vector tv_banner.xml must be deleted');
+    assert.ok(manifestXml.indexOf('android:banner="@drawable/tv_banner"') !== manifestXml.lastIndexOf('android:banner="@drawable/tv_banner"'), 'AndroidManifest must declare android:banner on both <application> and <activity>');
+    for (const [dens, expW, expH] of [['drawable-mdpi', 320, 180], ['drawable-xhdpi', 640, 360], ['drawable-xxhdpi', 960, 540]]) {
+      const p = path.join(root, 'android_build', 'app', 'src', 'main', 'res', dens, 'tv_banner.png');
+      assert.ok(fs.existsSync(p), `Missing ${dens}/tv_banner.png`);
+      const buf = fs.readFileSync(p);
+      assert.equal(buf.readUInt32BE(16), expW, `${dens}/tv_banner.png width must be ${expW}`);
+      assert.equal(buf.readUInt32BE(20), expH, `${dens}/tv_banner.png height must be ${expH}`);
+    }
+  });
+});
+
+describe('Test 19: 1.9.4 Player Integrity, Franchise Cleanup, TV Anime Enrichment & Solid Poster Rejection (P0-401, P0-402, P0-405, P1-401, P1-403, P1-404)', () => {
+  it('verifies missing imports fixed, franchise cleared cleanly, TV anime type matching, no 2026-01-01 synthesis, and solid-red poster rejection', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const root = process.cwd();
+
+    const playerJs = fs.readFileSync(path.join(root, 'public', 'js', 'player.js'), 'utf8');
+    const reviewsJs = fs.readFileSync(path.join(root, 'public', 'js', 'reviews.js'), 'utf8');
+    const bookmarksJs = fs.readFileSync(path.join(root, 'public', 'js', 'bookmarks.js'), 'utf8');
+    const serverJs = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+
+    // P0-401 & P0-402: Required imports & helpers
+    assert.ok(/import\s*\{[^}]*resolveMediaUserStatus[^}]*saveSeriesCompletedMeta[^}]*\}\s*from\s*['"]\.\/bookmarks\.js/.test(playerJs) || /import\s*\{[^}]*saveSeriesCompletedMeta[^}]*resolveMediaUserStatus[^}]*\}\s*from\s*['"]\.\/bookmarks\.js/.test(playerJs), 'player.js must import resolveMediaUserStatus and saveSeriesCompletedMeta');
+    assert.ok(bookmarksJs.includes('export function resolveMediaUserStatus') && bookmarksJs.includes('export function saveSeriesCompletedMeta'), 'bookmarks.js must export resolveMediaUserStatus and saveSeriesCompletedMeta');
+    assert.ok(playerJs.includes('function formatSeconds('), 'player.js must define formatSeconds');
+    assert.ok(reviewsJs.includes('function escapeHtml('), 'reviews.js must define escapeHtml');
+
+    // P1-401: Stale franchise clear + session race guard + guest 401 prevention
+    assert.ok(playerJs.includes('export function clearFranchiseOrderSection') && playerJs.includes('clearFranchiseOrderSection();'), 'player.js must clear stale franchise section on modal open/close');
+    const frBlock = playerJs.slice(playerJs.indexOf('export async function renderFranchiseOrder'));
+    assert.ok(frBlock.includes('currentMediaSessionToken') && frBlock.includes('Authorization'), 'renderFranchiseOrder must guard async races and guest /api/bookmarks 401 spam');
+
+    // P0-405: TV anime type match & Cyberpunk Edgerunners 2022 canonical year (no synthetic -01-01)
+    const tmdbMod = await import('../services/tmdb-service.js');
+    assert.equal(typeof tmdbMod.isTvMediaType, 'function', 'tmdb-service.js must export isTvMediaType');
+    assert.equal(tmdbMod.isTvMediaType('anime-series'), true, 'anime-series must match isTvMediaType');
+    assert.equal(tmdbMod.isTvMediaType('cartoon-series'), true, 'cartoon-series must match isTvMediaType');
+    assert.equal(tmdbMod.isTvMediaType('movie'), false, 'movie must not match isTvMediaType');
+    const canonMod = await import('../services/canonical-media-intel.js');
+    assert.equal(canonMod.resolveCanonicalYear('Cyberpunk: Edgerunners'), '2022', 'Cyberpunk: Edgerunners canonical year must be 2022');
+    assert.equal(serverJs.includes("release_date = `${year}-01-01`"), false, 'server.js must not fabricate YYYY-01-01 release_date');
+    assert.equal(serverJs.includes('`${yr}-01-01` : \'\''), false, 'server.js catalog must not synthesize YYYY-01-01 release_date (P0-405)');
+    const fanfilmJs = fs.readFileSync(path.join(root, 'services', 'fanfilm-service.js'), 'utf8');
+    const shikiJs = fs.readFileSync(path.join(root, 'services', 'shikimori-service.js'), 'utf8');
+    assert.equal(fanfilmJs.includes('-01-01'), false, 'fanfilm-service.js must not synthesize YYYY-01-01 release_date (P0-405)');
+    assert.equal(shikiJs.includes('-01-01'), false, 'shikimori-service.js must not synthesize YYYY-01-01 aired_on (P0-405)');
+
+    // P1-403: Solid-red poster stub rejected by isValidPosterImageBuffer
+    const sharpMod = await import('sharp').then(m => m.default || m).catch(() => null);
+    if (sharpMod) {
+      const solidRedBuf = await sharpMod({
+        create: { width: 300, height: 450, channels: 3, background: { r: 210, g: 14, b: 14 } }
+      }).jpeg({ quality: 85 }).toBuffer();
+      const srv = await import('../server.js');
+      assert.equal(await srv.isValidPosterImageBuffer(solidRedBuf), false, 'Solid red poster stub must be rejected');
+    }
+  });
+});
+
+describe('Test 20: 1.9.4 Lift Embed Bridge, Autoplay, STORM REMOTE Pairing & 13-Theme CNC Parity (P0-403, P0-404, P1-402, P0-605, P0-606, P1-607)', () => {
+  it('rewrites all js.fprxnet.ws URLs, blocks myangular.life, handles unified Lift/Remote commands, pairing tokens, and 13 themes <=6/8px', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const root = process.cwd();
+
+    const serverJs = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+    const liftJs = fs.readFileSync(path.join(root, 'services', 'lift-service.js'), 'utf8');
+    const remoteHtml = fs.readFileSync(path.join(root, 'public', 'remote.html'), 'utf8');
+    const remoteJs = fs.readFileSync(path.join(root, 'public', 'js', 'storm-remote.js'), 'utf8');
+    const srv = await import('../server.js');
+
+    // P0-403: CDN rewrite & tracker stub
+    const sampleScriptHtml = '<' + 'script src="https://js.fprxnet.ws/npm/js-md5@0.9.2/build/md5.min.js"></' + 'script><' + 'script src="//js.fprxnet.ws/npm/player-venom@0.3.8/dist/player.js"></' + 'script>';
+    const rewritten = srv.rewriteLiftCdnUrls(sampleScriptHtml);
+    assert.equal(rewritten.includes('js.fprxnet.ws'), false, 'rewriteLiftCdnUrls must rewrite ALL js.fprxnet.ws npm URLs');
+    assert.ok(rewritten.includes('https://js-jd.utilit.info/npm/js-md5@0.9.2/build/md5.min.js'), 'md5.min.js must route to js-jd.utilit.info');
+    assert.ok(serverJs.includes('storm-tracker-guard') && serverJs.includes('myangular\\.life'), 'lift-embed must stub myangular.life WebSocket/fetch trackers');
+
+    // P0-404 & P1-402: Unified Lift bridge, autoplay, key forwarding & WebView codec detection
+    assert.ok(serverJs.includes("d.event === 'toggle'") && serverJs.includes('STORM_SET_VOLUME') && serverJs.includes('STORM_SET_MUTE') && serverJs.includes('STORM_IFRAME_KEY'), 'lift-embed must support toggle, volume, mute, and key forwarding');
+    assert.ok(serverJs.includes('AUTOPLAY_REQUESTED') && serverJs.includes('MediaSource.isTypeSupported'), 'lift-embed must support TV autoplay and MSE AV1 capability fallback');
+    assert.ok(/isAndroidWebView\s*=\s*\/;\\s\*wv\\\)\/i/.test(liftJs), 'lift-service.js must detect Android WebView UAs');
+
+    // P0-605, P0-606, P1-607: Remote radii <= 6/8px, 13-theme CNC parity, WS ping/pong, closePlayerModal & pairingToken
+    assert.equal(/border-radius\s*:\s*(?:999|26|24|18|14|12|10)px/i.test(remoteHtml), false, 'remote.html must enforce HYPERION <= 6px/8px radii');
+    assert.equal(remoteJs.includes('border-radius: 999px') || remoteJs.includes('border-radius: 18px'), false, 'storm-remote.js must not inject 999px/18px inline radii');
+    for (const tid of ['t10', 't11']) {
+      assert.ok(remoteHtml.includes(`[data-hyp-theme="${tid}"]`) && remoteHtml.includes('--rm-key-top'), `remote.html must include CNC metallic tokens for ${tid}`);
+    }
+    assert.ok(serverJs.includes("case 'ping':") && serverJs.includes("type: 'pong'"), 'server.js WS must respond to ping with pong');
+    assert.ok(serverJs.includes('/api/remote/session') && serverJs.includes('pairingToken'), 'server.js must issue and verify remote pairingToken');
+    assert.ok(remoteJs.includes('closePlayerModal') && remoteJs.includes('pairingToken') && remoteJs.includes('STORM_PLAY_PAUSE'), 'storm-remote.js must closePlayerModal on home, pass pairingToken, and send STORM_PLAY_PAUSE');
+  });
+});
+
+describe('Test 21: 1.9.4 STORM HYPERION 2026 Unification, Navigation Deduplication, 844x390 Landscape & 16-Lang I18n (P0-501..P2-511, P0-601..P2-609)', () => {
+  it('deduplicates navigation/settings/profile, kills green Kinopoisk strips and circular buttons, fixes 844x390 toolbar, and completes 16-lang mobile i18n', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const root = process.cwd();
+
+    const indexHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
+    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-hyperion-2026.css'), 'utf8');
+    const hvCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-hyper-velvet.css'), 'utf8');
+    const mainCss = fs.readFileSync(path.join(root, 'public', 'styles', 'main.css'), 'utf8');
+    const hypJs = fs.readFileSync(path.join(root, 'public', 'js', 'storm-hyperion-2026.js'), 'utf8');
+    const i18nJs = fs.readFileSync(path.join(root, 'public', 'js', 'i18n.js'), 'utf8');
+
+    // P0-501 & P0-502: Structure-aware nav deduplication & collapsed sidebar containment
+    assert.ok(hypCss.includes('html[data-hyp-struct="s1"]') && hypCss.includes('.storm-tabs-bar'), 's1 sidebar mode must deduplicate .storm-tabs-bar on desktop');
+    assert.equal(hypCss.includes('.hyp-topbar'), false, 'Dead .hyp-topbar selector must be removed');
+    assert.ok(hypCss.includes('.sidebar.icon-only .hyp-nav-label') && hypCss.includes('.sidebar.collapsed .hyp-nav-label'), 'Collapsed sidebar must hide labels for both icon-only and collapsed classes');
+    assert.ok(hypJs.includes("tab: 'cartoons'") && hypJs.includes("tab: 'offline'"), 'HYPERION sidebar NAV_ITEMS must expose all 12 grouped categories');
+
+    // P0-506, P1-602, P1-507, P1-603, P0-601: No green strips, <=6/8px radii, 844x390 landscape toolbar hidden
+    assert.equal(mainCss.includes('rgba(21, 128, 61'), false, 'Legacy bright green Kinopoisk poster strip must be removed');
+    assert.equal(hvCss.includes('999px') || hvCss.includes('99px'), false, 'storm-hyper-velvet.css must not use 999px/99px pill radii');
+    assert.ok(hypCss.includes('(min-width: 769px) and (min-height: 501px)'), 'Desktop toolbar media query must exclude 844x390 landscape height');
+
+    // P1-503 & P1-608 & P2-609: Deduplicated navbar & 16-lang mobile overflow/drawer/form-factor i18n
+    const ffJs = fs.readFileSync(path.join(root, 'public', 'js', 'form-factor.js'), 'utf8');
+    assert.ok(ffJs.includes("t('ff_modal_title')") && ffJs.includes("t('ff_card_auto_desc')"), 'form-factor.js modal must localize all strings via t(...) (P1-608)');
+    assert.equal(ffJs.includes('Режим отображения интерфейса'), false, 'form-factor.js must not hardcode Russian modal strings (P1-608)');
+    assert.equal(indexHtml.includes('id="header-sync-btn"'), false, 'Redundant icon-only #header-sync-btn must be removed from navbar');
+    assert.equal(indexHtml.includes('aria-label="Действие"'), false, 'Placeholder aria-label="Действие" must be replaced with descriptive labels');
+    for (const key of ['overflow_cat_display', 'overflow_rooms', 'overflow_remote', 'drawer_guest', 'ff_tv_toast', 'ff_modal_title', 'ff_card_auto_desc', 'remote_connected']) {
+      assert.ok(i18nJs.includes(`${key}:`), `i18n.js must define ${key}`);
+    }
+  });
+});
+
+describe('Test 22: 1.9.4 Redirect-Safe SSRF Guard, SW Cache Hygiene, Sync-Portainer Safety & #2093 Hygiene (P0-612, P0-406, P1-405, P2-610)', () => {
+  it('blocks redirect SSRF to loopback/metadata, removes ALLOWALL, hardens sw.js & sync-portainer.js, and keeps strict ASCII hygiene', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const http = await import('node:http');
+    const root = process.cwd();
+
+    const serverJs = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+    const swJs = fs.readFileSync(path.join(root, 'public', 'sw.js'), 'utf8');
+    const syncJs = fs.readFileSync(path.join(root, 'scripts', 'sync-portainer.js'), 'utf8');
+    const canonDescJs = fs.readFileSync(path.join(root, 'services', 'canonical-descriptions.js'), 'utf8');
+    const srv = await import('../server.js');
+
+    // P0-612: Redirect-safe SSRF helper rejects 302 to 127.0.0.1 / 169.254.169.254
+    assert.equal(typeof srv.safeFetchFollowRedirects, 'function', 'server.js must export safeFetchFollowRedirects');
+    assert.equal(serverJs.includes('X-Frame-Options') && serverJs.includes('ALLOWALL'), false, 'Non-standard X-Frame-Options: ALLOWALL must be removed');
+    const redirectSrv = http.createServer((req, res) => {
+      res.writeHead(302, { Location: 'http://169.254.169.254/latest/meta-data/' });
+      res.end();
+    });
+    await new Promise(resolve => redirectSrv.listen(0, '127.0.0.1', resolve));
+    const port = redirectSrv.address().port;
+    try {
+      await assert.rejects(
+        () => srv.safeFetchFollowRedirects(
+          `http://127.0.0.1:${port}/hop`,
+          {},
+          (u) => !/^https?:\/\/(?:169\.254\.|10\.|192\.168\.)/i.test(u),
+          3
+        ),
+        /Unsafe redirect|SSRF|blocked/i,
+        'safeFetchFollowRedirects must block unsafe redirect hops'
+      );
+    } finally {
+      redirectSrv.close();
+    }
+
+    // P0-406: sync-portainer.js must never upload .env or stub npm
+    const rootFilesMatch = syncJs.match(/const\s+rootFiles\s*=\s*\[([^\]]+)\]/);
+    assert.ok(rootFilesMatch && !rootFilesMatch[1].includes('.env'), 'sync-portainer.js rootFiles must not include .env');
+    assert.ok(syncJs.includes("rel !== '.env'"), 'sync-portainer.js must explicitly filter out .env');
+    assert.equal(syncJs.includes('ensureFastBootWrappers'), false, 'sync-portainer.js must not install broken npm stub');
+    assert.ok(syncJs.includes('watchdog.js') && syncJs.includes('expectedVersion'), 'sync-portainer.js must include watchdog.js and assert deployed version');
+
+    // P1-405: sw.js must not statically precache '/' or '/index.html' and must revalidate image-proxy
+    assert.equal(/SHELL_ASSETS\s*=\s*\[[^\]]*['"]\/index\.html['"]/s.test(swJs), false, 'sw.js must keep HTML strictly Network-First');
+    assert.ok(swJs.includes('IMAGE_PROXY_CACHE_NAME') && swJs.includes('MAX_STATIC_CACHE_ENTRIES'), 'sw.js must use bounded caches and dedicated SWR image-proxy cache');
+
+    // P0-612: Remote pairing session fail-closed verification & anti-hijack protection
+    assert.equal(typeof srv.createRemotePairingSession, 'function', 'server.js must export createRemotePairingSession');
+    assert.equal(typeof srv.verifyRemoteSessionToken, 'function', 'server.js must export verifyRemoteSessionToken');
+    assert.equal(srv.verifyRemoteSessionToken('unknown_session_xyz', 'anything'), false, 'verifyRemoteSessionToken must fail closed on unknown sessions (P0-612)');
+    assert.equal(srv.verifyRemoteSessionToken('unknown_session_xyz', ''), false, 'verifyRemoteSessionToken must fail closed on empty token (P0-612)');
+    const victimSess = srv.createRemotePairingSession('test_victim_sess_' + Date.now());
+    assert.equal(srv.verifyRemoteSessionToken(victimSess.session, victimSess.pairingToken), true, 'Valid owner token must verify');
+    const hijackAttempt = srv.createRemotePairingSession(victimSess.session, 'wrong_token');
+    assert.notEqual(hijackAttempt.session, victimSess.session, 'Unauthenticated caller must NOT hijack or overwrite an existing active remote session (P0-612)');
+    assert.equal(srv.verifyRemoteSessionToken(victimSess.session, victimSess.pairingToken), true, 'Victim session token must remain intact after hijack attempt (P0-612)');
+    const ownerRenew = srv.createRemotePairingSession(victimSess.session, victimSess.pairingToken);
+    assert.equal(ownerRenew.session, victimSess.session, 'Authenticated owner may renew their own session');
+    assert.equal(ownerRenew.pairingToken, victimSess.pairingToken, 'Authenticated owner renewal keeps pairingToken');
+
+    // P2-610: Zero literal U+2026 in server.js / canonical-descriptions.js
+    assert.equal(/\u2026/.test(serverJs), false, 'server.js must not contain literal U+2026 ellipsis');
+    assert.equal(/\u2026/.test(canonDescJs), false, 'canonical-descriptions.js must not contain literal U+2026 ellipsis');
   });
 });

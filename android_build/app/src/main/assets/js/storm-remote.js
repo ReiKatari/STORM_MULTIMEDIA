@@ -3,11 +3,13 @@
    Генерация QR-кода (с автоопределением LAN IP) и управление ТВ/плеером
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.3';
+import { showToast } from './auth.js?v=1.9.4';
+import { t } from './i18n.js?v=1.9.4';
 
 let remoteSessionId = localStorage.getItem('storm_remote_session') || ('storm_' + Math.random().toString(36).substring(2, 8));
 localStorage.setItem('storm_remote_session', remoteSessionId);
 
+let remotePairingToken = localStorage.getItem('storm_remote_token') || '';
 let hostWs = null;
 let isRemotePhoneConnected = false;
 let resolvedBaseOrigin = window.location.origin;
@@ -16,33 +18,105 @@ export function getRemoteSessionId() {
   return remoteSessionId;
 }
 
+async function ensureRemotePairingSession() {
+  if (typeof window === 'undefined' || window.location.protocol === 'file:') return remotePairingToken;
+  try {
+    let res = await fetch('/api/remote/session', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session: remoteSessionId, pairingToken: remotePairingToken }),
+      signal: AbortSignal.timeout ? AbortSignal.timeout(2500) : undefined
+    });
+    if (res.status === 404 || res.status === 405) {
+      const tk = remotePairingToken ? `&token=${encodeURIComponent(remotePairingToken)}` : '';
+      res = await fetch(`/api/remote/session?session=${encodeURIComponent(remoteSessionId)}${tk}`, {
+        signal: AbortSignal.timeout ? AbortSignal.timeout(2500) : undefined
+      });
+    }
+    if (res.ok) {
+      const info = await res.json();
+      const nextSession = info?.session || info?.sessionId;
+      const nextToken = info?.token || info?.pairingToken;
+      if (nextSession) {
+        remoteSessionId = String(nextSession);
+        localStorage.setItem('storm_remote_session', remoteSessionId);
+      }
+      if (nextToken) {
+        remotePairingToken = String(nextToken);
+        localStorage.setItem('storm_remote_token', remotePairingToken);
+      }
+      if (info?.baseUrl) {
+        resolvedBaseOrigin = info.baseUrl;
+      }
+    }
+  } catch (_) {}
+  return remotePairingToken;
+}
+
+function sendHostRegistration(socket) {
+  if (!socket || socket.readyState !== WebSocket.OPEN) return;
+  try {
+    socket.send(JSON.stringify({
+      type: 'register_remote_host',
+      session: remoteSessionId,
+      token: remotePairingToken,
+      pairingToken: remotePairingToken,
+      role: 'host'
+    }));
+    socket.send(JSON.stringify({
+      type: 'join_remote_session',
+      session: remoteSessionId,
+      token: remotePairingToken,
+      pairingToken: remotePairingToken,
+      role: 'host'
+    }));
+  } catch (_) {}
+}
+
 export function initRemoteHost() {
   if (typeof window === 'undefined' || window.location.protocol === 'file:') return;
-  if (hostWs && (hostWs.readyState === WebSocket.OPEN || hostWs.readyState === WebSocket.CONNECTING)) {
+  if (!remotePairingToken) {
+    ensureRemotePairingSession().then(() => {
+      if (remotePairingToken) initRemoteHost();
+    }).catch(() => {});
+    return;
+  }
+  if (hostWs && hostWs.readyState === WebSocket.OPEN) {
+    sendHostRegistration(hostWs);
+    return;
+  }
+  if (hostWs && hostWs.readyState === WebSocket.CONNECTING) {
     return;
   }
 
   try {
     const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    hostWs = new WebSocket(`${proto}//${window.location.host}/ws/rooms?code=${encodeURIComponent(remoteSessionId)}&role=host`);
+    const tokenQuery = remotePairingToken ? `&token=${encodeURIComponent(remotePairingToken)}` : '';
+    hostWs = new WebSocket(`${proto}//${window.location.host}/ws/rooms?code=${encodeURIComponent(remoteSessionId)}&role=host${tokenQuery}`);
 
     hostWs.onopen = () => {
-      try {
-        hostWs.send(JSON.stringify({
-          type: 'join_remote_session',
-          session: remoteSessionId,
-          role: 'host'
-        }));
-      } catch (_) {}
+      sendHostRegistration(hostWs);
     };
 
     hostWs.onmessage = (event) => {
       try {
         const data = JSON.parse(event.data);
+        if (data.type === 'error' && (data.code === 'REMOTE_TOKEN_INVALID' || data.code === 'REMOTE_TOKEN_REQUIRED')) {
+          remotePairingToken = '';
+          localStorage.removeItem('storm_remote_token');
+          ensureRemotePairingSession().then(() => {
+            if (hostWs && hostWs.readyState === WebSocket.OPEN) sendHostRegistration(hostWs);
+          }).catch(() => {});
+          return;
+        }
         if (data.type === 'remote_connected') {
           isRemotePhoneConnected = true;
           updateRemoteModalStatus(true);
-          showToast('📱 Смартфон подключен как пульт управления', 'success');
+          showToast(`📱 ${t('remote_connected_toast')}`, 'success');
+        } else if (data.type === 'remote_disconnected') {
+          isRemotePhoneConnected = false;
+          updateRemoteModalStatus(false);
+          showToast(`📱 ${t('remote_disconnected')}`, 'info');
         } else if (data.type === 'storm_remote_action') {
           isRemotePhoneConnected = true;
           updateRemoteModalStatus(true);
@@ -279,12 +353,12 @@ function updateRemoteModalStatus(connected) {
   const statusEl = document.getElementById('remote-host-status-badge');
   if (!statusEl) return;
   if (connected) {
-    statusEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;">${ICON_STATUS_ONLINE_SVG}<span>Смартфон подключен и готов к управлению</span></span>`;
+    statusEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;">${ICON_STATUS_ONLINE_SVG}<span>${t('remote_connected')}</span></span>`;
     statusEl.style.background = 'rgba(0, 255, 102, 0.14)';
     statusEl.style.color = 'var(--ico-emerald, #34d399)';
     statusEl.style.borderColor = 'rgba(52, 211, 153, 0.35)';
   } else {
-    statusEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;">${ICON_STATUS_WAIT_SVG}<span>Ожидание сканирования QR-кода...</span></span>`;
+    statusEl.innerHTML = `<span style="display:inline-flex;align-items:center;gap:6px;">${ICON_STATUS_WAIT_SVG}<span>${t('remote_waiting_qr')}</span></span>`;
     statusEl.style.background = 'rgba(0, 210, 255, 0.12)';
     statusEl.style.color = 'var(--accent-primary, #00d2ff)';
     statusEl.style.borderColor = 'rgba(0, 210, 255, 0.3)';
@@ -292,6 +366,7 @@ function updateRemoteModalStatus(connected) {
 }
 
 export async function openRemoteQrModal() {
+  await ensureRemotePairingSession();
   initRemoteHost();
 
   try {
@@ -308,7 +383,8 @@ export async function openRemoteQrModal() {
     }
   } catch (_) {}
 
-  const remoteUrl = `${resolvedBaseOrigin}/remote.html?session=${encodeURIComponent(remoteSessionId)}`;
+  const tokenQuery = remotePairingToken ? `&token=${encodeURIComponent(remotePairingToken)}` : '';
+  const remoteUrl = `${resolvedBaseOrigin}/remote.html?session=${encodeURIComponent(remoteSessionId)}${tokenQuery}`;
   const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=220x220&data=${encodeURIComponent(remoteUrl)}&color=00d2ff&bgcolor=0e1117`;
 
   let modal = document.getElementById('storm-remote-modal');
@@ -325,39 +401,39 @@ export async function openRemoteQrModal() {
       <div class="storm-modal-header" style="justify-content: space-between;">
         <div style="display: flex; align-items: center; gap: 8px;">
           ${ICON_PHONE_SVG}
-          <h3 style="margin: 0; font-size: 16px;">Мобильный пульт (STORM Remote 2.0)</h3>
+          <h3 style="margin: 0; font-size: 16px;">${t('remote_title')}</h3>
         </div>
-        <button type="button" class="storm-modal-close" id="remote-modal-close-btn" aria-label="Закрыть"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-orange, #fb923c)"/></svg></button>
+        <button type="button" class="storm-modal-close" id="remote-modal-close-btn" aria-label="${t('btn_cancel')}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-orange, #fb923c)"/></svg></button>
       </div>
       <div class="storm-modal-body" style="display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 20px;">
-        <div id="remote-host-status-badge" style="font-size: 12px; font-weight: 700; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(0, 210, 255, 0.3); background: rgba(0, 210, 255, 0.12); color: var(--accent-primary, #00d2ff);">
-          ${isRemotePhoneConnected ? `${ICON_STATUS_ONLINE_SVG} Смартфон подключен и готов к управлению` : `${ICON_STATUS_WAIT_SVG} Ожидание сканирования QR-кода...`}
+        <div id="remote-host-status-badge" style="font-size: 12px; font-weight: 700; padding: 6px 14px; border-radius: 6px; border: 1px solid rgba(0, 210, 255, 0.3); background: rgba(0, 210, 255, 0.12); color: var(--accent-primary, #00d2ff);">
+          ${isRemotePhoneConnected ? `${ICON_STATUS_ONLINE_SVG} ${t('remote_connected')}` : `${ICON_STATUS_WAIT_SVG} ${t('remote_waiting_qr')}`}
         </div>
         <p style="font-size: 13px; color: var(--text-secondary); margin: 0; line-height: 1.45;">
-          Отсканируйте QR-код камерой смартфона для управления ТВ-интерфейсом, переключением серий, громкостью и голосовым поиском:
+          ${t('remote_scan_hint')}
         </p>
-        <div style="padding: 14px; background: #0e1117; border-radius: 18px; border: 2px solid rgba(0, 210, 255, 0.45); box-shadow: 0 0 28px rgba(0, 210, 255, 0.22);">
-          <img id="remote-qr-img" src="${qrApiUrl}" alt="QR-код пульта" style="width: 200px; height: 200px; border-radius: 8px; display: block;">
+        <div style="padding: 14px; background: #0e1117; border-radius: 8px; border: 2px solid rgba(0, 210, 255, 0.45); box-shadow: 0 0 28px rgba(0, 210, 255, 0.22);">
+          <img id="remote-qr-img" src="${qrApiUrl}" alt="QR" style="width: 200px; height: 200px; border-radius: 6px; display: block;">
           <div id="remote-qr-fallback" style="display: none; width: 200px; min-height: 200px; align-items: center; justify-content: center; flex-direction: column; gap: 8px; color: #00d2ff; font-size: 12px;">
-            <canvas id="remote-qr-fallback-canvas" width="200" height="200" style="width: 200px; height: 200px; border-radius: 8px; display: none;" aria-label="Локальный QR-код пульта"></canvas>
+            <canvas id="remote-qr-fallback-canvas" width="200" height="200" style="width: 200px; height: 200px; border-radius: 6px; display: none;" aria-label="QR"></canvas>
             <div id="remote-qr-fallback-text" style="display: none; flex-direction: column; align-items: center; gap: 8px; padding: 10px;">
               ${ICON_PHONE_SVG}
-              <span>Откройте ссылку на телефоне:</span>
+              <span>${t('remote_open_on_phone')}</span>
               <b style="word-break: break-all; color: #fff;">${remoteUrl}</b>
             </div>
           </div>
         </div>
-        <div style="font-size: 11.5px; color: var(--text-muted); word-break: break-all; max-width: 380px; background: rgba(255,255,255,0.04); padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border-subtle);">
-          Адрес пульта: <b style="color: var(--text-primary);">${remoteUrl}</b>
+        <div style="font-size: 11.5px; color: var(--text-muted); word-break: break-all; max-width: 380px; background: rgba(255,255,255,0.04); padding: 8px 12px; border-radius: 6px; border: 1px solid var(--border-subtle);">
+          ${t('remote_address_label')}: <b style="color: var(--text-primary);">${remoteUrl}</b>
         </div>
         <div style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center;">
           <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="copy-remote-link-btn" style="display:inline-flex;align-items:center;gap:6px;">
             ${ICON_COPY_SVG}
-            <span>Скопировать ссылку</span>
+            <span>${t('remote_copy_link')}</span>
           </button>
           <a href="${remoteUrl}" target="_blank" rel="noopener" class="storm-btn storm-btn-primary storm-btn-sm" style="text-decoration: none;display:inline-flex;align-items:center;gap:6px;">
             ${ICON_LAUNCH_SVG}
-            <span>Открыть веб-пульт</span>
+            <span>${t('remote_open_web')}</span>
           </a>
         </div>
       </div>
@@ -390,7 +466,7 @@ export async function openRemoteQrModal() {
   if (copyBtn) {
     copyBtn.onclick = () => {
       navigator.clipboard.writeText(remoteUrl);
-      showToast('Ссылка на пульт скопирована', 'success');
+      showToast(t('remote_link_copied'), 'success');
     };
   }
 
@@ -410,6 +486,10 @@ export function handleIncomingRemoteAction(data) {
   if (['up', 'down', 'left', 'right', 'enter'].includes(data.action) && !document.body.classList.contains('tv-mode')) {
     if (typeof window.toggleTvMode === 'function') {
       window.toggleTvMode(true);
+    } else {
+      import('./gamepad-tv.js?v=1.9.4').then(m => {
+        if (typeof m.toggleTvMode === 'function') m.toggleTvMode(true);
+      }).catch(() => {});
     }
   }
 
@@ -443,20 +523,32 @@ export function handleIncomingRemoteAction(data) {
       break;
     case 'home':
       document.getElementById('storm-remote-modal')?.classList.remove('is-open');
-      document.getElementById('cinema-modal')?.classList.remove('is-open');
+      if (typeof window.closePlayerModal === 'function') {
+        window.closePlayerModal();
+      } else {
+        import('./player.js?v=1.9.4').then(m => {
+          if (typeof m.closePlayerModal === 'function') m.closePlayerModal();
+          else document.getElementById('cinema-modal')?.classList.remove('is-open');
+        }).catch(() => {
+          document.getElementById('cinema-modal')?.classList.remove('is-open');
+        });
+      }
       document.querySelector('.storm-tab-btn[data-tab="home"]')?.click();
-      showToast('🏠 Переход на главную страницу', 'info');
+      showToast(`🏠 ${t('remote_toast_home')}`, 'info');
       break;
     case 'play_pause':
       if (video) {
         if (video.paused) video.play().catch(() => {}); else video.pause();
-        showToast(video.paused ? '⏸️ Пауза' : '▶ Воспроизведение', 'info');
+        showToast(video.paused ? `⏸️ ${t('remote_toast_pause')}` : `▶ ${t('remote_toast_play')}`, 'info');
       } else if (iframe && iframe.contentWindow) {
         try {
-          iframe.contentWindow.postMessage({ key: 'kodik_player_api', value: { method: 'play_pause' } }, '*');
-          iframe.contentWindow.postMessage(JSON.stringify({ method: 'play_pause' }), '*');
+          const isLiftIframe = String(iframe.getAttribute('src') || '').includes('/api/player/lift-embed');
+          iframe.contentWindow.postMessage({ type: 'STORM_PLAY_PAUSE', event: 'toggle' }, '*');
+          if (!isLiftIframe) {
+            iframe.contentWindow.postMessage({ key: 'kodik_player_api', value: { method: 'play_pause' } }, '*');
+          }
         } catch (_) {}
-        showToast('⏯ Переключение воспроизведения', 'info');
+        showToast(`⏯ ${t('remote_toast_toggle_play')}`, 'info');
       }
       break;
     case 'seek_back': {
@@ -467,12 +559,13 @@ export function handleIncomingRemoteAction(data) {
         jogBack.click();
       } else if (iframe && iframe.contentWindow) {
         try {
-          iframe.contentWindow.postMessage({ type: 'STORM_SEEK_DELTA', delta: -10 }, '*');
+          iframe.contentWindow.postMessage({ type: 'STORM_SEEK_DELTA', delta: -10, event: 'seek', val: -10 }, '*');
+          iframe.contentWindow.postMessage({ key: 'kodik_player_api', value: { method: 'seek', seconds: -10 } }, '*');
         } catch (_) {}
       } else if (jogBack) {
         jogBack.click();
       }
-      showToast('⏪ -10 сек', 'info');
+      showToast('⏪ -10s', 'info');
       break;
     }
     case 'seek_forward': {
@@ -483,21 +576,22 @@ export function handleIncomingRemoteAction(data) {
         jogFwd.click();
       } else if (iframe && iframe.contentWindow) {
         try {
-          iframe.contentWindow.postMessage({ type: 'STORM_SEEK_DELTA', delta: 10 }, '*');
+          iframe.contentWindow.postMessage({ type: 'STORM_SEEK_DELTA', delta: 10, event: 'seek', val: 10 }, '*');
+          iframe.contentWindow.postMessage({ key: 'kodik_player_api', value: { method: 'seek', seconds: 10 } }, '*');
         } catch (_) {}
       } else if (jogFwd) {
         jogFwd.click();
       }
-      showToast('⏩ +10 сек', 'info');
+      showToast('⏩ +10s', 'info');
       break;
     }
     case 'next_ep':
-      import('./player.js?v=1.9.3').then(m => {
+      import('./player.js?v=1.9.4').then(m => {
         if (m.playInPlayerNextEpisode) m.playInPlayerNextEpisode();
       }).catch(() => {});
       break;
     case 'prev_ep':
-      import('./player.js?v=1.9.3').then(m => {
+      import('./player.js?v=1.9.4').then(m => {
         if (m.playInPlayerPrevEpisode) m.playInPlayerPrevEpisode();
       }).catch(() => {});
       break;
@@ -513,33 +607,63 @@ export function handleIncomingRemoteAction(data) {
       break;
     }
     case 'toggle_tv_mode':
-      import('./gamepad-tv.js?v=1.9.3').then(m => {
+      import('./gamepad-tv.js?v=1.9.4').then(m => {
         if (m.toggleTvMode) m.toggleTvMode();
       }).catch(() => {});
       break;
     case 'mute':
       if (video) {
         video.muted = !video.muted;
-        showToast(video.muted ? '🔇 Звук выключен' : '🔊 Звук включен', 'info');
+        showToast(video.muted ? `🔇 ${t('remote_toast_mute_on')}` : `🔊 ${t('remote_toast_mute_off')}`, 'info');
       } else if (iframe && iframe.contentWindow) {
+        const nextMuted = !Boolean(window._stormRemoteMuted);
+        window._stormRemoteMuted = nextMuted;
         try {
-          iframe.contentWindow.postMessage({ key: 'kodik_player_api', value: { method: 'mute' } }, '*');
+          const isLiftIframe = String(iframe.getAttribute('src') || '').includes('/api/player/lift-embed');
+          iframe.contentWindow.postMessage({ type: 'STORM_SET_MUTE', muted: nextMuted }, '*');
+          if (!isLiftIframe) {
+            iframe.contentWindow.postMessage({ key: 'kodik_player_api', value: { method: 'mute' } }, '*');
+          }
         } catch (_) {}
-        showToast('🔇 Переключение звука', 'info');
+        showToast(`🔇 ${t('remote_toast_toggle_mute')}`, 'info');
       }
       break;
+    case 'volume_up':
+    case 'volume_down': {
+      const delta = data.action === 'volume_up' ? 0.1 : -0.1;
+      let vol;
+      if (video) {
+        vol = Math.max(0, Math.min(1, (Number.isFinite(video.volume) ? video.volume : 1) + delta));
+        video.volume = vol;
+        video.muted = vol === 0;
+      } else {
+        const cur = typeof window._stormTvIframeVolume === 'number' ? window._stormTvIframeVolume : 0.8;
+        vol = Math.max(0, Math.min(1, cur + delta));
+        window._stormTvIframeVolume = vol;
+        if (iframe && iframe.contentWindow) {
+          try {
+            iframe.contentWindow.postMessage({ type: 'STORM_SET_VOLUME', volume: vol }, '*');
+            iframe.contentWindow.postMessage({ key: 'kodik_player_api', value: { method: 'volume', volume: vol } }, '*');
+          } catch (_) {}
+        }
+      }
+      showToast(`🔊 ${t('remote_toast_volume')}: ${Math.round(vol * 100)}%`, 'info');
+      break;
+    }
     case 'volume':
       if (data.level !== undefined) {
         const vol = Math.max(0, Math.min(1, parseFloat(data.level) / 100));
+        window._stormTvIframeVolume = vol;
         if (video) {
           video.volume = vol;
           video.muted = vol === 0;
         } else if (iframe && iframe.contentWindow) {
           try {
+            iframe.contentWindow.postMessage({ type: 'STORM_SET_VOLUME', volume: vol }, '*');
             iframe.contentWindow.postMessage({ key: 'kodik_player_api', value: { method: 'volume', volume: vol } }, '*');
           } catch (_) {}
         }
-        showToast(`🔊 Громкость: ${data.level}%`, 'info');
+        showToast(`🔊 ${t('remote_toast_volume')}: ${data.level}%`, 'info');
       }
       break;
     case 'toggle_ambilight':
@@ -562,7 +686,7 @@ export function handleIncomingRemoteAction(data) {
         if (typeof window.executeSearch === 'function') {
           window.executeSearch(data.query);
         }
-        showToast(`🔍 Удаленный поиск: ${data.query}`, 'info');
+        showToast(`🔍 ${t('remote_toast_search')}: ${data.query}`, 'info');
       }
       break;
   }

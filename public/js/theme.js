@@ -4,7 +4,7 @@
    SSOT: F:\STORM TEAM\standards\design_system_manifest.json
    ========================================================================== */
 
-import { trackClientAction } from './achievements.js?v=1.9.3';
+import { trackClientAction } from './achievements.js?v=1.9.4';
 
 export const THEME_ENTRIES = [
   { key: 'midnight',  name: 'MIDNIGHT',      color: '#8b5cf6', bg: '#0a091c', light: false, defaultHyp: 't03' },
@@ -480,7 +480,7 @@ export function initTheme() {
           const nextKey = normalizeThemeKey(raw);
           setTheme(nextKey, { fromUser: true });
           triggerHapticFeedback(12);
-          import('./auth.js?v=1.9.3').then(m => m.showToast?.(`Тема оформления: ${THEME_NAME_BY_KEY[nextKey]}`, 'info')).catch(() => {});
+          import('./auth.js?v=1.9.4').then(m => m.showToast?.(`Тема оформления: ${THEME_NAME_BY_KEY[nextKey]}`, 'info')).catch(() => {});
         }
         return;
       }
@@ -492,7 +492,7 @@ export function initTheme() {
           const nextKey = normalizeThemeKey(raw);
           setTheme(nextKey, { fromUser: true });
           triggerHapticFeedback(12);
-          import('./auth.js?v=1.9.3').then(m => m.showToast?.(`Тема оформления: ${THEME_NAME_BY_KEY[nextKey]}`, 'info')).catch(() => {});
+          import('./auth.js?v=1.9.4').then(m => m.showToast?.(`Тема оформления: ${THEME_NAME_BY_KEY[nextKey]}`, 'info')).catch(() => {});
         }
         return;
       }
@@ -505,7 +505,7 @@ export function initTheme() {
           setAccent(norm, { fromUser: true });
           triggerHapticFeedback(12);
           const label = accentDot.getAttribute('title') || norm;
-          import('./auth.js?v=1.9.3').then(m => m.showToast?.(`Акцент подсветки: ${label}`, 'info')).catch(() => {});
+          import('./auth.js?v=1.9.4').then(m => m.showToast?.(`Акцент подсветки: ${label}`, 'info')).catch(() => {});
         }
       }
     });

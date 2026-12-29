@@ -1,18 +1,20 @@
 /* ==========================================================================
-   STORM MULTIMEDIA - SERVICE WORKER v5 (CACHE-FIRST IMMUTABLE + 150-ENTRY LRU)
-   Optimized for Kickpi KP1 16 GB eMMC & 100 Mbps Ethernet (P2-201, P2-205)
+   STORM MULTIMEDIA - SERVICE WORKER v6 (BOUNDED STATIC + SWR IMAGE PROXY)
+   Optimized for Kickpi KP1 16 GB eMMC & 100 Mbps Ethernet (P2-201, P2-205, P1-405)
    ========================================================================== */
 
-const APP_VERSION = '1.9.3';
-const CACHE_NAME = `storm-multimedia-v5-${APP_VERSION}`;
-const RUNTIME_CACHE_NAME = `storm-multimedia-runtime-v5-${APP_VERSION}`;
+const APP_VERSION = '1.9.4';
+const CACHE_NAME = `storm-multimedia-v6-${APP_VERSION}`;
+const RUNTIME_CACHE_NAME = `storm-multimedia-runtime-v6-${APP_VERSION}`;
+const IMAGE_PROXY_CACHE_NAME = `storm-multimedia-image-proxy-v6-${APP_VERSION}`;
+const MAX_STATIC_CACHE_ENTRIES = 80;
 const MAX_RUNTIME_CACHE_ENTRIES = 150;
-const ACTIVE_CACHES = new Set([CACHE_NAME, RUNTIME_CACHE_NAME]);
+const MAX_IMAGE_PROXY_ENTRIES = 150;
+const IMAGE_PROXY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const ACTIVE_CACHES = new Set([CACHE_NAME, RUNTIME_CACHE_NAME, IMAGE_PROXY_CACHE_NAME]);
 
-// Минимальная оболочка при установке (< 70 КБ), чтобы не нагружать сеть и процессор при старте
+// Минимальная оболочка при установке (< 70 КБ), без precache HTML ('/' и '/index.html' всегда Network-First)
 const SHELL_ASSETS = [
-  '/',
-  '/index.html',
   '/remote.html',
   '/assets/favicon.svg',
   '/assets/avatar_default.svg',
@@ -39,23 +41,47 @@ async function trimCache(cacheName, maxEntries = MAX_RUNTIME_CACHE_ENTRIES) {
   } catch (_) {}
 }
 
-async function putRuntimeCacheBounded(request, response) {
+async function putCacheBounded(cacheName, request, response, maxEntries) {
   try {
-    const cache = await caches.open(RUNTIME_CACHE_NAME);
+    const cache = await caches.open(cacheName);
     // Refresh recency order before putting so trimCache evicts least-recently-used entries
     await cache.delete(request).catch(() => {});
     await cache.put(request, response);
-    await trimCache(RUNTIME_CACHE_NAME, MAX_RUNTIME_CACHE_ENTRIES);
+    await trimCache(cacheName, maxEntries);
   } catch (_) {}
+}
+
+async function putRuntimeCacheBounded(request, response) {
+  return putCacheBounded(RUNTIME_CACHE_NAME, request, response, MAX_RUNTIME_CACHE_ENTRIES);
+}
+
+async function putStaticCacheBounded(request, response) {
+  return putCacheBounded(CACHE_NAME, request, response, MAX_STATIC_CACHE_ENTRIES);
+}
+
+async function buildStampedImageProxyResponse(netRes) {
+  try {
+    const body = await netRes.clone().arrayBuffer();
+    const headers = new Headers(netRes.headers);
+    headers.set('X-Storm-Sw-Cached-At', String(Date.now()));
+    return new Response(body, {
+      status: netRes.status,
+      statusText: netRes.statusText,
+      headers
+    });
+  } catch (_) {
+    return netRes.clone();
+  }
 }
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return Promise.allSettled(
+    caches.open(CACHE_NAME).then(async (cache) => {
+      await Promise.allSettled(
         SHELL_ASSETS.map((assetUrl) => cache.add(assetUrl).catch(() => {}))
       );
+      await trimCache(CACHE_NAME, MAX_STATIC_CACHE_ENTRIES);
     })
   );
 });
@@ -65,9 +91,16 @@ self.addEventListener('activate', (event) => {
     (async () => {
       const keys = await caches.keys();
       await Promise.all(
-        keys.map((key) => (!ACTIVE_CACHES.has(key) ? caches.delete(key) : Promise.resolve()))
+        keys.map((key) => {
+          const isStaleStormCache = !ACTIVE_CACHES.has(key) || (key.includes('image-proxy') && key !== IMAGE_PROXY_CACHE_NAME);
+          return isStaleStormCache ? caches.delete(key) : Promise.resolve();
+        })
       );
-      await trimCache(RUNTIME_CACHE_NAME, MAX_RUNTIME_CACHE_ENTRIES);
+      await Promise.all([
+        trimCache(CACHE_NAME, MAX_STATIC_CACHE_ENTRIES),
+        trimCache(RUNTIME_CACHE_NAME, MAX_RUNTIME_CACHE_ENTRIES),
+        trimCache(IMAGE_PROXY_CACHE_NAME, MAX_IMAGE_PROXY_ENTRIES)
+      ]);
       await self.clients.claim();
     })()
   );
@@ -134,24 +167,43 @@ self.addEventListener('fetch', (event) => {
 
     if (url.pathname === '/api/media/image-proxy') {
       event.respondWith(
-        caches.open(RUNTIME_CACHE_NAME).then(async (cache) => {
+        (async () => {
+          const cache = await caches.open(IMAGE_PROXY_CACHE_NAME);
           const cached = await cache.match(event.request);
-          if (cached && cached.ok && cached.status === 200) {
+          const cachedAt = Number(cached?.headers?.get('X-Storm-Sw-Cached-At') || 0);
+          const isFresh = Boolean(
+            cached &&
+            cached.ok &&
+            cached.status === 200 &&
+            cachedAt > 0 &&
+            (Date.now() - cachedAt) < IMAGE_PROXY_MAX_AGE_MS
+          );
+
+          const revalidatePromise = fetch(event.request)
+            .then(async (netRes) => {
+              const ct = (netRes.headers.get('content-type') || '').toLowerCase();
+              if (netRes && netRes.ok && netRes.status === 200 && ct.startsWith('image/')) {
+                const stamped = await buildStampedImageProxyResponse(netRes);
+                await putCacheBounded(IMAGE_PROXY_CACHE_NAME, event.request, stamped, MAX_IMAGE_PROXY_ENTRIES);
+              } else if (netRes && !netRes.ok) {
+                await cache.delete(event.request).catch(() => {});
+              }
+              return netRes;
+            })
+            .catch(() => null);
+
+          if (isFresh) {
+            event.waitUntil(revalidatePromise);
             return cached;
           }
-          try {
-            const netRes = await fetch(event.request);
-            const ct = (netRes.headers.get('content-type') || '').toLowerCase();
-            if (netRes && netRes.ok && netRes.status === 200 && ct.startsWith('image/')) {
-              event.waitUntil(putRuntimeCacheBounded(event.request, netRes.clone()));
-            }
-            return netRes;
-          } catch (_) {
-            const fallbackImg = await caches.match(event.request, { ignoreSearch: true });
-            if (fallbackImg) return fallbackImg;
-            return new Response('Offline', { status: 503, statusText: 'Service Unavailable' });
-          }
-        })
+
+          const freshRes = await revalidatePromise;
+          if (freshRes) return freshRes;
+          if (cached && cached.ok && cached.status === 200) return cached;
+          const fallbackImg = await caches.match(event.request, { ignoreSearch: true });
+          if (fallbackImg) return fallbackImg;
+          return new Response('Offline', { status: 503, statusText: 'Service Unavailable' });
+        })()
       );
       return;
     }
@@ -159,7 +211,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 2. HTML-страницы и навигация: всегда свежий Network-First (резерв из кэша с ignoreSearch при обрыве сети)
+  // 2. HTML-страницы и навигация: всегда свежий Network-First (резерв из кэша с ignoreSearch только при обрыве сети)
   if (
     event.request.mode === 'navigate' ||
     url.pathname === '/' ||
@@ -170,7 +222,7 @@ self.addEventListener('fetch', (event) => {
         .then((netRes) => {
           if (netRes && netRes.status === 200) {
             const clone = netRes.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone)).catch(() => {});
+            event.waitUntil(putStaticCacheBounded(event.request, clone));
           }
           return netRes;
         })
@@ -185,8 +237,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Иммутабельные версионированные скрипты и стили (?v=1.9.3 / ?v=1.9.3):
-  // Истинный Cache-First с валидацией isValidCacheableAsset и ignoreSearch офлайн-резервом
+  // 3. Иммутабельные версионированные скрипты и стили (?v=1.9.4):
+  // Истинный Cache-First с валидацией isValidCacheableAsset, bounded CACHE_NAME и ignoreSearch офлайн-резервом
   if (url.pathname.endsWith('.js') || url.pathname.endsWith('.css')) {
     const hasVersionTag = url.searchParams.has('v') && !url.searchParams.has('retry');
     if (!hasVersionTag) {
@@ -203,7 +255,7 @@ self.addEventListener('fetch', (event) => {
         try {
           const netRes = await fetch(event.request);
           if (isValidCacheableAsset(netRes, url.pathname)) {
-            cache.put(event.request, netRes.clone()).catch(() => {});
+            event.waitUntil(putStaticCacheBounded(event.request, netRes.clone()));
           }
           return netRes;
         } catch (_) {

@@ -214,6 +214,7 @@ import {
   getTmdbPersonMedia,
   getTmdbFranchise,
   findTmdbTvId,
+  isTvMediaType,
   tmdbFetch,
   TMDB_BASE,
   TMDB_API_KEY,
@@ -346,6 +347,46 @@ function generateRoomCode() {
 }
 
 const remoteSessions = new Map();
+const remoteSessionTokens = new Map();
+
+export function createRemotePairingSession(requestedSession = '', existingToken = '') {
+  const cleanReq = String(requestedSession || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
+  let session = cleanReq || ('storm_' + nodeCrypto.randomBytes(6).toString('hex'));
+  const existingMeta = remoteSessionTokens.get(session);
+  const activeSockets = remoteSessions.get(session);
+  const hasExisting = Boolean(existingMeta) || Boolean(activeSockets && activeSockets.size > 0);
+  if (hasExisting) {
+    if (existingMeta && verifyRemoteSessionToken(session, existingToken)) {
+      existingMeta.createdAt = Date.now();
+      return { session, pairingToken: existingMeta.pairingToken };
+    }
+    session = 'storm_' + nodeCrypto.randomBytes(6).toString('hex');
+  }
+  const pairingToken = nodeCrypto.randomBytes(16).toString('hex');
+  remoteSessionTokens.set(session, { pairingToken, createdAt: Date.now() });
+  if (!remoteSessions.has(session)) {
+    remoteSessions.set(session, new Set());
+  }
+  return { session, pairingToken };
+}
+
+export function verifyRemoteSessionToken(sessionCode, providedToken) {
+  const code = String(sessionCode || '').trim();
+  if (!code) return false;
+  const meta = remoteSessionTokens.get(code);
+  if (!meta || !meta.pairingToken) {
+    return false;
+  }
+  const given = String(providedToken || '').trim();
+  if (!given || given.length !== meta.pairingToken.length) {
+    return false;
+  }
+  try {
+    return nodeCrypto.timingSafeEqual(Buffer.from(given, 'utf8'), Buffer.from(meta.pairingToken, 'utf8'));
+  } catch (_) {
+    return false;
+  }
+}
 
 function registerRemoteSocket(sessionCode, ws, role = 'client') {
   if (!sessionCode) return;
@@ -390,9 +431,15 @@ wss.on('connection', (ws, req) => {
   try {
     const reqUrl = new URL(req?.url || '/', 'http://localhost');
     const urlSession = reqUrl.searchParams.get('code') || reqUrl.searchParams.get('session');
+    const urlToken = reqUrl.searchParams.get('token') || reqUrl.searchParams.get('pairingToken') || '';
     const role = reqUrl.searchParams.get('role') || 'remote';
     if (urlSession) {
-      registerRemoteSocket(urlSession, ws, role);
+      if (!verifyRemoteSessionToken(urlSession, urlToken)) {
+        ws.send(JSON.stringify({ type: 'error', code: 'REMOTE_TOKEN_INVALID', message: 'Недействительный или отсутствующий токен сопряжения пульта' }));
+      } else {
+        ws.__remoteTokenVerified = true;
+        registerRemoteSocket(urlSession, ws, role);
+      }
     }
   } catch (_) {}
 
@@ -400,9 +447,47 @@ wss.on('connection', (ws, req) => {
     try {
       const data = JSON.parse(raw.toString());
       switch (data.type) {
+        case 'ping': {
+          if (ws.readyState === 1) {
+            ws.send(JSON.stringify({ type: 'pong', ts: Date.now() }));
+          }
+          break;
+        }
+        case 'register_remote_host': {
+          const sess = String(data.session || data.roomCode || '').trim();
+          if (!sess) break;
+          const hostToken = String(data.pairingToken || data.token || '').trim();
+          if (!hostToken || hostToken.length < 16) {
+            ws.send(JSON.stringify({ type: 'error', code: 'REMOTE_TOKEN_REQUIRED', message: 'Требуется действующий токен сопряжения хоста' }));
+            break;
+          }
+          const existingMeta = remoteSessionTokens.get(sess);
+          const activeSockets = remoteSessions.get(sess);
+          if (existingMeta) {
+            if (!verifyRemoteSessionToken(sess, hostToken)) {
+              ws.send(JSON.stringify({ type: 'error', code: 'REMOTE_TOKEN_INVALID', message: 'Недействительный токен сопряжения хоста' }));
+              break;
+            }
+          } else if (activeSockets && activeSockets.size > 0) {
+            ws.send(JSON.stringify({ type: 'error', code: 'REMOTE_SESSION_OCCUPIED', message: 'Сессия пульта уже занята' }));
+            break;
+          } else {
+            remoteSessionTokens.set(sess, { pairingToken: hostToken, createdAt: Date.now() });
+          }
+          ws.__remoteTokenVerified = true;
+          registerRemoteSocket(sess, ws, 'host');
+          ws.send(JSON.stringify({ type: 'remote_host_registered', session: sess }));
+          break;
+        }
         case 'join_remote_session': {
-          const sess = data.session || data.roomCode;
+          const sess = String(data.session || data.roomCode || '').trim();
           if (sess) {
+            const providedToken = String(data.token || data.pairingToken || '').trim();
+            if (!verifyRemoteSessionToken(sess, providedToken)) {
+              ws.send(JSON.stringify({ type: 'error', code: 'REMOTE_TOKEN_INVALID', message: 'Недействительный или отсутствующий токен сопряжения пульта' }));
+              break;
+            }
+            ws.__remoteTokenVerified = true;
             registerRemoteSocket(sess, ws, data.role || 'host');
             ws.send(JSON.stringify({ type: 'remote_session_joined', session: sess }));
           }
@@ -584,6 +669,12 @@ wss.on('connection', (ws, req) => {
         case 'storm_remote_action': {
           const targetRoomCode = String(data.session || currentRoomCode || ws.__remoteSession || '').trim();
           if (!targetRoomCode) return;
+
+          const actionToken = String(data.token || data.pairingToken || '').trim();
+          if (!ws.__remoteTokenVerified && !verifyRemoteSessionToken(targetRoomCode, actionToken)) {
+            ws.send(JSON.stringify({ type: 'error', code: 'REMOTE_TOKEN_INVALID', message: 'Недействительный токен сопряжения пульта' }));
+            break;
+          }
 
           const remoteMsg = JSON.stringify({
             type: 'storm_remote_action',
@@ -768,10 +859,18 @@ function getExtraAllowedCorsOrigins() {
   );
 }
 
-function isAllowedCorsOrigin(origin) {
-  if (!origin || origin === 'null') return true;
+function isAllowedCorsOrigin(origin, req = null) {
+  if (!origin) return true;
   const raw = String(origin).trim().replace(/\/+$/, '');
   if (!raw) return true;
+  if (raw === 'null') {
+    if (process.env.ALLOW_NULL_CORS_ORIGIN === '1') return true;
+    if (req && isLoopbackOrLanRequest(req)) {
+      const ua = String(req.headers?.['user-agent'] || '');
+      if (/;\s*wv\)|Capacitor|Electron|StormMultimedia/i.test(ua)) return true;
+    }
+    return false;
+  }
   if (raw.startsWith('file://') || raw === 'capacitor://localhost') return true;
   if (getExtraAllowedCorsOrigins().has(raw)) return true;
 
@@ -783,7 +882,7 @@ function isAllowedCorsOrigin(origin) {
   }
   const proto = parsed.protocol;
   const host = String(parsed.hostname || '').toLowerCase();
-  if (proto === 'https:' && host === 'stormmultimedia.ru') return true;
+  if (proto === 'https:' && (host === 'stormmultimedia.ru' || host === 'www.stormmultimedia.ru')) return true;
   if (proto === 'http:' && (host === 'localhost' || host === '127.0.0.1')) return true;
   if ((proto === 'http:' || proto === 'https:') && isPrivateRfc1918Ipv4Host(host)) return true;
   return false;
@@ -834,11 +933,12 @@ function resolveLocalLanIpv4() {
 }
 
 // Защищённый CORS и глобальные HTTP-заголовки безопасности + строгий запрет кэширования персональных API
-app.use(cors({
-  origin: (origin, callback) => {
-    callback(null, isAllowedCorsOrigin(origin));
-  },
-  credentials: false
+app.use(cors((req, callback) => {
+  const origin = req.headers?.origin;
+  callback(null, {
+    origin: isAllowedCorsOrigin(origin, req),
+    credentials: false
+  });
 }));
 
 function isPrivateOrReservedIpv4Octets(a, b, c, d) {
@@ -946,8 +1046,51 @@ export function isSafeRutubeProxyUrl(rawUrl) {
   }
 }
 
+export async function safeFetchFollowRedirects(url, opts = {}, validatorFn = isSafeExternalHttpUrl, maxRedirects = 3) {
+  let currentUrl = String(url || '').trim();
+  if (currentUrl.startsWith('//')) currentUrl = 'https:' + currentUrl;
+  const validate = typeof validatorFn === 'function' ? validatorFn : isSafeExternalHttpUrl;
+  const limit = Math.max(0, Math.min(10, Number(maxRedirects) || 3));
+
+  if (!validate(currentUrl)) {
+    throw new Error(`SSRF_BLOCKED_URL: ${currentUrl}`);
+  }
+
+  for (let hop = 0; hop <= limit; hop++) {
+    const fetchOpts = { ...opts, redirect: 'manual' };
+    const res = await fetch(currentUrl, fetchOpts);
+    if ([301, 302, 303, 307, 308].includes(res.status)) {
+      const loc = res.headers.get('location');
+      if (!loc) return res;
+      if (hop === limit) {
+        try { res.body?.cancel?.(); } catch (_) {}
+        throw new Error('SSRF_TOO_MANY_REDIRECTS');
+      }
+      let nextUrl;
+      try {
+        nextUrl = new URL(loc, currentUrl).toString();
+      } catch {
+        try { res.body?.cancel?.(); } catch (_) {}
+        throw new Error('SSRF_INVALID_REDIRECT_URL');
+      }
+      try { res.body?.cancel?.(); } catch (_) {}
+      if (!validate(nextUrl)) {
+        throw new Error(`SSRF_BLOCKED_REDIRECT: ${nextUrl}`);
+      }
+      currentUrl = nextUrl;
+      continue;
+    }
+    try {
+      Object.defineProperty(res, 'finalUrl', { value: currentUrl, enumerable: false, configurable: true });
+    } catch (_) {}
+    return res;
+  }
+  throw new Error('SSRF_TOO_MANY_REDIRECTS');
+}
+
 app.locals.isSafeExternalHttpUrl = isSafeExternalHttpUrl;
 app.locals.isSafeRutubeProxyUrl = isSafeRutubeProxyUrl;
+app.locals.safeFetchFollowRedirects = safeFetchFollowRedirects;
 
 app.use(requestTracingMiddleware);
 app.use(helmetSecurityHeadersMiddleware);
@@ -1196,7 +1339,7 @@ app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 // ============================================================================
 app.use('/api/voice', (req, res, next) => {
   const origin = req.headers.origin;
-  if (origin && isAllowedCorsOrigin(origin)) {
+  if (origin && isAllowedCorsOrigin(origin, req)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
   }
@@ -1411,10 +1554,31 @@ app.get('/api/remote/info', (req, res) => {
   });
 });
 
+app.all('/api/remote/session', (req, res, next) => remoteCommandRateLimiter(req, res, next), (req, res) => {
+  if (req.method !== 'GET' && req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method Not Allowed' });
+  }
+  const requested = (req.body && req.body.session) || req.query.session || '';
+  const existingToken = (req.body && (req.body.pairingToken || req.body.token)) || req.query.token || req.headers['x-storm-remote-token'] || '';
+  const { session, pairingToken } = createRemotePairingSession(requested, existingToken);
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    success: true,
+    session,
+    pairingToken,
+    token: pairingToken
+  });
+});
+
 app.post('/api/remote/command', (req, res, next) => remoteCommandRateLimiter(req, res, next), (req, res) => {
-  const { session, action, query, level, delta } = req.body || {};
+  const { session, action, query, level, delta, token, pairingToken } = req.body || {};
   if (!session || !action) {
     return res.status(400).json({ error: 'Сессия или команда не указана' });
+  }
+  const cleanSession = String(session).trim();
+  const providedToken = String(token || pairingToken || req.headers['x-storm-remote-token'] || '').trim();
+  if (!verifyRemoteSessionToken(cleanSession, providedToken)) {
+    return res.status(403).json({ error: 'Недействительный или отсутствующий токен сопряжения пульта' });
   }
   const remoteMsg = JSON.stringify({
     type: 'storm_remote_action',
@@ -1425,7 +1589,7 @@ app.post('/api/remote/command', (req, res, next) => remoteCommandRateLimiter(req
     sender: 'Пульт'
   });
   let delivered = 0;
-  const sessClients = remoteSessions.get(String(session).trim());
+  const sessClients = remoteSessions.get(cleanSession);
   if (sessClients) {
     for (const c of sessClients) {
       if (c.readyState === 1) {
@@ -1860,7 +2024,7 @@ app.get('/api/health', (req, res) => {
     status: 'ok',
     uptime: Math.floor(process.uptime()),
     timestamp: Date.now(),
-    version: '1.9.3',
+    version: '1.9.4',
     l1Cache: l1Cache.getStats(),
     database: {
       connected: isMariaDbActive()
@@ -2662,20 +2826,133 @@ app.use(createAdminRouter({ requireAdmin }));
 
 const imageBinaryCache = new BoundedLruMap(800, 64 * 1024 * 1024);
 
-async function isValidPosterImageBuffer(buffer, contentType = '') {
+function parseBasicImageDimensions(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 24) return null;
+  // PNG signature: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47 &&
+    buffer[4] === 0x0d && buffer[5] === 0x0a && buffer[6] === 0x1a && buffer[7] === 0x0a
+  ) {
+    return { width: buffer.readUInt32BE(16), height: buffer.readUInt32BE(20) };
+  }
+  // GIF87a / GIF89a
+  if (buffer[0] === 0x47 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x38) {
+    return { width: buffer.readUInt16LE(6), height: buffer.readUInt16LE(8) };
+  }
+  // WebP: RIFF....WEBP
+  if (
+    buffer.length >= 30 &&
+    buffer[0] === 0x52 && buffer[1] === 0x49 && buffer[2] === 0x46 && buffer[3] === 0x46 &&
+    buffer[8] === 0x57 && buffer[9] === 0x45 && buffer[10] === 0x42 && buffer[11] === 0x50
+  ) {
+    const chunk = buffer.toString('ascii', 12, 16);
+    if (chunk === 'VP8X' && buffer.length >= 30) {
+      const w = 1 + (buffer[24] | (buffer[25] << 8) | (buffer[26] << 16));
+      const h = 1 + (buffer[27] | (buffer[28] << 8) | (buffer[29] << 16));
+      return { width: w, height: h };
+    }
+    if (chunk === 'VP8 ' && buffer.length >= 30) {
+      return { width: buffer.readUInt16LE(26) & 0x3fff, height: buffer.readUInt16LE(28) & 0x3fff };
+    }
+    if (chunk === 'VP8L' && buffer.length >= 25) {
+      const bits = buffer.readUInt32LE(21);
+      return { width: (bits & 0x3fff) + 1, height: ((bits >> 14) & 0x3fff) + 1 };
+    }
+  }
+  // JPEG: FF D8
+  if (buffer[0] === 0xff && buffer[1] === 0xd8) {
+    let offset = 2;
+    while (offset + 9 < buffer.length) {
+      if (buffer[offset] !== 0xff) {
+        offset++;
+        continue;
+      }
+      while (offset < buffer.length && buffer[offset] === 0xff) offset++;
+      if (offset >= buffer.length) break;
+      const marker = buffer[offset++];
+      if (marker === 0xd8 || marker === 0x01) continue;
+      if (marker === 0xd9 || marker === 0xda) break;
+      if (offset + 2 > buffer.length) break;
+      const segLen = buffer.readUInt16BE(offset);
+      if (segLen < 2 || offset + segLen > buffer.length) break;
+      if (
+        (marker >= 0xc0 && marker <= 0xc3) ||
+        (marker >= 0xc5 && marker <= 0xc7) ||
+        (marker >= 0xc9 && marker <= 0xcb) ||
+        (marker >= 0xcd && marker <= 0xcf)
+      ) {
+        if (offset + 7 <= buffer.length) {
+          const height = buffer.readUInt16BE(offset + 3);
+          const width = buffer.readUInt16BE(offset + 5);
+          return { width, height };
+        }
+        break;
+      }
+      offset += segLen;
+    }
+  }
+  return null;
+}
+
+async function isValidPosterImageBuffer(buffer, contentType = '', sharpInstance = null) {
   if (!buffer || buffer.length < 512) return false;
   if (String(contentType || '').toLowerCase().includes('svg')) return true;
-  if (!sharp) return true;
+  let activeSharp = sharpInstance || sharp;
+  if (!activeSharp) {
+    try {
+      const m = await import('sharp');
+      activeSharp = m.default || m;
+    } catch (_) {
+      activeSharp = null;
+    }
+  }
+  if (!activeSharp) {
+    const dims = parseBasicImageDimensions(buffer);
+    if (!dims || dims.width < 120 || dims.height < 160) return false;
+    return true;
+  }
   try {
-    const img = sharp(buffer, { failOnError: false });
+    const img = activeSharp(buffer, { failOnError: false });
     const [meta, stats] = await Promise.all([img.metadata(), img.stats()]);
     const w = Number(meta?.width || 0);
     const h = Number(meta?.height || 0);
     if (w < 120 || h < 160) return false;
+    if (Number(stats?.entropy || 0) < 2.0) {
+      return false;
+    }
     const rgbChannels = Array.isArray(stats?.channels) ? stats.channels.slice(0, 3) : [];
     if (rgbChannels.length >= 3) {
-      const maxStdev = Math.max(...rgbChannels.map(ch => Number(ch?.stdev || 0)));
+      const means = rgbChannels.map(ch => Number(ch?.mean || 0));
+      const stdevs = rgbChannels.map(ch => Number(ch?.stdev || 0));
+      const maxStdev = Math.max(...stdevs);
       if (maxStdev < 11) {
+        return false;
+      }
+      // Reject monochrome / solid-red stubs where one channel dominates (> +75 mean) while other two channels are flat (stdev < 12)
+      for (let ci = 0; ci < 3; ci++) {
+        const others = [0, 1, 2].filter(idx => idx !== ci);
+        if (
+          means[ci] - means[others[0]] > 75 &&
+          means[ci] - means[others[1]] > 75 &&
+          stdevs[others[0]] < 12 &&
+          stdevs[others[1]] < 12
+        ) {
+          return false;
+        }
+      }
+    }
+    // Inner 60%x60% center-crop variance check to reject framed solid-color placeholder cards
+    const cropW = Math.max(16, Math.floor(w * 0.6));
+    const cropH = Math.max(16, Math.floor(h * 0.6));
+    const cropLeft = Math.max(0, Math.floor((w - cropW) / 2));
+    const cropTop = Math.max(0, Math.floor((h - cropH) / 2));
+    const centerStats = await activeSharp(buffer, { failOnError: false })
+      .extract({ left: cropLeft, top: cropTop, width: cropW, height: cropH })
+      .stats();
+    const centerRgb = Array.isArray(centerStats?.channels) ? centerStats.channels.slice(0, 3) : [];
+    if (centerRgb.length >= 3) {
+      const centerMaxStdev = Math.max(...centerRgb.map(ch => Number(ch?.stdev || 0)));
+      if (centerMaxStdev < 14) {
         return false;
       }
     }
@@ -2723,6 +3000,12 @@ function runPeriodicCacheMaintenance() {
   } catch (_) {}
   try {
     const now = Date.now();
+    for (const [sessCode, meta] of remoteSessionTokens.entries()) {
+      const activeSockets = remoteSessions.get(sessCode);
+      if ((!activeSockets || activeSockets.size === 0) && meta && (now - Number(meta.createdAt || 0) > 24 * 60 * 60 * 1000)) {
+        remoteSessionTokens.delete(sessCode);
+      }
+    }
     if (dbModule.userLastActiveMap instanceof Map) {
       for (const [uid, ts] of dbModule.userLastActiveMap.entries()) {
         const numTs = typeof ts === 'number' ? ts : Number(ts?.timestamp || ts?.ts || 0);
@@ -2917,7 +3200,7 @@ async function fetchImageBuffer(url, timeoutMs = 4500) {
         const candHeaders = (candidate.includes('wp.com') || candidate.includes('wsrv.nl') || candidate.includes('weserv.nl'))
           ? { 'User-Agent': headers['User-Agent'] }
           : headers;
-        const res = await fetch(candidate, { headers: candHeaders, signal: controller.signal });
+        const res = await safeFetchFollowRedirects(candidate, { headers: candHeaders, signal: controller.signal }, isSafeExternalHttpUrl, 3);
         if (res.ok) {
           rawType = res.headers.get('content-type') || 'image/jpeg';
           if (rawType.startsWith('image/') || rawType.includes('octet-stream')) {
@@ -2933,6 +3216,8 @@ async function fetchImageBuffer(url, timeoutMs = 4500) {
       const contentType = rawType.startsWith('image/') ? rawType : 'image/jpeg';
       const validPoster = await isValidPosterImageBuffer(buffer, contentType);
       if (!validPoster) {
+        imageBinaryCache.delete(normalized);
+        imageBinaryCache.delete(candidate);
         throw new Error('Rejected placeholder or solid-color poster image');
       }
       return { buffer, contentType };
@@ -2975,7 +3260,7 @@ async function fetchImageBuffer(url, timeoutMs = 4500) {
         if (freshPath) {
           const freshUrl = freshPath.startsWith('http') ? freshPath : `https://anilibria.top${freshPath}`;
           if (freshUrl !== normalized) {
-            const freshRes = await fetch(freshUrl, { headers, signal: AbortSignal.timeout(4500) });
+            const freshRes = await safeFetchFollowRedirects(freshUrl, { headers, signal: AbortSignal.timeout(4500) }, isSafeExternalHttpUrl, 3);
             if (freshRes.ok) {
               let buffer = Buffer.from(await freshRes.arrayBuffer());
               let contentType = freshRes.headers.get('content-type') || 'image/jpeg';
@@ -3543,14 +3828,21 @@ app.get(['/api/media/image-proxy', '/api/proxy/image'], async (req, res) => {
       const ifNoneMatch = req.headers['if-none-match'];
       const hot = getHotImage(diskHash);
       if (hot) {
-        if (ifNoneMatch && (ifNoneMatch === `"${diskHash}"` || ifNoneMatch === diskHash)) {
-          return res.status(304).end();
+        const validHot = await isValidPosterImageBuffer(hot.buffer, hot.contentType);
+        if (!validHot) {
+          hotImageBufferCache.delete(diskHash);
+          if (normalizedUrl) imageBinaryCache.delete(normalizedUrl);
+          if (diskCacheFilePath) fs.promises.unlink(diskCacheFilePath).catch(() => {});
+        } else {
+          if (ifNoneMatch && (ifNoneMatch === `"${diskHash}"` || ifNoneMatch === diskHash)) {
+            return res.status(304).end();
+          }
+          res.setHeader('Content-Type', hot.contentType);
+          res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400, immutable');
+          res.setHeader('ETag', `"${diskHash}"`);
+          res.setHeader('X-Storm-Image-Cache', 'HIT-RAM');
+          return res.send(hot.buffer);
         }
-        res.setHeader('Content-Type', hot.contentType);
-        res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400, immutable');
-        res.setHeader('ETag', `"${diskHash}"`);
-        res.setHeader('X-Storm-Image-Cache', 'HIT-RAM');
-        return res.send(hot.buffer);
       }
 
       if (diskCacheFilePath && fs.existsSync(diskCacheFilePath)) {
@@ -3559,6 +3851,8 @@ app.get(['/api/media/image-proxy', '/api/proxy/image'], async (req, res) => {
           const cType = extMimeMap[ext] || `image/${ext}`;
           const validCached = await isValidPosterImageBuffer(fileBuf, cType);
           if (!validCached) {
+            hotImageBufferCache.delete(diskHash);
+            if (normalizedUrl) imageBinaryCache.delete(normalizedUrl);
             fs.promises.unlink(diskCacheFilePath).catch(() => {});
           } else {
             setHotImage(diskHash, fileBuf, cType);
@@ -3593,6 +3887,9 @@ app.get(['/api/media/image-proxy', '/api/proxy/image'], async (req, res) => {
           return res.send(optimized.buffer);
         }
       }
+      if (diskHash) hotImageBufferCache.delete(diskHash);
+      imageBinaryCache.delete(normalizedUrl);
+      if (diskCacheFilePath) fs.promises.unlink(diskCacheFilePath).catch(() => {});
     }
 
     // 2. Если по переданной ссылке получить обложку не удалось или она оказалась одноцветной заглушкой - подключаем интеллектуальный каскад
@@ -4357,7 +4654,7 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
         media_type: mediaType,
         category: categoryLabel,
         premiere: i.premiere || (yr ? `${yr} год` : ''),
-        release_date: i.release_date || (yr ? `${yr}-01-01` : '')
+        release_date: i.release_date || ''
       };
     });
 
@@ -4419,9 +4716,28 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
       const itemHasStream = Boolean(resolved4k || item.lift_id || ['lift', 'fanfilm4k', 'anilibria'].includes(item.source) || item.stream_verified === true);
       const isItemUpcoming = !itemHasStream && isMediaUpcomingOrUnreleased(item);
       if (!catalogDedupMap.has(k)) {
+        const initTmdbId = item.tmdb_id || (item.source === 'tmdb' ? String(item.id || '').replace(/^tmdb_(?:up_)?/i, '') : '') || undefined;
+        const initLiftId = item.lift_id || (item.source === 'lift' ? String(item.id || '').replace(/^lift_/i, '') : '') || null;
+        const initKpId = item.kp_id || undefined;
+        const initSourceIds = {
+          ...(item.source_ids || {}),
+          ...(item.source && item.id ? { [item.source]: String(item.id) } : {}),
+          ...(initTmdbId ? { tmdb: String(initTmdbId) } : {}),
+          ...(initKpId ? { kp: String(initKpId) } : {}),
+          ...(initLiftId ? { lift: String(initLiftId) } : {}),
+          ...(resolved4k ? { fanfilm4k: resolved4k } : {})
+        };
+        const normKp = item.rating_kp || item.kp_rating || undefined;
+        const normImdb = item.rating_imdb || item.imdb_rating || undefined;
         catalogDedupMap.set(k, {
           ...item,
+          tmdb_id: initTmdbId,
+          kp_id: initKpId,
+          lift_id: initLiftId,
           fanfilm_4k_url: resolved4k || item.fanfilm_4k_url || null,
+          source_ids: initSourceIds,
+          ...(normKp ? { rating_kp: normKp, kp_rating: normKp } : {}),
+          ...(normImdb ? { rating_imdb: normImdb, imdb_rating: normImdb } : {}),
           stream_verified: itemHasStream ? true : item.stream_verified,
           is_upcoming: isItemUpcoming,
           is4K: isItemUpcoming ? false : Boolean(item.is4K || resolved4k),
@@ -4430,17 +4746,34 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
       } else {
         const prev = catalogDedupMap.get(k);
         const combined4k = prev.fanfilm_4k_url || resolved4k || null;
-        const combinedLift = prev.lift_id || item.lift_id || null;
+        const combinedLift = prev.lift_id || item.lift_id || (item.source === 'lift' ? String(item.id || '').replace(/^lift_/i, '') : '') || null;
+        const combinedTmdb = prev.tmdb_id || item.tmdb_id ||
+          (prev.source === 'tmdb' ? String(prev.id || '').replace(/^tmdb_(?:up_)?/i, '') : '') ||
+          (item.source === 'tmdb' ? String(item.id || '').replace(/^tmdb_(?:up_)?/i, '') : '') ||
+          undefined;
+        const combinedKp = prev.kp_id || item.kp_id || undefined;
         const prevHasRealPoster = hasDirectPosterUrl(prev.poster);
         const itemHasRealPoster = hasDirectPosterUrl(item.poster);
         const preferNew = (item.source === 'tmdb' && prev.source !== 'tmdb' && itemHasRealPoster) || (!prevHasRealPoster && itemHasRealPoster);
         const merged = preferNew ? { ...prev, ...item } : { ...item, ...prev };
         merged.fanfilm_4k_url = combined4k;
         merged.lift_id = combinedLift;
-        merged.tmdb_id = prev.tmdb_id || item.tmdb_id || undefined;
-        merged.kp_id = prev.kp_id || item.kp_id || undefined;
-        merged.rating_kp = prev.rating_kp || item.rating_kp;
-        merged.rating_imdb = prev.rating_imdb || item.rating_imdb;
+        merged.tmdb_id = combinedTmdb;
+        merged.kp_id = combinedKp;
+        merged.source_ids = {
+          ...(prev.source_ids || {}),
+          ...(item.source_ids || {}),
+          ...(prev.source && prev.id ? { [prev.source]: String(prev.id) } : {}),
+          ...(item.source && item.id ? { [item.source]: String(item.id) } : {}),
+          ...(combinedTmdb ? { tmdb: String(combinedTmdb) } : {}),
+          ...(combinedKp ? { kp: String(combinedKp) } : {}),
+          ...(combinedLift ? { lift: String(combinedLift) } : {}),
+          ...(combined4k ? { fanfilm4k: combined4k } : {})
+        };
+        merged.rating_kp = prev.rating_kp || prev.kp_rating || item.rating_kp || item.kp_rating;
+        merged.rating_imdb = prev.rating_imdb || prev.imdb_rating || item.rating_imdb || item.imdb_rating;
+        if (merged.rating_kp) merged.kp_rating = merged.rating_kp;
+        if (merged.rating_imdb) merged.imdb_rating = merged.rating_imdb;
         merged.countries = (prev.countries && prev.countries.length > 0) ? prev.countries : item.countries;
         const mergedHasStream = Boolean(
           combined4k || combinedLift ||
@@ -4724,6 +5057,11 @@ async function refreshLiftHomeRailsServer(limit = 16) {
 
           const tNorm = String(it.title || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, '').trim();
           const yrNum = parseInt(it.year, 10) || 0;
+          it.lift_id = it.lift_id || String(it.id || '').replace(/^lift_/i, '') || undefined;
+          it.source_ids = {
+            ...(it.source_ids || {}),
+            ...(it.lift_id ? { lift: String(it.lift_id) } : {})
+          };
           for (const entry of memoryCatalogCache.values()) {
             if (entry && Array.isArray(entry.items)) {
               const match = entry.items.find(catIt => {
@@ -4740,6 +5078,21 @@ async function refreshLiftHomeRailsServer(limit = 16) {
                   it.is_4k = true;
                   it.quality = '4K Ultra HD';
                 }
+                const matchedTmdb = match.tmdb_id || (match.source === 'tmdb' ? String(match.id || '').replace(/^tmdb_(?:up_)?/i, '') : '');
+                if (matchedTmdb && !it.tmdb_id) it.tmdb_id = matchedTmdb;
+                if (match.kp_id && !it.kp_id) it.kp_id = match.kp_id;
+                if (match.lift_id && !it.lift_id) it.lift_id = match.lift_id;
+                it.rating_kp = it.rating_kp || it.kp_rating || match.rating_kp || match.kp_rating;
+                it.rating_imdb = it.rating_imdb || it.imdb_rating || match.rating_imdb || match.imdb_rating;
+                it.source_ids = {
+                  ...(match.source_ids || {}),
+                  ...(it.source_ids || {}),
+                  ...(match.source && match.id ? { [match.source]: String(match.id) } : {}),
+                  ...(it.lift_id ? { lift: String(it.lift_id) } : {}),
+                  ...(it.tmdb_id ? { tmdb: String(it.tmdb_id) } : {}),
+                  ...(it.kp_id ? { kp: String(it.kp_id) } : {}),
+                  ...(it.fanfilm_4k_url ? { fanfilm4k: it.fanfilm_4k_url } : {})
+                };
                 if (match.id && String(match.id) !== String(it.id)) {
                   it._mergedIds = [String(it.id), String(match.id)];
                 }
@@ -5284,19 +5637,7 @@ async function executeUnifiedSearch(query, source = 'all') {
     });
   }
 
-  const deduplicatePlayers = (playerList) => {
-    const seen = new Set();
-    const result = [];
-    for (const p of playerList || []) {
-      if (!p || !p.id) continue;
-      const key = `${p.id}_${p.url || ''}`;
-      if (!seen.has(key)) {
-        seen.add(key);
-        result.push(p);
-      }
-    }
-    return result;
-  };
+  const deduplicatePlayers = (playerList) => deduplicatePlayersCanonical(playerList);
 
   const DISTINCT_SEARCH_POSTER_OVERRIDES = [
     { match: /воспоминания\s+люминус|luminous\s+memories/i, poster: 'https://shikimori.io/system/screenshots/original/62a9a8428131eaee8ee378197d4fa28e24a56360.jpg' },
@@ -5449,8 +5790,25 @@ async function executeUnifiedSearch(query, source = 'all') {
       if (itemR > exR || (!exR && itemR > 0)) {
         existing.rating = item.rating;
       }
-      if (item.rating_kp && !existing.rating_kp) existing.rating_kp = item.rating_kp;
-      if (item.rating_imdb && !existing.rating_imdb) existing.rating_imdb = item.rating_imdb;
+      const itemKpR = item.rating_kp || item.kp_rating;
+      const itemImdbR = item.rating_imdb || item.imdb_rating;
+      if (itemKpR && !existing.rating_kp) existing.rating_kp = itemKpR;
+      if (itemImdbR && !existing.rating_imdb) existing.rating_imdb = itemImdbR;
+      if (item.tmdb_id && !existing.tmdb_id) existing.tmdb_id = item.tmdb_id;
+      if (item.source === 'tmdb' && !existing.tmdb_id) {
+        existing.tmdb_id = String(item.id || '').replace(/^tmdb_(?:up_)?/i, '') || undefined;
+      }
+      if (item.kp_id && !existing.kp_id) existing.kp_id = item.kp_id;
+      existing.source_ids = {
+        ...(existing.source_ids || {}),
+        ...(item.source_ids || {}),
+        ...(existing.source && existing.id ? { [existing.source]: String(existing.id) } : {}),
+        ...(item.source && item.id ? { [item.source]: String(item.id) } : {}),
+        ...(existing.tmdb_id ? { tmdb: String(existing.tmdb_id) } : {}),
+        ...(existing.kp_id ? { kp: String(existing.kp_id) } : {}),
+        ...(existing.lift_id ? { lift: String(existing.lift_id) } : {}),
+        ...(existing.fanfilm_4k_url ? { fanfilm4k: existing.fanfilm_4k_url } : {})
+      };
 
       // Если один из источников опознал как фильм, а другой как сериал без серий - считаем фильмом
       if (item.media_type === 'movie' || existing.media_type === 'movie') {
@@ -5807,13 +6165,13 @@ app.get('/api/media/rutube-proxy', async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
 
-    const pRes = await fetch(targetUrl, {
+    const pRes = await safeFetchFollowRedirects(targetUrl, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
         'Referer': 'https://rutube.ru/'
       },
       signal: AbortSignal.timeout(12000)
-    });
+    }, isSafeRutubeProxyUrl, 3);
 
     if (!pRes.ok) {
       return res.status(pRes.status).send('Proxy upstream error');
@@ -5876,7 +6234,11 @@ app.get('/api/player/rutube-embed/:id', async (req, res) => {
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('X-Frame-Options', 'ALLOWALL');
+    res.removeHeader('X-Frame-Options');
+    const ruEmbedCsp = String(res.getHeader('Content-Security-Policy') || '');
+    if (ruEmbedCsp && !ruEmbedCsp.includes('frame-ancestors')) {
+      res.setHeader('Content-Security-Policy', `${ruEmbedCsp} frame-ancestors 'self' https://stormmultimedia.ru http://localhost:* http://127.0.0.1:*;`);
+    }
 
     if (!hasHls) {
       return res.send(`<!DOCTYPE html>
@@ -6212,6 +6574,58 @@ app.get('/api/play/options/:id/', async (req, res) => {
   }
 });
 
+function normalizePlayerIdCanonical(id) {
+  const raw = String(id || '').toLowerCase().trim();
+  if (raw === 'fanfilm_4k' || raw === 'fanfilm4k_uhd') return 'fanfilm4k_uhd';
+  return raw;
+}
+
+function normalizePlayerUrlCanonical(url) {
+  const raw = String(url || '').trim();
+  if (!raw) return '';
+  try {
+    const u = new URL(raw, 'http://localhost');
+    const cleanParams = new URLSearchParams();
+    for (const [k, v] of Array.from(u.searchParams.entries()).sort(([a], [b]) => a.localeCompare(b))) {
+      if (k === '_' || k === 't' || k === 'ts' || k === 'rnd') continue;
+      cleanParams.append(k, v);
+    }
+    const qs = cleanParams.toString();
+    const hostPart = raw.startsWith('/') ? '' : u.origin.toLowerCase();
+    return `${hostPart}${u.pathname.replace(/\/+$/, '')}${qs ? '?' + qs : ''}`;
+  } catch (_) {
+    return raw.replace(/\/+$/, '');
+  }
+}
+
+function deduplicatePlayersCanonical(playerList) {
+  const seenKeys = new Set();
+  const seenIds = new Set();
+  const seenUrls = new Set();
+  const result = [];
+  for (const p of playerList || []) {
+    if (!p || !p.id) continue;
+    const normId = normalizePlayerIdCanonical(p.id);
+    const cleanUrl = normalizePlayerUrlCanonical(p.url);
+    const key = `${normId}|${cleanUrl}`;
+    if (seenKeys.has(key) || seenIds.has(normId) || (cleanUrl && seenUrls.has(cleanUrl))) {
+      continue;
+    }
+    seenKeys.add(key);
+    seenIds.add(normId);
+    if (cleanUrl) seenUrls.add(cleanUrl);
+    result.push(p);
+  }
+  return result;
+}
+
+function isIncompleteItemDetails(details) {
+  if (!details || typeof details !== 'object') return true;
+  const yr = String(details.year || '').trim();
+  const hasCast = Array.isArray(details.cast) && details.cast.length > 0;
+  return !yr || !hasCast;
+}
+
 const itemDetailsCache = new BoundedLruMap(250);
 
 app.get('/api/media/item', async (req, res) => {
@@ -6220,17 +6634,20 @@ app.get('/api/media/item', async (req, res) => {
     const cacheKey = `v8_${id || ''}_${source || ''}_${req.query.title || ''}_${req.query.year || ''}_${req.query.media_type || ''}`;
     let cached = itemDetailsCache.get(cacheKey);
     let l2Cached = null;
-    if (!cached || (Date.now() - cached.time >= 30 * 60 * 1000)) {
+    const initialCachedTtl = cached?.ttlMs || (30 * 60 * 1000);
+    if (!cached || (Date.now() - cached.time >= initialCachedTtl)) {
       try {
-        l2Cached = getCache('item_details_l2', cacheKey);
-        if (l2Cached) {
-          cached = { time: Date.now(), data: l2Cached };
+        const rawL2 = getCache('item_details_l2', cacheKey);
+        if (rawL2 && !isIncompleteItemDetails(rawL2)) {
+          l2Cached = rawL2;
+          cached = { time: Date.now(), ttlMs: 30 * 60 * 1000, data: l2Cached };
           itemDetailsCache.set(cacheKey, cached);
         }
       } catch (_) {}
     }
 
-    if (cached && (Date.now() - cached.time < 30 * 60 * 1000)) {
+    const activeCachedTtl = cached?.ttlMs || (30 * 60 * 1000);
+    if (cached && (Date.now() - cached.time < activeCachedTtl)) {
       res.setHeader('X-Storm-Cache', l2Cached ? 'HIT-L2' : 'HIT-L1');
       res.setHeader('Cache-Control', 'private, no-cache, must-revalidate');
       let userBookmark = null;
@@ -6377,7 +6794,7 @@ app.get('/api/media/item', async (req, res) => {
           title: shikiTitle || 'Аниме',
           original_title: shikiMeta?.original_title || req.query.original_title || '',
           poster: shikiMeta?.poster || req.query.poster || 'assets/favicon.svg',
-          year: shikiMeta?.year || req.query.year || (isShikiUpcoming ? 'Анонс' : resolveCanonicalYear(shikiTitle, '', '', '', '') || '2026'),
+          year: shikiMeta?.year || req.query.year || (isShikiUpcoming ? 'Анонс' : resolveCanonicalYear(shikiTitle, '', '', '', '') || ''),
           release_date: shikiMeta?.release_date || '',
           rating: shikiMeta?.rating || parseFloat(req.query.rating) || 8.0,
           duration: shikiMeta?.duration || '',
@@ -6871,7 +7288,7 @@ app.get('/api/media/item', async (req, res) => {
       rawDesc.toLowerCase().includes('выходящего под названием') ||
       /под названием\s*$/i.test(rawDesc) ||
       /события телевизионного сериала/i.test(rawDesc) ||
-      (!/[.!?…»")]$/.test(rawDesc) && rawDesc.length < 250);
+      (!/[.!?\u2026»")]$/.test(rawDesc) && rawDesc.length < 250);
     const hasValidDesc = !isDescStub;
 
     const isExplicitMovieReq = req.query.media_type === 'anime-movie' || req.query.media_type === 'movie' || req.query.media_type === 'cartoon' || mediaDetails.media_type === 'anime-movie' || mediaDetails.category === 'Аниме-фильм';
@@ -6932,29 +7349,33 @@ app.get('/api/media/item', async (req, res) => {
       }
     }
           const isExplicitAnimeMovie = mediaDetails.media_type === 'anime-movie';
-          const targetMovieYr = parseInt(mediaDetails.year || req.query.year || '', 10);
+          const rawTargetYr = String(mediaDetails.year || req.query.year || '').trim();
+          const parsedTargetYr = /^\d{4}$/.test(rawTargetYr) ? parseInt(rawTargetYr, 10) : 0;
+          const hasVerifiedTargetYear = parsedTargetYr >= 1920 && parsedTargetYr <= (new Date().getFullYear() + 1) && mediaDetails.year_synthetic !== true;
+          const targetMovieYr = hasVerifiedTargetYear ? parsedTargetYr : 0;
           const validItems = tmdbSearch.items.filter(it => {
+            const candIsTv = isTvMediaType(it.media_type);
             if (isExplicitAnimeMovie || !isSeries) {
-              if (it.media_type === 'series' || it.media_type === 'tv' || it.media_type === 'anime-series') return false;
-              if (targetMovieYr >= 1920 && it.year && Math.abs(targetMovieYr - Number(it.year)) > 1) return false;
+              if (candIsTv) return false;
+              if (hasVerifiedTargetYear && it.year && Math.abs(targetMovieYr - Number(it.year)) > 1) return false;
             }
-            if (isSeries && (it.media_type === 'movie' || it.media_type === 'anime-movie')) return false;
+            if (isSeries && !candIsTv && (it.media_type === 'movie' || it.media_type === 'anime-movie' || it.media_type === 'cartoon')) return false;
             if (isSubtitledSequelMismatch(cleanSearchTitle || mediaDetails.title, it.title || it.original_title || '')) return false;
             const candYr = parseInt(it.year || '', 10);
-            if (targetMovieYr >= 1920 && candYr >= 1920 && Math.abs(targetMovieYr - candYr) > 1) return false;
-            const sc = scoreMediaCandidate(it.title || it.original_title || '', '', cleanSearchTitle || mediaDetails.title, mediaDetails.year || req.query.year || '', isSeries ? '1' : '', '', candYr);
+            if (hasVerifiedTargetYear && candYr >= 1920 && Math.abs(targetMovieYr - candYr) > 1) return false;
+            const sc = scoreMediaCandidate(it.title || it.original_title || '', '', cleanSearchTitle || mediaDetails.title, hasVerifiedTargetYear ? String(targetMovieYr) : '', isSeries ? '1' : '', '', candYr);
             return sc >= 200;
           });
           const pool = validItems;
           const matchByYear = targetMovieYr ? (pool.find(it => Number(it.year) === targetMovieYr) || pool.find(it => it.year && Math.abs(Number(it.year) - targetMovieYr) <= 1)) : null;
-          let matchByType = isSeries ? pool.find(it => it.media_type === 'series' || it.media_type === 'tv') : null;
+          let matchByType = isSeries ? pool.find(it => isTvMediaType(it.media_type)) : null;
           if (isSeries && !matchByType && cleanSearchTitle.toLowerCase().includes('ричер')) {
             const reacherTv = await Promise.race([searchTmdb('Ричер', 1), new Promise(r => setTimeout(() => r({ items: [] }), 1800))]);
-            matchByType = (reacherTv?.items || []).find(it => it.media_type === 'series' || it.media_type === 'tv') || { id: '108978', media_type: 'series' };
+            matchByType = (reacherTv?.items || []).find(it => isTvMediaType(it.media_type)) || { id: '108978', media_type: 'series' };
           }
           if (isSeries && !matchByType && (cleanSearchTitle.toLowerCase().includes('материя') || cleanSearchTitle.toLowerCase().includes('dark matter'))) {
             const dmTv = await Promise.race([searchTmdb('Dark Matter', 1), new Promise(r => setTimeout(() => r({ items: [] }), 1800))]);
-            matchByType = (dmTv?.items || []).find(it => it.media_type === 'series' || it.media_type === 'tv' || String(it.id) === '196322') || { id: '196322', media_type: 'series' };
+            matchByType = (dmTv?.items || []).find(it => isTvMediaType(it.media_type) || String(it.id) === '196322') || { id: '196322', media_type: 'series' };
           }
           const first = (isSeries && matchByType) || matchByYear || pool[0];
           const enriched = first ? await Promise.race([
@@ -7030,8 +7451,11 @@ app.get('/api/media/item', async (req, res) => {
         const ym = String(mediaDetails.release_date).match(/\b(19\d\d|20\d\d)\b/);
         if (ym) mediaDetails.year = ym[1];
       }
-      if (!mediaDetails.release_date && mediaDetails.year) {
-        mediaDetails.release_date = `${mediaDetails.year}-01-01`;
+      if (!mediaDetails.release_date) {
+        mediaDetails.release_date = '';
+        if (mediaDetails.year && (!mediaDetails.premiere || mediaDetails.premiere === 'Не указана')) {
+          mediaDetails.premiere = `${mediaDetails.year} год`;
+        }
       }
     }
 
@@ -7111,16 +7535,38 @@ app.get('/api/media/item', async (req, res) => {
       return false;
     };
 
-    // Сохраняем только подлинные рейтинги платформ без синтетической генерации (P1-110)
+    // Сохраняем только подлинные рейтинги платформ без синтетической генерации (P1-110, P1-404)
     const cleanPlatformRating = (val) => {
       const n = parseFloat(val);
       return Number.isFinite(n) && n > 0 ? Number(n.toFixed(1)) : 0;
     };
-    const realKp = cleanPlatformRating(mediaDetails.rating_kp);
-    const realImdb = cleanPlatformRating(mediaDetails.rating_imdb);
-    const realTmdb = cleanPlatformRating(mediaDetails.rating_tmdb);
-    if (realKp > 0) mediaDetails.rating_kp = realKp; else delete mediaDetails.rating_kp;
-    if (realImdb > 0) mediaDetails.rating_imdb = realImdb; else delete mediaDetails.rating_imdb;
+    mediaDetails.rating_kp = mediaDetails.rating_kp || mediaDetails.kp_rating;
+    mediaDetails.rating_imdb = mediaDetails.rating_imdb || mediaDetails.imdb_rating;
+    let realKp = cleanPlatformRating(mediaDetails.rating_kp);
+    let realImdb = cleanPlatformRating(mediaDetails.rating_imdb);
+    const realTmdb = cleanPlatformRating(mediaDetails.rating_tmdb || (mediaDetails.source === 'tmdb' ? mediaDetails.rating : 0));
+    const hasKpId = Boolean(mediaDetails.kp_id && String(mediaDetails.kp_id).trim());
+    const hasImdbId = Boolean(mediaDetails.imdb_id && String(mediaDetails.imdb_id).trim());
+    if (!hasKpId && realTmdb > 0 && realKp > 0 && Math.abs(realKp - realTmdb) < 0.05) {
+      realKp = 0;
+    }
+    if (!hasKpId && !hasImdbId && realTmdb > 0 && realImdb > 0 && Math.abs(realImdb - realTmdb) < 0.05) {
+      realImdb = 0;
+    }
+    if (realKp > 0) {
+      mediaDetails.rating_kp = realKp;
+      mediaDetails.kp_rating = realKp;
+    } else {
+      delete mediaDetails.rating_kp;
+      delete mediaDetails.kp_rating;
+    }
+    if (realImdb > 0) {
+      mediaDetails.rating_imdb = realImdb;
+      mediaDetails.imdb_rating = realImdb;
+    } else {
+      delete mediaDetails.rating_imdb;
+      delete mediaDetails.imdb_rating;
+    }
     if (realTmdb > 0) mediaDetails.rating_tmdb = realTmdb; else delete mediaDetails.rating_tmdb;
     const realRotten = parseInt(mediaDetails.rating_rotten, 10);
     if (Number.isFinite(realRotten) && realRotten > 0) mediaDetails.rating_rotten = realRotten; else delete mediaDetails.rating_rotten;
@@ -7359,6 +7805,9 @@ app.get('/api/media/item', async (req, res) => {
       }
     });
 
+    // Каноническая дедупликация плееров по (normalizedId, cleanUrl)
+    allPlayers = deduplicatePlayersCanonical(allPlayers);
+
     // 100% исключение любых промо-трейлеров, тизеров и сырых do=search ссылок FanFilm4K из списка плееров
     allPlayers = allPlayers.filter(p =>
       p &&
@@ -7467,17 +7916,21 @@ app.get('/api/media/item', async (req, res) => {
       players: allPlayers
     };
 
+    const incompleteDetails = isIncompleteItemDetails(fullMediaData);
     if (itemDetailsCache.size >= 150) {
       const oldestKey = itemDetailsCache.keys().next().value;
       if (oldestKey) itemDetailsCache.delete(oldestKey);
     }
     itemDetailsCache.set(cacheKey, {
       data: fullMediaData,
-      time: Date.now()
+      time: Date.now(),
+      ttlMs: incompleteDetails ? 60 * 1000 : 30 * 60 * 1000
     });
-    try {
-      setCache('item_details_l2', cacheKey, fullMediaData, 7200);
-    } catch (_) {}
+    if (!incompleteDetails) {
+      try {
+        setCache('item_details_l2', cacheKey, fullMediaData, 7200);
+      } catch (_) {}
+    }
 
     res.setHeader('X-Storm-Cache', 'MISS');
     res.setHeader('Cache-Control', 'private, no-cache, must-revalidate');
@@ -8117,10 +8570,10 @@ async function resolveCastForMedia(source, id, title = '', origTitle = '', year 
       for (const query of searchQueries) {
         const searchRes = await searchTmdb(query, 1);
         if (searchRes?.items?.length > 0) {
-          const isWantTv = mediaType === 'series' || mediaType === 'tv' || mediaType === 'cartoon-series' || mediaType === 'anime-series';
+          const isWantTv = isTvMediaType(mediaType);
           const matchingItems = (searchRes.items || []).filter(it => titlesMatchStrict(it.title || '', it.original_title || ''));
           let match = matchingItems.find(it => {
-            const itIsTv = it.media_type === 'series' || it.media_type === 'tv';
+            const itIsTv = isTvMediaType(it.media_type);
             return isWantTv ? itIsTv : !itIsTv;
           });
           if (!match && matchingItems.length > 0) {
@@ -11405,16 +11858,36 @@ app.get('/api/player/fanfilm-embed', async (req, res) => {
                   var d = typeof ev.data === 'string' ? JSON.parse(ev.data) : (ev.data || {});
                   var v = document.querySelector('video');
                   if (!v) return;
-                  if (d.type === 'STORM_SEEK_DELTA' || d.event === 'seek' || d.action === 'seek') {
+                  if (d.type === 'STORM_SEEK_DELTA' || d.event === 'seek' || d.action === 'seek' || d.api === 'seekDelta') {
                     var delta = Number(d.delta !== undefined ? d.delta : d.val) || 0;
                     if (delta) v.currentTime = Math.max(0, Math.min(v.duration || Infinity, (v.currentTime || 0) + delta));
                   } else if (d.type === 'STORM_SEEK_TO' && d.time !== undefined) {
                     v.currentTime = Math.max(0, Number(d.time) || 0);
                   } else if (d.type === 'STORM_SET_SPEED' && d.speed) {
                     v.playbackRate = Number(d.speed) || 1;
-                  } else if (d.type === 'STORM_PLAY_PAUSE') {
-                    if (d.action === 'pause') v.pause();
-                    else if (d.action === 'play') v.play().catch(function(){});
+                  } else if (d.type === 'STORM_SET_VOLUME' || (d.key === 'kodik_player_api' && d.value && d.value.method === 'volume')) {
+                    var rawVol = d.volume !== undefined ? d.volume : (d.level !== undefined ? d.level : (d.value ? d.value.volume : undefined));
+                    var volNum = Number(rawVol);
+                    if (isFinite(volNum)) {
+                      if (volNum > 1) volNum = volNum / 100;
+                      volNum = Math.max(0, Math.min(1, volNum));
+                      v.volume = volNum;
+                      v.muted = volNum <= 0;
+                    }
+                  } else if (d.type === 'STORM_SET_MUTE' || (d.key === 'kodik_player_api' && d.value && d.value.method === 'mute')) {
+                    v.muted = typeof d.muted === 'boolean' ? d.muted : !v.muted;
+                  } else if (
+                    d.type === 'STORM_PLAY_PAUSE' ||
+                    d.event === 'toggle' ||
+                    d.action === 'toggle' ||
+                    d.type === 'TOGGLE' ||
+                    d.type === 'PLAY' ||
+                    d.type === 'PAUSE' ||
+                    d.method === 'play_pause' ||
+                    (d.key === 'kodik_player_api' && d.value && d.value.method === 'play_pause')
+                  ) {
+                    if (d.action === 'pause' || d.type === 'PAUSE') v.pause();
+                    else if (d.action === 'play' || d.type === 'PLAY') v.play().catch(function(){});
                     else if (v.paused) v.play().catch(function(){});
                     else v.pause();
                   }
@@ -11701,7 +12174,11 @@ app.get(['/api/player/kodik-embed', '/api/player/vpn-proxy', '/api/player/adbloc
       }
     }
 
-    res.setHeader('X-Frame-Options', 'ALLOWALL');
+    res.removeHeader('X-Frame-Options');
+    const adblockCurCsp = String(res.getHeader('Content-Security-Policy') || '');
+    if (adblockCurCsp && !adblockCurCsp.includes('frame-ancestors')) {
+      res.setHeader('Content-Security-Policy', `${adblockCurCsp} frame-ancestors 'self' https://stormmultimedia.ru http://localhost:* http://127.0.0.1:*;`);
+    }
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Permissions-Policy', 'fullscreen=*');
 
@@ -11710,7 +12187,7 @@ app.get(['/api/player/kodik-embed', '/api/player/vpn-proxy', '/api/player/adbloc
       ? 'https://kodikplayer.com/'
       : (targetOrigin + '/');
 
-    const proxyRes = await fetch(cleanUrl, {
+    const proxyRes = await safeFetchFollowRedirects(cleanUrl, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36',
         'Referer': effectiveReferer,
@@ -11720,9 +12197,8 @@ app.get(['/api/player/kodik-embed', '/api/player/vpn-proxy', '/api/player/adbloc
         'X-Forwarded-For': '87.255.6.63',
         'X-Real-IP': '87.255.6.63'
       },
-      signal: AbortSignal.timeout(8000),
-      redirect: 'follow'
-    });
+      signal: AbortSignal.timeout(8000)
+    }, isSafeExternalHttpUrl, 3);
 
     const contentType = proxyRes.headers.get('content-type') || '';
 
@@ -11818,7 +12294,7 @@ player.innerHTML = '<iframe id="player-iframe" src="' + safeInnerLink + '" width
         }`
       );
 
-      const finalOrigin = new URL(proxyRes.url || cleanUrl).origin;
+      const finalOrigin = new URL(proxyRes.finalUrl || proxyRes.url || cleanUrl).origin;
       const injection = `
         <base href="${finalOrigin}/">
         <script>
@@ -12152,11 +12628,20 @@ player.innerHTML = '<iframe id="player-iframe" src="' + safeInnerLink + '" width
 let cachedLiftCdnJs = '';
 let cachedLiftListenJs = '';
 
+function rewriteLiftCdnUrls(text) {
+  if (!text || typeof text !== 'string') return text;
+  return text
+    .replace(/(?:https?:)?\/\/js\.fprxnet\.ws\/npm\/player-venom@([^/"']+)\/dist\/player\.js/gi, 'https://js-jd.utilit.info/npm/player-venom@$1/dist/player.js')
+    .replace(/(?:https?:)?\/\/js\.fprxnet\.ws\/npm\//gi, 'https://js-jd.utilit.info/npm/');
+}
+
 app.get('/api/player/lift-cdn.js', async (req, res) => {
   try {
     if (!cachedLiftCdnJs) {
       const txt = await liftFetchText('https://embed.liftw.ws/cdn.js', 7000);
-      if (txt && txt.length > 100) cachedLiftCdnJs = txt;
+      if (txt && txt.length > 100) {
+        cachedLiftCdnJs = rewriteLiftCdnUrls(txt);
+      }
     }
     res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
     res.setHeader('Cache-Control', 'public, max-age=86400');
@@ -12172,7 +12657,7 @@ app.get('/api/player/lift-listen.js', async (req, res) => {
     if (!cachedLiftListenJs) {
       const txt = await liftFetchText('https://embed.liftw.ws/js/listen-player.js', 7000);
       if (txt && txt.length > 50) {
-        cachedLiftListenJs = txt.replace(/__s\([^)]*\)/g, 'void 0');
+        cachedLiftListenJs = 'var __s = function(){};\n' + rewriteLiftCdnUrls(txt);
       }
     }
     res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
@@ -12323,11 +12808,14 @@ app.get('/api/player/lift-embed', async (req, res) => {
 
     const clientUserAgent = req.headers['user-agent'] || '';
     const forceHls = req.query.force_hls === '1';
+    const isTvClient = req.query.tv === '1' || req.query.tv === 'true' || /AndroidTV|Android\s*TV|AFT[A-Z0-9]|Kickpi|KP1|S905Y4|Amlogic|GoogleTV|BRAVIA|;\s*wv\)/i.test(clientUserAgent);
+    const autoplayRequested = req.query.autoplay === '1' || req.query.autoplay === 'true' || isTvClient;
     const liftClientCaps = resolveClientCodecCapabilities({
       userAgent: clientUserAgent,
       preferCodecs: req.query.prefer_codecs || '',
       noDv: req.query.no_dv,
-      maxAvcFps: req.query.max_avc_fps
+      maxAvcFps: req.query.max_avc_fps,
+      tv: isTvClient
     });
     const embedUrl = `https://embed.liftw.ws/embed/movie/${matchedLiftId}?host=liftw.ws`;
     let html = await liftFetchText(
@@ -12353,16 +12841,116 @@ app.get('/api/player/lift-embed', async (req, res) => {
     html = html.replace(/<script\s+data-name=["']ad["']>[\s\S]*?<\/script>/gi, '<script data-name="ad">var middleCount = 0, adTimeouts = {}, adsConfig = undefined;</script>');
     html = html.replace(/ads:\s*adsConfig\s*,/g, 'ads: undefined,');
 
-    // 2. Отключение внешних трекеров и сторонних iframe
+    // 2. Отключение внешних трекеров и сторонних iframe (включая stats без запятой и s.myangular.life)
     html = html.replace(/<script\s+data-name=["']ss["']>[\s\S]*?<\/script>/gi, '');
     html = html.replace(/<script\s+data-name=["']ping["']>[\s\S]*?<\/script>/gi, '');
-    html = html.replace(/new\s+Image\(\)\.src\s*=\s*["']https:\/\/s\.myangular\.life\/player\?["']\s*\+\s*s\s*;/g, 'void 0;');
-    html = html.replace(/stats:\s*\[[^\]]*\]\s*,/g, 'stats: [],');
+    html = html.replace(/new\s+Image\(\)\.src\s*=\s*["']https?:\/\/[^"']*myangular\.life[^"']*["']\s*(?:\+\s*[^;]+)?;/gi, 'void 0;');
+    html = html.replace(/stats:\s*\[[^\]]*\](\s*,?)/g, 'stats: []$1');
 
-    // 3. Проксирование скриптов cdn.js и listen-player.js и замена недоступного CDN player-venom (502)
+    // 3. Проксирование скриптов cdn.js и listen-player.js и полная замена недоступного CDN js.fprxnet.ws/npm/* (502)
     html = html.replace(/src=["']\/\/embed\.liftw\.ws\/cdn\.js["']/gi, 'src="/api/player/lift-cdn.js"');
     html = html.replace(/src=["']\/\/embed\.liftw\.ws\/js\/listen-player\.js["']/gi, 'src="/api/player/lift-listen.js"');
-    html = html.replace(/(?:https?:)?\/\/js\.fprxnet\.ws\/npm\/player-venom@([^/"']+)\/dist\/player\.js/gi, 'https://js-jd.utilit.info/npm/player-venom@$1/dist/player.js');
+    html = rewriteLiftCdnUrls(html);
+
+    // 3.1. Ранний перехватчик трекеров (myangular.life / fprxnet.ws) строго до подключения внешних скриптов
+    const earlyTrackerStubScript = `<script data-name="storm-tracker-guard">
+(function() {
+  var BLOCKED_RE = /myangular\\.life|fprxnet\\.ws/i;
+  function isBlockedUrl(u) {
+    try { return BLOCKED_RE.test(String(u || '')); } catch (_) { return false; }
+  }
+  try {
+    var NativeWS = window.WebSocket;
+    if (typeof NativeWS === 'function') {
+      var StormWebSocket = function(url, protocols) {
+        if (isBlockedUrl(url)) {
+          var noop = function() {};
+          return {
+            url: String(url || ''),
+            readyState: 3,
+            bufferedAmount: 0,
+            extensions: '',
+            protocol: '',
+            binaryType: 'blob',
+            CONNECTING: 0,
+            OPEN: 1,
+            CLOSING: 2,
+            CLOSED: 3,
+            onopen: null,
+            onmessage: null,
+            onerror: null,
+            onclose: null,
+            send: noop,
+            close: noop,
+            addEventListener: noop,
+            removeEventListener: noop,
+            dispatchEvent: function() { return false; }
+          };
+        }
+        return arguments.length > 1 ? new NativeWS(url, protocols) : new NativeWS(url);
+      };
+      StormWebSocket.prototype = NativeWS.prototype;
+      StormWebSocket.CONNECTING = 0;
+      StormWebSocket.OPEN = 1;
+      StormWebSocket.CLOSING = 2;
+      StormWebSocket.CLOSED = 3;
+      window.WebSocket = StormWebSocket;
+    }
+  } catch (_) {}
+  try {
+    var origFetch = window.fetch;
+    if (typeof origFetch === 'function') {
+      window.fetch = function(input, init) {
+        var u = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+        if (isBlockedUrl(u)) {
+          return Promise.resolve(new Response(null, { status: 204, statusText: 'No Content' }));
+        }
+        return origFetch.apply(this, arguments);
+      };
+    }
+  } catch (_) {}
+  try {
+    var origXhrOpen = XMLHttpRequest.prototype.open;
+    var origXhrSend = XMLHttpRequest.prototype.send;
+    XMLHttpRequest.prototype.open = function(method, url) {
+      this._stormBlockedTracker = isBlockedUrl(url);
+      if (this._stormBlockedTracker) return;
+      return origXhrOpen.apply(this, arguments);
+    };
+    XMLHttpRequest.prototype.send = function() {
+      if (this._stormBlockedTracker) {
+        try {
+          Object.defineProperty(this, 'status', { configurable: true, get: function() { return 204; } });
+          Object.defineProperty(this, 'readyState', { configurable: true, get: function() { return 4; } });
+          Object.defineProperty(this, 'responseText', { configurable: true, get: function() { return ''; } });
+          Object.defineProperty(this, 'response', { configurable: true, get: function() { return ''; } });
+          var selfXhr = this;
+          setTimeout(function() {
+            try { if (typeof selfXhr.onreadystatechange === 'function') selfXhr.onreadystatechange(); } catch (_) {}
+            try { if (typeof selfXhr.onload === 'function') selfXhr.onload(); } catch (_) {}
+          }, 0);
+        } catch (_) {}
+        return;
+      }
+      return origXhrSend.apply(this, arguments);
+    };
+  } catch (_) {}
+  try {
+    if (navigator && typeof navigator.sendBeacon === 'function') {
+      var origBeacon = navigator.sendBeacon.bind(navigator);
+      navigator.sendBeacon = function(url, data) {
+        if (isBlockedUrl(url)) return true;
+        return origBeacon(url, data);
+      };
+    }
+  } catch (_) {}
+})();
+</script>`;
+    if (/<head[^>]*>/i.test(html)) {
+      html = html.replace(/<head[^>]*>/i, (m) => `${m}\n${earlyTrackerStubScript}`);
+    } else {
+      html = `${earlyTrackerStubScript}\n${html}`;
+    }
 
     // 4. Фирменная стилизация плеера под палитру STORM MULTIMEDIA
     html = html.replace(
@@ -12443,10 +13031,15 @@ app.get('/api/player/lift-embed', async (req, res) => {
   var REQ_EPISODE = "${reqEpisode}";
   var REQ_VOICE = ${JSON.stringify(String(voice || '').trim())};
   var FORCE_HLS = ${forceHls ? "true" : "false"};
+  var AUTOPLAY_REQUESTED = ${autoplayRequested ? "true" : "false"};
   var FALLBACK_KINOBOX_URL = ${JSON.stringify(fallbackKinoboxUrl)};
   var activeSections = [];
   var lastSkippedSectionKey = '';
   var autoSkipEnabled = false;
+  var pendingCommands = [];
+  var playbackRequested = AUTOPLAY_REQUESTED;
+  var playbackRequestedAt = 0;
+  var userExplicitlyPaused = false;
   try {
     autoSkipEnabled = localStorage.getItem('storm_lift_autoskip') === '1';
   } catch (_) {}
@@ -12533,22 +13126,61 @@ app.get('/api/player/lift-embed', async (req, res) => {
   }
 
   var errorHandled = false;
+  function triggerLiftStreamFailover(reason) {
+    if (errorHandled) return;
+    errorHandled = true;
+    if (!FORCE_HLS && window.location.search.indexOf('force_hls=1') === -1) {
+      var sep = window.location.search ? '&' : '?';
+      window.location.replace(window.location.pathname + window.location.search + sep + 'force_hls=1');
+    } else {
+      try { window.parent.postMessage({ type: 'STORM_SWITCH_NEXT_SOURCE', reason: reason || 'LIFT_STREAM_ERROR' }, '*'); } catch (_) {}
+      if (FALLBACK_KINOBOX_URL) window.location.replace(FALLBACK_KINOBOX_URL);
+    }
+  }
+
+  function attachVideoWatchdog(vid) {
+    if (!vid || vid._stormWatchdogBound) return;
+    vid._stormWatchdogBound = true;
+    vid.addEventListener('play', function() {
+      playbackRequested = true;
+      userExplicitlyPaused = false;
+      if (!playbackRequestedAt && vid.readyState < 2 && (vid.currentTime || 0) === 0) {
+        playbackRequestedAt = Date.now();
+      }
+    });
+    vid.addEventListener('playing', function() {
+      playbackRequestedAt = 0;
+    });
+    vid.addEventListener('error', function() {
+      var errCode = vid.error ? vid.error.code : 0;
+      if (errCode !== 1) {
+        triggerLiftStreamFailover('LIFT_VIDEO_MEDIA_ERROR');
+      }
+    });
+  }
+
   setInterval(function() {
     var v = document.querySelector('video');
-    if (v && !v.paused) {
-      checkTimeForSections(v.currentTime || 0);
+    if (v) {
+      attachVideoWatchdog(v);
+      if (!v.paused) {
+        checkTimeForSections(v.currentTime || 0);
+      }
+      if (!errorHandled && !userExplicitlyPaused && (!v.paused || playbackRequested)) {
+        if (v.readyState >= 2 || (v.currentTime || 0) > 0) {
+          playbackRequestedAt = 0;
+        } else {
+          if (!playbackRequestedAt) playbackRequestedAt = Date.now();
+          if (Date.now() - playbackRequestedAt >= 6500) {
+            triggerLiftStreamFailover('LIFT_MSE_STALL_TIMEOUT');
+          }
+        }
+      }
     }
     if (!errorHandled && document.body) {
       var bodyTxt = document.body.innerText || '';
       if (bodyTxt.indexOf('is not available') !== -1 || bodyTxt.indexOf('dasha [') !== -1 || bodyTxt.indexOf('dash [') !== -1 || bodyTxt.indexOf('Попробуйте обновить страницу') !== -1) {
-        errorHandled = true;
-        if (!FORCE_HLS && window.location.search.indexOf('force_hls=1') === -1) {
-          var sep = window.location.search ? '&' : '?';
-          window.location.replace(window.location.pathname + window.location.search + sep + 'force_hls=1');
-        } else {
-          try { window.parent.postMessage({ type: 'STORM_SWITCH_NEXT_SOURCE', reason: 'LIFT_STREAM_ERROR' }, '*'); } catch (_) {}
-          if (FALLBACK_KINOBOX_URL) window.location.replace(FALLBACK_KINOBOX_URL);
-        }
+        triggerLiftStreamFailover('LIFT_STREAM_ERROR');
       }
     }
   }, 500);
@@ -12665,33 +13297,177 @@ app.get('/api/player/lift-embed', async (req, res) => {
     } catch (_) {}
   }, 500);
 
-  window.addEventListener('message', function(e) {
-    var d = e.data || {};
-    if (typeof d === 'string') {
-      try { d = JSON.parse(d); } catch (_) { d = {}; }
+  function fallbackVideoPlay(allowMutedRetry) {
+    try {
+      var v = document.querySelector('video');
+      if (!v) return false;
+      var pr = v.play();
+      if (pr && typeof pr.catch === 'function') {
+        pr.catch(function() {
+          if (allowMutedRetry && !v.muted) {
+            try {
+              v.muted = true;
+              var pr2 = v.play();
+              if (pr2 && typeof pr2.catch === 'function') pr2.catch(function() {});
+            } catch (_) {}
+          }
+        });
+      }
+      return true;
+    } catch (_) {
+      return false;
     }
+  }
+
+  function executeUnifiedPlayPause(desiredAction, allowMutedRetry) {
     var vidEl = document.querySelector('video');
-    if ((d.type === 'STORM_SEEK_DELTA' || d.event === 'seek' || d.action === 'seek' || d.api === 'seekDelta') && vidEl) {
-      var deltaSec = Number(d.delta !== undefined ? d.delta : d.val) || 0;
-      if (deltaSec) {
-        vidEl.currentTime = Math.max(0, Math.min(vidEl.duration || Infinity, (vidEl.currentTime || 0) + deltaSec));
+    var appReady = Boolean(window.app);
+    if (!appReady && !vidEl) return false;
+
+    if (desiredAction === 'toggle') {
+      var toggleNow = Date.now();
+      if (window._stormLastToggleTs && (toggleNow - window._stormLastToggleTs) < 260) {
+        return true;
+      }
+      window._stormLastToggleTs = toggleNow;
+    }
+
+    var shouldPlay;
+    if (desiredAction === 'play') shouldPlay = true;
+    else if (desiredAction === 'pause') shouldPlay = false;
+    else shouldPlay = vidEl ? Boolean(vidEl.paused) : true;
+
+    if (shouldPlay) {
+      userExplicitlyPaused = false;
+      playbackRequested = true;
+      if (!playbackRequestedAt) playbackRequestedAt = Date.now();
+      var calledApp = false;
+      try {
+        if (window.app && typeof window.app.play === 'function') {
+          var appPr = window.app.play();
+          calledApp = true;
+          if (appPr && typeof appPr.catch === 'function') {
+            appPr.catch(function() { fallbackVideoPlay(allowMutedRetry); });
+          }
+        }
+      } catch (_) {}
+      if (!calledApp) {
+        fallbackVideoPlay(allowMutedRetry);
+      } else {
+        setTimeout(function() {
+          var vNow = document.querySelector('video');
+          if (vNow && vNow.paused && !userExplicitlyPaused) {
+            fallbackVideoPlay(allowMutedRetry);
+          }
+        }, 450);
+      }
+    } else {
+      userExplicitlyPaused = true;
+      playbackRequestedAt = 0;
+      var pausedApp = false;
+      try {
+        if (window.app && typeof window.app.pause === 'function') {
+          window.app.pause();
+          pausedApp = true;
+        }
+      } catch (_) {}
+      if (vidEl && (!pausedApp || !vidEl.paused)) {
+        try { vidEl.pause(); } catch (_) {}
       }
     }
-    if (d.type === 'STORM_SEEK_TO' && vidEl && d.time !== undefined) {
+    return true;
+  }
+
+  function handlePlayerMessageCommand(d, fromQueue) {
+    if (!d || typeof d !== 'object') return;
+    var vidEl = document.querySelector('video');
+
+    if (d.type === 'STORM_SEEK_DELTA' || d.event === 'seek' || d.action === 'seek' || d.api === 'seekDelta') {
+      if (!vidEl) { if (!fromQueue) pendingCommands.push(d); return; }
+      var deltaSec = Number(d.delta !== undefined ? d.delta : d.val) || 0;
+      var seekNowTs = Date.now();
+      if (deltaSec && window._stormLastSeekTs && (seekNowTs - window._stormLastSeekTs) < 140 && window._stormLastSeekDelta === deltaSec) {
+        return;
+      }
+      if (deltaSec) {
+        window._stormLastSeekTs = seekNowTs;
+        window._stormLastSeekDelta = deltaSec;
+        vidEl.currentTime = Math.max(0, Math.min(vidEl.duration || Infinity, (vidEl.currentTime || 0) + deltaSec));
+      }
+      return;
+    }
+    if (d.type === 'STORM_SEEK_TO' && d.time !== undefined) {
+      if (!vidEl) { if (!fromQueue) pendingCommands.push(d); return; }
       vidEl.currentTime = Math.max(0, Number(d.time) || 0);
+      return;
     }
-    if ((d.type === 'STORM_SET_SPEED' || d.action === 'speed') && vidEl && d.speed) {
+    if ((d.type === 'STORM_SET_SPEED' || d.action === 'speed') && d.speed) {
+      if (!vidEl) { if (!fromQueue) pendingCommands.push(d); return; }
       vidEl.playbackRate = Number(d.speed) || 1;
+      return;
     }
-    if (d.type === 'STORM_PLAY_PAUSE' && vidEl) {
-      if (d.action === 'pause') vidEl.pause();
-      else if (d.action === 'play') vidEl.play().catch(function(){});
-      else if (vidEl.paused) vidEl.play().catch(function(){});
-      else vidEl.pause();
+    if (d.type === 'STORM_SET_VOLUME' || (d.key === 'kodik_player_api' && d.value && d.value.method === 'volume')) {
+      if (!vidEl && !window.app) { if (!fromQueue) pendingCommands.push(d); return; }
+      var rawVol = d.volume !== undefined ? d.volume : (d.level !== undefined ? d.level : (d.value ? d.value.volume : undefined));
+      var vol = Number(rawVol);
+      if (isFinite(vol)) {
+        if (vol > 1) vol = vol / 100;
+        vol = Math.max(0, Math.min(1, vol));
+        if (vidEl) {
+          vidEl.volume = vol;
+          vidEl.muted = vol <= 0;
+        }
+        try {
+          if (window.app && app._settings && app._settings.ctrl && app._settings.ctrl.volume !== undefined) {
+            if (typeof app._settings.ctrl.volume === 'object' && app._settings.ctrl.volume !== null && 'value' in app._settings.ctrl.volume) {
+              app._settings.ctrl.volume.value = vol;
+            } else {
+              app._settings.ctrl.volume = vol;
+            }
+          }
+        } catch (_) {}
+      }
+      return;
+    }
+    if (d.type === 'STORM_SET_MUTE' || (d.key === 'kodik_player_api' && d.value && d.value.method === 'mute')) {
+      if (!vidEl && !window.app) { if (!fromQueue) pendingCommands.push(d); return; }
+      var nextMuted = typeof d.muted === 'boolean' ? d.muted : (vidEl ? !vidEl.muted : true);
+      if (vidEl) {
+        vidEl.muted = nextMuted;
+      }
+      try {
+        if (window.app && app._settings && app._settings.ctrl && app._settings.ctrl.muted !== undefined) {
+          if (typeof app._settings.ctrl.muted === 'object' && app._settings.ctrl.muted !== null && 'value' in app._settings.ctrl.muted) {
+            app._settings.ctrl.muted.value = nextMuted;
+          } else {
+            app._settings.ctrl.muted = nextMuted;
+          }
+        }
+      } catch (_) {}
+      return;
+    }
+    if (
+      d.type === 'STORM_PLAY_PAUSE' ||
+      d.event === 'toggle' ||
+      d.action === 'toggle' ||
+      d.type === 'TOGGLE' ||
+      d.type === 'PLAY' ||
+      d.type === 'PAUSE' ||
+      d.method === 'play_pause' ||
+      (d.key === 'kodik_player_api' && d.value && d.value.method === 'play_pause')
+    ) {
+      var desired = 'toggle';
+      if (d.type === 'PAUSE' || d.action === 'pause') desired = 'pause';
+      else if (d.type === 'PLAY' || d.action === 'play') desired = 'play';
+      if (!executeUnifiedPlayPause(desired, false) && !fromQueue) {
+        pendingCommands.push(d);
+      }
+      return;
     }
     if (d.type === 'STORM_SET_AUDIO' && (d.name || typeof d.index === 'number')) {
       userChangedAudio = true;
       applyTargetAudio(d.name || '', typeof d.index === 'number' ? d.index : -1);
+      return;
     }
     if (d.req === 'setting set' && d.key === 'sound' && d.value) {
       userChangedAudio = true;
@@ -12700,15 +13476,26 @@ app.get('/api/player/lift-embed', async (req, res) => {
         localStorage.setItem('storm_lift_audio_' + LIFT_ID, d.value);
         localStorage.setItem('storm_lift_default_audio', d.value);
       } catch (_) {}
+      return;
     }
-    if (d.type === 'STORM_SET_SUBTITLE' && d.name !== undefined && window.app && app._settings && app._settings.ctrl && app._settings.ctrl.cc) {
-      app._settings.ctrl.cc.value = d.name;
-      try {
-        localStorage.setItem('storm_lift_sub_' + LIFT_ID, d.name);
-      } catch (_) {}
+    if (d.type === 'STORM_SET_SUBTITLE' && d.name !== undefined) {
+      if (window.app && app._settings && app._settings.ctrl && app._settings.ctrl.cc) {
+        app._settings.ctrl.cc.value = d.name;
+        try {
+          localStorage.setItem('storm_lift_sub_' + LIFT_ID, d.name);
+        } catch (_) {}
+      } else if (!fromQueue) {
+        pendingCommands.push(d);
+      }
+      return;
     }
-    if (d.type === 'STORM_SET_QUALITY' && d.quality && window.app && app._settings && app._settings.ctrl && app._settings.ctrl.quality) {
-      app._settings.ctrl.quality.value = d.quality;
+    if (d.type === 'STORM_SET_QUALITY' && d.quality) {
+      if (window.app && app._settings && app._settings.ctrl && app._settings.ctrl.quality) {
+        app._settings.ctrl.quality.value = d.quality;
+      } else if (!fromQueue) {
+        pendingCommands.push(d);
+      }
+      return;
     }
     if (d.event === 'setting' && d.key === 'sound' && d.value) {
       try {
@@ -12723,9 +13510,65 @@ app.get('/api/player/lift-embed', async (req, res) => {
         window.parent.postMessage({ type: 'STORM_LIFT_PREF_CHANGED', liftId: LIFT_ID, subtitleLabel: d.value }, '*');
       } catch (_) {}
     }
+  }
+
+  function flushPendingCommands() {
+    if (!pendingCommands.length) return;
+    var batch = pendingCommands.splice(0, pendingCommands.length);
+    for (var i = 0; i < batch.length; i++) {
+      handlePlayerMessageCommand(batch[i], true);
+    }
+  }
+
+  var REMOTE_FORWARD_KEYS = {
+    Escape: true,
+    Back: true,
+    GoBack: true,
+    ArrowUp: true,
+    ArrowDown: true,
+    ArrowLeft: true,
+    ArrowRight: true,
+    Enter: true,
+    Select: true,
+    MediaPlayPause: true
+  };
+  var REMOTE_FORWARD_CODES = {
+    4: true, 13: true, 19: true, 20: true, 21: true, 22: true, 23: true,
+    27: true, 37: true, 38: true, 39: true, 40: true, 66: true, 85: true, 179: true
+  };
+  document.addEventListener('keydown', function(e) {
+    try {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      var k = e.key || '';
+      var kc = Number(e.keyCode || e.which || 0);
+      if (!REMOTE_FORWARD_KEYS[k] && !REMOTE_FORWARD_CODES[kc]) return;
+
+      var isCenterOrPlay = k === 'Enter' || k === 'Select' || k === 'MediaPlayPause' || kc === 13 || kc === 23 || kc === 66 || kc === 85 || kc === 179;
+      var isParentNav = k === 'Escape' || k === 'Back' || k === 'GoBack' || k === 'ArrowUp' || k === 'ArrowDown' || kc === 4 || kc === 19 || kc === 20 || kc === 27;
+
+      var handledLocally = false;
+      if (isCenterOrPlay) {
+        var focusedBtn = e.target && e.target.closest ? e.target.closest('button, a, [role="menuitem"], [role="option"]') : null;
+        if (!focusedBtn || k === 'MediaPlayPause' || kc === 85 || kc === 179) {
+          handledLocally = executeUnifiedPlayPause('toggle', false);
+        }
+      }
+      if (isParentNav) {
+        try { e.preventDefault(); } catch (_) {}
+      }
+      window.parent.postMessage({ type: 'STORM_IFRAME_KEY', key: k, keyCode: kc, handledLocally: Boolean(handledLocally) }, '*');
+    } catch (_) {}
+  }, true);
+
+  window.addEventListener('message', function(e) {
+    var d = e.data || {};
+    if (typeof d === 'string') {
+      try { d = JSON.parse(d); } catch (_) { d = {}; }
+    }
+    handlePlayerMessageCommand(d, false);
   });
 
-  // Перехват makePlayer или ожидание window.app для чтения секций и сезонов
+  // Перехват makePlayer или ожидание window.app для чтения секций, автозапуска, очереди команд и сезонов
   var hookTimer = setInterval(function() {
     if (!window.app) return;
     clearInterval(hookTimer);
@@ -12733,7 +13576,18 @@ app.get('/api/player/lift-embed', async (req, res) => {
       if (Array.isArray(window._initialSections) && (!activeSections || activeSections.length === 0)) {
         activeSections = window._initialSections;
       }
-      setTimeout(applySavedPreferences, 450);
+      flushPendingCommands();
+      setTimeout(function() {
+        applySavedPreferences();
+        flushPendingCommands();
+      }, 450);
+      if (AUTOPLAY_REQUESTED) {
+        setTimeout(function() {
+          if (!userExplicitlyPaused) {
+            executeUnifiedPlayPause('play', true);
+          }
+        }, 220);
+      }
       if (app._settings && app._settings.ctrl) {
         var ctrl = app._settings.ctrl;
         try {
@@ -12838,18 +13692,36 @@ app.get('/api/player/lift-embed', async (req, res) => {
         }
         function applyStormCodecManifestPolicy(target) {
           if (!target || typeof target !== 'object') return;
-          if (${forceHls ? "true" : "false"}) {
-            delete target.dash;
-            delete target.dasha;
-            return;
-          }
+          var forceHlsFlag = ${forceHls ? "true" : "false"};
           var noDv = Boolean(stormCodecCaps && stormCodecCaps.noDv);
           var prefer = (stormCodecCaps && Array.isArray(stormCodecCaps.preferCodecs))
             ? stormCodecCaps.preferCodecs
             : ['av1', 'hevc', 'vp9', 'avc'];
+          var supportsMseAv1 = false;
+          try {
+            supportsMseAv1 = typeof window.MediaSource !== 'undefined' &&
+              typeof window.MediaSource.isTypeSupported === 'function' &&
+              window.MediaSource.isTypeSupported('video/mp4; codecs="av01.0.04M.08"');
+          } catch (_) {
+            supportsMseAv1 = false;
+          }
+          if (forceHlsFlag) {
+            if (target.hls || target.dash) delete target.dasha;
+            if (target.hls) delete target.dash;
+            return;
+          }
           var rawDasha = target.dasha || '';
           var rawDash = target.dash || '';
           var rawHls = target.hls || '';
+
+          if ((prefer[0] === 'hls' || !supportsMseAv1) && (rawHls || rawDash)) {
+            delete target.dasha;
+            rawDasha = '';
+          }
+          if (prefer[0] === 'hls' && rawHls) {
+            delete target.dash;
+            rawDash = '';
+          }
 
           if (noDv) {
             var nonDvCount = [rawDasha, rawDash, rawHls].filter(function(u) { return u && !isDvOnlyManifestUrl(u); }).length;
@@ -13921,7 +14793,7 @@ app.get('/api/media/skip-times', async (req, res) => {
 // 12. ПРОВЕРКА ОБНОВЛЕНИЙ (STORM GAMES WORLD GIT + GITHUB RELEASES DUAL MIRROR)
 // ==========================================
 app.get('/api/updates/check', async (req, res) => {
-  let currentAppVersion = '1.9.3';
+  let currentAppVersion = '1.9.4';
   try {
     const pkgPath = path.join(__dirname, 'package.json');
     if (fs.existsSync(pkgPath)) {
@@ -13958,7 +14830,7 @@ app.get('/api/updates/check', async (req, res) => {
     try {
       const sgwRes = await fetch('https://stormgamesworld.ru/api/programs?repo=STORM_MULTIMEDIA', {
         headers: {
-          'User-Agent': 'STORM-Multimedia-Client/1.9.3 (+https://stormgamesworld.ru)',
+          'User-Agent': 'STORM-Multimedia-Client/1.9.4 (+https://stormgamesworld.ru)',
           'Accept': 'application/json'
         },
         signal: AbortSignal.timeout(5000)
@@ -14971,11 +15843,20 @@ app.get('*', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
+export {
+  app,
+  server,
+  isAllowedCorsOrigin,
+  isValidPosterImageBuffer,
+  deduplicatePlayersCanonical,
+  rewriteLiftCdnUrls
+};
+
 // Запуск сервера с поддержкой WebSockets и фоновых демонов балансеров
 if (!IS_TEST_RUNTIME) server.listen(PORT, () => {
-  logger.info('STORM MULTIMEDIA 1.9.3 Server started', { port: PORT });
+  logger.info('STORM MULTIMEDIA 1.9.4 Server started', { port: PORT });
   console.log(`====================================================`);
-  console.log(`🚀 STORM MULTIMEDIA 1.9.3 Сервер запущен на порту ${PORT}`);
+  console.log(`🚀 STORM MULTIMEDIA 1.9.4 Сервер запущен на порту ${PORT}`);
   refreshLiftHomeRailsServer(16).catch(() => {});
   console.log(`🌐 Адрес портала: http://localhost:${PORT}`);
   console.log(`====================================================`);

@@ -1096,7 +1096,7 @@ export async function getFanFilmDetails(idOrUrl) {
       description,
       year: resolvedYear,
       premiere: premiere || (resolvedYear ? `${resolvedYear} год` : ''),
-      release_date: premiere || (resolvedYear ? `${resolvedYear}-01-01` : ''),
+      release_date: premiere || '',
       rating: rating || 8.0,
       genres: canonicalGenres,
       media_type: (seasonsData.length > 0 || isExplicitSeries) ? 'series' : detectedType,

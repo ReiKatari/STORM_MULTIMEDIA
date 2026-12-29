@@ -4,8 +4,8 @@
    Leanback HUD 2.0 с динамическим авто-затуханием и полной навигацией во всех меню
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.3';
-import { trackClientAction } from './achievements.js?v=1.9.3';
+import { showToast } from './auth.js?v=1.9.4';
+import { trackClientAction } from './achievements.js?v=1.9.4';
 
 let isTvModeActive = false;
 let gamepadLoopId = null;
@@ -283,7 +283,6 @@ function getTopmostOpenOverlay() {
     '.storm-modal-backdrop.is-open',
     '.storm-exit-modal-backdrop.is-open',
     '#hypCmdOverlay.open',
-    '#hypBPOverlay.open',
     '#hypHotkeysOverlay.open',
     '#storm-unified-settings-modal.is-open',
     '#player-studio-modal-backdrop',
@@ -511,7 +510,6 @@ function setupModalFocusWatcher() {
     '.storm-modal-backdrop',
     '.storm-exit-modal-backdrop',
     '#hypCmdOverlay',
-    '#hypBPOverlay',
     '#hypHotkeysOverlay',
     '#storm-unified-settings-modal',
     '#player-studio-modal-backdrop',
@@ -579,8 +577,13 @@ function focusInitialElementInContainer(container) {
     }
   }
 
-  // Если это кинотеатр - фокусируем селектор плеера или контейнер видео
+  // Если это кинотеатр - фокусируем контейнер видео в первую очередь (isDirectVideoFocus === true)
   if (container.id === 'cinema-modal') {
+    const videoContainer = document.getElementById('cinema-player-container') || container.querySelector('.cinema-player-container, .player-video-box');
+    if (videoContainer && window.getComputedStyle(videoContainer).display !== 'none') {
+      setFocusTo(videoContainer);
+      return;
+    }
     const trigger = document.getElementById('player-source-trigger');
     if (trigger) {
       setFocusTo(trigger);
@@ -598,23 +601,130 @@ function focusInitialElementInContainer(container) {
 // ==========================================
 // 4. УПРАВЛЕНИЕ ВИДЕОПЛЕЕРОМ В ТВ-РЕЖИМЕ
 // ==========================================
+function isElementVisibleForTv(el) {
+  if (!el) return false;
+  const cs = window.getComputedStyle(el);
+  if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) return false;
+  const rect = el.getBoundingClientRect();
+  return rect.width > 0 && rect.height > 0;
+}
+
+function isElementOnDirectVideo(el) {
+  if (!el) return false;
+  return Boolean(
+    el.tagName === 'VIDEO' ||
+    el.id === 'cinema-player-container' ||
+    el.classList.contains('cinema-player-iframe') ||
+    el.classList.contains('cinema-player-container') ||
+    el.classList.contains('cinema-player-wrapper') ||
+    el.classList.contains('player-video-box') ||
+    el.id === 'cinema-modal'
+  );
+}
+
+function hasOpenPlayerDropdownMenu() {
+  const menuIds = ['player-source-menu', 'quick-season-menu', 'quick-episode-menu', 'quick-voiceover-menu', 'player-collection-menu'];
+  return menuIds.some(id => isElementVisibleForTv(document.getElementById(id)));
+}
+
+function isElementOnTvPlayerControlBar(el) {
+  if (!el) return false;
+  if (el.closest('#player-source-menu, #quick-season-menu, #quick-episode-menu, #quick-voiceover-menu, #player-collection-menu')) {
+    return false;
+  }
+  return Boolean(
+    el.matches('#player-source-trigger, #player-fallback-btn, #under-player-lift-download-btn, #quick-season-trigger, #quick-episode-trigger, #quick-voiceover-trigger, #quick-wheel-picker-btn, #cinema-modal-close') ||
+    el.closest('.player-fallback-bar, .player-selector-dropdown-wrap, .tv-player-control-bar, .player-series-quick-bar, #player-utility-actions')
+  );
+}
+
+function revealTvPlayerControls() {
+  pokeTvHud();
+  if (typeof window.showInPlayerControls === 'function') {
+    try { window.showInPlayerControls(); } catch (_) {}
+  }
+}
+
+function focusTvPlayerControlBar() {
+  revealTvPlayerControls();
+  const prioritySelectors = [
+    '#player-source-trigger',
+    '#player-fallback-btn',
+    '#under-player-lift-download-btn',
+    '#quick-season-trigger',
+    '#quick-episode-trigger',
+    '#quick-voiceover-trigger',
+    '#cinema-modal-close',
+    '#cinema-modal .storm-modal-close'
+  ];
+  for (const sel of prioritySelectors) {
+    const el = document.querySelector(sel);
+    if (isElementVisibleForTv(el)) {
+      setFocusTo(el);
+      playTvFocusSound();
+      return true;
+    }
+  }
+  moveFocus('down');
+  return true;
+}
+
+function focusControlAboveVideoOrVolumeUp() {
+  revealTvPlayerControls();
+  const videoContainer = document.getElementById('cinema-player-container') || document.querySelector('.cinema-player-container, .player-video-box');
+  const vRect = videoContainer ? videoContainer.getBoundingClientRect() : null;
+  const aboveSelectors = [
+    '#quick-season-trigger',
+    '#quick-episode-trigger',
+    '#quick-voiceover-trigger',
+    '#quick-wheel-picker-btn',
+    '#cinema-modal-close',
+    '#cinema-modal .storm-modal-header button:not([disabled])'
+  ];
+  for (const sel of aboveSelectors) {
+    const candidates = Array.from(document.querySelectorAll(sel)).filter(isElementVisibleForTv);
+    const above = candidates.find(el => !vRect || el.getBoundingClientRect().bottom <= vRect.top + 20);
+    if (above) {
+      setFocusTo(above);
+      playTvFocusSound();
+      return true;
+    }
+  }
+  handlePlayerTvVolume(0.1);
+  return false;
+}
+
+function getAllPlayerIframes() {
+  return Array.from(document.querySelectorAll('.cinema-player-iframe, #cinema-player-wrapper iframe'));
+}
+
 function handlePlayerTvSeek(deltaSeconds) {
-  const video = document.querySelector('.cinema-player-wrapper video');
+  revealTvPlayerControls();
+  const video = document.querySelector('.cinema-player-wrapper video') || document.getElementById('storm-video-player');
   if (video) {
     video.currentTime = Math.max(0, Math.min(video.duration || 999999, video.currentTime + deltaSeconds));
     showToast(deltaSeconds > 0 ? `⏩ +${deltaSeconds} сек` : `⏪ ${deltaSeconds} сек`, 'info');
     playTvFocusSound();
     return;
   }
-  const iframe = document.querySelector('.cinema-player-iframe');
-  if (iframe && iframe.contentWindow) {
-    iframe.contentWindow.postMessage({ event: 'seek', val: deltaSeconds }, '*');
+  const iframes = getAllPlayerIframes();
+  let sent = false;
+  iframes.forEach(iframe => {
+    try {
+      if (iframe && iframe.contentWindow) {
+        iframe.contentWindow.postMessage({ type: 'STORM_SEEK_DELTA', delta: deltaSeconds, event: 'seek', val: deltaSeconds }, '*');
+        sent = true;
+      }
+    } catch (_) {}
+  });
+  if (sent) {
     showToast(deltaSeconds > 0 ? `⏩ +${deltaSeconds} сек` : `⏪ ${deltaSeconds} сек`, 'info');
     playTvFocusSound();
   }
 }
 
 function handlePlayerTvVolume(deltaVolume) {
+  revealTvPlayerControls();
   const video = document.querySelector('.cinema-player-wrapper video') || document.getElementById('storm-video-player');
   let newVolume = null;
   if (video) {
@@ -643,13 +753,11 @@ function handlePlayerTvVolume(deltaVolume) {
       newVolume = Math.max(0, Math.min(1, prevVol + deltaVolume));
     }
     window._stormTvIframeVolume = newVolume;
-    const iframes = document.querySelectorAll('.cinema-player-iframe, #cinema-player-wrapper iframe');
+    const iframes = getAllPlayerIframes();
     iframes.forEach(iframe => {
       try {
         if (iframe && iframe.contentWindow) {
-          const msg = { type: 'STORM_SET_VOLUME', volume: newVolume };
-          iframe.contentWindow.postMessage(msg, '*');
-          iframe.contentWindow.postMessage(JSON.stringify(msg), '*');
+          iframe.contentWindow.postMessage({ type: 'STORM_SET_VOLUME', volume: newVolume }, '*');
           iframe.contentWindow.postMessage({ key: 'kodik_player_api', value: { method: 'volume', volume: newVolume } }, '*');
         }
       } catch (_) {}
@@ -664,7 +772,8 @@ function handlePlayerTvVolume(deltaVolume) {
 }
 
 function handlePlayerTvPlayPause() {
-  const video = document.querySelector('.cinema-player-wrapper video');
+  revealTvPlayerControls();
+  const video = document.querySelector('.cinema-player-wrapper video') || document.getElementById('storm-video-player');
   if (video) {
     if (video.paused) {
       video.play().catch(() => {});
@@ -676,9 +785,22 @@ function handlePlayerTvPlayPause() {
     playTvSelectSound();
     return;
   }
-  const iframe = document.querySelector('.cinema-player-iframe');
-  if (iframe && iframe.contentWindow) {
-    iframe.contentWindow.postMessage({ event: 'toggle' }, '*');
+  const iframes = getAllPlayerIframes();
+  let sent = false;
+  iframes.forEach(iframe => {
+    try {
+      if (iframe && iframe.contentWindow) {
+        const src = String(iframe.getAttribute('src') || '');
+        const isLiftIframe = src.includes('/api/player/lift-embed') || src.includes('liftw.ws');
+        iframe.contentWindow.postMessage({ type: 'STORM_PLAY_PAUSE', event: 'toggle' }, '*');
+        if (!isLiftIframe) {
+          iframe.contentWindow.postMessage({ key: 'kodik_player_api', value: { method: 'play_pause' } }, '*');
+        }
+        sent = true;
+      }
+    } catch (_) {}
+  });
+  if (sent) {
     playTvSelectSound();
   }
 }
@@ -812,13 +934,9 @@ function handleGamepadInput(gp) {
   const isCinemaTopmost = isPlayerOpen && (!topOverlay || topOverlay.id === 'cinema-modal');
 
   // Проверяем, находится ли фокус прямо на видео или контейнере плеера
-  const isDirectVideoFocus = currentFocusedElement && (
-    currentFocusedElement.tagName === 'VIDEO' ||
-    currentFocusedElement.classList.contains('cinema-player-iframe') ||
-    currentFocusedElement.classList.contains('cinema-player-container') ||
-    currentFocusedElement.classList.contains('cinema-player-wrapper') ||
-    currentFocusedElement.classList.contains('player-video-box') ||
-    currentFocusedElement.id === 'cinema-modal'
+  const isDirectVideoFocus = isElementOnDirectVideo(currentFocusedElement) || (
+    isCinemaTopmost &&
+    (!currentFocusedElement || !document.getElementById('cinema-modal')?.contains(currentFocusedElement))
   );
 
   // 1. Управление в открытом плеере (только если поверх cinema-modal нет другого оверлея)
@@ -861,7 +979,7 @@ function handleGamepadInput(gp) {
       return;
     }
 
-    // Если фокус на видео: стрелки управляют перемоткой и громкостью
+    // Если фокус на видео: стрелки управляют перемоткой и переходом к панели плеера
     if (isDirectVideoFocus) {
       if (left && canTrigger('seek_left', 300)) {
         handlePlayerTvSeek(-10);
@@ -871,13 +989,13 @@ function handleGamepadInput(gp) {
         handlePlayerTvSeek(10);
         return;
       }
-      if (up && canTrigger('vol_up', 200)) {
-        handlePlayerTvVolume(0.1);
+      if (up && canTrigger('vol_up', 220)) {
+        focusControlAboveVideoOrVolumeUp();
         return;
       }
       if (down && canTrigger('dpad_down', 250)) {
-        // Смещение фокуса с видео на кнопки управления ниже
-        moveFocus('down');
+        // Смещение фокуса с видео на видимую ТВ-панель управления плеером
+        focusTvPlayerControlBar();
         return;
       }
       // Кнопка A на видео - Плей/Пауза
@@ -887,7 +1005,19 @@ function handleGamepadInput(gp) {
       }
     } else {
       // Фокус на органах управления плеера (серии, озвучка, селектор плеера, закладки)
-      if (up && canTrigger('dpad_up')) moveFocus('up');
+      if (up && canTrigger('dpad_up')) {
+        const videoContainer = document.getElementById('cinema-player-container');
+        if (videoContainer && isElementOnTvPlayerControlBar(currentFocusedElement) && !hasOpenPlayerDropdownMenu()) {
+          const vRect = videoContainer.getBoundingClientRect();
+          const cRect = currentFocusedElement.getBoundingClientRect();
+          if (cRect.top >= vRect.bottom - 20) {
+            setFocusTo(videoContainer);
+            playTvFocusSound();
+            return;
+          }
+        }
+        moveFocus('up');
+      }
       if (down && canTrigger('dpad_down')) moveFocus('down');
       if (left && canTrigger('dpad_left')) moveFocus('left');
       if (right && canTrigger('dpad_right')) moveFocus('right');
@@ -1067,13 +1197,9 @@ function handleSpatialKeyboard(e) {
     return;
   }
 
-  const isDirectVideoFocus = currentFocusedElement && (
-    currentFocusedElement.tagName === 'VIDEO' ||
-    currentFocusedElement.classList.contains('cinema-player-iframe') ||
-    currentFocusedElement.classList.contains('cinema-player-container') ||
-    currentFocusedElement.classList.contains('cinema-player-wrapper') ||
-    currentFocusedElement.classList.contains('player-video-box') ||
-    currentFocusedElement.id === 'cinema-modal'
+  const isDirectVideoFocus = isElementOnDirectVideo(currentFocusedElement) || (
+    isCinemaTopmost &&
+    (!currentFocusedElement || !document.getElementById('cinema-modal')?.contains(currentFocusedElement))
   );
 
   // 1. Выделенные аппаратные мультимедийные клавиши ТВ-пультов и громкость
@@ -1171,14 +1297,38 @@ function handleSpatialKeyboard(e) {
   // 5. Навигационные стрелки пульта и D-Pad (Вверх, Вниз, Влево, Вправо)
   if (k === 'ArrowUp' || k === 'Up' || c === 19 || c === 38) {
     e.preventDefault();
-    if (isCinemaTopmost && isDirectVideoFocus) handlePlayerTvVolume(0.1);
-    else moveFocus('up');
+    if (isCinemaTopmost && isDirectVideoFocus) {
+      focusControlAboveVideoOrVolumeUp();
+    } else if (isCinemaTopmost && isElementOnTvPlayerControlBar(currentFocusedElement) && !hasOpenPlayerDropdownMenu()) {
+      const videoContainer = document.getElementById('cinema-player-container') || document.querySelector('.cinema-player-container, .player-video-box');
+      const vRect = videoContainer ? videoContainer.getBoundingClientRect() : null;
+      const cRect = currentFocusedElement ? currentFocusedElement.getBoundingClientRect() : null;
+      if (videoContainer && vRect && cRect && cRect.top >= vRect.bottom - 20) {
+        setFocusTo(videoContainer);
+        playTvFocusSound();
+      } else {
+        moveFocus('up');
+      }
+    } else {
+      moveFocus('up');
+    }
     return;
   }
   if (k === 'ArrowDown' || k === 'Down' || c === 20 || c === 40) {
     e.preventDefault();
-    if (isCinemaTopmost && isDirectVideoFocus) handlePlayerTvVolume(-0.1);
-    else moveFocus('down');
+    if (isCinemaTopmost && isDirectVideoFocus) {
+      focusTvPlayerControlBar();
+    } else if (isCinemaTopmost && !hasOpenPlayerDropdownMenu() && currentFocusedElement && currentFocusedElement.closest('.player-series-quick-bar, #cinema-modal .storm-modal-header')) {
+      const videoContainer = document.getElementById('cinema-player-container') || document.querySelector('.cinema-player-container, .player-video-box');
+      if (videoContainer && isElementVisibleForTv(videoContainer)) {
+        setFocusTo(videoContainer);
+        playTvFocusSound();
+      } else {
+        moveFocus('down');
+      }
+    } else {
+      moveFocus('down');
+    }
     return;
   }
   if (k === 'ArrowLeft' || k === 'Left' || c === 21 || c === 37) {
@@ -1206,6 +1356,10 @@ function handleSpatialKeyboard(e) {
   // 7. Подтверждение / Клик (Enter, Select, DPAD_CENTER / KEYCODE_ENTER 66, KEYCODE_DPAD_CENTER 23)
   if (k === 'Enter' || k === 'Select' || c === 13 || c === 23 || c === 66) {
     e.preventDefault();
+    if (isCinemaTopmost && isDirectVideoFocus) {
+      handlePlayerTvPlayPause();
+      return;
+    }
     pressFocusedElement();
     return;
   }
@@ -1256,7 +1410,9 @@ function getFocusableElements() {
     }
   }
 
+  const isCinemaModalOpen = Boolean(activeModal && activeModal.id === 'cinema-modal');
   const selector = `
+    ${isCinemaModalOpen ? '.cinema-player-container, .player-video-box,' : ''}
     button:not([disabled]),
     [tabindex="0"],
     .media-card,
@@ -1297,6 +1453,10 @@ function getFocusableElements() {
   return Array.from(root.querySelectorAll(selector)).filter(el => {
     if (el.classList.contains('media-card-menu-btn')) return false;
     if (el.matches('.storm-inplayer-overlay:not(.controls-visible) .inplayer-ctrl-btn')) return false;
+    if (el.classList.contains('player-video-box')) {
+      const parentContainer = el.closest('.cinema-player-container');
+      if (parentContainer && isVisibleEl(parentContainer)) return false;
+    }
     return isVisibleEl(el);
   });
 }
@@ -1537,18 +1697,43 @@ function setFocusTo(element) {
     if (isTopHeader) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } else {
-      // Для карточек каталога и лент: центрируем активную ленту/ряд ровно посередине экрана
-      const railOrCard = element.closest('.storm-media-rail, .hero-showcase-container, .media-detailed-card') || element;
-      const rRect = railOrCard.getBoundingClientRect();
+      // P1-302: Зажимаем вертикальный скролл так, чтобы сфокусированная карточка НИКОГДА не уходила под HUD (62px) или шапку
+      const cardRect = element.getBoundingClientRect();
       const stickyHeader = document.querySelector('.storm-sticky-header-container');
-      const headerH = stickyHeader ? stickyHeader.getBoundingClientRect().height : 140;
-      const bottomSafe = 100; // Пространство под плавающий HUD ТВ-пульта
+      const headerH = stickyHeader ? stickyHeader.getBoundingClientRect().height : 110;
       const vh = window.innerHeight;
-      const availableH = vh - headerH - bottomSafe;
-      const targetCenterY = headerH + (availableH / 2);
-      const currentCenterY = rRect.top + (rRect.height / 2);
-      const deltaY = currentCenterY - targetCenterY;
-      if (Math.abs(deltaY) > 12) {
+      const hudEl = document.getElementById('storm-tv-hud-bar');
+      const hudReserve = vh <= 640
+        ? Math.max(62, hudEl ? Math.ceil(hudEl.getBoundingClientRect().height) + 10 : 62)
+        : 100;
+      const safeTop = headerH + 8;
+      const safeBottom = vh - hudReserve;
+      const availableBand = Math.max(80, safeBottom - safeTop);
+
+      let deltaY = 0;
+      if (vh <= 640) {
+        if (cardRect.height >= availableBand) {
+          deltaY = cardRect.top - safeTop;
+        } else {
+          const desiredTop = safeTop + (availableBand - cardRect.height) / 2;
+          const clampedTop = Math.max(safeTop, Math.min(safeBottom - cardRect.height, desiredTop));
+          deltaY = cardRect.top - clampedTop;
+        }
+      } else {
+        const railOrCard = element.closest('.storm-media-rail, .hero-showcase-container, .media-detailed-card') || element;
+        const rRect = railOrCard.getBoundingClientRect();
+        const targetCenterY = safeTop + (availableBand / 2);
+        const currentCenterY = rRect.top + (rRect.height / 2);
+        deltaY = currentCenterY - targetCenterY;
+        const projectedBottom = cardRect.bottom - deltaY;
+        if (projectedBottom > safeBottom) {
+          deltaY += (projectedBottom - safeBottom);
+        }
+        if (cardRect.top - deltaY < safeTop) {
+          deltaY = cardRect.top - safeTop;
+        }
+      }
+      if (Math.abs(deltaY) > 6) {
         window.scrollBy({ top: deltaY, behavior: 'smooth' });
       }
     }
@@ -1593,10 +1778,6 @@ function closeActiveModalOrBack() {
 
   const topOverlay = getTopmostOpenOverlay();
   if (topOverlay) {
-    if (topOverlay.id === 'hypBPOverlay') {
-      topOverlay.classList.remove('open');
-      return;
-    }
     if (topOverlay.id === 'player-studio-modal-backdrop') {
       topOverlay.style.display = 'none';
       return;
@@ -1651,7 +1832,139 @@ function switchAdjacentTab(direction) {
   setFocusTo(tabs[newIndex]);
 }
 
+function handleIframeForwardedKey(rawKey, rawKeyCode, handledLocally = false) {
+  const modal = document.getElementById('cinema-modal');
+  const isCinemaOpen = Boolean(
+    document.body.classList.contains('cinema-open') ||
+    (modal && modal.classList.contains('is-open'))
+  );
+  if (!isCinemaOpen) return false;
+
+  const k = String(rawKey || '');
+  const c = Number(rawKeyCode) || 0;
+
+  pokeTvHud();
+
+  if (k === 'Escape' || k === 'Back' || k === 'GoBack' || k === 'Backspace' || c === 4 || c === 8 || c === 27 || c === 461 || c === 10009) {
+    closeActiveModalOrBack();
+    return true;
+  }
+  if (k === 'ArrowDown' || k === 'Down' || c === 20 || c === 40) {
+    if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
+      try { document.activeElement.blur(); } catch (_) {}
+    }
+    focusTvPlayerControlBar();
+    return true;
+  }
+  if (k === 'ArrowUp' || k === 'Up' || c === 19 || c === 38) {
+    if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
+      try { document.activeElement.blur(); } catch (_) {}
+    }
+    focusControlAboveVideoOrVolumeUp();
+    return true;
+  }
+  if (k === 'ArrowLeft' || k === 'Left' || c === 21 || c === 37 || k === 'MediaRewind' || c === 89 || c === 227) {
+    handlePlayerTvSeek(-10);
+    return true;
+  }
+  if (k === 'ArrowRight' || k === 'Right' || c === 22 || c === 39 || k === 'MediaFastForward' || c === 90 || c === 228) {
+    handlePlayerTvSeek(10);
+    return true;
+  }
+  if (k === 'Enter' || k === 'Select' || k === ' ' || k === 'MediaPlayPause' || k === 'MediaPlay' || k === 'MediaPause' || c === 13 || c === 23 || c === 32 || c === 66 || c === 85 || c === 126 || c === 127 || c === 179) {
+    if (handledLocally) {
+      return true;
+    }
+    handlePlayerTvPlayPause();
+    return true;
+  }
+  if (k === 'AudioVolumeUp' || c === 24) {
+    handlePlayerTvVolume(0.1);
+    return true;
+  }
+  if (k === 'AudioVolumeDown' || c === 25) {
+    handlePlayerTvVolume(-0.1);
+    return true;
+  }
+  return false;
+}
+
+const ANDROID_KEYCODE_TO_KEY = {
+  4: 'Escape',
+  19: 'ArrowUp',
+  20: 'ArrowDown',
+  21: 'ArrowLeft',
+  22: 'ArrowRight',
+  23: 'Enter',
+  24: 'AudioVolumeUp',
+  25: 'AudioVolumeDown',
+  66: 'Enter',
+  82: 'ContextMenu',
+  85: 'MediaPlayPause',
+  87: 'MediaTrackNext',
+  88: 'MediaTrackPrevious',
+  89: 'MediaRewind',
+  90: 'MediaFastForward',
+  126: 'MediaPlay',
+  127: 'MediaPause',
+  166: 'ChannelUp',
+  167: 'ChannelDown',
+  227: 'MediaRewind',
+  228: 'MediaFastForward'
+};
+
+function handleNativeTvKeyBridge(keyCode, explicitKey = '') {
+  const c = Number(keyCode) || 0;
+  const k = explicitKey || ANDROID_KEYCODE_TO_KEY[c] || '';
+  if (!k && !c) return false;
+
+  const isDpadNav = [19, 20, 21, 22, 23, 66].includes(c);
+  if (isDpadNav && !isTvModeActive && document.body.classList.contains('tv-mode')) {
+    isTvModeActive = true;
+  } else if (isDpadNav && !isTvModeActive) {
+    toggleTvMode(true, true);
+  }
+
+  const cinemaModal = document.getElementById('cinema-modal');
+  const isCinemaOpen = Boolean(cinemaModal && cinemaModal.classList.contains('is-open'));
+  if (isCinemaOpen && document.activeElement && document.activeElement.tagName === 'IFRAME') {
+    const videoContainer = document.getElementById('cinema-player-container');
+    if (videoContainer) {
+      currentFocusedElement = videoContainer;
+    }
+  }
+
+  let prevented = false;
+  const syntheticEvent = {
+    key: k,
+    keyCode: c,
+    code: k,
+    target: (document.activeElement && document.activeElement.tagName !== 'IFRAME') ? document.activeElement : document.body,
+    altKey: false,
+    ctrlKey: false,
+    metaKey: false,
+    shiftKey: false,
+    defaultPrevented: false,
+    preventDefault() { prevented = true; this.defaultPrevented = true; },
+    stopPropagation() {}
+  };
+  handleSpatialKeyboard(syntheticEvent);
+  return prevented;
+}
+
 if (typeof window !== 'undefined') {
+  if (!window._stormIframeKeyBridgeAttached) {
+    window._stormIframeKeyBridgeAttached = true;
+    window.addEventListener('message', (event) => {
+      let data = event?.data;
+      if (typeof data === 'string') {
+        try { data = JSON.parse(data); } catch (_) { return; }
+      }
+      if (!data || data.type !== 'STORM_IFRAME_KEY') return;
+      handleIframeForwardedKey(data.key, data.keyCode, Boolean(data.handledLocally));
+    });
+  }
+  window.__stormHandleNativeTvKey = handleNativeTvKeyBridge;
   window.toggleTvMode = toggleTvMode;
   window.stormFocusFirstCatalogCard = () => {
     const firstCard = document.querySelector('#media-render-container .media-card');

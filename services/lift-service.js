@@ -300,6 +300,7 @@ export function normalizeLiftMediaItem(raw = {}) {
     id: `lift_${liftId}`,
     lift_id: liftId,
     source: 'lift',
+    source_ids: { lift: liftId },
     source_badge: 'LIFT - БЕЗ РЕКЛАМЫ',
     title,
     original_title: originalTitle,
@@ -483,7 +484,15 @@ export async function getLiftCatalog(options = {}) {
     if (!res.ok) return [];
     const data = res.json();
     const arr = Array.isArray(data) ? data : (data.items || data.results || data.data || []);
-    const items = arr.map(normalizeLiftMediaItem).filter(Boolean);
+    const seenLiftIds = new Set();
+    const items = [];
+    for (const rawItem of arr) {
+      const normalized = normalizeLiftMediaItem(rawItem);
+      if (normalized && !seenLiftIds.has(normalized.lift_id)) {
+        seenLiftIds.add(normalized.lift_id);
+        items.push(normalized);
+      }
+    }
     return setCached(cacheKey, items, 10 * 60 * 1000);
   } catch (err) {
     console.warn('[Lift Catalog Error]:', err.message);
@@ -1006,6 +1015,7 @@ export async function extractLiftStreamData(liftId, { season = '', episode = '',
 }
 
 const CODEC_ALIAS_MAP = {
+  hls: 'hls',
   av1: 'av1',
   av01: 'av1',
   hevc: 'hevc',
@@ -1028,10 +1038,14 @@ export function resolveClientCodecCapabilities({
   userAgent = '',
   preferCodecs = '',
   noDv,
-  maxAvcFps
+  maxAvcFps,
+  tv,
+  isTv
 } = {}) {
   const ua = String(userAgent || '');
-  const isAndroidTv = /AndroidTV|Android\s*TV|AFT[A-Z0-9]|Kickpi|KP1|S905Y4|Amlogic|GoogleTV|BRAVIA/i.test(ua);
+  const isAndroidWebView = /;\s*wv\)/i.test(ua);
+  const isExplicitTv = tv === true || tv === 1 || String(tv || '').toLowerCase() === '1' || String(tv || '').toLowerCase() === 'true' || isTv === true;
+  const isAndroidTv = isExplicitTv || isAndroidWebView || /AndroidTV|Android\s*TV|AFT[A-Z0-9]|Kickpi|KP1|S905Y4|Amlogic|GoogleTV|BRAVIA/i.test(ua);
 
   const rawList = Array.isArray(preferCodecs)
     ? preferCodecs
@@ -1061,6 +1075,7 @@ export function resolveClientCodecCapabilities({
 
   return {
     isAndroidTv,
+    isAndroidWebView,
     preferCodecs: effectivePreferCodecs,
     noDv: effectiveNoDv,
     maxAvcFps: effectiveMaxAvcFps
@@ -1168,6 +1183,9 @@ function scoreStreamCandidate(cand, caps) {
   const isDvOnly = Boolean(cand.isDolbyVisionOnly || (isDv && cand.codec_meta?.hdrFormat === 'Dolby Vision'));
 
   let score = 0;
+  if (preferList[0] === 'hls' && (cand.protocol === 'hls' || cand.kind === 'hls' || cand.manifestKind === 'hls')) {
+    score += 750;
+  }
   const prefIdx = preferList.indexOf(codecKey);
   if (prefIdx !== -1) {
     score += (preferList.length - prefIdx) * 120;

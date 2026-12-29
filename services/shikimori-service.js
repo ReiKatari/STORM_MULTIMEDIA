@@ -266,7 +266,7 @@ export async function getShikimoriRelated(animeId) {
         relation: bBranch === 'spinoff' ? 'Ответвление' : 'Основная история',
         branch: bBranch,
         kind: baseAnime.kind || 'tv',
-        aired_on: baseAnime.aired_on || `${bYear || '2000'}-01-01`,
+        aired_on: baseAnime.aired_on || '',
         year: bYear,
         poster: rootPoster || 'assets/favicon.svg',
         media_type: baseAnime.kind === 'movie' ? 'anime-movie' : 'anime-series',

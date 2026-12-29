@@ -52,9 +52,9 @@
   });
 })();
 
-import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=1.9.3';
-import { setLanguage, applyTranslations, t } from './i18n.js?v=1.9.3';
-import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=1.9.3';
+import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=1.9.4';
+import { setLanguage, applyTranslations, t } from './i18n.js?v=1.9.4';
+import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=1.9.4';
 
 // Centralized LIFO Escape Stack (Law 76 - ported from STORM MINERVA)
 const stormEscapeStack = (typeof window !== 'undefined'
@@ -79,12 +79,12 @@ if (typeof window !== 'undefined') {
   window.registerEscapeHandler = registerEscapeHandler;
   window.unregisterEscapeHandler = unregisterEscapeHandler;
 }
-import { fetchUserBookmarks, fetchContinueWatching, getLocalContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=1.9.3';
+import { fetchUserBookmarks, fetchContinueWatching, getLocalContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=1.9.4';
 let _baselineMod = null;
 let _baselineModPromise = null;
 function loadBaselineCatalogMod() {
   if (_baselineMod) return Promise.resolve(_baselineMod);
-  return (_baselineModPromise ||= import('./catalog-baseline.js?v=1.9.3').then(m => (_baselineMod = m)).catch(() => null));
+  return (_baselineModPromise ||= import('./catalog-baseline.js?v=1.9.4').then(m => (_baselineMod = m)).catch(() => null));
 }
 function getBaselineCatalog(category) {
   if (_baselineMod && typeof _baselineMod.getBaselineCatalog === 'function') {
@@ -100,11 +100,11 @@ function searchBaselineCatalog(q) {
   loadBaselineCatalogMod();
   return [];
 }
-import { getStatusIconSvg } from './status-icons.js?v=1.9.3';
-import { initFormFactorEngine } from './form-factor.js?v=1.9.3';
+import { getStatusIconSvg } from './status-icons.js?v=1.9.4';
+import { initFormFactorEngine } from './form-factor.js?v=1.9.4';
 
 // Ленивая подгрузка тяжёлых подсистем по требованию (Code-Splitting: -75% стартового JS)
-const STORM_ASSET_VER = '1.9.3';
+const STORM_ASSET_VER = '1.9.4';
 
 let _playerModLoaded = null;
 let _playerModPromise = null;
@@ -401,8 +401,42 @@ export function isCleanMobileMode() {
 // DEF-017: Universal Viewport Budget Guard (ported from STORM MINERVA v1.1.33)
 // Scrollable vertical lists MUST ALWAYS occupy >50% of mobile/portrait viewport height
 let _budgetRafId = 0;
+let _stickyScrollRafId = 0;
+
+export function syncStickyHeaderOffset() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const hdr = document.getElementById('storm-sticky-header-container');
+  if (!hdr) return;
+  const rect = hdr.getBoundingClientRect();
+  const isUnpinned = hdr.getAttribute('data-sticky-unpinned') === 'true';
+  const topOffset = isUnpinned
+    ? Math.max(0, Math.ceil(rect.bottom))
+    : Math.max(48, Math.ceil(rect.height));
+  document.documentElement.style.setProperty('--storm-sticky-h', `${topOffset}px`);
+}
+
+function scheduleStickyHeaderOffsetSync() {
+  if (_stickyScrollRafId) return;
+  _stickyScrollRafId = requestAnimationFrame(() => {
+    _stickyScrollRafId = 0;
+    syncStickyHeaderOffset();
+  });
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('scroll', () => {
+    const hdr = document.getElementById('storm-sticky-header-container');
+    if (hdr && hdr.getAttribute('data-sticky-unpinned') === 'true') {
+      scheduleStickyHeaderOffsetSync();
+    }
+  }, { passive: true });
+}
+
 export function enforceScrollableViewportBudget() {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (document.body) {
+    document.body.classList.toggle('clean-mobile-mode', isCleanMobileMode());
+  }
   const vh = window.innerHeight || document.documentElement.clientHeight || 0;
   const vw = window.innerWidth || document.documentElement.clientWidth || 0;
   if (!vh) return;
@@ -430,6 +464,7 @@ export function enforceScrollableViewportBudget() {
   } else if (!shouldUnpin && isCurrentlyUnpinned) {
     hdr.removeAttribute('data-sticky-unpinned');
   }
+  syncStickyHeaderOffset();
 }
 
 function scheduleViewportBudgetCheck() {
@@ -4505,9 +4540,10 @@ function createRailCardHtml(item, idx, isWide = false, railId = '') {
   const nextBadgeText = item.next_up_badge || item.next_up;
   const secondaryContextBadge = (!isExplicitMovie && nextBadgeText)
     ? `<span class="storm-badge storm-badge-next-up" style="background:rgba(0, 210, 255, 0.18); border-color:var(--accent); color:var(--accent); font-weight:700;">▶ ${nextBadgeText}</span>`
-    : ((!isExplicitMovie && (item.media_type === 'series' || catLabel === 'Сериал'))
+    : ((!isExplicitMovie && (item.media_type === 'series' || catLabel === 'Сериал') && !String(metaText || '').includes('Сериал'))
       ? '<span class="storm-badge storm-badge-series" style="background:rgba(168,85,247,0.22); border-color:#a855f7; color:#c084fc; font-weight:700;">Сериал</span>'
       : (hasDub ? '<span class="storm-badge storm-badge-dub">Дубляж</span>' : ''));
+  const showWatchedTick = isWatched && item.user_status !== 'completed';
 
   const bmIcon = item.user_status === 'favorite' ? '❤️' : (item.user_status === 'completed' ? '✅' : (item.user_status ? '🔖' : '＋'));
   const bmTitle = item.user_status ? `В закладках (${getStatusLabel(item.user_status)}) - Нажмите для смены` : 'Быстро добавить в «В планах»';
@@ -4540,7 +4576,7 @@ function createRailCardHtml(item, idx, isWide = false, railId = '') {
             ${secondaryContextBadge}
           </div>
           <div class="media-card-top-right">
-            ${isWatched ? '<span class="media-card-watched-tag" title="Просмотрено">✓</span>' : ''}
+            ${showWatchedTick ? '<span class="media-card-watched-tag" title="Просмотрено">✓</span>' : ''}
             ${item.rating ? `<span class="storm-badge storm-badge-rating">★ ${item.rating}</span>` : ''}
             ${isContinueRail ? '<button type="button" class="media-card-remove-continue-btn" title="Убрать из «Продолжить просмотр»" aria-label="Убрать из «Продолжить просмотр»">✕</button>' : ''}
           </div>
@@ -4846,12 +4882,12 @@ export function updateCardsInDOM(mediaId, title = '', status = null, isWatched =
       }
     }
 
-    // 2. Обновляем галочку просмотрено (✓) и кнопку быстрой закладки
+    // 2. Обновляем галочку просмотрено (✓) только если нет дублирующей плашки статуса completed
     const topRight = card.querySelector('.media-card-top-right');
     if (topRight) {
       const oldTag = topRight.querySelector('.media-card-watched-tag');
       const cardTitleText = card.querySelector('.media-card-title, .media-detailed-title')?.textContent || title || '';
-      const shouldBeWatched = isWatched || status === 'completed' || isMediaCardWatched({ id: cardId || mediaId, title: cardTitleText, user_status: status });
+      const shouldBeWatched = (isWatched || status === 'completed' || isMediaCardWatched({ id: cardId || mediaId, title: cardTitleText, user_status: status })) && status !== 'completed';
       if (shouldBeWatched) {
         if (!oldTag) {
           topRight.insertAdjacentHTML('afterbegin', '<span class="media-card-watched-tag" title="Просмотрено">✓</span>');
@@ -4913,9 +4949,10 @@ export function syncAllRenderedCardsDynamicState() {
       const topRight = card.querySelector('.media-card-top-right');
       if (topRight) {
         const oldTag = topRight.querySelector('.media-card-watched-tag');
-        if (watched && !oldTag) {
+        const showTick = watched && st !== 'completed';
+        if (showTick && !oldTag) {
           topRight.insertAdjacentHTML('afterbegin', '<span class="media-card-watched-tag" title="Просмотрено">✓</span>');
-        } else if (!watched && oldTag) {
+        } else if (!showTick && oldTag) {
           oldTag.remove();
         }
       }
@@ -6045,53 +6082,29 @@ function renderHomeView(items) {
     quickCatalogBar.style.display = 'none';
   }
 
-  // На всех устройствах «Подборки витрины» стартуют компактной 1-строчной панелью (разворачиваются по кнопке «Показать»)
-  const isCompactHomeBar = true;
-
   container.innerHTML = `
-    <div class="home-rails-top-bar${isCompactHomeBar ? ' is-collapsed' : ''}" id="home-rails-top-bar">
-      <div class="home-rails-bar-head">
-        <div class="home-rails-bar-title-group">
-          <span class="home-rails-top-label">Подборки витрины</span>
-          <span class="home-rails-total-badge">${finalRails.length}</span>
-          ${isKidModeActive() ? `
-            <span class="kids-mode-active-indicator">
-              <span>👶</span>
-              <span>Детский режим</span>
-            </span>
-          ` : ''}
-        </div>
-        <div class="home-rails-bar-actions">
-          <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm home-rails-toggle-btn" id="btn-toggle-home-rails-nav" aria-expanded="${isCompactHomeBar ? 'false' : 'true'}" aria-controls="home-rail-jump-pills" title="Показать или свернуть список подборок">
-            <span>${isCompactHomeBar ? 'Показать' : 'Свернуть'}</span>
-          </button>
-          <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm home-customize-btn" id="btn-edit-home-sections" title="Изменить порядок и видимость подборок главной страницы">
-            <span>⚙️</span>
-            <span>Настроить витрину</span>
-          </button>
-        </div>
-      </div>
-      <div class="home-rail-jump-pills" id="home-rail-jump-pills">
-        ${finalRails.map((rail, rIdx) => `
-          <button type="button" class="home-rail-jump-chip ${rIdx === 0 ? 'is-active' : ''}" data-jump-rail="${rail.id}" title="Быстрый переход к разделу «${escapeHtml(rail.title)}»">
-            <span class="jump-chip-icon">${rail.icon}</span>
-            <span class="jump-chip-text">${rail.title}</span>
-            <span class="jump-chip-count">${rail.items.length}</span>
-          </button>
-        `).join('')}
-      </div>
-    </div>
-
     <div class="storm-rails-container">
-      ${finalRails.map(rail => `
+      ${finalRails.map((rail, rIdx) => `
         <section class="storm-media-rail" data-rail="${rail.id}" data-rail-wide="${rail.isWide ? '1' : '0'}">
           <div class="rail-header">
             <div class="rail-title-wrap">
               <span class="rail-icon">${rail.icon}</span>
               <h3 class="rail-title">${rail.title}</h3>
               <span class="rail-count-pill">${rail.items.length}</span>
+              ${rIdx === 0 && isKidModeActive() ? `
+                <span class="kids-mode-active-indicator">
+                  <span>👶</span>
+                  <span>Детский режим</span>
+                </span>
+              ` : ''}
             </div>
             <div class="rail-header-actions">
+              ${rIdx === 0 ? `
+                <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm home-customize-btn" id="btn-edit-home-sections" title="Изменить порядок и видимость подборок главной страницы">
+                  <span>⚙️</span>
+                  <span>Настроить витрину</span>
+                </button>
+              ` : ''}
               <div class="rail-pager-group" role="group" aria-label="Страницы подборки">
                 <button type="button" class="rail-pager-btn rail-nav-prev" aria-label="Назад" title="Предыдущие карточки">❮</button>
                 <span class="rail-pager-status">1/1</span>
@@ -6108,39 +6121,9 @@ function renderHomeView(items) {
     </div>
   `;
 
-  const topBarEl = container.querySelector('#home-rails-top-bar');
-  const toggleNavBtn = container.querySelector('#btn-toggle-home-rails-nav');
-  if (topBarEl && toggleNavBtn) {
-    toggleNavBtn.onclick = () => {
-      const collapsed = topBarEl.classList.toggle('is-collapsed');
-      topBarEl.dataset.userToggled = '1';
-      toggleNavBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-      const lbl = toggleNavBtn.querySelector('span');
-      if (lbl) lbl.textContent = collapsed ? 'Показать' : 'Свернуть';
-    };
-  }
-
   const editSectionsBtn = container.querySelector('#btn-edit-home-sections');
   if (editSectionsBtn) {
     editSectionsBtn.onclick = () => openHomeSectionsModal();
-  }
-
-  // Быстрый переход к любому рейлу по клику на плитку навигации (без горизонтального скролла)
-  const jumpPillsWrap = container.querySelector('#home-rail-jump-pills');
-  if (jumpPillsWrap) {
-    jumpPillsWrap.querySelectorAll('.home-rail-jump-chip').forEach(chip => {
-      chip.onclick = () => {
-        const railId = chip.getAttribute('data-jump-rail');
-        jumpPillsWrap.querySelectorAll('.home-rail-jump-chip').forEach(c => c.classList.remove('is-active'));
-        chip.classList.add('is-active');
-        const targetRail = container.querySelector(`.storm-media-rail[data-rail="${railId}"]`);
-        if (targetRail) {
-          targetRail.scrollIntoView({ behavior: 'smooth', block: 'center' });
-          targetRail.classList.add('rail-highlight-pulse');
-          setTimeout(() => targetRail.classList.remove('rail-highlight-pulse'), 1400);
-        }
-      };
-    });
   }
 
   const railControllers = [];
@@ -6249,10 +6232,18 @@ function renderHomeView(items) {
       const totalPages = Math.max(1, Math.ceil(totalItems / perPage));
       currentRailPage = Math.max(0, Math.min(pageIdx, totalPages - 1));
 
-      const start = currentRailPage * perPage;
+      let start = currentRailPage * perPage;
+      if (totalItems > perPage) {
+        start = Math.min(start, Math.max(0, totalItems - perPage));
+      }
       const pageItems = (railData.items || []).slice(start, start + perPage);
-
-      carousel.style.setProperty('--rail-cols', String(perPage));
+      const isFewWide = Boolean(railData.isWide && pageItems.length > 0 && pageItems.length < perPage);
+      carousel.classList.toggle('is-few-items', isFewWide);
+      if (isFewWide) {
+        carousel.style.removeProperty('--rail-cols');
+      } else {
+        carousel.style.setProperty('--rail-cols', String(perPage));
+      }
       carousel.innerHTML = pageItems
         .map((item, idx) => createRailCardHtml(item, start + idx, railData.isWide, railData.id))
         .join('');
@@ -6432,9 +6423,10 @@ function renderMediaItems(items) {
       const cardNextBadge = item.next_up_badge || item.next_up;
       const secondaryContextBadge = (!isCardMovie && cardNextBadge)
         ? `<span class="storm-badge storm-badge-next-up" style="background:rgba(0, 210, 255, 0.18); border-color:var(--accent); color:var(--accent); font-weight:700;">▶ ${cardNextBadge}</span>`
-        : ((!isCardMovie && (item.media_type === 'series' || catLabel === 'Сериал'))
+        : ((!isCardMovie && (item.media_type === 'series' || catLabel === 'Сериал') && !String(metaText || '').includes('Сериал'))
           ? '<span class="storm-badge storm-badge-series" style="background:rgba(168,85,247,0.22); border-color:#a855f7; color:#c084fc; font-weight:700;">Сериал</span>'
           : (hasDub ? '<span class="storm-badge storm-badge-dub">Дубляж</span>' : ''));
+      const showWatchedTick = isWatched && item.user_status !== 'completed';
 
       const bmIcon = item.user_status === 'favorite' ? '❤️' : (item.user_status === 'completed' ? '✅' : (item.user_status ? '🔖' : '＋'));
       const bmTitle = item.user_status ? `В закладках (${getStatusLabel(item.user_status)}) - Нажмите для смены` : 'Быстро добавить в «В планах»';
@@ -6467,7 +6459,7 @@ function renderMediaItems(items) {
             ${secondaryContextBadge}
           </div>
           <div class="media-card-top-right">
-            ${isWatched ? '<span class="media-card-watched-tag" title="Просмотрено">✓</span>' : ''}
+            ${showWatchedTick ? '<span class="media-card-watched-tag" title="Просмотрено">✓</span>' : ''}
             ${item.rating ? `<span class="storm-badge storm-badge-rating">★ ${item.rating}</span>` : ''}
             ${currentTab === 'continue' ? '<button type="button" class="media-card-remove-continue-btn" title="Убрать из «Продолжить просмотр»" aria-label="Убрать из «Продолжить просмотр»">✕</button>' : ''}
           </div>
@@ -8520,20 +8512,10 @@ export function renderQuickCatalogBar(shownCount = 0) {
         <span class="quick-catalog-count-badge" id="quick-catalog-count-badge">${shownCount} шт.</span>
       </div>
       <div class="quick-catalog-controls">
-        <div class="quick-inpage-search-wrap">
-          <span class="quick-inpage-search-icon">🔎</span>
-          <input type="text" id="quick-inpage-filter-input" class="quick-inpage-search-input" placeholder="Быстрый фильтр на странице..." value="${escapeHtml(inPageQuickQuery || '')}">
-          ${inPageQuickQuery ? `<button type="button" class="quick-inpage-clear-btn" id="quick-inpage-clear-btn" title="Очистить">✕</button>` : ''}
-        </div>
         ${currentTab === 'history' && shownCount > 0 ? `<button type="button" class="quick-catalog-pill-btn" id="quick-clear-history-btn" style="border-color:rgba(239,68,68,0.4);color:#fca5a5;" title="Очистить историю просмотров">🗑️ Очистить историю</button>` : ''}
         <button type="button" class="quick-catalog-pill-btn ${only4KQuickFilter ? 'active' : ''}" id="quick-filter-4k-toggle" title="Показать только релизы в 4K UHD">
           ✨ 4K UHD
         </button>
-        <div class="quick-density-switcher" role="group" aria-label="Размер карточек">
-          <button type="button" class="quick-density-btn ${currentCardDensity === 'large' ? 'active' : ''}" data-density="large" title="Крупные постеры">Крупно</button>
-          <button type="button" class="quick-density-btn ${(!currentCardDensity || currentCardDensity === 'standard') ? 'active' : ''}" data-density="standard" title="Стандартная сетка">Стандарт</button>
-          <button type="button" class="quick-density-btn ${currentCardDensity === 'compact' ? 'active' : ''}" data-density="compact" title="Компактная сетка (больше карточек)">Компакт</button>
-        </div>
       </div>
     </div>
     ${showGenreChips ? `
@@ -8546,21 +8528,6 @@ export function renderQuickCatalogBar(shownCount = 0) {
       </div>
     ` : ''}
   `;
-
-  const inpageInput = qBar.querySelector('#quick-inpage-filter-input');
-  if (inpageInput) {
-    inpageInput.oninput = (e) => {
-      inPageQuickQuery = e.target.value;
-      renderFilteredCatalog();
-    };
-  }
-  const clearInpageBtn = qBar.querySelector('#quick-inpage-clear-btn');
-  if (clearInpageBtn) {
-    clearInpageBtn.onclick = () => {
-      inPageQuickQuery = '';
-      renderFilteredCatalog();
-    };
-  }
 
   const clearHistBtn = qBar.querySelector('#quick-clear-history-btn');
   if (clearHistBtn) {
@@ -9665,11 +9632,7 @@ function showCardHoverPreview(card, item) {
             const topRight = cardPoster.querySelector('.media-card-top-right');
             if (topRight) {
               const oldWatchedTag = topRight.querySelector('.media-card-watched-tag');
-              if (finalStatus === 'completed') {
-                if (!oldWatchedTag) {
-                  topRight.insertAdjacentHTML('afterbegin', '<span class="media-card-watched-tag" title="Просмотрено">✓</span>');
-                }
-              } else if (oldWatchedTag) {
+              if (oldWatchedTag) {
                 oldWatchedTag.remove();
               }
             }
@@ -9849,14 +9812,18 @@ function initNewCyberFeatures() {
     micBtn.onclick = toggleVoiceListening;
   }
 
-  // 3. Синхронизация и бэкап
-  const syncBtn = document.getElementById('header-sync-btn');
-  const syncModal = document.getElementById('sync-modal');
-  if (syncBtn && syncModal) {
-    syncBtn.onclick = () => {
+  // 3. Синхронизация и бэкап (доступна из Настроек, Профиля и Мобильного меню)
+  const openSyncModal = () => {
+    const syncModal = document.getElementById('sync-modal');
+    if (syncModal) {
       syncModal.classList.add('is-open');
       renderSyncModalContent(document.getElementById('sync-modal-body'));
-    };
+    }
+  };
+  window.openStormSyncModal = openSyncModal;
+  const syncBtn = document.getElementById('header-sync-btn');
+  if (syncBtn) {
+    syncBtn.onclick = openSyncModal;
   }
 
   // 4. Кинокомнаты (Watch Together)
@@ -10337,16 +10304,16 @@ export function syncUnifiedSettingsUI() {
     btn.classList.toggle('is-active', btn.dataset.layout === layoutKey);
   });
   const layoutLabels = {
-    'grid-3': 'Вид: 3 колонки',
-    'grid-2': 'Вид: 2 колонки',
-    'grid-4': 'Вид: 4 колонки',
-    'grid-1': 'Вид: Крупные (1 кол.)',
+    'grid-3': 'Сетка: 3 колонки',
+    'grid-2': 'Сетка: 2 колонки',
+    'grid-4': 'Сетка: 4 колонки',
+    'grid-1': 'Крупные (1 колонка)',
     'compact-list': 'Компактный список',
     'detailed-list': 'Подробный список'
   };
   const overflowColsLabel = document.getElementById('storm-overflow-cols-label');
   if (overflowColsLabel) {
-    overflowColsLabel.textContent = layoutLabels[layoutKey] || 'Вид: 3 колонки';
+    overflowColsLabel.textContent = layoutLabels[layoutKey] || 'Сетка: 3 колонки';
   }
 
   const btn4k = document.getElementById('uset-toggle-4k-btn');
@@ -10842,7 +10809,7 @@ export function openStormThemedSelectModal(selectEl) {
         }).join('')}
       </div>
       <div class="storm-themed-select-footer">
-        <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="storm-themed-select-cancel" style="padding: 8px 18px; border-radius: 10px; font-weight: 700;">Отмена</button>
+        <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="storm-themed-select-cancel" style="padding: 8px 18px; border-radius: 6px; font-weight: 700;">Отмена</button>
       </div>
     </div>
   `;

@@ -5,7 +5,7 @@
    + Command Palette (Ctrl+K) + Hotkeys (?)
    ============================================================================ */
 
-:root {
+:where(:root) {
   --lg-depth: 2;
   --sidebar-width: 248px;
   --h-ctrl: 30px;
@@ -31,596 +31,8 @@
 }
 
 /* ============================================================================
-   1. 13 STORM HYPERION 2026 THEMES (t01..t13 - TRIPLE-SELECTOR SSOT, CLEAN CASCADE)
+   1. 13 STORM HYPERION 2026 THEMES (SSOT in storm-theme.css; light icon overrides below)
    ============================================================================ */
-html[data-hyp-theme="t01"],
-html[data-hyp-theme="t01"] body,
-[data-theme="STORM DAY"],
-body.theme-day,
-[data-theme="day"] {
-  color-scheme: only light;
-  --hyp-name: "STORM DAY";
-  --hyp-polarity: light;
-  --bg: #f8fafd;
-  --bg-2: #edf2f8;
-  --surface: rgba(255, 255, 255, 0.96);
-  --surface-2: rgba(241, 245, 251, 0.96);
-  --surface-solid: #ffffff;
-  --hover: #e6edf7;
-  --text: #000000;
-  --label: #000000;
-  --muted: #000000;
-  --f-width: 1px;
-  --f-top: #ffffff;
-  --f-left: #f8fafc;
-  --f-right: rgba(15, 23, 42, 0.24);
-  --f-bot: rgba(15, 23, 42, 0.36);
-  --f-outer: rgba(15, 23, 42, 0.16);
-  --t-bg: #f8fafd;
-  --t-bg2: #edf2f8;
-  --t-surf: #ffffff;
-  --t-surf2: #f1f5fb;
-  --t-elev: #e6edf7;
-  --t-fg: #000000;
-  --t-border: rgba(15, 23, 42, 0.18);
-  --t-border-hi: rgba(15, 23, 42, 0.44);
-  --bg-primary: #f8fafd;
-  --bg-secondary: #edf2f8;
-  --bg-tertiary: #f1f5fb;
-  --bg-card: rgba(255, 255, 255, 0.96);
-  --bg-card-hover: #e6edf7;
-  --bg-input: #ffffff;
-  --text-primary: #000000;
-  --text-secondary: #1e293b;
-  --text-muted: #334155;
-  --hyp-fg: #000000;
-  --hyp-surf: #ffffff;
-  --hyp-surf-2: #f1f5fb;
-  --hyp-border: rgba(15, 23, 42, 0.18);
-  --hyp-border-hi: rgba(15, 23, 42, 0.44);
-  --glass-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(238, 245, 252, 0.94));
-}
-
-html[data-hyp-theme="t02"],
-html[data-hyp-theme="t02"] body,
-[data-theme="STORM NIGHT"],
-body.theme-night,
-[data-theme="night"] {
-  color-scheme: only dark;
-  --hyp-name: "STORM NIGHT";
-  --hyp-polarity: dark;
-  --bg: #06070a;
-  --bg-2: #0d1016;
-  --surface: rgba(18, 22, 31, 0.92);
-  --surface-2: rgba(27, 33, 46, 0.84);
-  --surface-solid: #12161f;
-  --hover: #242c3d;
-  --text: #ffffff;
-  --label: #ffffff;
-  --muted: #ffffff;
-  --f-width: 1px;
-  --f-top: rgba(255, 255, 255, 0.28);
-  --f-left: rgba(255, 255, 255, 0.20);
-  --f-outer: rgba(255, 255, 255, 0.12);
-  --t-bg: #06070a;
-  --t-bg2: #0d1016;
-  --t-surf: #12161f;
-  --t-surf2: #1b212e;
-  --t-elev: #242c3d;
-  --t-fg: #ffffff;
-  --t-border: rgba(255, 255, 255, 0.22);
-  --t-border-hi: rgba(255, 255, 255, 0.44);
-  --bg-primary: #06070a;
-  --bg-secondary: #0d1016;
-  --bg-tertiary: #1b212e;
-  --bg-card: rgba(18, 22, 31, 0.92);
-  --bg-card-hover: #242c3d;
-  --bg-input: #080a0e;
-  --text-primary: #ffffff;
-  --text-secondary: #e2e8f0;
-  --text-muted: #9aa7c2;
-  --hyp-fg: #ffffff;
-  --hyp-surf: #12161f;
-  --hyp-surf-2: #1b212e;
-  --hyp-border: rgba(255, 255, 255, 0.22);
-  --hyp-border-hi: rgba(255, 255, 255, 0.44);
-}
-
-html[data-hyp-theme="t03"],
-html[data-hyp-theme="t03"] body,
-[data-theme="STORM MIDNIGHT"],
-body.theme-midnight,
-[data-theme="midnight"] {
-  color-scheme: only dark;
-  --hyp-name: "STORM MIDNIGHT";
-  --hyp-polarity: dark;
-  --bg: #0a091c;
-  --bg-2: #121030;
-  --surface: rgba(24, 22, 62, 0.92);
-  --surface-2: rgba(34, 31, 84, 0.82);
-  --surface-solid: #18163e;
-  --hover: #2d296b;
-  --text: #ffffff;
-  --label: #ffffff;
-  --muted: #ffffff;
-  --f-width: 1px;
-  --f-top: rgba(186, 198, 255, 0.30);
-  --f-left: rgba(186, 198, 255, 0.22);
-  --f-outer: rgba(186, 198, 255, 0.14);
-  --t-bg: #0a091c;
-  --t-bg2: #121030;
-  --t-surf: #18163e;
-  --t-surf2: #221f54;
-  --t-elev: #2d296b;
-  --t-fg: #ffffff;
-  --t-border: rgba(186, 198, 255, 0.26);
-  --t-border-hi: rgba(212, 220, 255, 0.52);
-  --bg-primary: #0a091c;
-  --bg-secondary: #121030;
-  --bg-tertiary: #221f54;
-  --bg-card: rgba(24, 22, 62, 0.92);
-  --bg-card-hover: #2d296b;
-  --bg-input: #0c0b22;
-  --text-primary: #ffffff;
-  --text-secondary: #e9e4fa;
-  --text-muted: #b5a9d8;
-  --hyp-fg: #ffffff;
-  --hyp-surf: #18163e;
-  --hyp-surf-2: #221f54;
-  --hyp-border: rgba(186, 198, 255, 0.26);
-  --hyp-border-hi: rgba(212, 220, 255, 0.52);
-}
-
-html[data-hyp-theme="t04"],
-html[data-hyp-theme="t04"] body,
-[data-theme="STORM DREAM"],
-body.theme-dream,
-[data-theme="dream"] {
-  color-scheme: only light;
-  --hyp-name: "STORM DREAM";
-  --hyp-polarity: light;
-  --bg: #e4d2fc;
-  --bg-2: #d6bcf9;
-  --surface: rgba(247, 238, 255, 0.95);
-  --surface-2: rgba(236, 220, 251, 0.92);
-  --surface-solid: #f7eeff;
-  --hover: #e0c8f8;
-  --text: #000000;
-  --label: #000000;
-  --muted: #000000;
-  --f-width: 1px;
-  --f-top: #ffffff;
-  --f-left: #f7eeff;
-  --f-outer: rgba(124, 58, 237, 0.26);
-  --t-bg: #e4d2fc;
-  --t-bg2: #d6bcf9;
-  --t-surf: #f7eeff;
-  --t-surf2: #ecdcfb;
-  --t-elev: #e0c8f8;
-  --t-fg: #000000;
-  --t-border: rgba(109, 40, 217, 0.34);
-  --t-border-hi: rgba(124, 58, 237, 0.74);
-  --bg-primary: #e4d2fc;
-  --bg-secondary: #d6bcf9;
-  --bg-tertiary: #ecdcfb;
-  --bg-card: rgba(247, 238, 255, 0.95);
-  --bg-card-hover: #e0c8f8;
-  --bg-input: #fdfaff;
-  --text-primary: #000000;
-  --text-secondary: #2e1065;
-  --text-muted: #4c1d95;
-  --hyp-fg: #000000;
-  --hyp-surf: #f7eeff;
-  --hyp-surf-2: #ecdcfb;
-  --hyp-border: rgba(109, 40, 217, 0.34);
-  --hyp-border-hi: rgba(124, 58, 237, 0.74);
-  --glass-bg: linear-gradient(120deg, rgba(223, 197, 255, 0.96), rgba(245, 210, 242, 0.94), rgba(212, 227, 255, 0.96));
-}
-
-html[data-hyp-theme="t05"],
-html[data-hyp-theme="t05"] body,
-[data-theme="STORM ELEMENTS"],
-body.theme-elements,
-[data-theme="elements"] {
-  color-scheme: only light;
-  --hyp-name: "STORM ELEMENTS";
-  --hyp-polarity: light;
-  --bg: #efede4;
-  --bg-2: #e4e1d5;
-  --surface: rgba(252, 251, 247, 0.96);
-  --surface-2: rgba(237, 234, 224, 0.94);
-  --surface-solid: #fcfbf7;
-  --hover: #e3dfd2;
-  --text: #000000;
-  --label: #000000;
-  --muted: #000000;
-  --f-width: 1px;
-  --f-top: #ffffff;
-  --f-left: #fcfbf7;
-  --f-outer: rgba(45, 62, 48, 0.22);
-  --t-bg: #efede4;
-  --t-bg2: #e4e1d5;
-  --t-surf: #fcfbf7;
-  --t-surf2: #edeae0;
-  --t-elev: #e3dfd2;
-  --t-fg: #000000;
-  --t-border: rgba(45, 62, 48, 0.24);
-  --t-border-hi: rgba(45, 62, 48, 0.52);
-  --bg-primary: #efede4;
-  --bg-secondary: #e4e1d5;
-  --bg-tertiary: #edeae0;
-  --bg-card: rgba(252, 251, 247, 0.96);
-  --bg-card-hover: #e3dfd2;
-  --bg-input: #ffffff;
-  --text-primary: #000000;
-  --text-secondary: #1f2e22;
-  --text-muted: #2d3e30;
-  --hyp-fg: #000000;
-  --hyp-surf: #fcfbf7;
-  --hyp-surf-2: #edeae0;
-  --hyp-border: rgba(45, 62, 48, 0.24);
-  --hyp-border-hi: rgba(45, 62, 48, 0.52);
-}
-
-html[data-hyp-theme="t06"],
-html[data-hyp-theme="t06"] body,
-[data-theme="STORM GOTHIC"],
-body.theme-gothic,
-[data-theme="gothic"] {
-  color-scheme: only dark;
-  --hyp-name: "STORM GOTHIC";
-  --hyp-polarity: dark;
-  --bg: #100b14;
-  --bg-2: #1a1221;
-  --surface: rgba(33, 23, 43, 0.94);
-  --surface-2: rgba(45, 31, 58, 0.84);
-  --surface-solid: #21172b;
-  --hover: #39284a;
-  --text: #ffffff;
-  --label: #ffffff;
-  --muted: #ffffff;
-  --f-width: 1px;
-  --f-top: rgba(216, 180, 254, 0.28);
-  --f-left: rgba(216, 180, 254, 0.20);
-  --f-outer: rgba(216, 180, 254, 0.14);
-  --t-bg: #100b14;
-  --t-bg2: #1a1221;
-  --t-surf: #21172b;
-  --t-surf2: #2d1f3a;
-  --t-elev: #39284a;
-  --t-fg: #ffffff;
-  --t-border: rgba(216, 180, 254, 0.26);
-  --t-border-hi: rgba(233, 213, 255, 0.54);
-  --bg-primary: #100b14;
-  --bg-secondary: #1a1221;
-  --bg-tertiary: #2d1f3a;
-  --bg-card: rgba(33, 23, 43, 0.94);
-  --bg-card-hover: #39284a;
-  --bg-input: #0c0810;
-  --text-primary: #ffffff;
-  --text-secondary: #f3e8ff;
-  --text-muted: #d8b4fe;
-  --hyp-fg: #ffffff;
-  --hyp-surf: #21172b;
-  --hyp-surf-2: #2d1f3a;
-  --hyp-border: rgba(216, 180, 254, 0.26);
-  --hyp-border-hi: rgba(233, 213, 255, 0.54);
-}
-
-html[data-hyp-theme="t07"],
-html[data-hyp-theme="t07"] body,
-[data-theme="STORM ENERGY"],
-body.theme-energy,
-[data-theme="energy"] {
-  color-scheme: only dark;
-  --hyp-name: "STORM ENERGY";
-  --hyp-polarity: dark;
-  --bg: #09121e;
-  --bg-2: #101e30;
-  --surface: rgba(21, 39, 62, 0.92);
-  --surface-2: rgba(29, 53, 84, 0.84);
-  --surface-solid: #15273e;
-  --hover: #26456c;
-  --text: #ffffff;
-  --label: #ffffff;
-  --muted: #ffffff;
-  --f-width: 1px;
-  --f-top: rgba(56, 189, 248, 0.34);
-  --f-left: rgba(56, 189, 248, 0.24);
-  --f-outer: rgba(14, 165, 233, 0.16);
-  --t-bg: #09121e;
-  --t-bg2: #101e30;
-  --t-surf: #15273e;
-  --t-surf2: #1d3554;
-  --t-elev: #26456c;
-  --t-fg: #ffffff;
-  --t-border: rgba(56, 189, 248, 0.30);
-  --t-border-hi: rgba(125, 211, 252, 0.62);
-  --bg-primary: #09121e;
-  --bg-secondary: #101e30;
-  --bg-tertiary: #1d3554;
-  --bg-card: rgba(21, 39, 62, 0.92);
-  --bg-card-hover: #26456c;
-  --bg-input: #070e18;
-  --text-primary: #ffffff;
-  --text-secondary: #e0f2fe;
-  --text-muted: #7dd3fc;
-  --hyp-fg: #ffffff;
-  --hyp-surf: #15273e;
-  --hyp-surf-2: #1d3554;
-  --hyp-border: rgba(56, 189, 248, 0.30);
-  --hyp-border-hi: rgba(125, 211, 252, 0.62);
-}
-
-html[data-hyp-theme="t08"],
-html[data-hyp-theme="t08"] body,
-[data-theme="STORM BLADE"],
-body.theme-blade,
-[data-theme="blade"] {
-  color-scheme: only dark;
-  --hyp-name: "STORM BLADE";
-  --hyp-polarity: dark;
-  --bg: #0f1216;
-  --bg-2: #181c22;
-  --surface: rgba(31, 37, 45, 0.92);
-  --surface-2: rgba(41, 49, 59, 0.84);
-  --surface-solid: #1f252d;
-  --hover: #343e4b;
-  --text: #ffffff;
-  --label: #ffffff;
-  --muted: #ffffff;
-  --f-width: 1px;
-  --f-top: rgba(203, 213, 225, 0.26);
-  --f-left: rgba(203, 213, 225, 0.19);
-  --f-outer: rgba(203, 213, 225, 0.12);
-  --t-bg: #0f1216;
-  --t-bg2: #181c22;
-  --t-surf: #1f252d;
-  --t-surf2: #29313b;
-  --t-elev: #343e4b;
-  --t-fg: #ffffff;
-  --t-border: rgba(203, 213, 225, 0.24);
-  --t-border-hi: rgba(226, 232, 240, 0.50);
-  --bg-primary: #0f1216;
-  --bg-secondary: #181c22;
-  --bg-tertiary: #29313b;
-  --bg-card: rgba(31, 37, 45, 0.92);
-  --bg-card-hover: #343e4b;
-  --bg-input: #0b0d10;
-  --text-primary: #ffffff;
-  --text-secondary: #e2e8f0;
-  --text-muted: #cbd5e1;
-  --hyp-fg: #ffffff;
-  --hyp-surf: #1f252d;
-  --hyp-surf-2: #29313b;
-  --hyp-border: rgba(203, 213, 225, 0.24);
-  --hyp-border-hi: rgba(226, 232, 240, 0.50);
-}
-
-html[data-hyp-theme="t09"],
-html[data-hyp-theme="t09"] body,
-[data-theme="STORM ELECTRO"],
-body.theme-electro,
-[data-theme="electro"] {
-  color-scheme: only dark;
-  --hyp-name: "STORM ELECTRO";
-  --hyp-polarity: dark;
-  --bg: #061522;
-  --bg-2: #0b2236;
-  --surface: rgba(16, 45, 71, 0.92);
-  --surface-2: rgba(23, 61, 94, 0.84);
-  --surface-solid: #102d47;
-  --hover: #1f4f78;
-  --text: #ffffff;
-  --label: #ffffff;
-  --muted: #ffffff;
-  --f-width: 1px;
-  --f-top: rgba(34, 211, 238, 0.34);
-  --f-left: rgba(34, 211, 238, 0.24);
-  --f-outer: rgba(34, 211, 238, 0.16);
-  --t-bg: #061522;
-  --t-bg2: #0b2236;
-  --t-surf: #102d47;
-  --t-surf2: #173d5e;
-  --t-elev: #1f4f78;
-  --t-fg: #ffffff;
-  --t-border: rgba(34, 211, 238, 0.32);
-  --t-border-hi: rgba(103, 232, 249, 0.64);
-  --bg-primary: #061522;
-  --bg-secondary: #0b2236;
-  --bg-tertiary: #173d5e;
-  --bg-card: rgba(16, 45, 71, 0.92);
-  --bg-card-hover: #1f4f78;
-  --bg-input: #05101b;
-  --text-primary: #ffffff;
-  --text-secondary: #cffafe;
-  --text-muted: #67e8f9;
-  --hyp-fg: #ffffff;
-  --hyp-surf: #102d47;
-  --hyp-surf-2: #173d5e;
-  --hyp-border: rgba(34, 211, 238, 0.32);
-  --hyp-border-hi: rgba(103, 232, 249, 0.64);
-}
-
-html[data-hyp-theme="t10"],
-html[data-hyp-theme="t10"] body,
-[data-theme="STORM FANTASY"],
-body.theme-fantasy,
-[data-theme="fantasy"] {
-  color-scheme: only dark;
-  --hyp-name: "STORM FANTASY";
-  --hyp-polarity: dark;
-  --bg: #130e24;
-  --bg-2: #1d1636;
-  --surface: rgba(37, 28, 69, 0.92);
-  --surface-2: rgba(49, 37, 90, 0.84);
-  --surface-solid: #251c45;
-  --hover: #3e3070;
-  --text: #ffffff;
-  --label: #ffffff;
-  --muted: #ffffff;
-  --f-width: 1px;
-  --f-top: rgba(234, 197, 114, 0.34);
-  --f-left: rgba(234, 197, 114, 0.24);
-  --f-outer: rgba(212, 175, 55, 0.16);
-  --t-bg: #130e24;
-  --t-bg2: #1d1636;
-  --t-surf: #251c45;
-  --t-surf2: #31255a;
-  --t-elev: #3e3070;
-  --t-fg: #ffffff;
-  --t-border: rgba(234, 197, 114, 0.34);
-  --t-border-hi: rgba(246, 216, 138, 0.68);
-  --bg-primary: #130e24;
-  --bg-secondary: #1d1636;
-  --bg-tertiary: #31255a;
-  --bg-card: rgba(37, 28, 69, 0.92);
-  --bg-card-hover: #3e3070;
-  --bg-input: #0f0b1d;
-  --text-primary: #ffffff;
-  --text-secondary: #fef9c3;
-  --text-muted: #f6d88a;
-  --hyp-fg: #ffffff;
-  --hyp-surf: #251c45;
-  --hyp-surf-2: #31255a;
-  --hyp-border: rgba(234, 197, 114, 0.34);
-  --hyp-border-hi: rgba(246, 216, 138, 0.68);
-}
-
-html[data-hyp-theme="t11"],
-html[data-hyp-theme="t11"] body,
-[data-theme="STORM CYBERPUNK 2077"],
-body.theme-cyberpunk-2077,
-[data-theme="cyberpunk_2077"] {
-  color-scheme: only dark;
-  --hyp-name: "STORM CYBERPUNK 2077";
-  --hyp-polarity: dark;
-  --bg: #08070c;
-  --bg-2: #14080e;
-  --surface: rgba(29, 12, 20, 0.94);
-  --surface-2: rgba(40, 16, 27, 0.86);
-  --surface-solid: #1d0c14;
-  --hover: #361524;
-  --text: #ffffff;
-  --label: #ffffff;
-  --muted: #ffffff;
-  --f-width: 1px;
-  --f-top: rgba(252, 238, 10, 0.48);
-  --f-left: rgba(0, 240, 255, 0.38);
-  --f-outer: rgba(255, 0, 60, 0.24);
-  --t-bg: #08070c;
-  --t-bg2: #14080e;
-  --t-surf: #1d0c14;
-  --t-surf2: #28101b;
-  --t-elev: #361524;
-  --t-fg: #ffffff;
-  --t-border: rgba(252, 238, 10, 0.48);
-  --t-border-hi: #00f0ff;
-  --bg-primary: #08070c;
-  --bg-secondary: #14080e;
-  --bg-tertiary: #28101b;
-  --bg-card: rgba(29, 12, 20, 0.94);
-  --bg-card-hover: #361524;
-  --bg-input: #07050a;
-  --text-primary: #ffffff;
-  --text-secondary: #e0f2fe;
-  --text-muted: #7dd3fc;
-  --hyp-fg: #ffffff;
-  --hyp-surf: #1d0c14;
-  --hyp-surf-2: #28101b;
-  --hyp-border: rgba(252, 238, 10, 0.48);
-  --hyp-border-hi: #00f0ff;
-}
-
-html[data-hyp-theme="t12"],
-html[data-hyp-theme="t12"] body,
-[data-theme="STORM WARHAMMER 40K"],
-body.theme-warhammer-40k,
-[data-theme="warhammer_40k"] {
-  color-scheme: only dark;
-  --hyp-name: "STORM WARHAMMER 40K";
-  --hyp-polarity: dark;
-  --bg: #0b0908;
-  --bg-2: #16100e;
-  --surface: rgba(31, 22, 19, 0.94);
-  --surface-2: rgba(43, 29, 25, 0.86);
-  --surface-solid: #1f1613;
-  --hover: #382520;
-  --text: #ffffff;
-  --label: #ffffff;
-  --muted: #ffffff;
-  --f-width: 1px;
-  --f-top: rgba(212, 175, 55, 0.48);
-  --f-left: rgba(185, 28, 28, 0.36);
-  --f-outer: rgba(212, 175, 55, 0.20);
-  --t-bg: #0b0908;
-  --t-bg2: #16100e;
-  --t-surf: #1f1613;
-  --t-surf2: #2b1d19;
-  --t-elev: #382520;
-  --t-fg: #ffffff;
-  --t-border: rgba(212, 175, 55, 0.52);
-  --t-border-hi: #f0c954;
-  --bg-primary: #0b0908;
-  --bg-secondary: #16100e;
-  --bg-tertiary: #2b1d19;
-  --bg-card: rgba(31, 22, 19, 0.94);
-  --bg-card-hover: #382520;
-  --bg-input: #090706;
-  --text-primary: #ffffff;
-  --text-secondary: #fef3c7;
-  --text-muted: #f0c954;
-  --hyp-fg: #ffffff;
-  --hyp-surf: #1f1613;
-  --hyp-surf-2: #2b1d19;
-  --hyp-border: rgba(212, 175, 55, 0.52);
-  --hyp-border-hi: #f0c954;
-}
-
-html[data-hyp-theme="t13"],
-html[data-hyp-theme="t13"] body,
-[data-theme="STORM CITY"],
-body.theme-city,
-[data-theme="city"] {
-  color-scheme: only light;
-  --hyp-name: "STORM CITY";
-  --hyp-polarity: light;
-  --bg: #b9c3d1;
-  --bg-2: #a8b4c5;
-  --surface: rgba(211, 220, 231, 0.94);
-  --surface-2: rgba(198, 209, 223, 0.92);
-  --surface-solid: #d3dce7;
-  --hover: #b8c5d6;
-  --text: #000000;
-  --label: #000000;
-  --muted: #000000;
-  --f-width: 1px;
-  --f-top: #e2e8f0;
-  --f-left: #d3dce7;
-  --f-outer: rgba(30, 41, 59, 0.34);
-  --t-bg: #b9c3d1;
-  --t-bg2: #a8b4c5;
-  --t-surf: #d3dce7;
-  --t-surf2: #c6d1df;
-  --t-elev: #b8c5d6;
-  --t-fg: #000000;
-  --t-border: rgba(15, 23, 42, 0.40);
-  --t-border-hi: #1e293b;
-  --bg-primary: #b9c3d1;
-  --bg-secondary: #a8b4c5;
-  --bg-tertiary: #c6d1df;
-  --bg-card: rgba(211, 220, 231, 0.94);
-  --bg-card-hover: #b8c5d6;
-  --bg-input: #edf1f6;
-  --text-primary: #000000;
-  --text-secondary: #0f172a;
-  --text-muted: #1e293b;
-  --hyp-fg: #000000;
-  --hyp-surf: #d3dce7;
-  --hyp-surf-2: #c6d1df;
-  --hyp-border: rgba(15, 23, 42, 0.40);
-  --hyp-border-hi: #1e293b;
-}
 
 /* Light HYPERION themes: enforce WCAG AA DAY icon palette and crisp black ink */
 html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) {
@@ -751,8 +163,6 @@ html:is([data-hyp-struct="s3"], [data-hyp-struct="s5"]) .storm-bottom-nav {
   z-index: 9500 !important;
 }
 
-#hypBPOverlay,
-#hypBPBtn,
 #hypEcoBtn,
 #hypSoundBtn {
   display: none !important;
@@ -834,8 +244,17 @@ html[data-hyp-view="compact"] .storm-main-container {
   gap: 10px;
 }
 
-html[data-hyp-view="compact"] .media-grid {
-  gap: 10px;
+html[data-hyp-view="compact"] #media-render-container.media-container.view-grid,
+html[data-hyp-view="compact"] .rail-carousel {
+  gap: 10px !important;
+}
+
+html[data-hyp-view="compact"] .media-card-content {
+  padding: 6px 8px;
+}
+
+html[data-hyp-view="compact"] .media-card-title {
+  font-size: 12.5px;
 }
 
 html[data-hyp-view="compact"] .hyp-glass {
@@ -843,6 +262,8 @@ html[data-hyp-view="compact"] .hyp-glass {
 }
 
 html[data-hyp-view="minimal"] .hyp-glass,
+html[data-hyp-view="minimal"] #media-render-container.media-container.view-grid .media-card,
+html[data-hyp-view="minimal"] .rail-carousel .media-card,
 html[data-hyp-view="minimal"] .media-card {
   box-shadow: none !important;
   backdrop-filter: none !important;
@@ -850,6 +271,8 @@ html[data-hyp-view="minimal"] .media-card {
 }
 
 html[data-hyp-view="cybergrid"] .hyp-glass,
+html[data-hyp-view="cybergrid"] #media-render-container.media-container.view-grid .media-card,
+html[data-hyp-view="cybergrid"] .rail-carousel .media-card,
 html[data-hyp-view="cybergrid"] .media-card,
 html[data-hyp-view="cybergrid"] .hv-panel,
 html[data-hyp-view="cybergrid"] .hv-facet-field {
@@ -999,10 +422,35 @@ html[data-hyp-struct="s2"] .hyp-bottom-dock {
   display: none;
 }
 
-html[data-hyp-struct="s2"] .hyp-topbar {
-  position: sticky;
-  top: 0;
-  z-index: 1030;
+/* P0-501: Zero Duplicate Primary Navigation Across s1..s5 (Desktop >= 901px, non-TV) */
+@media (min-width: 901px) {
+  html[data-hyp-struct="s1"] body:not(.tv-mode):not(.form-factor-mobile) .storm-tabs-bar {
+    display: none !important;
+  }
+
+  html[data-hyp-struct="s2"] body:not(.tv-mode):not(.form-factor-mobile) .storm-tabs-bar {
+    display: block !important;
+  }
+
+  html:is([data-hyp-struct="s3"], [data-hyp-struct="s4"], [data-hyp-struct="s5"]) body:not(.tv-mode):not(.form-factor-mobile) .storm-tabs-bar .storm-tab-btn:is([data-tab="home"], [data-tab="movies"], [data-tab="series"], [data-tab="anime-series"], [data-tab="continue"], [data-tab="bookmarks"]) {
+    display: none !important;
+  }
+}
+
+.hyp-nav-group-label {
+  padding: 8px 8px 2px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted, var(--muted));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.hyp-nav-group-label:first-child {
+  padding-top: 2px;
 }
 
 /* Icon-Only Rail Mode (64px): zero clipping, zero horizontal scroll, centered icon actions */
@@ -1015,6 +463,14 @@ html[data-hyp-icon-only="true"] .sidebar,
   padding: 10px 6px !important;
   align-items: center;
   overflow-x: hidden !important;
+  scrollbar-width: none !important;
+}
+
+html[data-hyp-icon-only="true"] .sidebar::-webkit-scrollbar,
+.sidebar.icon-only::-webkit-scrollbar,
+.sidebar.collapsed::-webkit-scrollbar {
+  width: 0 !important;
+  height: 0 !important;
 }
 
 html[data-hyp-icon-only="true"] .sidebar-resizer {
@@ -1023,46 +479,65 @@ html[data-hyp-icon-only="true"] .sidebar-resizer {
 
 html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-brand,
 html[data-hyp-icon-only="true"] .sidebar .hyp-nav-label,
+html[data-hyp-icon-only="true"] .sidebar .hyp-nav-group-label,
 html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-meta,
 html[data-hyp-icon-only="true"] .sidebar .hyp-cmd-btn-label,
 .sidebar.icon-only .hyp-sidebar-brand,
+.sidebar.icon-only .hyp-nav-label,
+.sidebar.icon-only .hyp-nav-group-label,
 .sidebar.icon-only .hyp-sidebar-meta,
+.sidebar.icon-only .hyp-cmd-btn-label,
 .sidebar.collapsed .hyp-sidebar-brand,
-.sidebar.collapsed .hyp-sidebar-meta {
+.sidebar.collapsed .hyp-nav-label,
+.sidebar.collapsed .hyp-nav-group-label,
+.sidebar.collapsed .hyp-sidebar-meta,
+.sidebar.collapsed .hyp-cmd-btn-label {
   display: none !important;
 }
 
-html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-head {
+html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-head,
+.sidebar.icon-only .hyp-sidebar-head,
+.sidebar.collapsed .hyp-sidebar-head {
   width: 100%;
   justify-content: center;
   padding: 2px 0 8px;
 }
 
-html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-collapse-btn svg {
+html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-collapse-btn svg,
+.sidebar.icon-only .hyp-sidebar-collapse-btn svg,
+.sidebar.collapsed .hyp-sidebar-collapse-btn svg {
   transform: rotate(180deg);
 }
 
-html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-nav {
+html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-nav,
+.sidebar.icon-only .hyp-sidebar-nav,
+.sidebar.collapsed .hyp-sidebar-nav {
   width: 100%;
   align-items: center;
 }
 
-html[data-hyp-icon-only="true"] .sidebar .hyp-nav-btn {
+html[data-hyp-icon-only="true"] .sidebar .hyp-nav-btn,
+.sidebar.icon-only .hyp-nav-btn,
+.sidebar.collapsed .hyp-nav-btn {
   width: 42px;
-  height: 40px;
-  min-height: 40px;
+  height: 38px;
+  min-height: 38px;
   padding: 0;
   justify-content: center;
 }
 
-html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-footer {
+html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-footer,
+.sidebar.icon-only .hyp-sidebar-footer,
+.sidebar.collapsed .hyp-sidebar-footer {
   width: 100%;
   align-items: center;
 }
 
-html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-cmd-btn {
+html[data-hyp-icon-only="true"] .sidebar .hyp-sidebar-cmd-btn,
+.sidebar.icon-only .hyp-sidebar-cmd-btn,
+.sidebar.collapsed .hyp-sidebar-cmd-btn {
   width: 42px !important;
-  height: 40px;
+  height: 38px;
   min-width: 42px;
   padding: 0;
   justify-content: center;
@@ -1347,78 +822,6 @@ html[data-hyp-struct="s5"] body {
   border-color: var(--accent, #8b5cf6);
   background: rgba(var(--accent-rgb, 139, 92, 246), 0.22);
   outline: none;
-}
-
-/* Big Picture 10-Foot Console Overlay (Alt+B) */
-.hyp-bp-dialog {
-  width: min(1160px, 96vw);
-  max-height: 90vh;
-  padding: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  overflow-y: auto;
-  color: var(--hyp-fg, var(--text));
-}
-
-.hyp-bp-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-.hyp-bp-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 14px;
-}
-
-@media (max-width: 820px) {
-  .hyp-bp-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 520px) {
-  .hyp-bp-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
-.hyp-bp-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 128px;
-  padding: 16px;
-  border-radius: 8px;
-  border: 1.5px solid var(--hyp-border);
-  background: color-mix(in srgb, var(--hyp-surf-2, var(--surface-2)) 86%, transparent);
-  color: var(--hyp-fg, var(--text));
-  font-size: 16px;
-  font-weight: 700;
-  cursor: pointer;
-  text-align: left;
-  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-}
-
-.hyp-bp-tile:hover,
-.hyp-bp-tile:focus-visible,
-.hyp-bp-tile.is-focused {
-  transform: translateY(-2px) scale(1.015);
-  border-color: var(--accent, #8b5cf6);
-  box-shadow: 0 0 0 3px rgba(var(--accent-rgb, 139, 92, 246), 0.35);
-  outline: none;
-}
-
-.hyp-bp-sub {
-  font-size: 12.5px;
-  font-weight: 500;
-  color: var(--muted);
 }
 
 /* HYPERION Settings Control Grids inside Profile & Unified Settings (P1-209: M-04, M-09, M-15 equal height) */
@@ -1763,7 +1166,7 @@ body,
   margin: 0 2px;
 }
 
-@media (min-width: 769px) {
+@media (min-width: 769px) and (min-height: 501px) {
   body:not(.form-factor-mobile) .storm-navbar-inner {
     padding: 6px 14px;
     gap: 10px;
@@ -1934,7 +1337,7 @@ body,
 }
 
 /* 8.5 Grouped Architectural Filter & Tools Toolbar */
-@media (min-width: 769px) {
+@media (min-width: 769px) and (min-height: 501px) {
   body:not(.form-factor-mobile) .mobile-filter-sheet-trigger {
     display: none !important;
   }
@@ -2021,6 +1424,15 @@ body,
   }
 }
 
+/* P0-601 (DEF-017): Eliminate orphaned 46px 2nd toolbar row in 844x390 mobile landscape */
+@media (max-height: 500px) and (max-width: 960px) {
+  body:not(.tv-mode):not(.form-factor-tv) .storm-toolbar,
+  body:not(.tv-mode):not(.form-factor-tv) .storm-tabs-bar,
+  body:not(.tv-mode):not(.form-factor-tv) #storm-quick-catalog-bar {
+    display: none !important;
+  }
+}
+
 body.tv-mode .mobile-filter-sheet-trigger {
   display: none !important;
 }
@@ -2092,6 +1504,11 @@ body.tv-mode .mobile-filter-sheet-trigger {
   body:not(.form-factor-mobile) .storm-media-rail[data-rail="continue"] .rail-carousel,
   body:not(.form-factor-mobile) .rail-carousel:has(.rail-item-wide) {
     grid-template-columns: repeat(auto-fill, minmax(275px, 1fr)) !important;
+  }
+
+  body:not(.form-factor-mobile) .storm-media-rail[data-rail="continue"] .rail-carousel.is-few-items,
+  body:not(.form-factor-mobile) .rail-carousel.is-wide-rail.is-few-items {
+    grid-template-columns: repeat(auto-fill, minmax(260px, 320px)) !important;
   }
 
   body:not(.form-factor-mobile) .rail-carousel[style*="--rail-cols"],
@@ -2610,7 +2027,7 @@ input[type="checkbox"].hv-switch {
   min-width: 34px;
   min-height: 19px;
   margin: 0;
-  border-radius: 8px;
+  border-radius: 6px;
   border: 1.5px solid var(--hyp-border-hi, var(--t-border-hi));
   background: var(--hyp-surf-2, var(--t-bg2));
   background-image: none;
@@ -2629,7 +2046,7 @@ input[type="checkbox"].hv-switch::after {
   left: 2px;
   width: 12px;
   height: 12px;
-  border-radius: 50%;
+  border-radius: 4px;
   background: var(--hyp-fg, var(--t-fg));
   transition: transform 0.15s ease, background-color 0.15s ease;
 }
@@ -2789,10 +2206,14 @@ select.storm-select option,
   overflow-anchor: none;
 }
 
-.media-card,
+.media-card {
+  content-visibility: visible;
+  contain: style;
+}
+
 .media-detailed-card {
   content-visibility: auto;
-  contain-intrinsic-size: 200px 320px;
+  contain-intrinsic-size: auto 220px;
   contain: layout style;
 }
 

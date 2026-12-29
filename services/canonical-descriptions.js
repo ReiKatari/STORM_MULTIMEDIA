@@ -119,7 +119,7 @@ export function ensureValidDescription(media = {}) {
     rawDesc.toLowerCase().includes('выходящего под названием') ||
     /под названием\s*$/i.test(rawDesc) ||
     /события телевизионного сериала/i.test(rawDesc) ||
-    (!/[.!?…»")]$/.test(rawDesc) && rawDesc.length < 250);
+    (!/[.!?\u2026»")]$/.test(rawDesc) && rawDesc.length < 250);
 
   if (!isStub) {
     return rawDesc;

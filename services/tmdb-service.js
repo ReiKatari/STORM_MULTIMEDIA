@@ -101,10 +101,15 @@ const TMDB_GENRES_RU = {
   10768: 'Военный'
 };
 
+export function isTvMediaType(mt) {
+  const t = String(mt || '').toLowerCase().trim();
+  return t === 'series' || t === 'tv' || t === 'anime-series' || t === 'cartoon-series';
+}
+
 function formatTmdbItem(item, mediaTypeHint = null) {
   if (!item) return null;
 
-  const isTv = item.media_type === 'tv' || mediaTypeHint === 'series' || mediaTypeHint === 'cartoon-series' || (!item.title && !!item.name);
+  const isTv = item.media_type === 'tv' || isTvMediaType(mediaTypeHint) || (!item.title && !!item.name);
   const title = (isTv ? item.name : item.title) || 'Кинофильм';
   const originalTitle = (isTv ? item.original_name : item.original_title) || '';
   const dateStr = (isTv ? item.first_air_date : item.release_date) || item.release_date || item.first_air_date || '';
@@ -255,7 +260,7 @@ const TMDB_COUNTRY_MAP = {
 
 export async function getTmdbCatalog(category = 'popular', page = 1, extraFilters = {}) {
   const pageNum = parseInt(page, 10) || 1;
-  const isTvCategory = category === 'series' || category === 'cartoon-series' || category === 'anime-series';
+  const isTvCategory = isTvMediaType(category);
   const filterSig = Object.entries(extraFilters)
     .filter(([, v]) => v !== '' && v !== undefined && v !== 'all' && v !== 0 && v !== false)
     .map(([k, v]) => `${k}:${v}`)
@@ -434,23 +439,24 @@ export async function getTmdbItemDetails(id, mediaTypeHint = '', titleHint = '',
     try {
       const cleanTitle = String(titleHint).replace(/\s*[\(\[]?\s*(постер|4[kк]|сериал|фильм|\d+\s*сезон|сезон\s*\d+|[\d]{4}).*?[\)\]]?/gi, '').trim();
       const searchRes = await searchTmdb(cleanTitle, 1);
-      const isWantTv = mediaTypeHint === 'series' || mediaTypeHint === 'tv' || mediaTypeHint === 'cartoon-series' || mediaTypeHint === 'anime-series';
+      const isWantTv = isTvMediaType(mediaTypeHint);
       const items = searchRes?.items || [];
       const filteredItems = items.filter(it => !isSubtitledSequelMismatch(cleanTitle, it.title || it.name || ''));
+      const validYearHint = /^\d{4}$/.test(String(yearHint || '').trim()) ? parseInt(String(yearHint).trim(), 10) : 0;
 
       let match = null;
-      if (yearHint) {
+      if (validYearHint >= 1920) {
         match = filteredItems.find(it => {
-          const itIsTv = it.media_type === 'series' || it.media_type === 'tv';
+          const itIsTv = isTvMediaType(it.media_type);
           const typeOk = isWantTv ? itIsTv : !itIsTv;
-          return typeOk && it.year && Math.abs(parseInt(it.year, 10) - parseInt(yearHint, 10)) <= 1;
+          return typeOk && it.year && Math.abs(parseInt(it.year, 10) - validYearHint) <= 1;
         });
       }
       if (!match) {
         match = filteredItems.find(it => {
-          const itIsTv = it.media_type === 'series' || it.media_type === 'tv';
+          const itIsTv = isTvMediaType(it.media_type);
           const typeOk = isWantTv ? itIsTv : !itIsTv;
-          if (yearHint && it.year && Math.abs(parseInt(it.year, 10) - parseInt(yearHint, 10)) > 1) return false;
+          if (validYearHint >= 1920 && it.year && Math.abs(parseInt(it.year, 10) - validYearHint) > 1) return false;
           return typeOk;
         });
       }
@@ -458,12 +464,12 @@ export async function getTmdbItemDetails(id, mediaTypeHint = '', titleHint = '',
       // Специальные псевдонимы: "Джек Ричер" (сериал) -> в TMDB называется "Ричер"
       if (!match && isWantTv && cleanTitle.toLowerCase().includes('ричер')) {
         const reacherRes = await searchTmdb('Ричер', 1);
-        match = (reacherRes?.items || []).find(it => it.media_type === 'series' || it.media_type === 'tv');
+        match = (reacherRes?.items || []).find(it => isTvMediaType(it.media_type));
       }
 
       if (!match && filteredItems.length > 0) {
         const first = filteredItems[0];
-        if (!yearHint || !first.year || Math.abs(parseInt(first.year, 10) - parseInt(yearHint, 10)) <= 1) {
+        if (!validYearHint || !first.year || Math.abs(parseInt(first.year, 10) - validYearHint) <= 1) {
           match = first;
         }
       }
@@ -484,7 +490,7 @@ export async function getTmdbItemDetails(id, mediaTypeHint = '', titleHint = '',
   const cached = getCache('tmdb', cacheKey);
   if (cached) return cached;
 
-  const isExplicitTv = mediaTypeHint === 'series' || mediaTypeHint === 'tv' || mediaTypeHint === 'cartoon-series' || mediaTypeHint === 'anime-series';
+  const isExplicitTv = isTvMediaType(mediaTypeHint);
   let tryEndpoints = isExplicitTv ? ['tv', 'movie'] : ['movie', 'tv'];
 
   const matchesTitleHint = (candidateTitle, candidateOrig) => {
@@ -1156,7 +1162,7 @@ export async function findTmdbTvId(title) {
       }
     }
     const multiRes = await searchTmdb(clean, 1);
-    const tvMatch = (multiRes?.items || []).find(it => it.media_type === 'series' || it.media_type === 'tv' || it.media_type === 'cartoon-series' || it.media_type === 'anime-series');
+    const tvMatch = (multiRes?.items || []).find(it => isTvMediaType(it.media_type));
     if (tvMatch && tvMatch.id) {
       const id = String(tvMatch.id).replace('tmdb_', '').trim();
       setCache('tmdb', cacheKey, id, 86400);
