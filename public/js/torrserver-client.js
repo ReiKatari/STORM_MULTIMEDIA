@@ -3,7 +3,8 @@
    Прямое воспроизведение раздач и торрентов через локальные движки
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.5';
+import { showToast } from './auth.js?v=1.9.6';
+import { stormIcon } from './storm-icons.js?v=1.9.6';
 
 let torrentEnginesConfig = {
   torrServerUrl: 'http://127.0.0.1:8090',
@@ -52,7 +53,7 @@ export function renderTorrServerSettings(container) {
   container.innerHTML = `
     <div class="torrserver-panel" style="padding: 12px; background: var(--bg-tertiary); border: 1px solid var(--border-subtle); border-radius: 10px;">
       <div style="font-weight: 700; font-size: 13px; margin-bottom: 8px; color: var(--accent); display: flex; align-items: center; gap: 6px;">
-        <span>🧲</span>
+        <span style="display:inline-flex;align-items:center;">${stormIcon('magnet', 15)}</span>
         <span>Локальные торрент-движки (TorrServer и AceStream)</span>
       </div>
 

@@ -4,7 +4,8 @@
  * мониторинг пользователей, сессий, CDN-балансеров, L1 кэша и СУБД MariaDB 10.
  */
 
-import { showToast } from './auth.js?v=1.9.5';
+import { showToast } from './auth.js?v=1.9.6';
+import { stormIcon } from './storm-icons.js?v=1.9.6';
 
 let adminDataCache = null;
 let adminBalancersCache = null;
@@ -88,10 +89,13 @@ export async function openAdminDashboardModal() {
             <span class="admin-cluster-pill" id="admin-cluster-status-pill">
               <span class="admin-dot-online"></span> Кластер MariaDB 10 синхронизирован
             </span>
+            <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="admin-rooms-shortcut-btn" title="Управление активными кинозалами" style="display: inline-flex; align-items: center; gap: 6px;">
+              ${stormIcon('users', 14)} <span class="btn-text">Кинозалы</span>
+            </button>
             <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="admin-refresh-btn" title="Обновить все показатели и графики">
               ${SVG.refresh} <span class="btn-text">Обновить</span>
             </button>
-            <button type="button" class="storm-modal-close" id="close-admin-dashboard-btn">✕</button>
+            <button type="button" class="storm-modal-close" id="close-admin-dashboard-btn" title="Закрыть" aria-label="Закрыть">${stormIcon('close', 14)}</button>
           </div>
         </div>
 
@@ -270,6 +274,15 @@ export async function openAdminDashboardModal() {
 
     const refreshBtn = document.getElementById('admin-refresh-btn');
     if (refreshBtn) refreshBtn.onclick = () => loadAdminData(true);
+
+    const roomsShortcutBtn = document.getElementById('admin-rooms-shortcut-btn');
+    if (roomsShortcutBtn) {
+      roomsShortcutBtn.onclick = () => {
+        if (typeof window.openStormRoomsModal === 'function') {
+          window.openStormRoomsModal();
+        }
+      };
+    }
 
     const searchInput = document.getElementById('admin-user-search-input');
     if (searchInput) {
@@ -966,7 +979,7 @@ function openUserDetailsModal(user) {
               <p class="admin-modal-subtitle" id="aud-email"></p>
             </div>
           </div>
-          <button type="button" class="storm-modal-close" id="close-aud-modal-btn">✕</button>
+          <button type="button" class="storm-modal-close" id="close-aud-modal-btn" title="Закрыть" aria-label="Закрыть">${stormIcon('close', 14)}</button>
         </div>
 
         <div class="storm-modal-body" style="padding: 20px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 20px;">

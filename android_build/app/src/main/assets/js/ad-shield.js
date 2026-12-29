@@ -4,59 +4,70 @@
  * и маскирования/вырезания рекламных логотипов (1XBET, Winline, Мелбет и др.)
  */
 
+import { stormIcon } from './storm-icons.js?v=1.9.6';
+
 // Конфигурация пресетов водяных знаков с точной калибровкой под реальные релизы
 export const WATERMARK_PRESETS = {
   '1xbet_mid': {
     id: '1xbet_mid',
-    name: '🎯 1XBET (Слева по центру)',
+    icon: 'target',
+    name: '1XBET (Слева по центру)',
     desc: 'Точное положение логотипа на высоте 37-42% (скриншот 2)',
     coords: { top: '37%', left: '1.2%', width: '135px', height: '44px' }
   },
   '1xbet_low': {
     id: '1xbet_low',
-    name: '🎯 1XBET (Слева ниже)',
+    icon: 'target',
+    name: '1XBET (Слева ниже)',
     desc: 'Положение логотипа на высоте 46-52% (скриншот 1)',
     coords: { top: '46%', left: '1.2%', width: '135px', height: '44px' }
   },
   '1xbet_bottom': {
     id: '1xbet_bottom',
-    name: '🎯 1XBET (Слева внизу кадра)',
+    icon: 'target',
+    name: '1XBET (Слева внизу кадра)',
     desc: 'Положение логотипа на высоте 70-75% (Обитель зла и широкоформатные релизы)',
     coords: { top: '71%', left: '1.2%', width: '145px', height: '46px' }
   },
   '1xbet_corner': {
     id: '1xbet_corner',
-    name: '🎯 1XBET (Левый нижний угол)',
+    icon: 'target',
+    name: '1XBET (Левый нижний угол)',
     desc: 'Положение логотипа в самом низу кадра на высоте 85-90%',
     coords: { top: '86%', left: '1.2%', width: '145px', height: '46px' }
   },
   '1xbet_band': {
     id: '1xbet_band',
-    name: '🌊 1XBET (Адаптивная зона)',
+    icon: 'droplet',
+    name: '1XBET (Адаптивная зона)',
     desc: 'Мягкая вертикальная линза 36-56%, перекрывает оба смещения',
     coords: { top: '36%', left: '1.0%', width: '140px', height: '105px' }
   },
   'top_left': {
     id: 'top_left',
-    name: '📐 Вверху слева',
+    icon: 'sliders',
+    name: 'Вверху слева',
     desc: 'Логотипы студий и спонсоров в верхнем левом углу',
     coords: { top: '4%', left: '2%', width: '140px', height: '42px' }
   },
   'top_right': {
     id: 'top_right',
-    name: '📐 Вверху справа',
+    icon: 'sliders',
+    name: 'Вверху справа',
     desc: 'Водяные знаки каналов в верхнем правом углу',
     coords: { top: '4%', right: '2%', width: '140px', height: '42px' }
   },
   'ticker_bottom': {
     id: 'ticker_bottom',
-    name: '➖ Бегущая строка',
+    icon: 'minus',
+    name: 'Бегущая строка',
     desc: 'Нижняя полоса промокодов и ставок на спорт',
     coords: { bottom: '12%', left: '4%', width: '92%', height: '42px' }
   },
   'custom': {
     id: 'custom',
-    name: '✋ Своя область',
+    icon: 'target',
+    name: 'Своя область',
     desc: 'Ручная настройка положения и размера',
     coords: { top: '42%', left: '1.2%', width: '135px', height: '44px' }
   }
@@ -226,7 +237,7 @@ export function mountCleanViewOverlay(videoBox) {
     <div class="storm-mask-core"></div>
     <div class="storm-mask-label">МАСКА 1XBET</div>
     <div class="storm-mask-handle handle-br" title="Потяните для изменения размера"></div>
-    <div class="storm-mask-handle handle-drag" title="Перетащите область мышью">✥</div>
+    <div class="storm-mask-handle handle-drag" title="Перетащите область мышью" style="display:inline-flex;align-items:center;justify-content:center;">${stormIcon('expand', 12)}</div>
   `;
 
   setupMaskInteractions(maskElement, videoBox);
@@ -285,7 +296,7 @@ export function applyMaskSettings() {
   const labelEl = maskElement.querySelector('.storm-mask-label');
   if (labelEl) {
     labelEl.textContent = currentSettings.isCustomizing
-      ? 'Настройка (потяните ✥)'
+      ? 'Настройка (перетащите область)'
       : (preset.name.replace(/[^a-zA-Z0-9а-яА-ЯёЁ\s]/g, '').trim() || 'МАСКА');
   }
 }
@@ -324,7 +335,7 @@ export function startAimMode() {
   aimOverlayElement.className = 'storm-cleanview-aim-layer';
   aimOverlayElement.innerHTML = `
     <div class="aim-hint-banner">
-      <span class="aim-hint-icon">🎯</span>
+      <span class="aim-hint-icon" style="display:inline-flex;align-items:center;">${stormIcon('target', 16)}</span>
       <span class="aim-hint-text">Кликните прямо по рекламной надписи на видео для точного наведения</span>
       <button type="button" class="aim-cancel-btn" id="aim-cancel-btn">Отмена</button>
     </div>
@@ -378,7 +389,7 @@ export function startAimMode() {
     if (aimOverlayElement) aimOverlayElement.remove();
     aimOverlayElement = null;
 
-    showCleanViewFeedback('🎯 Маска точно наведена на выбранную область!');
+    showCleanViewFeedback('Маска точно наведена на выбранную область!');
   };
 }
 
@@ -526,7 +537,7 @@ export function initAdSkipper(container) {
       const origOpen = window.open;
       window.open = function(url, target, features) {
         if (typeof url === 'string' && isAdOrBettingUrl(url)) {
-          console.warn('🛡️ STORM CleanView заблокировал открытие нежелательной ссылки:', url);
+          console.warn('[STORM CleanView] Заблокировано открытие нежелательной ссылки:', url);
           return null;
         }
         return origOpen.apply(this, arguments);
@@ -768,24 +779,24 @@ function renderCleanViewPanelContent(panel) {
     <div class="cleanview-card">
       <div class="cleanview-header">
         <div class="cleanview-title-group">
-          <div class="cleanview-title">🛡️ STORM CleanView и AdShield</div>
+          <div class="cleanview-title" style="display: inline-flex; align-items: center; gap: 7px;">${stormIcon('shield', 18)} STORM CleanView и AdShield</div>
           <div class="cleanview-subtitle">Интеллектуальная фильтрация рекламы и бесшовное маскирование логотипов</div>
         </div>
-        ${insideStudioDrawer ? '' : `<button type="button" class="cleanview-close-btn" id="cleanview-close-btn" title="Закрыть" aria-label="Закрыть">${CLEANVIEW_CLOSE_ICON_SVG}</button>`}
+        ${insideStudioDrawer ? '' : `<button type="button" class="cleanview-close-btn" id="cleanview-close-btn" title="Закрыть" aria-label="Закрыть">${stormIcon('close', 16)}</button>`}
       </div>
 
       <div class="cleanview-body">
         <!-- Группа 1: Автоматическая защита и фильтрация -->
         <div class="cleanview-group-card">
           <div class="cleanview-group-header">
-            <span class="cleanview-group-icon">⚡</span>
+            <span class="cleanview-group-icon" style="display: inline-flex; align-items: center;">${stormIcon('bolt', 16)}</span>
             <div class="cleanview-group-title">Автоматическая защита и блокировка</div>
           </div>
           <div class="cleanview-group-content">
             <!-- Блок 1: Авто-пропуск рекламы -->
             <div class="cleanview-feature-row" id="cleanview-skipper-row" style="cursor: pointer;">
               <div class="feature-info">
-                <div class="feature-title">⚡ Авто-пропуск видеорекламы</div>
+                <div class="feature-title" style="display: inline-flex; align-items: center; gap: 6px;">${stormIcon('bolt', 14)} Авто-пропуск видеорекламы</div>
                 <div class="feature-desc">Ускорение в 16 раз, авто-клик «Пропустить рекламу», глушение звука и блокировка всплывающих окон</div>
               </div>
               <label class="storm-toggle-switch">
@@ -797,7 +808,7 @@ function renderCleanViewPanelContent(panel) {
             <!-- Блок 2: Вырезание водяных знаков -->
             <div class="cleanview-feature-row" id="cleanview-mask-row" style="cursor: pointer;">
               <div class="feature-info">
-                <div class="feature-title">✂️ Скрыть рекламные надписи и логотипы</div>
+                <div class="feature-title" style="display: inline-flex; align-items: center; gap: 6px;">${stormIcon('scissors', 14)} Скрыть рекламные надписи и логотипы</div>
                 <div class="feature-desc">Бесшовное оптическое маскирование без тёмных рамок и искажения цветов видеоряда</div>
               </div>
               <label class="storm-toggle-switch">
@@ -811,14 +822,14 @@ function renderCleanViewPanelContent(panel) {
         <!-- Группа 2: Область маскирования логотипов -->
         <div class="cleanview-group-card">
           <div class="cleanview-group-header">
-            <span class="cleanview-group-icon">🎯</span>
+            <span class="cleanview-group-icon" style="display: inline-flex; align-items: center;">${stormIcon('target', 16)}</span>
             <div class="cleanview-group-title">Область маскирования логотипов</div>
           </div>
           <div class="cleanview-group-content">
             <!-- Блок 3: Инструмент точного наведения кликом -->
             <div class="cleanview-aim-toolbar">
-              <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="cleanview-aim-btn" style="width: 100%; justify-content: center; gap: 8px; font-weight: 700;">
-                <span>🎯 Указать надпись на видео кликом</span>
+              <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="cleanview-aim-btn" style="width: 100%; justify-content: center; gap: 8px; font-weight: 700; display: inline-flex; align-items: center;">
+                ${stormIcon('target', 15)} <span>Указать надпись на видео кликом</span>
               </button>
               <div class="aim-quick-desc">Если логотип сместился, нажмите кнопку и кликните прямо по нему на экране видео</div>
             </div>
@@ -829,7 +840,7 @@ function renderCleanViewPanelContent(panel) {
               <div class="cleanview-presets-grid">
                 ${Object.values(WATERMARK_PRESETS).map(p => `
                   <button type="button" class="cleanview-preset-btn ${currentSettings.watermarkMaskEnabled && currentSettings.activePreset === p.id ? 'active' : ''}" data-preset="${p.id}">
-                    <div class="preset-name">${p.name}</div>
+                    <div class="preset-name" style="display: inline-flex; align-items: center; gap: 5px;">${stormIcon(p.icon || 'target', 13)} <span>${p.name}</span></div>
                     <div class="preset-desc">${p.desc}</div>
                   </button>
                 `).join('')}
@@ -841,7 +852,7 @@ function renderCleanViewPanelContent(panel) {
         <!-- Группа 3: Оптика и точная подгонка маски -->
         <div class="cleanview-group-card">
           <div class="cleanview-group-header">
-            <span class="cleanview-group-icon">⚙️</span>
+            <span class="cleanview-group-icon" style="display: inline-flex; align-items: center;">${stormIcon('gear', 16)}</span>
             <div class="cleanview-group-title">Оптика и точная подгонка маски</div>
           </div>
           <div class="cleanview-group-content cleanview-tuning-grid">
@@ -849,12 +860,12 @@ function renderCleanViewPanelContent(panel) {
             <div class="cleanview-nudge-box">
               <div class="cleanview-section-label">Микро-подгонка положения:</div>
               <div class="nudge-controls">
-                <button type="button" class="nudge-btn" id="nudge-up-btn" title="Сдвинуть выше">▲ Вверх</button>
+                <button type="button" class="nudge-btn" id="nudge-up-btn" title="Сдвинуть выше" style="display: inline-flex; align-items: center; justify-content: center; gap: 4px;">${stormIcon('chevron-up', 13)} Вверх</button>
                 <div class="nudge-row">
-                  <button type="button" class="nudge-btn" id="nudge-left-btn" title="Сдвинуть влево">◀ Влево</button>
-                  <button type="button" class="nudge-btn" id="nudge-right-btn" title="Сдвинуть вправо">Вправо ▶</button>
+                  <button type="button" class="nudge-btn" id="nudge-left-btn" title="Сдвинуть влево" style="display: inline-flex; align-items: center; justify-content: center; gap: 4px;">${stormIcon('chevron-left', 13)} Влево</button>
+                  <button type="button" class="nudge-btn" id="nudge-right-btn" title="Сдвинуть вправо" style="display: inline-flex; align-items: center; justify-content: center; gap: 4px;">Вправо ${stormIcon('chevron-right', 13)}</button>
                 </div>
-                <button type="button" class="nudge-btn" id="nudge-down-btn" title="Сдвинуть ниже">▼ Вниз</button>
+                <button type="button" class="nudge-btn" id="nudge-down-btn" title="Сдвинуть ниже" style="display: inline-flex; align-items: center; justify-content: center; gap: 4px;">${stormIcon('chevron-down', 13)} Вниз</button>
               </div>
             </div>
 
@@ -865,10 +876,10 @@ function renderCleanViewPanelContent(panel) {
                 <div class="cleanview-section-label">Стиль маскирования:</div>
                 <div class="cleanview-styles-row">
                   <button type="button" class="cleanview-style-chip ${currentSettings.maskStyle === 'blur' ? 'active' : ''}" id="style-blur-btn">
-                    <span>💧 Бесшовное размытие</span>
+                    <span style="display: inline-flex; align-items: center; gap: 5px;">${stormIcon('droplet', 14)} Бесшовное размытие</span>
                   </button>
                   <button type="button" class="cleanview-style-chip ${currentSettings.maskStyle === 'blackout' ? 'active' : ''}" id="style-blackout-btn">
-                    <span>⬛ Чёрная плашка</span>
+                    <span style="display: inline-flex; align-items: center; gap: 5px;">${stormIcon('square', 14)} Чёрная плашка</span>
                   </button>
                 </div>
               </div>
@@ -900,7 +911,7 @@ function renderCleanViewPanelContent(panel) {
       </div>
 
       <div class="cleanview-footer">
-        <span class="cleanview-status-label ${currentSettings.watermarkMaskEnabled ? 'active' : ''}">${currentSettings.watermarkMaskEnabled ? '🟢 Маска активна' : '⚪ Маска выключена'}</span>
+        <span class="cleanview-status-label ${currentSettings.watermarkMaskEnabled ? 'active' : ''}" style="display: inline-flex; align-items: center; gap: 5px;">${currentSettings.watermarkMaskEnabled ? `${stormIcon('dot-live', 12)} Маска активна` : `${stormIcon('dot-idle', 12)} Маска выключена`}</span>
         <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="cleanview-done-btn">Готово</button>
       </div>
     </div>

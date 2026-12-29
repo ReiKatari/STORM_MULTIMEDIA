@@ -1,5 +1,5 @@
 /**
- * Сервис интеграции с VK Видео (vkvideo.ru / vk.com)
+ * Сервис интеграции с VK Видео (vk.com)
  * Поддержка поиска видеоматериалов, каталога, извлечения адаптивных плееров и потоков
  */
 
@@ -71,7 +71,7 @@ function formatVkVideoItem(item) {
     duration_seconds: durationSec,
     genres,
     description: (description || 'Видеоматериал из открытой медиатеки VK Видео.').trim(),
-    embed_url: item.player || `https://vkvideo.ru/video_ext.php?oid=${item.owner_id}&id=${item.id}`,
+    embed_url: item.player || `https://vk.com/video_ext.php?oid=${item.owner_id}&id=${item.id}`,
     views: item.views || 0
   };
 }
@@ -183,7 +183,7 @@ export async function searchVkVideo(query, page = 1) {
             genres,
             description: `Официальное видео из медиатеки VK Видео${views > 0 ? ` (просмотров: ${views.toLocaleString('ru-RU')})` : ''}.`,
             embed_url: `https://vk.com/video_ext.php?oid=${ownerId}&id=${videoId}${hash ? `&hash=${hash}` : ''}&hd=2&autoplay=0&js_api=1&muted=0&mute=0`,
-            web_url: `https://vkvideo.ru/video${ownerId}_${videoId}`,
+            web_url: `https://vk.com/video${ownerId}_${videoId}`,
             views
           });
         }
@@ -218,9 +218,9 @@ export async function resolveVkVideoPlayer(title, year = '', knownItem = null) {
       quality: '1080p FHD / 4K',
       badge: 'VK ВИДЕО',
       status: 'working',
-      status_label: '🟢 Онлайн',
+      status_label: 'Онлайн',
       audio_info: 'Официальный лицензионный каталог VK Видео',
-      speed: '⚡ Скоростной VK CDN',
+      speed: 'Скоростной VK CDN',
       url: `https://vk.com/video_ext.php?oid=${knownItem.owner_id}&id=${knownItem.video_id}${hashParam}&hd=2&autoplay=0&js_api=1&muted=0&mute=0`
     };
   }
@@ -245,9 +245,9 @@ export async function resolveVkVideoPlayer(title, year = '', knownItem = null) {
         quality: '1080p FHD / 4K',
         badge: 'VK ВИДЕО',
         status: 'working',
-        status_label: '🟢 Онлайн',
+        status_label: 'Онлайн',
         audio_info: 'Официальный лицензионный каталог VK Видео',
-        speed: '⚡ Скоростной VK CDN',
+        speed: 'Скоростной VK CDN',
         url: embed
       };
     }
@@ -267,9 +267,9 @@ export function getVkVideoPlayer(title, year = '', knownItem = null) {
       quality: '1080p FHD / 4K',
       badge: 'VK ВИДЕО',
       status: 'working',
-      status_label: '🟢 Онлайн',
+      status_label: 'Онлайн',
       audio_info: 'Официальный лицензионный каталог VK Видео',
-      speed: '⚡ Скоростной VK CDN',
+      speed: 'Скоростной VK CDN',
       url: `https://vk.com/video_ext.php?oid=${knownItem.owner_id}&id=${knownItem.video_id}${hashParam}&hd=2&autoplay=0&js_api=1&muted=0&mute=0`
     };
   }

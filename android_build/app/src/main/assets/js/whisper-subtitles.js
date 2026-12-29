@@ -3,9 +3,9 @@
    Синхронное распознавание речи и субтитры без фиктивных фраз и с VAD
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.5';
-import { getProAudioMasterNode } from './pro-media-engine.js?v=1.9.5';
-import { getActiveSubtitleText } from './subtitles-manager.js?v=1.9.5';
+import { showToast } from './auth.js?v=1.9.6';
+import { getProAudioMasterNode } from './pro-media-engine.js?v=1.9.6';
+import { getActiveSubtitleText } from './subtitles-manager.js?v=1.9.6';
 
 let isWhisperActive = false;
 let recognition = null;
@@ -22,7 +22,7 @@ export function toggleWhisperAiSubtitles(video = document.getElementById('storm-
 
   if (isWhisperActive) {
     startWhisperEngine(video);
-    showToast('🎙️ Whisper AI: Распознавание звуковой дорожки включено', 'info');
+    showToast('Whisper AI: Распознавание звуковой дорожки включено', 'info');
   } else {
     stopWhisperEngine();
     showToast('Whisper AI выключен', 'info');

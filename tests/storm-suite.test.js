@@ -124,7 +124,7 @@ describe('STORM MULTIMEDIA 1.9.4 - Automated Quality & Security Suite', () => {
       title: ''
     });
     assert.equal(invalidProgress.valid, false);
-    assert.equal(parseDeviceNameFromUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0'), 'Windows • Chrome');
+    assert.equal(parseDeviceNameFromUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/130.0'), 'Windows - Chrome');
   });
 
   it('5. Multi-user Anti-IDOR isolation, scrypt auth, batch progress & Handoff in DB', () => {
@@ -432,7 +432,7 @@ describe('STORM MULTIMEDIA 1.9.4 - Automated Quality & Security Suite', () => {
       if (Array.isArray(arr)) allBaseline.push(...arr);
     }
     const castlevania = allBaseline.find(x => x.id === 'tmdb_castlevania');
-    const cyberpunk = allBaseline.find(x => x.id === 'tmdb_cyberpunk_edgerunners');
+    const cyberpunk = allBaseline.find(x => x.id === 'anilibria_cyberpunk_anime' || x.id === 'tmdb_cyberpunk_edgerunners');
     assert.ok(castlevania && cyberpunk, 'Castlevania and Cyberpunk must exist in baseline');
     assert.notEqual(castlevania.poster, cyberpunk.poster, 'Castlevania must not reuse Cyberpunk poster');
 
@@ -639,8 +639,8 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     assert.equal(/input\[type="checkbox"\]:checked::after\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide checkbox ::after checkmark');
 
     // 3. Version 1.9.5 parity & PWA precache
-    assert.ok(appJs.includes("STORM_ASSET_VER = '1.9.5'") || appJs.includes('STORM_ASSET_VER = "1.9.5"'), 'app.js STORM_ASSET_VER must be 1.9.5');
-    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '1.9.5'") || updaterJs.includes('CURRENT_APP_VERSION = "1.9.5"'), 'updater.js CURRENT_APP_VERSION must be 1.9.5');
+    assert.ok(appJs.includes("STORM_ASSET_VER = '1.9.6'") || appJs.includes('STORM_ASSET_VER = "1.9.6"'), 'app.js STORM_ASSET_VER must be 1.9.6');
+    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '1.9.6'") || updaterJs.includes('CURRENT_APP_VERSION = "1.9.6"'), 'updater.js CURRENT_APP_VERSION must be 1.9.6');
     assert.ok(swJs.includes('storm-hyperion-2026.css') && swJs.includes('storm-hyperion-2026.js'), 'sw.js must precache STORM HYPERION 2026 modules');
 
     // 4. GPL-2.0 anixapi removed; native REST exports preserved
@@ -1356,11 +1356,11 @@ describe('Test 27: 1.9.5 Deep Performance Optimization for Kickpi KP1 & Weak/Leg
     const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
     const gradleKts = fs.readFileSync(path.join(root, 'android_build', 'app', 'build.gradle.kts'), 'utf8');
 
-    assert.equal(pkgJson.version, '1.9.5');
-    assert.ok(gradleKts.includes('versionCode = 78') && gradleKts.includes('versionName = "1.9.5"'));
+    assert.equal(pkgJson.version, '1.9.6');
+    assert.ok(gradleKts.includes('versionCode = 79') && gradleKts.includes('versionName = "1.9.6"'));
     assert.ok(mainKt.includes('public, max-age=31536000, immutable'), 'MainActivity.kt must enable V8 bytecode caching for bundled static assets');
     assert.ok(mainKt.includes('perfTier') && mainKt.includes('storm:memory-trim') && mainKt.includes('pauseTimers()'), 'MainActivity.kt must expose perfTier, memory-trim event, and pauseTimers');
-    assert.ok(swJs.includes("APP_VERSION = '1.9.5'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 1.9.5 and throttle trimCache');
+    assert.ok(swJs.includes("APP_VERSION = '1.9.6'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 1.9.6 and throttle trimCache');
     assert.equal(dbEngineJs.includes('initTvFloatingFocusAura'), false, 'Hidden focus aura layout-thrash must be removed');
     assert.equal(dbEngineJs.includes('initAsyncImageDecoderObserver'), false, 'Global image-decode MutationObserver must be removed');
     assert.ok(gamepadJs.includes('preventScroll: true') && gamepadJs.includes('invalidateFocusableCache'), 'gamepad-tv.js must use preventScroll and cached focusable list');
@@ -1368,5 +1368,239 @@ describe('Test 27: 1.9.5 Deep Performance Optimization for Kickpi KP1 & Weak/Leg
     assert.ok(mainCss.includes('#media-render-container') && mainCss.includes('content-visibility: hidden !important'), 'body.cinema-open must hide real background containers');
     assert.ok(hypCss.includes('content-visibility: auto'), 'storm-hyperion-2026.css must preserve content-visibility: auto');
     assert.ok(appJs.includes('watchedCardKeysSet') && appJs.includes('storm:memory-trim'), 'app.js must use O(1) watched lookup and storm:memory-trim LRU cleanup');
+  });
+});
+
+describe('Test 28: 1.9.6 Unified Law-61 Icons, Bookmarks/Stats Persistence & Watch Rooms 24h Auto-Close + Admin Controls (P0-1201..P1-1224)', () => {
+  it('enforces 0 duplicate icons & 0 OS emojis in UI chrome, accurate post-completion watch hours, owner-locked MariaDB deletes, 24h room TTL, Admin rename/close, and deduplicated #rooms-modal', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const crypto = await import('node:crypto');
+    const root = process.cwd();
+
+    // 1. Unified Law-61 icons: 0 emojis in i18n.js & index.html, 0 SVG wipes in achievements/form-factor/auth/app/player, 0 linearGradient
+    const stormIconsJs = fs.readFileSync(path.join(root, 'public', 'js', 'storm-icons.js'), 'utf8');
+    const i18nJs = fs.readFileSync(path.join(root, 'public', 'js', 'i18n.js'), 'utf8');
+    const indexHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
+    const achJs = fs.readFileSync(path.join(root, 'public', 'js', 'achievements.js'), 'utf8');
+    const authJs = fs.readFileSync(path.join(root, 'public', 'js', 'auth.js'), 'utf8');
+    const appJs = fs.readFileSync(path.join(root, 'public', 'js', 'app.js'), 'utf8');
+    const playerJs = fs.readFileSync(path.join(root, 'public', 'js', 'player.js'), 'utf8');
+    const bookmarksJs = fs.readFileSync(path.join(root, 'public', 'js', 'bookmarks.js'), 'utf8');
+    const dbEngineJs = fs.readFileSync(path.join(root, 'public', 'js', 'db-state-engine.js'), 'utf8');
+    const wtJs = fs.readFileSync(path.join(root, 'public', 'js', 'watch-together.js'), 'utf8');
+    const mariaJs = fs.readFileSync(path.join(root, 'mariadb.js'), 'utf8');
+    const serverJs = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+
+    const osEmojiRe = /[\u{1F300}-\u{1FAFF}\u{1F1E6}-\u{1F1FF}]/u;
+    assert.equal(osEmojiRe.test(i18nJs), false, 'i18n.js must contain ZERO OS emojis (P0-1201)');
+    assert.equal(osEmojiRe.test(indexHtml), false, 'index.html must contain ZERO OS emojis (P0-1204)');
+    assert.equal(/<(linear|radial)Gradient/i.test(stormIconsJs), false, 'storm-icons.js must contain ZERO SVG gradients (Law 61)');
+    assert.ok(achJs.includes('profile-tab-achievements-label'), 'achievements.js must update label span without clobbering trophy SVG (P0-1202)');
+
+    // 2. Bookmarks, stats, watch hours, reload-wipe protection & owner lock
+    const dbMod = await import('../db.js');
+    const uniq = Date.now().toString(36);
+    const reg = await dbMod.registerUserAsync('StatsTest_' + uniq, `stats_${uniq}@storm-test.local`, 'Pass_196!', '');
+    const uid = reg.user.id;
+    dbMod.logWatchProgress(uid, { media_id: 'movie_196_a', source: 'lift', title: 'Test Movie 196', media_type: 'movie', time_seconds: 5400, duration_seconds: 6000, real_watched_seconds: 5400 });
+    dbMod.setBookmark(uid, { media_id: 'movie_196_a', source: 'lift', title: 'Test Movie 196', media_type: 'movie', status: 'completed', progress_percent: 100 });
+    const statsAfter = dbMod.getUserStats(uid);
+    assert.ok(statsAfter.completedCount >= 1 && statsAfter.bookmarksCount >= 1, 'Completed bookmark must appear in getUserStats');
+    assert.ok(statsAfter.totalWatchedHours >= 1.5, `totalWatchedHours must be retained after Rule #9 watch_history cleanup (got ${statsAfter.totalWatchedHours})`);
+
+    // Custom list item merge fix in mergeGuestDataIntoUser
+    const guestMerged = dbMod.mergeGuestDataIntoUser(uid, {
+      customLists: [{ title: 'Guest List 196', items: [{ media_id: 'm_gl_1', source: 'tmdb', title: 'Guest Item' }] }]
+    });
+    const listsAfter = dbMod.getCustomLists(uid);
+    const gl = listsAfter.find(l => l.title === 'Guest List 196');
+    assert.ok(gl && Number(gl.items_count) >= 1, 'mergeGuestDataIntoUser must persist custom_list_items with valid userId (P0-1213)');
+    assert.ok(mariaJs.includes("LOWER(username) = 'reikatari'") && mariaJs.includes('enqueueResilientMariaDbWrite'), 'mariadb.js must protect ReiKatari at SQL level and use resilient watch room deletes');
+    assert.ok(serverJs.includes('stripKvStoreFromPublicSettings') && serverJs.includes('getUserStats(session.user.id)'), 'POST /api/auth/login must return stats and strip 352KB kv_store');
+    assert.ok(bookmarksJs.includes('__STORM_SUPPRESS_DB_SYNC__') && bookmarksJs.includes('__STORM_BOOKMARKS_DIRTY__ = true'), 'bookmarks.js must suppress sync during purge and set dirty flags');
+    assert.ok(dbEngineJs.includes("'storm_purge_rev'") && dbEngineJs.includes('storm_custom_lists'), 'db-state-engine.js must preserve storm_purge_rev and hydrate storm_custom_lists');
+    assert.ok(authJs.includes('window.__STORM_BOOTSTRAP_DATA__ = null') && authJs.includes('storm:db-hydrated'), 'auth.js must reset bootstrap cache on logout/switch and listen for storm:db-hydrated');
+
+    // 3. Watch Rooms 24h auto-close, privacy persistence, Admin rename/close & #rooms-modal deduplication
+    const { createWatchRoomManager, ROOM_INACTIVITY_TTL_MS } = await import('../sockets/watch-room.socket.js');
+    assert.equal(ROOM_INACTIVITY_TTL_MS, 24 * 60 * 60 * 1000);
+    const deletedCodes = [];
+    const savedRooms = new Map();
+    const watchRooms = new Map();
+    const mgr = createWatchRoomManager({
+      watchRooms,
+      getUserByToken: () => null,
+      saveWatchRoomDb: (r) => savedRooms.set(r.id, r),
+      getWatchRoomDb: (id) => savedRooms.get(id) || null,
+      deleteWatchRoomDb: (id) => { deletedCodes.push(id); savedRooms.delete(id); },
+      deleteExpiredWatchRoomsDb: () => 0,
+      crypto
+    });
+
+    const now = Date.now();
+    // Expired (>24h) room must be purged during hydration
+    const expiredHydrated = mgr.hydrateDbRecord({
+      id: 'STALE1', name: 'Old Room', hostName: 'OldHost', isPrivate: false, isLocked: false, controlMode: 'host_only',
+      createdAt: now - 90000000, updated_at: now - 86400001, lastActivityAt: now - 86400001
+    }, { now });
+    assert.equal(expiredHydrated, null, 'Room inactive > 24h must NOT be hydrated');
+    assert.ok(deletedCodes.includes('STALE1'), 'Expired room must be deleted from DB on hydration');
+
+    // Fresh private room must preserve isPrivate, isLocked, controlMode across hydration
+    const freshHydrated = mgr.hydrateDbRecord({
+      id: 'PRIV01', name: 'Secret Cinema', hostName: 'Admin', isPrivate: true, isLocked: true, controlMode: 'everyone',
+      createdAt: now - 3600000, updated_at: now - 1800000, lastActivityAt: now - 1800000
+    }, { now });
+    assert.ok(freshHydrated && freshHydrated.isPrivate === true && freshHydrated.isLocked === true && freshHydrated.controlMode === 'everyone', 'Hydration must preserve privacy/lock/controlMode (P0-1221)');
+    assert.equal(mgr.listRooms({ includePrivate: false }).some(r => r.code === 'PRIV01'), false, 'Non-admin room list must hide private rooms');
+    const adminList = mgr.listRooms({ includePrivate: true, includeAdminMeta: true });
+    const adminPriv = adminList.find(r => r.code === 'PRIV01');
+    assert.ok(adminPriv && adminPriv.isPrivate === true && typeof adminPriv.expiresInMs === 'number' && adminPriv.isActiveNow === false, 'Admin list must expose private rooms and activity telemetry');
+
+    // Admin rename & close broadcast WS events and clean up DB
+    const sent = [];
+    const mockWs = { readyState: 1, send(s) { sent.push(JSON.parse(s)); } };
+    mgr.handleMessage(mockWs, { type: 'join_room', roomCode: 'PRIV01', user: { username: 'Viewer1' } });
+    const renRes = mgr.renameRoom('PRIV01', '  <b>Новое название</b>  ', { actor: { username: 'ReiKatari', role: 'admin' } });
+    assert.equal(renRes.ok, true);
+    assert.equal(freshHydrated.title, 'bНовое название/b');
+    assert.ok(sent.some(m => m.type === 'room_renamed' && m.title === 'bНовое название/b'), 'renameRoom must broadcast room_renamed');
+
+    const closeRes = mgr.closeRoom('PRIV01', { reason: 'admin_closed', actor: { username: 'ReiKatari', role: 'admin' } });
+    assert.equal(closeRes.closed, true);
+    assert.ok(sent.some(m => m.type === 'room_closed'), 'closeRoom must broadcast room_closed');
+    assert.equal(mockWs.__watchRoomCode, null, 'closeRoom must detach participant sockets');
+    assert.ok(deletedCodes.includes('PRIV01'), 'closeRoom must delete room from DB');
+
+    // #rooms-modal single-source-of-truth & zero duplicate controls
+    assert.equal((indexHtml.match(/id="create-room-private-checkbox"/g) || []).length, 1);
+    assert.equal((indexHtml.match(/id="create-room-control-mode-group"/g) || []).length, 1);
+    assert.equal((indexHtml.match(/id="rooms-public-list"/g) || []).length, 1);
+    assert.equal(indexHtml.includes('create-room-control-select'), false, 'Legacy overlapping #create-room-control-select must be removed');
+    assert.equal(appJs.includes('create-room-options-box'), false, 'Duplicate injected #create-room-options-box must be removed');
+    assert.equal(appJs.includes('public-watch-rooms-list'), false, 'Duplicate injected #public-watch-rooms-list must be removed');
+    assert.ok(wtJs.includes("case 'room_closed':") && wtJs.includes("case 'room_renamed':"), 'watch-together.js must handle room_closed and room_renamed');
+    assert.ok(serverJs.includes("app.patch('/api/rooms/:code', requireAdmin") && serverJs.includes("app.delete('/api/rooms/:code', requireAdmin"), 'server.js must protect Admin room endpoints with requireAdmin');
+    assert.ok(playerJs.includes('window.openStormRoomsModal'), 'player.js must delegate modal opening to window.openStormRoomsModal');
+  });
+});
+
+describe('Test 29: 1.9.6 Wave 2 Built-in Catalog DB, Honest Pagination, Fast AniLibria/Sources, 8 Player Buttons, Instant Tooltips, 4 Library Tabs & Team 125 Polish (P0-1301..P1-1314)', () => {
+  it('verifies media_catalog_items SQL pagination, clean baseline/intel, fast cache-rfn AniLibria + YummyAnime/AnimeVost, 8 header buttons, tooltips, library tabs, and 0 BMP emojis / 0 monochrome SVGs', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const root = process.cwd();
+
+    // 1. Built-in Catalog DB + Honest SQL Pagination + New Recency Filter
+    const dbMod = await import('../db.js');
+    const fbMod = await import('../services/catalog-fallback.js');
+    const baseMod = await import('../public/js/catalog-baseline.js');
+    const cmi = await import('../services/canonical-media-intel.js');
+
+    assert.equal(baseMod.getBaselineCatalog('bookmarks').length, 0, 'Non-catalog tab must return empty baseline (no movie flash)');
+    assert.equal(fbMod.getCategoryFallback('history').length, 0, 'Non-catalog fallback must return empty array');
+    assert.ok(Array.isArray(fbMod.VERIFIED_CATALOG_FALLBACK.shows) && fbMod.VERIFIED_CATALOG_FALLBACK.shows.length >= 20, 'Dedicated shows category must exist');
+
+    // Verify 0 banned trailers, 0 anime in cartoons, 0 pre-2025 premieres in new, and fixed posters/years
+    for (const [cat, arr] of Object.entries(fbMod.VERIFIED_CATALOG_FALLBACK)) {
+      for (const item of arr) {
+        assert.equal(cmi.isTrailerMedia(item), false, `Fallback ${cat} must not include banned trailer: ${item.title}`);
+        if (cat === 'new') {
+          assert.ok(Number(item.year) >= 2025, `Fallback new item must be >= 2025: ${item.title} (${item.year})`);
+        }
+        if (cat === 'cartoons' || cat === 'cartoon-series') {
+          assert.equal(item.id === 'tmdb_spirited_away_cart' || item.id === 'tmdb_cyberpunk_edgerunners', false, `Anime must not leak into ${cat}`);
+        }
+      }
+    }
+    const inv = fbMod.VERIFIED_CATALOG_FALLBACK['cartoon-series'].find(x => x.id === 'tmdb_invincible');
+    assert.ok(inv && inv.year === '2021' && inv.poster.includes('ucqjLgnoA5n7GAXBCju6l0RwRcr.jpg'), 'Invincible must have 2021 year and Invincible RU poster');
+    const slow = fbMod.VERIFIED_CATALOG_FALLBACK.series.find(x => x.id === 'lostfilm_slow_horses');
+    assert.ok(slow && slow.year === '2022' && slow.poster.includes('2dz0K9L0vlktzOH8shi10C6tiHe.jpg'), 'Slow Horses must have 2022 year and Slow Horses RU poster');
+    const lb = fbMod.VERIFIED_CATALOG_FALLBACK['anime-movies'].find(x => x.id === 'shiki_look_back');
+    assert.ok(lb && lb.poster.includes('kFb41VTJQhIKU0JXCCyMF8nyq8e.jpg'), 'Look Back must have Look Back RU poster');
+
+    // Canonical Media Intel prefix & year fixes
+    assert.equal(cmi.resolveCanonicalMediaType('Человек-паук: Паутина вселенных', 'Spider-Man: Across the Spider-Verse', 'cartoons', ['Мультфильм']), 'cartoon');
+    assert.equal(cmi.resolveCanonicalYear('Клинок, рассекающий демонов: Бесконечный поезд', '', '2020'), '2020');
+    assert.equal(cmi.resolveCanonicalYear('Магическая битва 0', 'Jujutsu Kaisen 0', '2021'), '2021');
+    assert.equal(cmi.resolveCanonicalYear('Неуязвимый', 'Invincible', '2024'), '2021');
+    assert.equal(cmi.resolveCanonicalYear('Медленные лошади', 'Slow Horses', '2024'), '2022');
+    assert.equal(cmi.resolveCanonicalMediaType('Унесённые призраками', 'Spirited Away', 'cartoons', ['Аниме', 'Мультфильм'], { media_type: 'cartoon' }), 'anime-movie');
+
+    // Seed SQLite media_catalog_items and verify honest SQL pagination
+    dbMod.seedCatalogFromFallbackIfEmpty(fbMod.VERIFIED_CATALOG_FALLBACK);
+    const totalCount = dbMod.countCatalogItems('all');
+    assert.ok(totalCount >= 120, `media_catalog_items must seed >= 120 items (got ${totalCount})`);
+    const qNew = dbMod.queryCatalogItems({ category: 'new', page: 1, limit: 24, currentYear: 2026 });
+    assert.ok(qNew.items.length > 0 && qNew.items.length <= 24);
+    assert.equal(qNew.totalPages, Math.max(1, Math.ceil(qNew.totalItems / 24)));
+    assert.equal(qNew.items.some(i => Number(i.year) < 2025), false, 'SQL new tab query must never return pre-2025 items');
+
+    // 2. AniLibria fast edge preservation, ABR master, FanFilm standoffyc, YummyAnime/AnimeVost/Sync Daemon
+    const aniMod = await import('../services/anilibria-service.js');
+    const ffMod = await import('../services/fanfilm-service.js');
+    const ymMod = await import('../services/yummyanime-service.js');
+    const avMod = await import('../services/animevost-service.js');
+    const syncDaemonMod = await import('../services/catalog-sync-daemon.js');
+
+    const cleanedRfn = aniMod.sanitizeAniLibriaHlsUrl('https://cache-rfn.libria.fun/videos/media/ts/9542/1/1080/test.m3u8?isWithVideoAds=1');
+    assert.ok(cleanedRfn.startsWith('https://cache-rfn.libria.fun/'), 'AniLibria sanitizer MUST preserve fast cache-rfn.libria.fun edge host');
+    assert.equal(cleanedRfn.includes('isWithVideoAds'), false, 'AniLibria sanitizer must strip ad tracking query params');
+    const masterM3u8 = aniMod.buildAniLibriaMasterM3u8({
+      hls_1080: 'https://cache-rfn.libria.fun/1080.m3u8',
+      hls_720: 'https://cache-rfn.libria.fun/720.m3u8',
+      hls_480: 'https://cache-rfn.libria.fun/480.m3u8'
+    });
+    assert.ok(masterM3u8.includes('#EXTM3U') && masterM3u8.includes('1920x1080') && masterM3u8.includes('1280x720'), 'AniLibria master M3U8 must include multivariant ABR streams');
+    assert.equal(ffMod.isFanfilmPlayerHost('https://transfusion-as.standoffyc.com/embed/123'), true, 'FanFilm host matcher must recognize transfusion/standoffyc');
+    assert.equal(typeof ymMod.getYummyAnimeStreams, 'function');
+    assert.equal(typeof avMod.getAnimeVostStreams, 'function');
+    assert.equal(typeof syncDaemonMod.startCatalogSyncDaemon, 'function');
+
+    // 3. History API & Custom List 404/sort_order DB contracts
+    const uniq = Date.now().toString(36);
+    const reg = await dbMod.registerUserAsync('HistTest_' + uniq, `hist_${uniq}@storm-test.local`, 'Pass_196!', '');
+    const uid = reg.user.id;
+    dbMod.setBookmark(uid, { media_id: 'hist_m1', source: 'lift', title: 'Hist Film', media_type: 'movie', status: 'completed', progress_percent: 100 });
+    const h1 = dbMod.getUserWatchHistory(uid, 50);
+    assert.ok(h1.some(x => x.media_id === 'hist_m1'), 'getUserWatchHistory must include completed movies');
+    dbMod.clearUserWatchHistory(uid);
+    const h2 = dbMod.getUserWatchHistory(uid, 50);
+    assert.equal(h2.length, 0, 'clearUserWatchHistory must clear History without wiping Bookmarks');
+    assert.ok(dbMod.getUserBookmarks(uid).some(x => x.media_id === 'hist_m1'), 'clearUserWatchHistory must preserve Bookmarks');
+    assert.equal(dbMod.ensureCustomListShareUuid(99999999, uid), null, 'Missing custom list must return null (404), not throw 500');
+    assert.equal(dbMod.reorderCustomListItems(99999999, uid, []), false, 'Missing custom list reorder must return false (404), not throw 500');
+
+    // 4. Static Frontend & Team 125 16/16 Guards (0 BMP/SMP OS emojis, 0 monochrome SVGs, instant tooltips, 4 library tabs, tab whitelist)
+    const indexHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
+    const playerJs = fs.readFileSync(path.join(root, 'public', 'js', 'player.js'), 'utf8');
+    const appJs = fs.readFileSync(path.join(root, 'public', 'js', 'app.js'), 'utf8');
+    const bmJs = fs.readFileSync(path.join(root, 'public', 'js', 'bookmarks.js'), 'utf8');
+    const dbEngJs = fs.readFileSync(path.join(root, 'public', 'js', 'db-state-engine.js'), 'utf8');
+    const i18nJs = fs.readFileSync(path.join(root, 'public', 'js', 'i18n.js'), 'utf8');
+    const compCss = fs.readFileSync(path.join(root, 'public', 'styles', 'components.css'), 'utf8');
+    const avatarSvg = fs.readFileSync(path.join(root, 'public', 'assets', 'avatar_default.svg'), 'utf8');
+
+    const bmpSmpEmojiRe = /[\u{1F300}-\u{1FAFF}\u{1F1E6}-\u{1F1FF}\u{23E9}-\u{23FA}\u{2B05}-\u{2B07}]/u;
+    assert.equal(bmpSmpEmojiRe.test(playerJs), false, 'player.js must contain ZERO BMP or SMP OS emojis (P0-1312)');
+    assert.equal(bmpSmpEmojiRe.test(indexHtml), false, 'index.html must contain ZERO BMP or SMP OS emojis');
+    assert.equal(bmpSmpEmojiRe.test(i18nJs), false, 'i18n.js must contain ZERO BMP or SMP OS emojis');
+    assert.equal(indexHtml.includes('stroke="currentColor"'), false, 'index.html must contain ZERO monochrome currentColor SVGs (P0-1312)');
+    assert.equal(dbEngJs.includes('fill="#ffffff" stroke="none"'), false, 'db-state-engine.js play SVG must use Law-61 --ico-* tokens (P0-1312)');
+    assert.equal(i18nJs.includes('STORM AURORA FLUID'), false, 'i18n.js must use STORM HYPERION 2026 branding (P1-1313)');
+    assert.equal(/<(linear|radial)Gradient/i.test(avatarSvg), false, 'avatar_default.svg must contain 0 SVG gradients');
+    assert.ok(compCss.includes('2147483646') && compCss.includes('.storm-btn-danger .storm-ico') && compCss.includes('.storm-btn-xs'), 'components.css must include top-layer tooltips, danger icon contrast, and .storm-btn-xs');
+    assert.ok(appJs.includes('TAB_MEDIA_TYPE_WHITELIST') && appJs.includes('activeTabAbortController') && appJs.includes('loadWatchHistoryTab') && appJs.includes('updateStormTooltipText'), 'app.js must wire tab whitelist, AbortController, History tab, and instant tooltips');
+    assert.ok(bmJs.includes('export function qualifiesForContinueWatching') && bmJs.includes('export async function fetchWatchHistory'), 'bookmarks.js must export unified qualifiesForContinueWatching and fetchWatchHistory');
+    assert.ok(playerJs.includes('firstFrameWatchdog') && playerJs.includes('hydrateFastAnimeSources'), 'player.js must wire firstFrameWatchdog and fast anime sources');
+    assert.equal(playerJs.includes('boundDesktopCollapse'), false, 'player.js must not register duplicate #cinema-landscape-controls-toggle listener');
+    assert.ok(appJs.includes('boundControlsToggle'), 'app.js must own single #cinema-landscape-controls-toggle listener');
+    assert.ok(compCss.includes('table-layout: fixed;') && compCss.includes('width: 128px;'), 'components.css must apply table-layout: fixed and >= 128px label width on .cinema-info-table');
+    const mainCss = fs.readFileSync(path.join(root, 'public/styles/main.css'), 'utf8');
+    assert.ok(mainCss.includes('clamp(344px, 25.5vw, 400px)') && mainCss.includes('width: 128px !important;'), 'main.css must widen #cinema-modal sidebar and .info-table-label to prevent text/chip clipping');
+    const dbSrc = fs.readFileSync(path.join(root, 'db.js'), 'utf8');
+    assert.ok(/await\s+syncFromMariaDbToSqlite\(db\);\s*try\s*\{\s*await\s+cleanupDuplicateDatabaseRecords\(\);/.test(dbSrc), 'db.js must await cleanupDuplicateDatabaseRecords() after MariaDB sync');
   });
 });

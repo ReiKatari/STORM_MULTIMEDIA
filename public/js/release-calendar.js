@@ -4,7 +4,8 @@
    с переключением недель, фильтрами в памяти, EPG-сеткой и HYPERION 2026 UI
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.5';
+import { showToast } from './auth.js?v=1.9.6';
+import { stormIcon } from './storm-icons.js?v=1.9.6';
 
 const openPlayerModal = (...args) => (typeof window !== 'undefined' && window.openPlayerModal ? window.openPlayerModal(...args) : console.warn('Player modal not ready'));
 
@@ -541,7 +542,7 @@ export async function openReleaseCalendarModal() {
       <div class="storm-modal release-calendar-modal-dialog">
         <div class="storm-modal-header" style="justify-content: space-between; gap: 12px; flex-wrap: wrap;">
           <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
-            <span style="font-size: 24px;">📅</span>
+            <span style="display: inline-flex; align-items: center;">${stormIcon('calendar', 24)}</span>
             <div style="min-width: 0;">
               <h3 style="margin: 0; font-size: 17px; color: var(--hyp-fg, var(--text-primary));">Календарь релизов и расписание серий</h3>
               <div style="font-size: 11px; color: var(--text-muted); margin-top: 2px;">Выход новых эпизодов и премьер в оригинале и студийном дубляже</div>
@@ -608,22 +609,22 @@ async function renderCalendarContent(container) {
       <div style="display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center;">
         <div class="cal-week-switcher" style="margin-bottom: 0;">
           <button type="button" class="cal-week-btn ${selectedWeek === 'current' ? 'active' : ''}" data-week="current">
-            <span class="cal-week-icon">🗓️</span>
+            <span class="cal-week-icon" style="display: inline-flex; align-items: center;">${stormIcon('calendar', 14)}</span>
             <span>Текущая неделя (${curWeekDays[0].date} - ${curWeekDays[6].date})</span>
           </button>
           <button type="button" class="cal-week-btn ${selectedWeek === 'next' ? 'active' : ''}" data-week="next">
-            <span class="cal-week-icon">⏭️</span>
+            <span class="cal-week-icon" style="display: inline-flex; align-items: center;">${stormIcon('skip-next', 14)}</span>
             <span>Следующая неделя (${nxtWeekDays[0].date} - ${nxtWeekDays[6].date})</span>
           </button>
         </div>
 
         <!-- Режим отображения: Карточки / Сетка EPG -->
         <div class="cal-view-modes" style="display: flex; gap: 6px;">
-          <button type="button" class="storm-btn storm-btn-sm ${currentViewMode === 'list' ? 'storm-btn-primary' : 'storm-btn-secondary'}" id="cal-mode-list-btn" title="Отображение в виде карточек" style="border-radius: 6px;">
-            📅 Карточки
+          <button type="button" class="storm-btn storm-btn-sm ${currentViewMode === 'list' ? 'storm-btn-primary' : 'storm-btn-secondary'}" id="cal-mode-list-btn" title="Отображение в виде карточек" style="border-radius: 6px; display: inline-flex; align-items: center; gap: 5px;">
+            ${stormIcon('calendar', 14)} Карточки
           </button>
-          <button type="button" class="storm-btn storm-btn-sm ${currentViewMode === 'epg' ? 'storm-btn-primary' : 'storm-btn-secondary'}" id="cal-mode-epg-btn" title="Сетка телепередач и каналов (EPG Guide)" style="border-radius: 6px;">
-            📺 Сетка эфира (EPG)
+          <button type="button" class="storm-btn storm-btn-sm ${currentViewMode === 'epg' ? 'storm-btn-primary' : 'storm-btn-secondary'}" id="cal-mode-epg-btn" title="Сетка телепередач и каналов (EPG Guide)" style="border-radius: 6px; display: inline-flex; align-items: center; gap: 5px;">
+            ${stormIcon('tv', 14)} Сетка эфира (EPG)
           </button>
         </div>
       </div>
@@ -639,12 +640,12 @@ async function renderCalendarContent(container) {
 
         <div class="cal-source-filters cal-source-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 6px;">
           <button type="button" class="storm-btn storm-btn-sm ${activeSourceFilter === 'all' ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-source="all" style="border-radius: 6px; justify-content: center;">Все студии</button>
-          <button type="button" class="storm-btn storm-btn-sm ${activeSourceFilter === 'lostfilm' ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-source="lostfilm" title="Расписание зарубежных сериалов LostFilm" style="border-radius: 6px; justify-content: center;">🎙️ LostFilm</button>
-          <button type="button" class="storm-btn storm-btn-sm ${activeSourceFilter === 'anilibria' ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-source="anilibria" title="Расписание аниме от AniLibria" style="border-radius: 6px; justify-content: center;">🎙️ AniLibria</button>
-          <button type="button" class="storm-btn storm-btn-sm ${activeSourceFilter === 'shikimori' ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-source="shikimori" title="Календарь онгоингов Shikimori" style="border-radius: 6px; justify-content: center;">📺 Shikimori</button>
-          <button type="button" class="storm-btn storm-btn-sm ${activeSourceFilter === 'tmdb' ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-source="tmdb" title="Мировые кинопремьеры и сериалы TMDB" style="border-radius: 6px; justify-content: center;">🎬 TMDB / Кино</button>
-          <button type="button" class="storm-btn storm-btn-sm ${activeSourceFilter === 'tvmaze' ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-source="tvmaze" title="Премиальный эфир телеканалов США/UK" style="border-radius: 6px; justify-content: center;">🌐 TVMaze</button>
-          <button type="button" class="storm-btn storm-btn-sm ${activeSourceFilter === 'anixart' ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-source="anixart" title="Релизы и онгоинги AniXart" style="border-radius: 6px; justify-content: center;">⚡ AniXart / Студии</button>
+          <button type="button" class="storm-btn storm-btn-sm ${activeSourceFilter === 'lostfilm' ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-source="lostfilm" title="Расписание зарубежных сериалов LostFilm" style="border-radius: 6px; justify-content: center; display: inline-flex; align-items: center; gap: 5px;">${stormIcon('mic', 13)} LostFilm</button>
+          <button type="button" class="storm-btn storm-btn-sm ${activeSourceFilter === 'anilibria' ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-source="anilibria" title="Расписание аниме от AniLibria" style="border-radius: 6px; justify-content: center; display: inline-flex; align-items: center; gap: 5px;">${stormIcon('mic', 13)} AniLibria</button>
+          <button type="button" class="storm-btn storm-btn-sm ${activeSourceFilter === 'shikimori' ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-source="shikimori" title="Календарь онгоингов Shikimori" style="border-radius: 6px; justify-content: center; display: inline-flex; align-items: center; gap: 5px;">${stormIcon('sparkle', 13)} Shikimori</button>
+          <button type="button" class="storm-btn storm-btn-sm ${activeSourceFilter === 'tmdb' ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-source="tmdb" title="Мировые кинопремьеры и сериалы TMDB" style="border-radius: 6px; justify-content: center; display: inline-flex; align-items: center; gap: 5px;">${stormIcon('film', 13)} TMDB / Кино</button>
+          <button type="button" class="storm-btn storm-btn-sm ${activeSourceFilter === 'tvmaze' ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-source="tvmaze" title="Премиальный эфир телеканалов США/UK" style="border-radius: 6px; justify-content: center; display: inline-flex; align-items: center; gap: 5px;">${stormIcon('globe', 13)} TVMaze</button>
+          <button type="button" class="storm-btn storm-btn-sm ${activeSourceFilter === 'anixart' ? 'storm-btn-primary' : 'storm-btn-secondary'}" data-source="anixart" title="Релизы и онгоинги AniXart" style="border-radius: 6px; justify-content: center; display: inline-flex; align-items: center; gap: 5px;">${stormIcon('anime', 13)} AniXart / Студии</button>
         </div>
       </div>
     </div>
@@ -893,11 +894,11 @@ function renderEmptyErrorState(container, daysConfig) {
     grid.className = 'cal-items-grid';
     grid.innerHTML = `
       <div style="grid-column: 1 / -1; text-align: center; padding: 48px 20px; color: var(--text-muted); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;">
-        <div style="font-size: 36px;">📡</div>
+        <div style="display: inline-flex; align-items: center; justify-content: center;">${stormIcon('radio', 36)}</div>
         <div style="font-size: 15px; font-weight: 700; color: var(--hyp-fg, var(--text-primary));">Не удалось загрузить расписание</div>
         <div style="font-size: 12px; color: var(--text-muted); max-width: 380px;">Проверьте интернет-соединение или повторите синхронизацию</div>
-        <button type="button" class="storm-btn storm-btn-primary" id="cal-retry-sync-btn" style="margin-top: 6px; padding: 8px 18px; border-radius: 6px;">
-          🔄 Повторить попытку
+        <button type="button" class="storm-btn storm-btn-primary" id="cal-retry-sync-btn" style="margin-top: 6px; padding: 8px 18px; border-radius: 6px; display: inline-flex; align-items: center; gap: 6px;">
+          ${stormIcon('refresh', 15)} Повторить попытку
         </button>
       </div>
     `;
@@ -1059,7 +1060,7 @@ function renderEpgMatrixGuide(grid, items, dayId, week, isRefreshing = false) {
     if (isRefreshing) return;
     grid.innerHTML = `
       <div style="text-align: center; padding: 48px 20px; color: var(--text-muted);">
-        <div style="font-size: 32px; margin-bottom: 8px;">📺</div>
+        <div style="margin-bottom: 8px; display: inline-flex; align-items: center; justify-content: center;">${stormIcon('tv', 32)}</div>
         <div style="font-size: 14px; font-weight: 600; color: var(--hyp-fg, var(--text-primary));">В этот день трансляций не запланировано</div>
       </div>
     `;
@@ -1144,18 +1145,21 @@ function buildCalendarCardMarkup(it, dayId, week) {
   const is4K = Boolean(it.is4K || it.quality?.includes('4K'));
   const posterUrl = wrapPosterUrl(it.poster, it.title, it.original_title || '');
 
-  let statusText = `📅 ${it.release_date || ''} в ${it.air_time || '20:00 МСК'}`;
+  let statusIcon = 'calendar';
+  let statusText = `${it.release_date || ''} в ${it.air_time || '20:00 МСК'}`;
   let statusClass = 'upcoming';
 
   if (week === 'current') {
     if (dayId === currentDayIndex) {
-      statusText = `🔴 Сегодня в ${it.air_time || '20:00 МСК'}`;
+      statusIcon = 'dot-error';
+      statusText = `Сегодня в ${it.air_time || '20:00 МСК'}`;
       statusClass = 'today';
     } else {
       const normDay = dayId === 0 ? 7 : dayId;
       const normCur = currentDayIndex === 0 ? 7 : currentDayIndex;
       if (normDay < normCur) {
-        statusText = '✅ Вышла на этой неделе';
+        statusIcon = 'check-circle';
+        statusText = 'Вышла на этой неделе';
         statusClass = 'released';
       }
     }
@@ -1190,25 +1194,25 @@ function buildCalendarCardMarkup(it, dayId, week) {
         <h4 class="cal-card-title" title="${escapeHtml(displayTitle)}">${escapeHtml(displayTitle)}</h4>
         <div class="cal-ep-indicator ${statusClass}">
           <span class="cal-ep-name">${epLabel}</span>
-          <span class="cal-time-pill">${statusText}</span>
+          <span class="cal-time-pill" style="display: inline-flex; align-items: center; gap: 4px;">${stormIcon(statusIcon, 12)} ${escapeHtml(statusText)}</span>
         </div>
       </div>
 
       <!-- Метаданные: Студия, Качество, Рейтинг -->
       <div class="cal-meta-badges">
         <span class="cal-meta-badge cal-badge-year">${escapeHtml(it.year || '2026')}</span>
-        ${it.studio ? `<span class="cal-meta-badge ${it.studio.toLowerCase().includes('lostfilm') ? 'cal-badge-lostfilm' : 'cal-badge-studio'}">🎙️ ${escapeHtml(it.studio)}</span>` : ''}
-        ${it.rating ? `<span class="cal-meta-badge cal-badge-rating">★ ${escapeHtml(it.rating)}</span>` : ''}
+        ${it.studio ? `<span class="cal-meta-badge ${it.studio.toLowerCase().includes('lostfilm') ? 'cal-badge-lostfilm' : 'cal-badge-studio'}" style="display: inline-flex; align-items: center; gap: 4px;">${stormIcon('mic', 11)} ${escapeHtml(it.studio)}</span>` : ''}
+        ${it.rating ? `<span class="cal-meta-badge cal-badge-rating" style="display: inline-flex; align-items: center; gap: 4px;">${stormIcon('star', 11)} ${escapeHtml(it.rating)}</span>` : ''}
         ${it.quality ? `<span class="cal-meta-badge cal-badge-quality">${escapeHtml(it.quality)}</span>` : ''}
       </div>
 
       <!-- Кнопка запуска -->
       <div class="cal-actions-row">
-        <button type="button" class="storm-btn storm-btn-primary cal-watch-btn" data-id="${escapeHtml(it.id)}" style="flex: 1; padding: 6px 12px; font-size: 12px; border-radius: 6px;">
-          ${isMovie ? '▶ Смотреть фильм' : `▶ Смотреть S${season}:E${episode}`}
+        <button type="button" class="storm-btn storm-btn-primary cal-watch-btn" data-id="${escapeHtml(it.id)}" style="flex: 1; padding: 6px 12px; font-size: 12px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center; gap: 5px;">
+          ${stormIcon('play', 12)} ${isMovie ? 'Смотреть фильм' : `Смотреть S${season}:E${episode}`}
         </button>
-        <button type="button" class="storm-btn storm-btn-secondary cal-notify-btn" title="Напомнить о выходе" style="padding: 6px 10px; border-radius: 6px;">
-          🔔
+        <button type="button" class="storm-btn storm-btn-secondary cal-notify-btn" title="Напомнить о выходе" aria-label="Напомнить о выходе" style="padding: 6px 10px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;">
+          ${stormIcon('bell', 14)}
         </button>
       </div>
     </div>
@@ -1241,7 +1245,7 @@ function patchDayGridInPlace(grid, items, dayId, week, isRefreshing = false) {
     }
     grid.innerHTML = `
       <div class="cal-empty-state" style="grid-column: 1 / -1; text-align: center; padding: 48px 20px; color: var(--text-muted);">
-        <div style="font-size: 32px; margin-bottom: 8px;">🎬</div>
+        <div style="margin-bottom: 8px; display: inline-flex; align-items: center; justify-content: center;">${stormIcon('film', 32)}</div>
         <div style="font-size: 14px; font-weight: 600; color: var(--hyp-fg, var(--text-primary));">В этот день релизов по выбранному фильтру не запланировано</div>
         <div style="font-size: 12px; margin-top: 4px;">Выберите другой день недели или категорию «Все форматы»</div>
       </div>

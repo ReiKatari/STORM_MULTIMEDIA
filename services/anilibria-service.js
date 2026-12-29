@@ -14,26 +14,140 @@ import {
   extractSeasonNumberFromTitle
 } from './canonical-media-intel.js';
 
-const ANILIBRIA_BASE = 'https://anilibria.top/api/v1';
+export const ANILIBRIA_API_BASES = [
+  'https://anilibria.top/api/v1',
+  'https://aniliberty.top/api/v1'
+];
+const ANILIBRIA_BASE = ANILIBRIA_API_BASES[0];
 const DOMAIN = 'https://anilibria.top';
+let activeMirrorIdx = 0;
 
-async function anilibriaFetch(url, options = {}) {
-  const timeoutMs = options.timeout || 3500;
-  return await fetch(url, {
-    ...options,
-    signal: AbortSignal.timeout(timeoutMs),
-    headers: {
-      'User-Agent': 'STORM-Multimedia/1.0',
-      ...(options.headers || {})
+function extractAniLibriaApiPath(urlOrPath) {
+  const s = String(urlOrPath || '').trim();
+  if (!s) return '';
+  for (const base of ANILIBRIA_API_BASES) {
+    if (s.startsWith(base)) {
+      return s.slice(base.length);
     }
-  });
+  }
+  if (s.startsWith('/')) return s;
+  return null;
 }
 
+async function anilibriaFetch(url, options = {}) {
+  const timeoutMs = options.timeout || 2500;
+  const apiPath = extractAniLibriaApiPath(url);
+  const headers = {
+    'User-Agent': 'STORM-Multimedia/1.0',
+    ...(options.headers || {})
+  };
+
+  if (apiPath === null) {
+    return await fetch(url, {
+      ...options,
+      signal: AbortSignal.timeout(timeoutMs),
+      headers
+    });
+  }
+
+  let lastError = null;
+  let lastRes = null;
+  const totalMirrors = ANILIBRIA_API_BASES.length;
+  for (let attempt = 0; attempt < totalMirrors; attempt++) {
+    const mirrorIndex = (activeMirrorIdx + attempt) % totalMirrors;
+    const baseUrl = ANILIBRIA_API_BASES[mirrorIndex];
+    const targetUrl = `${baseUrl}${apiPath}`;
+    try {
+      const res = await fetch(targetUrl, {
+        ...options,
+        signal: AbortSignal.timeout(timeoutMs),
+        headers
+      });
+      if (res.ok) {
+        activeMirrorIdx = mirrorIndex;
+        return res;
+      }
+      lastRes = res;
+      if (res.status < 500 && res.status !== 403 && res.status !== 429) {
+        return res;
+      }
+    } catch (err) {
+      lastError = err;
+    }
+  }
+
+  if (lastRes) return lastRes;
+  throw lastError || new Error(`AniLibria mirrors unavailable for ${apiPath}`);
+}
+
+/**
+ * Сохраняет быстрые российские edge-хосты (cache-rfn.libria.fun, cache-ru*.libria.fun и т.д.)
+ * без перезаписи на cache.libria.fun, нормализует протокол до https:// и очищает рекламные параметры.
+ */
 export function sanitizeAniLibriaHlsUrl(rawUrl) {
   if (!rawUrl || typeof rawUrl !== 'string') return null;
-  return rawUrl
-    .replace(/^https?:\/\/cache-[a-z0-9-]+\.libria\.fun\//i, 'https://cache.libria.fun/')
-    .split('?')[0];
+  let normalized = rawUrl.trim();
+  if (!normalized) return null;
+  if (normalized.startsWith('//')) {
+    normalized = `https:${normalized}`;
+  } else if (normalized.startsWith('http://')) {
+    normalized = `https://${normalized.slice(7)}`;
+  }
+
+  try {
+    const parsed = new URL(normalized);
+    parsed.protocol = 'https:';
+    parsed.searchParams.delete('isWithVideoAds');
+    parsed.searchParams.delete('isWithVideoAdsAlways');
+    return parsed.toString();
+  } catch {
+    return normalized
+      .replace(/^http:\/\//i, 'https://')
+      .replace(/([?&])(?:isWithVideoAds|isWithVideoAdsAlways)=[^&]*&?/gi, '$1')
+      .replace(/[?&]+$/, '');
+  }
+}
+
+/**
+ * Синтез чистого multivariant #EXTM3U master-плейлиста для мгновенного ABR в HLS.js
+ */
+export function buildAniLibriaMasterM3u8(ep, options = {}) {
+  if (!ep || typeof ep !== 'object') return null;
+  const wrapUrl = typeof options.transformUrl === 'function'
+    ? options.transformUrl
+    : (u) => (options.proxyPrefix ? `${options.proxyPrefix}${encodeURIComponent(u)}` : u);
+
+  const u720 = sanitizeAniLibriaHlsUrl(ep.hls_720);
+  const u1080 = sanitizeAniLibriaHlsUrl(ep.hls_1080);
+  const u480 = sanitizeAniLibriaHlsUrl(ep.hls_480);
+
+  const variants = [];
+  if (u720) {
+    variants.push({
+      inf: '#EXT-X-STREAM-INF:BANDWIDTH=2200000,RESOLUTION=1280x720,NAME="720p"',
+      url: wrapUrl(u720)
+    });
+  }
+  if (u1080) {
+    variants.push({
+      inf: '#EXT-X-STREAM-INF:BANDWIDTH=4500000,RESOLUTION=1920x1080,NAME="1080p"',
+      url: wrapUrl(u1080)
+    });
+  }
+  if (u480) {
+    variants.push({
+      inf: '#EXT-X-STREAM-INF:BANDWIDTH=1000000,RESOLUTION=854x480,NAME="480p"',
+      url: wrapUrl(u480)
+    });
+  }
+
+  if (variants.length === 0) return null;
+  const lines = ['#EXTM3U', '#EXT-X-VERSION:3'];
+  for (const v of variants) {
+    lines.push(v.inf);
+    lines.push(v.url);
+  }
+  return `${lines.join('\n')}\n`;
 }
 
 function formatAniLibriaRelease(rel) {
@@ -334,7 +448,7 @@ export async function getAniLibriaDetails(releaseId, fallbackTitle = '', options
         release_id: String(seasonRel.id),
         year: String(seasonYear || ''),
         episode_count: seasonEps.length || seasonRel.episodes_total || 12,
-        overview: seasonRel.description || baseInfo.description || `Официальный релиз AniLibria • ${seasonEps.length} серий в Full HD качестве.`,
+        overview: seasonRel.description || baseInfo.description || `Официальный релиз AniLibria - ${seasonEps.length} серий в Full HD качестве.`,
         external_player: seasonRel.external_player
           ? (String(seasonRel.external_player).startsWith('//') ? `https:${seasonRel.external_player}` : String(seasonRel.external_player))
           : '',

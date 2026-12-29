@@ -1,9 +1,10 @@
 import express from 'express';
 import {
-  db,
   logWatchProgressBatch,
   getContinueWatching,
-  removeContinueWatchingItem,
+  getUserWatchHistory,
+  clearUserWatchHistory,
+  clearCompletedContinueWatchingMovies,
   getLatestHandoffState,
   ensureCustomListShareUuid,
   getCustomListByShareUuid,
@@ -44,21 +45,43 @@ export function createUserMediaRouter({ requireAuth }) {
     }
   });
 
-  router.post('/api/media/continue-watching/clear-completed', requireAuth, (req, res) => {
+  // История просмотров пользователя (GET / DELETE /api/media/history)
+  router.get('/api/media/history', requireAuth, (req, res) => {
     try {
-      const userId = req.user.id;
-      const result = db.prepare(`
-        DELETE FROM watch_history
-        WHERE user_id = ?
-          AND (
-            (duration_seconds > 0 AND (time_seconds * 1.0 / duration_seconds) >= 0.88)
-            OR progress_percent >= 88.0
-          )
-      `).run(userId);
+      const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500);
+      const history = getUserWatchHistory(req.user.id, limit);
       res.json({
         success: true,
-        clearedCount: result.changes || 0,
-        continueWatching: getContinueWatching(userId, 16)
+        history,
+        items: history,
+        total: history.length
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  router.delete('/api/media/history', requireAuth, (req, res) => {
+    try {
+      const result = clearUserWatchHistory(req.user.id);
+      res.json({
+        success: true,
+        cleared: result.cleared,
+        historyClearedAt: result.historyClearedAt,
+        history: []
+      });
+    } catch (err) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  router.post('/api/media/continue-watching/clear-completed', requireAuth, (req, res) => {
+    try {
+      const result = clearCompletedContinueWatchingMovies(req.user.id);
+      res.json({
+        success: true,
+        clearedCount: result.clearedCount,
+        continueWatching: result.continueWatching
       });
     } catch (err) {
       res.status(500).json({ error: err.message });

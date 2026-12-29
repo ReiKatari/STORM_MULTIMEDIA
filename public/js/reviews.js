@@ -4,8 +4,9 @@
    сортировка, спойлер-блоки и верифицированные рецензии кинокритиков
    ========================================================================== */
 
-import { getUser, showToast } from './auth.js?v=1.9.5';
-import { trackClientAction } from './achievements.js?v=1.9.5';
+import { getUser, showToast } from './auth.js?v=1.9.6';
+import { trackClientAction } from './achievements.js?v=1.9.6';
+import { stormIcon } from './storm-icons.js?v=1.9.6';
 
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';
@@ -68,7 +69,7 @@ export function parseReviewMarkdown(text) {
   html = html.replace(/^&gt;\s*(.+)$/gm, '<blockquote class="review-quote">$1</blockquote>');
 
   // Интерактивные таймкоды: [hh:mm:ss] или [mm:ss]
-  html = html.replace(/\[(\d{1,2}:\d{2}(?::\d{2})?)\]/g, '<span class="review-timecode-link" data-timecode="$1" title="Перемотать на $1">⏱️ $1</span>');
+  html = html.replace(/\[(\d{1,2}:\d{2}(?::\d{2})?)\]/g, `<span class="review-timecode-link" data-timecode="$1" title="Перемотать на $1" style="display:inline-flex;align-items:center;gap:4px;">${stormIcon('clock', 12)} $1</span>`);
 
   // Маркированные списки: - пункт
   html = html.replace(/^[ \t]*[-*]\s+(.+)$/gm, '<li style="margin-left: 18px; margin-bottom: 3px;">$1</li>');
@@ -276,11 +277,11 @@ export async function renderReviewsSection(containerElement, mediaItem) {
   containerElement.innerHTML = `
     <div class="reviews-section">
       <div class="reviews-header">
-        <h4 class="reviews-title">
-          <span>💬</span> Рецензии зрителей (${metrics.total})
+        <h4 class="reviews-title" style="display: inline-flex; align-items: center; gap: 7px;">
+          ${stormIcon('chat', 17)} Рецензии зрителей (${metrics.total})
         </h4>
-        <button class="storm-btn storm-btn-primary storm-btn-sm" id="write-review-btn">
-          ✍️ Написать рецензию
+        <button class="storm-btn storm-btn-primary storm-btn-sm" id="write-review-btn" style="display: inline-flex; align-items: center; gap: 6px;">
+          ${stormIcon('edit', 14)} Написать рецензию
         </button>
       </div>
 
@@ -288,11 +289,11 @@ export async function renderReviewsSection(containerElement, mediaItem) {
       <!-- Сводная карточка аналитики оценок и гистограммы -->
       <div class="reviews-summary-card">
         <div class="reviews-score-box">
-          <div class="reviews-big-score">
-            ★ ${metrics.avg} <span>/ 10</span>
+          <div class="reviews-big-score" style="display: inline-flex; align-items: center; gap: 6px;">
+            ${stormIcon('star', 22)} ${metrics.avg} <span>/ 10</span>
           </div>
-          <div class="reviews-rec-badge">
-            👍 ${metrics.recPercent}% рекомендуют
+          <div class="reviews-rec-badge" style="display: inline-flex; align-items: center; gap: 5px;">
+            ${stormIcon('thumbs-up', 14)} ${metrics.recPercent}% рекомендуют
           </div>
           <div class="reviews-total-counter">
             На основе ${metrics.total} ${getReviewWord(metrics.total)}
@@ -301,28 +302,28 @@ export async function renderReviewsSection(containerElement, mediaItem) {
 
         <div class="reviews-histogram">
           <div class="reviews-hist-row">
-            <span class="reviews-hist-label">9-10 ★ Шедевр</span>
+            <span class="reviews-hist-label" style="display: inline-flex; align-items: center; gap: 4px;">9-10 ${stormIcon('star', 11)} Шедевр</span>
             <div class="reviews-hist-track">
               <div class="reviews-hist-bar grade-excellent" style="width: ${metrics.distPerc.excellent}%;"></div>
             </div>
             <span class="reviews-hist-count">${metrics.dist.excellent}</span>
           </div>
           <div class="reviews-hist-row">
-            <span class="reviews-hist-label">7-8 ★ Хорошо</span>
+            <span class="reviews-hist-label" style="display: inline-flex; align-items: center; gap: 4px;">7-8 ${stormIcon('star', 11)} Хорошо</span>
             <div class="reviews-hist-track">
               <div class="reviews-hist-bar grade-good" style="width: ${metrics.distPerc.good}%;"></div>
             </div>
             <span class="reviews-hist-count">${metrics.dist.good}</span>
           </div>
           <div class="reviews-hist-row">
-            <span class="reviews-hist-label">5-6 ★ Средне</span>
+            <span class="reviews-hist-label" style="display: inline-flex; align-items: center; gap: 4px;">5-6 ${stormIcon('star', 11)} Средне</span>
             <div class="reviews-hist-track">
               <div class="reviews-hist-bar grade-average" style="width: ${metrics.distPerc.average}%;"></div>
             </div>
             <span class="reviews-hist-count">${metrics.dist.average}</span>
           </div>
           <div class="reviews-hist-row">
-            <span class="reviews-hist-label">1-4 ★ Слабо</span>
+            <span class="reviews-hist-label" style="display: inline-flex; align-items: center; gap: 4px;">1-4 ${stormIcon('star', 11)} Слабо</span>
             <div class="reviews-hist-track">
               <div class="reviews-hist-bar grade-poor" style="width: ${metrics.distPerc.poor}%;"></div>
             </div>
@@ -333,11 +334,11 @@ export async function renderReviewsSection(containerElement, mediaItem) {
       ` : `
       <!-- Информационный блок при отсутствии рецензий -->
       <div class="reviews-empty-callout" style="padding: 24px 20px; text-align: center; background: var(--bg-tertiary); border: 1px dashed var(--border-subtle); border-radius: 14px; margin-bottom: 20px;">
-        <div style="font-size: 34px; margin-bottom: 8px;">🎭</div>
+        <div style="margin-bottom: 8px; display: inline-flex; align-items: center; justify-content: center;">${stormIcon('theater', 34)}</div>
         <h5 style="margin: 0 0 6px 0; font-size: 15px; font-weight: 800; color: var(--text-primary);">Пока нет отзывов зрителей</h5>
         <p style="margin: 0 0 16px 0; font-size: 13px; color: var(--text-secondary); line-height: 1.5;">Поделитесь своими впечатлениями о картине первым! Нажмите кнопку ниже, чтобы опубликовать рецензию.</p>
-        <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="empty-callout-write-btn">
-          ✍️ Написать рецензию
+        <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="empty-callout-write-btn" style="display: inline-flex; align-items: center; gap: 6px;">
+          ${stormIcon('edit', 14)} Написать рецензию
         </button>
       </div>
       `}
@@ -348,17 +349,17 @@ export async function renderReviewsSection(containerElement, mediaItem) {
           <button type="button" class="reviews-chip active" data-filter="all">
             Все (${allReviews.length})
           </button>
-          <button type="button" class="reviews-chip" data-filter="positive">
-            Положительные 👍 (${allReviews.filter(r => r.tone === 'positive' || (!r.tone && Number(r.rating) >= 7)).length})
+          <button type="button" class="reviews-chip" data-filter="positive" style="display: inline-flex; align-items: center; gap: 5px;">
+            Положительные ${stormIcon('thumbs-up', 13)} (${allReviews.filter(r => r.tone === 'positive' || (!r.tone && Number(r.rating) >= 7)).length})
           </button>
-          <button type="button" class="reviews-chip" data-filter="neutral">
-            Нейтральные ⚖️ (${allReviews.filter(r => r.tone === 'neutral' || (!r.tone && Number(r.rating) >= 5 && Number(r.rating) < 7)).length})
+          <button type="button" class="reviews-chip" data-filter="neutral" style="display: inline-flex; align-items: center; gap: 5px;">
+            Нейтральные ${stormIcon('scale', 13)} (${allReviews.filter(r => r.tone === 'neutral' || (!r.tone && Number(r.rating) >= 5 && Number(r.rating) < 7)).length})
           </button>
-          <button type="button" class="reviews-chip" data-filter="negative">
-            Отрицательные 👎 (${allReviews.filter(r => r.tone === 'negative' || (!r.tone && Number(r.rating) < 5)).length})
+          <button type="button" class="reviews-chip" data-filter="negative" style="display: inline-flex; align-items: center; gap: 5px;">
+            Отрицательные ${stormIcon('thumbs-down', 13)} (${allReviews.filter(r => r.tone === 'negative' || (!r.tone && Number(r.rating) < 5)).length})
           </button>
-          <button type="button" class="reviews-chip" data-filter="critics">
-            Критики 🏆 (${allReviews.filter(r => r.role === 'critic').length})
+          <button type="button" class="reviews-chip" data-filter="critics" style="display: inline-flex; align-items: center; gap: 5px;">
+            Критики ${stormIcon('trophy', 13)} (${allReviews.filter(r => r.role === 'critic').length})
           </button>
         </div>
 
@@ -376,19 +377,19 @@ export async function renderReviewsSection(containerElement, mediaItem) {
       <!-- Форма создания рецензии в стиле Luno с расширенным WYSIWYG -->
       <div class="review-compose-card" id="review-compose-card" style="display: none;">
         <h5 style="margin: 0 0 14px 0; font-size: 16px; font-weight: 800; color: #00f0ff; display: flex; align-items: center; gap: 8px;">
-          <span>✍️</span> Ваша рецензия на «${escapeHtml(mediaItem.title || 'релиз')}»
+          ${stormIcon('edit', 16)} Ваша рецензия на «${escapeHtml(mediaItem.title || 'релиз')}»
         </h5>
 
         <!-- Выбор тональности отзыва (Luno Tone Selector) -->
         <div class="review-tone-selector" role="radiogroup" aria-label="Тон отзыва">
-          <button type="button" class="review-tone-btn positive active" data-tone="positive" title="Рекомендую к просмотру">
-            🟢 Рекомендует
+          <button type="button" class="review-tone-btn positive active" data-tone="positive" title="Рекомендую к просмотру" style="display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
+            ${stormIcon('dot-live', 13)} Рекомендует
           </button>
-          <button type="button" class="review-tone-btn neutral" data-tone="neutral" title="Нейтральное впечатление">
-            ⚖️ Нейтрально
+          <button type="button" class="review-tone-btn neutral" data-tone="neutral" title="Нейтральное впечатление" style="display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
+            ${stormIcon('scale', 13)} Нейтрально
           </button>
-          <button type="button" class="review-tone-btn negative" data-tone="negative" title="Не рекомендую к просмотру">
-            🔴 Не рекомендует
+          <button type="button" class="review-tone-btn negative" data-tone="negative" title="Не рекомендую к просмотру" style="display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
+            ${stormIcon('dot-error', 13)} Не рекомендует
           </button>
         </div>
 
@@ -411,19 +412,19 @@ export async function renderReviewsSection(containerElement, mediaItem) {
             <button type="button" class="wysiwyg-btn" id="btn-insert-italic" title="Курсив (Ctrl+I)"><em>I</em></button>
             <button type="button" class="wysiwyg-btn" id="btn-insert-underline" title="Подчеркнутый"><u>U</u></button>
             <button type="button" class="wysiwyg-btn" id="btn-insert-strike" title="Зачеркнутый"><s>S</s></button>
-            <button type="button" class="wysiwyg-btn" id="btn-insert-quote" title="Цитата">❝ Цитата</button>
-            <button type="button" class="wysiwyg-btn" id="btn-insert-spoiler" title="Скрыть сюжет под спойлер">⚠️ Спойлер</button>
-            <button type="button" class="wysiwyg-btn" id="btn-insert-link" title="Вставить ссылку">🔗 Ссылка</button>
-            <button type="button" class="wysiwyg-btn" id="btn-insert-list" title="Маркированный список">📋 Список</button>
-            <button type="button" class="wysiwyg-btn" id="btn-insert-numlist" title="Нумерованный список">🔢 1.2.3</button>
-            <button type="button" class="wysiwyg-btn" id="btn-insert-timecode" title="Вставить таймкод видео">⏱️ Таймкод</button>
+            <button type="button" class="wysiwyg-btn" id="btn-insert-quote" title="Цитата" style="display: inline-flex; align-items: center; gap: 4px;">${stormIcon('quote', 13)} Цитата</button>
+            <button type="button" class="wysiwyg-btn" id="btn-insert-spoiler" title="Скрыть сюжет под спойлер" style="display: inline-flex; align-items: center; gap: 4px;">${stormIcon('warning', 13)} Спойлер</button>
+            <button type="button" class="wysiwyg-btn" id="btn-insert-link" title="Вставить ссылку" style="display: inline-flex; align-items: center; gap: 4px;">${stormIcon('link', 13)} Ссылка</button>
+            <button type="button" class="wysiwyg-btn" id="btn-insert-list" title="Маркированный список" style="display: inline-flex; align-items: center; gap: 4px;">${stormIcon('list', 13)} Список</button>
+            <button type="button" class="wysiwyg-btn" id="btn-insert-numlist" title="Нумерованный список" style="display: inline-flex; align-items: center; gap: 4px;">${stormIcon('list-ordered', 13)} 1.2.3</button>
+            <button type="button" class="wysiwyg-btn" id="btn-insert-timecode" title="Вставить таймкод видео" style="display: inline-flex; align-items: center; gap: 4px;">${stormIcon('clock', 13)} Таймкод</button>
             
             <div class="wysiwyg-tabs">
               <button type="button" class="wysiwyg-tab-btn active" id="tab-editor-btn">Редактор</button>
               <button type="button" class="wysiwyg-tab-btn" id="tab-preview-btn">Предпросмотр</button>
             </div>
           </div>
-          <textarea class="storm-input wysiwyg-editor-area" id="review-content-input" placeholder="Поделитесь впечатлениями о сюжете, режиссуре, актерской игре и визуале... Для скрытия ключевых сюжетных поворотов выделите текст и нажмите «⚠️ Спойлер»" rows="5" maxlength="3000"></textarea>
+          <textarea class="storm-input wysiwyg-editor-area" id="review-content-input" placeholder="Поделитесь впечатлениями о сюжете, режиссуре, актерской игре и визуале... Для скрытия ключевых сюжетных поворотов выделите текст и нажмите «Спойлер»" rows="5" maxlength="3000"></textarea>
           <div class="wysiwyg-preview-area" id="review-preview-area"></div>
         </div>
 
@@ -474,7 +475,7 @@ export async function renderReviewsSection(containerElement, mediaItem) {
     if (filtered.length === 0) {
       listContainer.innerHTML = `
         <div class="reviews-empty-state">
-          <span>🎭</span>
+          <span style="display: inline-flex; align-items: center; justify-content: center;">${stormIcon('theater', 32)}</span>
           <p>В этой категории пока нет отзывов. Станьте первым, кто поделится своим взглядом!</p>
         </div>
       `;
@@ -484,9 +485,17 @@ export async function renderReviewsSection(containerElement, mediaItem) {
     listContainer.innerHTML = filtered.map(rev => {
       const rating = Number(rev.rating) || 8;
       const effectiveTone = rev.tone || (rating >= 8 ? 'positive' : (rating >= 5 ? 'neutral' : 'negative'));
-      const sentimentLabel = effectiveTone === 'positive' ? '🟢 Рекомендует' : (effectiveTone === 'neutral' ? '⚖️ Нейтрально' : '🔴 Не рекомендует');
+      const sentimentHtml = effectiveTone === 'positive'
+        ? `${stormIcon('dot-live', 11)} Рекомендует`
+        : (effectiveTone === 'neutral'
+          ? `${stormIcon('scale', 11)} Нейтрально`
+          : `${stormIcon('dot-error', 11)} Не рекомендует`);
       const roleBadgeClass = rev.role === 'critic' ? 'critic' : (rev.role === 'editorial' ? 'editorial' : 'viewer');
-      const roleLabel = rev.role_label || (rev.role === 'critic' ? '🏆 Кинокритик' : '⭐ Зритель');
+      const roleHtml = rev.role_label
+        ? escapeHtml(rev.role_label)
+        : (rev.role === 'critic'
+          ? `${stormIcon('trophy', 11)} Кинокритик`
+          : `${stormIcon('star', 11)} Зритель`);
       const dateFormatted = formatStormDate(rev.created_at);
 
       return `
@@ -501,15 +510,15 @@ export async function renderReviewsSection(containerElement, mediaItem) {
               <div class="review-author-meta">
                 <div class="review-author-name-row">
                   <span class="review-author-name">${escapeHtml(rev.username || 'Пользователь')}</span>
-                  <span class="review-role-badge ${roleBadgeClass}">${roleLabel}</span>
+                  <span class="review-role-badge ${roleBadgeClass}" style="display: inline-flex; align-items: center; gap: 4px;">${roleHtml}</span>
                 </div>
                 <div class="review-date">${dateFormatted}</div>
               </div>
             </div>
 
             <div class="review-badges-row">
-              <span class="review-tone-badge ${effectiveTone}">${sentimentLabel}</span>
-              <div class="review-rating-badge">★ ${rating} / 10</div>
+              <span class="review-tone-badge ${effectiveTone}" style="display: inline-flex; align-items: center; gap: 4px;">${sentimentHtml}</span>
+              <div class="review-rating-badge" style="display: inline-flex; align-items: center; gap: 4px;">${stormIcon('star', 12)} ${rating} / 10</div>
             </div>
           </div>
 
@@ -522,11 +531,11 @@ export async function renderReviewsSection(containerElement, mediaItem) {
           <div class="review-item-footer">
             <span class="review-helpful-label">Отзыв был полезен?</span>
             <div class="review-likes-group">
-              <button class="review-like-btn ${rev.user_reaction === 'like' ? 'active' : ''}" data-id="${rev.id}" data-type="like">
-                👍 <span class="like-count">${rev.likes_count || 0}</span>
+              <button class="review-like-btn ${rev.user_reaction === 'like' ? 'active' : ''}" data-id="${rev.id}" data-type="like" style="display: inline-flex; align-items: center; gap: 5px;">
+                ${stormIcon('thumbs-up', 13)} <span class="like-count">${rev.likes_count || 0}</span>
               </button>
-              <button class="review-like-btn ${rev.user_reaction === 'dislike' ? 'active' : ''}" data-id="${rev.id}" data-type="dislike">
-                👎 <span class="dislike-count">${rev.dislikes_count || 0}</span>
+              <button class="review-like-btn ${rev.user_reaction === 'dislike' ? 'active' : ''}" data-id="${rev.id}" data-type="dislike" style="display: inline-flex; align-items: center; gap: 5px;">
+                ${stormIcon('thumbs-down', 13)} <span class="dislike-count">${rev.dislikes_count || 0}</span>
               </button>
             </div>
           </div>

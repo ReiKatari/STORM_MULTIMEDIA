@@ -23,7 +23,10 @@ export const globalHttpsAgent = new https.Agent({
 const BALANCER_TARGETS = [
   { id: 'lift_adfree', name: 'Lift Ad-Free', url: 'https://api.liftw.ws/search?q=test', probeType: 'lift' },
   { id: 'fanfilm4k_uhd', name: 'FanFilm4K', url: 'https://v17.fanfilm4k.media', probeType: 'http' },
-  { id: 'kodik_direct', name: 'Kodik Anime CDN', url: 'https://kodikapi.com', probeType: 'http' },
+  { id: 'anilibria_cdn', name: 'AniLibria Fast Edge CDN', url: 'https://cache-rfn.libria.fun/robots.txt', probeType: 'http' },
+  { id: 'aniliberty_api', name: 'AniLiberty Mirror API', url: 'https://aniliberty.top/api/v1/anime/schedule/week', probeType: 'http' },
+  { id: 'yummyanime_api', name: 'YummyAnime Multi-Balancer', url: 'https://api.yani.tv/search?q=test', probeType: 'http' },
+  { id: 'animevost_api', name: 'AnimeVost Direct MP4', url: 'https://api.animetop.info/v1/last?page=1&quantity=1', probeType: 'http' },
   { id: 'tmdb_meta', name: 'TMDB API', url: '/configuration', probeType: 'tmdb' },
   { id: 'anixart_stream', name: 'AniXart API', url: 'https://api-s.anixsekai.com/config/toggles', probeType: 'anixart' },
   { id: 'anilibria_hls', name: 'AniLibria HLS API', url: 'https://anilibria.top/api/v1/anime/schedule/week', probeType: 'http' },
@@ -37,8 +40,18 @@ const BALANCER_ALIAS_MAP = new Map([
   ['fanfilm4k', 'fanfilm4k_uhd'],
   ['fanfilm_4k', 'fanfilm4k_uhd'],
   ['fanfilm4k_uhd', 'fanfilm4k_uhd'],
-  ['kodik', 'kodik_direct'],
-  ['kodik_direct', 'kodik_direct'],
+  ['anilibria_cdn', 'anilibria_cdn'],
+  ['cache_rfn', 'anilibria_cdn'],
+  ['aniliberty', 'aniliberty_api'],
+  ['aniliberty_api', 'aniliberty_api'],
+  ['yummyanime', 'yummyanime_api'],
+  ['yummyanime_api', 'yummyanime_api'],
+  ['yani', 'yummyanime_api'],
+  ['kodik', 'yummyanime_api'],
+  ['kodik_direct', 'yummyanime_api'],
+  ['animevost', 'animevost_api'],
+  ['animevost_api', 'animevost_api'],
+  ['animetop', 'animevost_api'],
   ['tmdb', 'tmdb_meta'],
   ['tmdb_meta', 'tmdb_meta'],
   ['anixart', 'anixart_stream'],
@@ -94,7 +107,14 @@ export async function pingSingleBalancer(target) {
       const headers = target.probeType === 'anixart'
         ? { 'User-Agent': 'AnixartApp/9.0 BETA 19-26073118 (Android 9; SDK 28; x86_64; ROG ASUS AI2201_B; ru)', 'Accept': 'application/json' }
         : { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' };
-      const method = (target.probeType === 'anixart' || target.id === 'kinobox_universal' || target.id === 'anilibria_hls') ? 'GET' : 'HEAD';
+      const method = (
+        target.probeType === 'anixart' ||
+        target.id === 'kinobox_universal' ||
+        target.id === 'anilibria_hls' ||
+        target.id === 'aniliberty_api' ||
+        target.id === 'yummyanime_api' ||
+        target.id === 'animevost_api'
+      ) ? 'GET' : 'HEAD';
       const res = await fetch(target.url, { method, headers, signal: ctrl.signal }).catch(() => null);
       clearTimeout(timer);
       statusCode = res ? Number(res.status || 0) : 0;
@@ -102,16 +122,18 @@ export async function pingSingleBalancer(target) {
 
     const latency = Date.now() - start;
     const prev = balancerStatusMap.get(target.id) || { failures: 0 };
-    if (statusCode > 0 && statusCode < 502) {
-      const entry = { id: target.id, name: target.name, status: 'healthy', latency, lastCheck: Date.now(), failures: 0 };
+    if (statusCode >= 200 && statusCode < 400) {
+      const entry = { id: target.id, name: target.name, status: 'healthy', statusCode, latency, lastCheck: Date.now(), failures: 0 };
       balancerStatusMap.set(target.id, entry);
       return entry;
     }
     const failures = (prev.failures || 0) + 1;
+    const isDeterministicHttpError = statusCode >= 400;
     const entry = {
       id: target.id,
       name: target.name,
-      status: failures >= 3 ? 'degraded' : 'healthy',
+      status: (isDeterministicHttpError || failures >= 3) ? 'degraded' : 'healthy',
+      statusCode,
       latency,
       lastCheck: Date.now(),
       failures

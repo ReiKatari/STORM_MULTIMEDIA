@@ -118,11 +118,11 @@
       } catch (_) {}
     })();
   </script>
-  <script src="/js/error-boundary.js?v=1.9.5"></script>
-  <script src="/js/db-state-engine.js?v=1.9.5"></script>
+  <script src="/js/error-boundary.js?v=1.9.6"></script>
+  <script src="/js/db-state-engine.js?v=1.9.6"></script>
   <script>
     (function() {
-      var VER = '1.9.5';
+      var VER = '1.9.6';
       window.__STORM_SW_MANAGED__ = true;
 
       // P1-405: Надежная очистка старых кэшей storm-multimedia-* и немедленное обновление Service Worker
@@ -235,24 +235,26 @@
   <link rel="manifest" href="/manifest.json">
 
   <!-- Параллельная предзагрузка критического ядра ES-модулей витрины -->
-  <link rel="modulepreload" href="/js/app.js?v=1.9.5">
-  <link rel="modulepreload" href="/js/theme.js?v=1.9.5">
-  <link rel="modulepreload" href="/js/i18n.js?v=1.9.5">
-  <link rel="modulepreload" href="/js/auth.js?v=1.9.5">
-  <link rel="modulepreload" href="/js/bookmarks.js?v=1.9.5">
-  <link rel="modulepreload" href="/js/status-icons.js?v=1.9.5">
-  <link rel="modulepreload" href="/js/form-factor.js?v=1.9.5">
+  <link rel="modulepreload" href="/js/storm-icons.js?v=1.9.6">
+  <link rel="modulepreload" href="/js/app.js?v=1.9.6">
+  <link rel="modulepreload" href="/js/theme.js?v=1.9.6">
+  <link rel="modulepreload" href="/js/i18n.js?v=1.9.6">
+  <link rel="modulepreload" href="/js/auth.js?v=1.9.6">
+  <link rel="modulepreload" href="/js/bookmarks.js?v=1.9.6">
+  <link rel="modulepreload" href="/js/status-icons.js?v=1.9.6">
+  <link rel="modulepreload" href="/js/form-factor.js?v=1.9.6">
+  <script type="module" src="/js/storm-icons.js?v=1.9.6"></script>
 
   <!-- Локальные системные гарнитуры STORM HYPERION 2026 (100% offline zero-CDN, Century Gothic default) -->
   <!-- Стили дизайн-системы STORM SOFT -->
-  <link rel="stylesheet" href="/styles/storm-hyper-velvet.css?v=1.9.5">
-  <link rel="stylesheet" href="/styles/storm-theme.css?v=1.9.5">
-  <link rel="stylesheet" href="/styles/components.css?v=1.9.5">
-  <link rel="stylesheet" href="/styles/main.css?v=1.9.5">
-  <link rel="stylesheet" href="/styles/storm-hyperion-2026.css?v=1.9.5">
-  <link rel="stylesheet" href="/styles/tv-mode.css?v=1.9.5" id="storm-tv-mode-css" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="/styles/storm-hyper-velvet.css?v=1.9.6">
+  <link rel="stylesheet" href="/styles/storm-theme.css?v=1.9.6">
+  <link rel="stylesheet" href="/styles/components.css?v=1.9.6">
+  <link rel="stylesheet" href="/styles/main.css?v=1.9.6">
+  <link rel="stylesheet" href="/styles/storm-hyperion-2026.css?v=1.9.6">
+  <link rel="stylesheet" href="/styles/tv-mode.css?v=1.9.6" id="storm-tv-mode-css" media="print" onload="this.media='all'">
   <script>try{if(window.__STORM_INIT_TV_MODE__||localStorage.getItem('storm_tv_mode')==='true'){var tvLink=document.getElementById('storm-tv-mode-css');if(tvLink)tvLink.media='all';}}catch(_){}</script>
-  <noscript><link rel="stylesheet" href="/styles/tv-mode.css?v=1.9.5"></noscript>
+  <noscript><link rel="stylesheet" href="/styles/tv-mode.css?v=1.9.6"></noscript>
 </head>
 <body data-active-tab="home">
   <script>try{if(window.__STORM_INIT_BODY_CLASS__){document.body.classList.add(window.__STORM_INIT_BODY_CLASS__);}if(window.__STORM_INIT_TV_MODE__){document.body.classList.add('tv-mode','form-factor-tv');}}catch(_){}</script>
@@ -684,28 +686,28 @@
           </button>
         </div>
         <div class="cinema-header-actions">
-          <button type="button" class="storm-modal-tool-btn cinema-landscape-controls-btn" id="cinema-landscape-controls-toggle" title="Показать или скрыть выбор источника, озвучки и серий" aria-label="Показать или скрыть выбор источника, озвучки и серий" aria-expanded="false">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12" stroke="var(--ico-violet, #c084fc)"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="var(--ico-cyan, #22d3ee)"/><circle cx="15" cy="12" r="2" fill="var(--ico-violet, #c084fc)"/><circle cx="11" cy="18" r="2" fill="var(--ico-cyan, #22d3ee)"/></svg>
+          <button type="button" class="storm-modal-tool-btn cinema-landscape-controls-btn" id="cinema-landscape-controls-toggle" data-storm-tooltip="Показать или скрыть выбор источника, озвучки и серий" aria-label="Показать или скрыть выбор источника, озвучки и серий" aria-expanded="false">
+            <svg class="storm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12" stroke="var(--ico-violet, #c084fc)"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2" fill="var(--ico-cyan, #22d3ee)"/><circle cx="15" cy="12" r="2" fill="var(--ico-violet, #c084fc)"/><circle cx="11" cy="18" r="2" fill="var(--ico-sky, #38bdf8)"/></svg>
           </button>
-          <button type="button" class="storm-modal-tool-btn" id="player-room-quick-btn" title="Совместный просмотр (Кинозал)" aria-label="Совместный просмотр (Кинозал)">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4" stroke="var(--ico-cyan, #22d3ee)"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75" stroke="var(--ico-cyan, #22d3ee)"/></svg>
+          <button type="button" class="storm-modal-tool-btn" id="player-room-quick-btn" data-storm-tooltip="Совместный просмотр (Кинозал)" aria-label="Совместный просмотр (Кинозал)">
+            <svg class="storm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-violet, #c084fc)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.5" fill="var(--ico-violet, #c084fc)" fill-opacity="0.24"/><path d="M3 20v-1.5a4.5 4.5 0 0 1 4.5-4.5h3a4.5 4.5 0 0 1 4.5 4.5V20" fill="var(--ico-violet, #c084fc)" fill-opacity="0.16"/><circle cx="17" cy="9" r="2.6" fill="var(--ico-cyan, #22d3ee)" fill-opacity="0.26" stroke="var(--ico-cyan, #22d3ee)"/><path d="M16.5 14.2a4 4 0 0 1 4.5 4V20" stroke="var(--ico-cyan, #22d3ee)"/></svg>
           </button>
-          <button type="button" class="storm-modal-tool-btn" id="player-aspect-btn" title="Масштаб видео (16:9 / 21:9 Cover / Fit)" aria-label="Масштаб видео (16:9 / 21:9 Cover / Fit)">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h3"/><path d="M6 9v3"/><path d="M18 15h-3"/><path d="M18 15v-3" stroke="var(--ico-sky, #38bdf8)"/></svg>
+          <button type="button" class="storm-modal-tool-btn" id="player-aspect-btn" data-storm-tooltip="Масштаб видео: Стандарт 16:9" aria-label="Масштаб видео (16:9 / Fit / 21:9)">
+            <svg class="storm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5" fill="var(--ico-emerald, #34d399)" fill-opacity="0.16"/><polyline points="14.5 8 18 8 18 11.5" stroke="var(--ico-cyan, #22d3ee)"/><line x1="18" y1="8" x2="13.5" y2="12.5" stroke="var(--ico-cyan, #22d3ee)"/><polyline points="9.5 16 6 16 6 12.5" stroke="var(--ico-cyan, #22d3ee)"/><line x1="6" y1="16" x2="10.5" y2="11.5" stroke="var(--ico-cyan, #22d3ee)"/></svg>
           </button>
-          <button type="button" class="storm-modal-tool-btn" id="player-pip-btn" title="Картинка в картинке (PiP)" aria-label="Картинка в картинке (PiP)">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 9V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v10c0 1.1.9 2 2 2h4"/><rect width="10" height="7" x="12" y="13" rx="2" stroke="var(--ico-cyan, #22d3ee)"/></svg>
+          <button type="button" class="storm-modal-tool-btn" id="player-pip-btn" data-storm-tooltip="Картинка в картинке (PiP)" aria-label="Картинка в картинке (PiP)">
+            <svg class="storm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="19" height="16" rx="2.2" fill="var(--ico-sky, #38bdf8)" fill-opacity="0.14"/><rect x="11.5" y="11" width="8" height="6.5" rx="1.4" fill="var(--ico-cyan, #22d3ee)" fill-opacity="0.45" stroke="var(--ico-cyan, #22d3ee)"/></svg>
           </button>
-          <button type="button" class="storm-modal-tool-btn" id="player-sleep-btn" title="Таймер сна" aria-label="Таймер сна">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M5 3 2 6"/><path d="m22 6-3-3"/><path d="M10 2h4" stroke="var(--ico-cyan, #22d3ee)"/></svg>
+          <button type="button" class="storm-modal-tool-btn" id="player-sleep-btn" data-storm-tooltip="Таймер сна" aria-label="Таймер сна">
+            <svg class="storm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="7.5" fill="var(--ico-amber, #fbbf24)" fill-opacity="0.18"/><path d="M12 9v4l2.5 1.8" stroke="var(--ico-orange, #fb923c)"/><path d="M5 3.5 2.5 6" stroke="var(--ico-sky, #38bdf8)"/><path d="m21.5 6-2.5-2.5" stroke="var(--ico-sky, #38bdf8)"/><line x1="9.5" y1="2.5" x2="14.5" y2="2.5" stroke="var(--ico-orange, #fb923c)"/></svg>
           </button>
-          <button type="button" class="storm-modal-tool-btn" id="player-screen-lock-btn" title="Блокировка экрана от случайных нажатий" aria-label="Блокировка экрана от случайных нажатий">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1" stroke="var(--ico-cyan, #22d3ee)"/></svg>
+          <button type="button" class="storm-modal-tool-btn" id="player-screen-lock-btn" data-storm-tooltip="Блокировка экрана от случайных нажатий" aria-label="Блокировка экрана от случайных нажатий">
+            <svg class="storm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="11" width="17" height="10.5" rx="2.2" fill="var(--ico-indigo, #818cf8)" fill-opacity="0.20"/><path d="M7.5 11V7.5a4.5 4.5 0 0 1 8.8-1.2" stroke="var(--ico-emerald, #34d399)"/><circle cx="12" cy="16.2" r="1.4" fill="var(--ico-emerald, #34d399)" stroke="none"/></svg>
           </button>
-          <button type="button" class="storm-modal-fullscreen-btn" id="cinema-header-fullscreen-btn" title="Развернуть на весь экран (F)" aria-label="Развернуть на весь экран (F)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3" stroke="var(--ico-cyan, #22d3ee)"/></svg>
+          <button type="button" class="storm-modal-fullscreen-btn" id="cinema-header-fullscreen-btn" data-storm-tooltip="Развернуть на весь экран (F)" aria-label="Развернуть на весь экран (F)">
+            <svg class="storm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-sky, #38bdf8)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3.5H5a1.5 1.5 0 0 0-1.5 1.5v3"/><path d="M20.5 8V5A1.5 1.5 0 0 0 19 3.5h-3" stroke="var(--ico-cyan, #22d3ee)"/><path d="M3.5 16v3A1.5 1.5 0 0 0 5 20.5h3" stroke="var(--ico-cyan, #22d3ee)"/><path d="M16 20.5h3a1.5 1.5 0 0 0 1.5-1.5v-3"/></svg>
           </button>
-          <button type="button" class="storm-modal-close" title="Закрыть плеер" aria-label="Закрыть плеер">
+          <button type="button" class="storm-modal-close" data-storm-tooltip="Закрыть плеер (Esc)" aria-label="Закрыть плеер">
             <svg class="storm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-amber, #fbbf24)"/></svg>
           </button>
         </div>
@@ -809,8 +811,9 @@
               <!-- Оверлей полной блокировки экрана от случайных касаний -->
               <div class="player-screen-locked-overlay" id="player-screen-locked-overlay" style="display: none;">
                 <button type="button" class="player-unlock-btn" id="player-unlock-btn" aria-label="Разблокировать экран">
-                  <span class="unlock-icon" aria-hidden="true"><svg class="storm-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--ico-amber, #fbbf24)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4" stroke="var(--ico-cyan, #22d3ee)"/></svg></span>
-                  <span class="unlock-label">Удерживайте 1 сек для разблокировки</span>
+                  <span class="unlock-progress-fill" id="player-unlock-progress-fill" aria-hidden="true"></span>
+                  <span class="unlock-icon" aria-hidden="true"><svg class="storm-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--ico-amber, #fbbf24)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" fill="var(--ico-amber, #fbbf24)" fill-opacity="0.18"/><path d="M7 11V7a5 5 0 0 1 10 0v4" stroke="var(--ico-cyan, #22d3ee)"/></svg></span>
+                  <span class="unlock-label" id="player-unlock-label">Удерживайте 1 сек или двойной клик</span>
                 </button>
               </div>
             </div>
@@ -863,7 +866,7 @@
             <div class="series-seasons-container" id="series-seasons-container" style="display: none;">
               <div class="series-seasons-header">
                 <div class="series-seasons-header-left">
-                  <span class="series-seasons-header-icon">📺</span>
+                  <span class="series-seasons-header-icon" aria-hidden="true"><svg class="storm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><polyline points="17 2 12 7 7 2" stroke="var(--ico-cyan, #22d3ee)"/></svg></span>
                   <span class="series-seasons-header-title">Сезоны и серии</span>
                   <button type="button" class="series-collapse-btn" id="series-collapse-btn" title="Свернуть или развернуть блок серий" aria-label="Свернуть или развернуть блок серий">
                     <span id="series-collapse-icon">▲</span>
@@ -893,12 +896,12 @@
             <div class="franchise-order-section" id="franchise-order-section" style="display: none;">
               <div class="franchise-header">
                 <div class="franchise-title-wrap">
-                  <span style="font-size: 18px;">🔗</span>
+                  <span style="display: inline-flex; align-items: center;" aria-hidden="true"><svg class="storm-ico" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" stroke="var(--ico-indigo, #818cf8)"/></svg></span>
                   <h4 class="franchise-title" id="franchise-order-title">Порядок просмотра и хронология</h4>
                 </div>
                 <div class="franchise-autowatch-wrap">
                   <button type="button" class="franchise-autowatch-toggle active" id="franchise-autowatch-toggle" title="Автоматически включать следующую часть франшизы и обновлять статус в профиле" aria-label="Автоматически включать следующую часть франшизы и обновлять статус в профиле">
-                    <span id="franchise-autowatch-indicator">🟢</span>
+                    <span id="franchise-autowatch-indicator" class="franchise-autowatch-dot" aria-hidden="true"></span>
                     <span>Автопросмотр хронологии</span>
                   </button>
                 </div>
@@ -940,7 +943,7 @@
                 <!-- Кастомный объемный выпадающий список коллекций с живым поиском и созданием -->
                 <div class="storm-custom-dropdown" id="player-collection-dropdown">
                   <button type="button" class="storm-dropdown-trigger" id="player-collection-trigger" aria-label="player collection trigger">
-                    <span>📁</span>
+                    <svg class="storm-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
                     <span id="player-collection-trigger-text" data-i18n="add_to_list">+ Добавить в коллекцию...</span>
                     <span class="storm-dropdown-arrow">▼</span>
                   </button>
@@ -952,8 +955,9 @@
                       <!-- Заполняется JS -->
                     </div>
                     <div class="storm-dropdown-create-wrap" id="player-collection-create-wrap" style="display: none;">
-                      <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="player-collection-create-btn" style="width: 100%;" aria-label="player collection create btn">
-                        ➕ Создать коллекцию и добавить
+                      <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="player-collection-create-btn" style="width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px;" aria-label="Создать коллекцию и добавить">
+                        <svg class="storm-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                        <span>Создать коллекцию и добавить</span>
                       </button>
                     </div>
                   </div>
@@ -1010,7 +1014,7 @@
         <!-- Форма входа -->
         <form id="login-form" novalidate>
           <div id="auth-saved-accounts-box" style="display: none; margin-bottom: 14px; padding: 10px 12px; border-radius: 8px; background: var(--hyp-surf-2, var(--bg-tertiary)); border: 1px solid var(--hyp-border-hi, rgba(0, 210, 255, 0.35)); color: var(--hyp-fg, var(--text-primary));">
-            <div style="font-size: 11px; font-weight: 800; color: var(--accent, #00d2ff); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 8px;">⚡ Быстрый вход в сохранённый аккаунт (1 клик)</div>
+            <div style="font-size: 11px; font-weight: 800; color: var(--accent, #00d2ff); text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 8px; display: flex; align-items: center; gap: 6px;"><svg class="storm-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--ico-amber, #fbbf24)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>Быстрый вход в сохранённый аккаунт (1 клик)</span></div>
             <div id="auth-saved-accounts-list" style="display: flex; flex-direction: column; gap: 6px;"></div>
           </div>
           <div class="filter-group" style="margin-bottom: 14px;">
@@ -1025,7 +1029,7 @@
             <input type="password" class="storm-input" id="login-password" placeholder="Введите пароль" autocomplete="current-password">
           </div>
           <button type="submit" class="storm-btn storm-btn-primary" id="login-submit-btn" style="width: 100%; margin-bottom: 10px;" data-i18n="auth_login_submit" aria-label="Войти в аккаунт">Войти в аккаунт</button>
-          <button type="button" class="storm-btn storm-btn-secondary" id="open-tv-code-btn" style="width: 100%; margin-bottom: 10px;" aria-label="Войти по коду с ТВ">📺 Войти по коду с ТВ</button>
+          <button type="button" class="storm-btn storm-btn-secondary" id="open-tv-code-btn" style="width: 100%; margin-bottom: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 7px;" aria-label="Войти по коду с ТВ"><svg class="storm-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><polyline points="17 2 12 7 7 2" stroke="var(--ico-cyan, #22d3ee)"/></svg><span>Войти по коду с ТВ</span></button>
           <button type="button" class="storm-btn storm-btn-outline" id="guest-login-btn" style="width: 100%; margin-bottom: 14px;" data-i18n="auth_guest_login" aria-label="Войти как гость">Войти как гость</button>
           <div style="text-align: center; font-size: 13px; color: var(--text-muted);">
             <span data-i18n="auth_no_account">Ещё нет аккаунта?</span> <a href="#" id="switch-to-register" style="color: var(--accent); font-weight: 600; text-decoration: none;" data-i18n="auth_register">Регистрация</a>
@@ -1034,10 +1038,10 @@
 
         <!-- Экран входа по одноразовому ТВ-коду -->
         <div id="tv-code-container" style="display: none; text-align: center; padding: 12px 0;">
-          <div style="font-size: 38px; margin-bottom: 6px;">📺</div>
+          <div style="display: inline-flex; align-items: center; justify-content: center; margin-bottom: 8px;" aria-hidden="true"><svg class="storm-ico" width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="var(--ico-sky, #38bdf8)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"/><polyline points="17 2 12 7 7 2" stroke="var(--ico-cyan, #22d3ee)"/></svg></div>
           <h4 style="font-size: 16px; font-weight: 700; margin: 0 0 6px 0;">Быстрый вход на ТВ</h4>
           <p style="font-size: 12px; color: var(--text-muted); margin: 0 0 16px 0; line-height: 1.5;">
-            Откройте STORM MULTIMEDIA на смартфоне или ПК, перейдите в раздел <b>Мой профиль ➔ Безопасность ➔ Привязать ТВ</b> и введите код:
+            Откройте STORM MULTIMEDIA на смартфоне или ПК, перейдите в раздел <b>Мой профиль -&gt; Безопасность -&gt; Привязать ТВ</b> и введите код:
           </p>
           <div id="tv-code-display" style="font-family: monospace; font-size: 34px; font-weight: 900; letter-spacing: 4px; color: var(--accent); background: var(--hyp-surf-2, var(--bg-tertiary)); padding: 14px 20px; border-radius: 8px; border: 2px dashed var(--accent); margin-bottom: 16px; display: inline-block; min-width: 220px; user-select: all;">
             ------
@@ -1047,8 +1051,8 @@
             <span id="tv-code-status-text">Ожидание подтверждения на устройстве...</span>
           </div>
           <div style="display: flex; gap: 8px;">
-            <button type="button" class="storm-btn storm-btn-secondary" id="tv-code-refresh-btn" style="flex: 1;" aria-label="tv code refresh btn">🔄 Новый код</button>
-            <button type="button" class="storm-btn storm-btn-outline" id="tv-code-back-btn" style="flex: 1;" aria-label="tv code back btn">Назад</button>
+            <button type="button" class="storm-btn storm-btn-secondary" id="tv-code-refresh-btn" style="flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;" aria-label="Новый код"><svg class="storm-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg><span>Новый код</span></button>
+            <button type="button" class="storm-btn storm-btn-outline" id="tv-code-back-btn" style="flex: 1;" aria-label="Назад">Назад</button>
           </div>
         </div>
 
@@ -1074,14 +1078,15 @@
 
         <!-- Форма восстановления пароля (через резервный код, 2FA или Telegram-бота) -->
         <form id="recovery-form" novalidate style="display: none;">
-          <div style="padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--accent, #00d2ff) 10%, var(--hyp-surf-2, var(--bg-tertiary))); border: 1px solid var(--hyp-border-hi, rgba(0, 210, 255, 0.35)); font-size: 12px; color: var(--hyp-fg, var(--text-secondary)); margin-bottom: 14px; line-height: 1.45;">
-            🔑 Укажите ваш логин или Email, затем запросите <b>одноразовый код в Telegram-бот</b> либо введите один из ваших <b>резервных кодов восстановления</b> (или 6-значный код 2FA TOTP).
+          <div style="padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--accent, #00d2ff) 10%, var(--hyp-surf-2, var(--bg-tertiary))); border: 1px solid var(--hyp-border-hi, rgba(0, 210, 255, 0.35)); font-size: 12px; color: var(--hyp-fg, var(--text-secondary)); margin-bottom: 14px; line-height: 1.45; display: flex; align-items: flex-start; gap: 8px;">
+            <svg class="storm-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink: 0; margin-top: 2px;" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6" stroke="var(--ico-cyan, #22d3ee)"/><path d="m15.5 7.5 3 3L22 7l-3-3" stroke="var(--ico-cyan, #22d3ee)"/></svg>
+            <span>Укажите ваш логин или Email, затем запросите <b>одноразовый код в Telegram-бот</b> либо введите один из ваших <b>резервных кодов восстановления</b> (или 6-значный код 2FA TOTP).</span>
           </div>
           <div class="filter-group" style="margin-bottom: 12px;">
             <label>Имя пользователя или Email</label>
             <div style="display: flex; gap: 8px;">
               <input type="text" class="storm-input" id="rec-login" placeholder="Например, ReiKatari" autocomplete="username" style="flex: 1;">
-              <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="rec-send-telegram-btn" title="Отправить одноразовый 6-значный код сброса в привязанный Telegram" style="white-space: nowrap;" aria-label="Отправить одноразовый 6-значный код сброса в привязанный Telegram">✈️ Код в Telegram</button>
+              <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="rec-send-telegram-btn" title="Отправить одноразовый 6-значный код сброса в привязанный Telegram" style="white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;" aria-label="Отправить одноразовый 6-значный код сброса в привязанный Telegram"><svg class="storm-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2" stroke="var(--ico-cyan, #22d3ee)"/></svg><span>Код в Telegram</span></button>
             </div>
           </div>
           <div class="filter-group" style="margin-bottom: 12px;">
@@ -1092,7 +1097,7 @@
             <label>Новый пароль (не менее 6 символов)</label>
             <input type="password" class="storm-input" id="rec-new-password" placeholder="Введите новый пароль" autocomplete="new-password">
           </div>
-          <button type="submit" class="storm-btn storm-btn-primary" id="rec-submit-btn" style="width: 100%; margin-bottom: 12px;" aria-label="Сбросить пароль и войти">🔑 Сбросить пароль и войти</button>
+          <button type="submit" class="storm-btn storm-btn-primary" id="rec-submit-btn" style="width: 100%; margin-bottom: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 7px;" aria-label="Сбросить пароль и войти"><svg class="storm-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg><span>Сбросить пароль и войти</span></button>
           <div style="text-align: center; font-size: 13px; color: var(--text-muted);">
             <a href="#" id="recovery-back-to-login" style="color: var(--accent); font-weight: 600; text-decoration: none;">← Вернуться ко входу в аккаунт</a>
           </div>
@@ -1177,7 +1182,7 @@
               </div>
               <div class="profile-rank-footer">
                 <span id="profile-xp-hint">Смотрите фильмы и пополняйте списки для повышения ранга</span>
-                <button type="button" class="profile-ach-jump-link" id="profile-jump-achievements-btn" aria-label="profile jump achievements btn">Все достижения ➔</button>
+                <button type="button" class="profile-ach-jump-link" id="profile-jump-achievements-btn" style="display: inline-flex; align-items: center; gap: 4px;" aria-label="Все достижения"><span>Все достижения</span><svg class="storm-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--ico-sky, #38bdf8)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="15" y2="12" stroke="var(--ico-cyan, #22d3ee)"/><polyline points="10 6 16 12 10 18"/></svg></button>
               </div>
             </div>
           </div>
@@ -1356,9 +1361,10 @@
 
             <!-- Случайная аватарка или своя ссылка -->
             <div style="display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap;">
-              <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="random-avatar-btn" aria-label="Случайный аватар">🎲 Случайный аватар</button>
-              <label class="storm-btn storm-btn-secondary storm-btn-sm" style="margin: 0; cursor: pointer;">
-                📁 Загрузить с устройства
+              <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="random-avatar-btn" style="display: inline-flex; align-items: center; gap: 6px;" aria-label="Случайный аватар"><svg class="storm-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ico-violet, #c084fc)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3" stroke="var(--ico-cyan, #22d3ee)"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg><span>Случайный аватар</span></button>
+              <label class="storm-btn storm-btn-secondary storm-btn-sm" style="margin: 0; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                <svg class="storm-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                <span>Загрузить с устройства</span>
                 <input type="file" id="avatar-file-input" accept="image/*" style="display: none;">
               </label>
             </div>
@@ -1383,7 +1389,7 @@
               <input type="text" class="storm-input" id="edit-profile-bio" maxlength="90" placeholder="Например: Люблю киберпанк, аниме и кино в 4K UHD">
             </div>
 
-            <button type="submit" class="storm-btn storm-btn-primary" style="width: 100%;" aria-label="Сохранить изменения профиля">💾 Сохранить изменения профиля</button>
+            <button type="submit" class="storm-btn storm-btn-primary" style="width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 7px;" aria-label="Сохранить изменения профиля"><svg class="storm-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span>Сохранить изменения профиля</span></button>
           </form>
         </div>
 
@@ -1392,7 +1398,7 @@
           <!-- Быстрое управление семейным/детским режимом и приватностью -->
           <div class="profile-settings-card" style="margin-bottom: 16px;">
             <div class="profile-settings-card-header">
-              <span>🛡️</span>
+              <svg class="storm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7.5 3v6c0 4.5-3.2 7.8-7.5 9-4.3-1.2-7.5-4.5-7.5-9V6L12 3z"/><path d="M9 12.2l2 2 4-4.2" stroke="var(--ico-cyan, #22d3ee)"/></svg>
               <span>Контент-фильтр и приватность</span>
             </div>
             <div class="profile-setting-row">
@@ -1420,22 +1426,25 @@
           <!-- Резервное копирование закладок, списков и истории (JSON) и очистка кэша -->
           <div class="profile-settings-card" style="margin-bottom: 16px;">
             <div class="profile-settings-card-header">
-              <span>💾</span>
+              <svg class="storm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21" stroke="var(--ico-cyan, #22d3ee)"/><polyline points="7 3 7 8 15 8"/></svg>
               <span>Резервная копия данных и управление памятью</span>
             </div>
             <p style="font-size: 12px; color: var(--text-muted); margin: 0 0 10px 0; line-height: 1.5;">
               Сохраните полную копию всех ваших закладок, списков, прогресса серий и настроек в файл JSON или восстановите их на другом устройстве.
             </p>
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-              <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="profile-export-json-btn" style="flex: 1 1 180px;" aria-label="profile export json btn">
-                <span>📥</span> <span>Экспорт базы (JSON)</span>
+              <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="profile-export-json-btn" style="flex: 1 1 180px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;" aria-label="Экспорт базы (JSON)">
+                <svg class="storm-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10" stroke="var(--ico-emerald, #34d399)"/><line x1="12" y1="15" x2="12" y2="3" stroke="var(--ico-emerald, #34d399)"/></svg>
+                <span>Экспорт базы (JSON)</span>
               </button>
-              <label class="storm-btn storm-btn-secondary storm-btn-sm" style="flex: 1 1 180px; margin: 0; cursor: pointer;">
-                <span>📤</span> <span>Импорт базы (JSON)</span>
+              <label class="storm-btn storm-btn-secondary storm-btn-sm" style="flex: 1 1 180px; margin: 0; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;">
+                <svg class="storm-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8" stroke="var(--ico-cyan, #22d3ee)"/><line x1="12" y1="3" x2="12" y2="15" stroke="var(--ico-cyan, #22d3ee)"/></svg>
+                <span>Импорт базы (JSON)</span>
                 <input type="file" id="profile-import-json-input" accept=".json,application/json" style="display: none;">
               </label>
-              <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="profile-clear-cache-btn" style="flex: 1 1 180px;" aria-label="profile clear cache btn">
-                <span>🧹</span> <span>Очистить кэш каталога</span>
+              <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="profile-clear-cache-btn" style="flex: 1 1 180px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;" aria-label="Очистить кэш каталога">
+                <svg class="storm-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6" stroke="var(--ico-rose, #fb7185)"/></svg>
+                <span>Очистить кэш каталога</span>
               </button>
             </div>
           </div>
@@ -1443,7 +1452,7 @@
           <!-- Привязка ТВ-устройства по одноразовому коду -->
           <div class="profile-settings-card" style="margin-bottom: 16px;">
             <div class="profile-settings-card-header">
-              <span>📺</span>
+              <svg class="storm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><polyline points="17 2 12 7 7 2" stroke="var(--ico-cyan, #22d3ee)"/></svg>
               <span>Быстрая привязка Smart TV</span>
             </div>
             <p style="font-size: 12px; color: var(--text-muted); margin: 0 0 10px 0; line-height: 1.5;">
@@ -1451,7 +1460,7 @@
             </p>
             <form id="verify-tv-device-form" style="display: flex; gap: 8px;">
               <input type="text" class="storm-input" id="tv-device-code-input" placeholder="Код ST-XXXX" style="text-transform: uppercase; font-family: monospace; font-weight: 700; letter-spacing: 2px;" required maxlength="10">
-              <button type="submit" class="storm-btn storm-btn-primary" id="verify-tv-device-btn" aria-label="verify tv device btn">Подтвердить</button>
+              <button type="submit" class="storm-btn storm-btn-primary" id="verify-tv-device-btn" aria-label="Подтвердить привязку ТВ">Подтвердить</button>
             </form>
           </div>
 
@@ -1459,12 +1468,12 @@
           <div class="profile-settings-card" id="profile-recovery-settings-card" style="margin-bottom: 16px;">
             <div class="profile-settings-card-header" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
               <div style="display: flex; align-items: center; gap: 8px;">
-                <span>🔑</span>
+                <svg class="storm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6" stroke="var(--ico-cyan, #22d3ee)"/><path d="m15.5 7.5 3 3L22 7l-3-3" stroke="var(--ico-cyan, #22d3ee)"/></svg>
                 <span>Резервные коды восстановления и Telegram-бот</span>
               </div>
               <div style="display: flex; gap: 6px; flex-wrap: wrap;">
-                <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="profile-copy-recovery-codes-btn" style="font-size: 11px; padding: 4px 10px;" aria-label="profile copy recovery codes btn">📋 Копировать коды</button>
-                <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="profile-regen-recovery-codes-btn" style="font-size: 11px; padding: 4px 10px;" aria-label="profile regen recovery codes btn">🔄 Новые коды</button>
+                <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="profile-copy-recovery-codes-btn" style="font-size: 11px; padding: 4px 10px; display: inline-flex; align-items: center; gap: 5px;" aria-label="Копировать коды"><svg class="storm-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" stroke="var(--ico-indigo, #818cf8)"/></svg><span>Копировать коды</span></button>
+                <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="profile-regen-recovery-codes-btn" style="font-size: 11px; padding: 4px 10px; display: inline-flex; align-items: center; gap: 5px;" aria-label="Новые коды"><svg class="storm-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg><span>Новые коды</span></button>
               </div>
             </div>
             <p style="font-size: 12px; color: var(--text-muted); margin: 0 0 10px 0; line-height: 1.5;">
@@ -1477,8 +1486,8 @@
               <label style="font-size: 12px;">Привязанный Telegram Chat ID для сброса пароля и уведомлений:</label>
               <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px;">
                 <input type="text" class="storm-input" id="profile-recovery-tg-input" placeholder="Например: 123456789" style="flex: 1 1 180px;">
-                <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="profile-save-recovery-tg-btn" aria-label="profile save recovery tg btn">💾 Сохранить</button>
-                <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="profile-test-recovery-tg-btn" aria-label="profile test recovery tg btn">✈️ Тест в Telegram</button>
+                <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="profile-save-recovery-tg-btn" style="display: inline-flex; align-items: center; gap: 5px;" aria-label="Сохранить Telegram Chat ID"><svg class="storm-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span>Сохранить</span></button>
+                <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="profile-test-recovery-tg-btn" style="display: inline-flex; align-items: center; gap: 5px;" aria-label="Тест в Telegram"><svg class="storm-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2" stroke="var(--ico-cyan, #22d3ee)"/></svg><span>Тест в Telegram</span></button>
               </div>
             </div>
           </div>
@@ -1486,7 +1495,7 @@
           <!-- Смена пароля аккаунта -->
           <div class="profile-settings-card">
             <div class="profile-settings-card-header">
-              <span>🔐</span>
+              <svg class="storm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4" stroke="var(--ico-sky, #38bdf8)"/></svg>
               <span>Смена пароля аккаунта</span>
             </div>
             <form id="change-password-form">
@@ -1508,7 +1517,7 @@
         </div>
 
         <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border-subtle); display: flex; gap: 10px; flex-wrap: wrap;">
-          <button type="button" class="storm-btn storm-btn-secondary" style="flex: 1 1 220px;" id="profile-register-switch-btn" aria-label="profile register switch btn">✨ Новый аккаунт / Сменить профиль</button>
+          <button type="button" class="storm-btn storm-btn-secondary" style="flex: 1 1 220px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;" id="profile-register-switch-btn" aria-label="Новый аккаунт / Сменить профиль"><svg class="storm-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8L12 2z"/></svg><span>Новый аккаунт / Сменить профиль</span></button>
           <button type="button" class="storm-btn storm-btn-danger" style="flex: 1 1 220px;" id="profile-logout-btn" data-i18n="auth_logout" aria-label="Выйти из аккаунта">Выйти из аккаунта</button>
         </div>
       </div>
@@ -1536,46 +1545,59 @@
         <button type="button" class="storm-modal-close" aria-label="Закрыть"><svg class="storm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-amber, #fbbf24)"/></svg></button>
       </div>
       <div class="storm-modal-body">
-        <p style="font-size: 13px; color: var(--text-muted); margin-bottom: 14px;">
+        <p style="font-size: 13px; color: var(--text-muted); margin: 0 0 14px 0;">
           Смотрите кино и аниме синхронно с друзьями, общайтесь во встроенном чате и управляйте просмотром вместе.
         </p>
 
         <div class="rooms-modal-stack">
           <div class="rooms-modal-card">
-            <h5 class="rooms-modal-card-title hv-field-label">Присоединиться к кинозалу</h5>
-            <div style="display: flex; gap: 8px;">
-              <input type="text" class="storm-input" id="join-room-code-input" placeholder="Введите код (например, STORM-A8K)" style="text-transform: uppercase;">
-              <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="join-room-submit-btn" aria-label="join room submit btn">Войти</button>
+            <h4 class="rooms-modal-card-title hv-field-label">Присоединиться к кинозалу</h4>
+            <div class="rooms-join-row">
+              <input type="text" class="storm-input" id="join-room-code-input" placeholder="Введите код (например, A8K9P2)" maxlength="24" style="text-transform: uppercase;">
+              <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="join-room-submit-btn" aria-label="Войти в кинозал">Войти</button>
             </div>
           </div>
 
           <div class="rooms-modal-card">
             <div class="rooms-modal-card-head">
-              <h5 class="rooms-modal-card-title hv-field-label">Открытые кинозалы онлайн</h5>
-              <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="rooms-public-refresh-btn" title="Обновить список открытых кинозалов" aria-label="Обновить список открытых кинозалов">Обновить</button>
+              <h4 class="rooms-modal-card-title hv-field-label" id="rooms-public-card-title">Открытые кинозалы онлайн</h4>
+              <div class="rooms-modal-card-actions">
+                <button type="button" class="storm-btn storm-btn-ghost storm-btn-xs" id="rooms-sweep-inactive-btn" style="display:none; align-items: center; gap: 5px;" aria-label="Очистить неактивные кинозалы">
+                  <svg class="storm-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6" stroke="var(--ico-amber, #fbbf24)"/></svg>
+                  <span>Очистить неактивные</span>
+                </button>
+                <button type="button" class="storm-btn storm-btn-secondary storm-btn-xs" id="rooms-public-refresh-btn" title="Обновить список открытых кинозалов" aria-label="Обновить список открытых кинозалов" style="display: inline-flex; align-items: center; gap: 5px;">
+                  <svg class="storm-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                  <span>Обновить</span>
+                </button>
+              </div>
             </div>
-            <div class="rooms-public-list" id="rooms-public-list">
+            <div class="rooms-public-list" id="rooms-public-list" aria-live="polite">
               <div class="rooms-public-empty">Открытых кинозалов пока нет - создайте свой или подключитесь по коду</div>
             </div>
           </div>
 
           <div class="rooms-modal-card">
-            <h5 class="rooms-modal-card-title hv-field-label">Создать новую кинокомнату</h5>
+            <h4 class="rooms-modal-card-title hv-field-label">Создать новую кинокомнату</h4>
+            <div class="rooms-field-group">
+              <label class="hv-field-label" for="create-room-title-input">Название кинокомнаты</label>
+              <input type="text" class="storm-input" id="create-room-title-input" maxlength="80" placeholder="Например: Вечерний просмотр (необязательно)">
+            </div>
             <div class="rooms-create-options">
               <label class="rooms-option-check" for="create-room-private-checkbox">
                 <input type="checkbox" id="create-room-private-checkbox">
                 <span>Приватный кинозал (скрыть из публичного списка, вход только по коду)</span>
               </label>
               <div class="rooms-option-row">
-                <label class="hv-field-label" for="create-room-control-select">Управление воспроизведением</label>
-                <select class="storm-select hv-facet-field" id="create-room-control-select" aria-label="Управление воспроизведением">
-                  <option value="host_only" selected>Только хост</option>
-                  <option value="everyone">Все участники</option>
-                </select>
+                <span class="hv-field-label" id="create-room-control-label">Управление воспроизведением</span>
+                <div class="rooms-control-segmented" id="create-room-control-mode-group" role="group" aria-labelledby="create-room-control-label" data-control-mode="host_only">
+                  <button type="button" class="rooms-seg-btn active" data-wt-cmode="host_only" aria-pressed="true">Только хост</button>
+                  <button type="button" class="rooms-seg-btn" data-wt-cmode="everyone" aria-pressed="false">Все участники</button>
+                </div>
               </div>
             </div>
-            <button type="button" class="storm-btn storm-btn-primary" id="create-new-room-btn" style="width: 100%; margin-top: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;" aria-label="create new room btn">
-              <svg class="storm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12" stroke="var(--ico-cyan, #22d3ee)"/></svg>
+            <button type="button" class="storm-btn storm-btn-primary" id="create-new-room-btn" style="width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px;" aria-label="Создать новую кинокомнату">
+              <svg class="storm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
               <span>Создать новую кинокомнату</span>
             </button>
           </div>
@@ -1725,7 +1747,7 @@
     </aside>
   </div>
 
-  <!-- Единый компактный 5-вкладочный центр настроек STORM MULTIMEDIA 1.9.5 -->
+  <!-- Единый компактный 5-вкладочный центр настроек STORM MULTIMEDIA 1.9.6 -->
   <div class="storm-modal-backdrop" id="storm-unified-settings-modal">
     <div class="storm-modal storm-settings-center-dialog">
       <div class="storm-modal-header storm-settings-center-header">
@@ -2161,7 +2183,7 @@
                 <div class="storm-settings-row-info"><strong data-i18n="uset_server">Сервер</strong><small id="uset-server-status-label">stormmultimedia.ru</small></div>
               </div>
               <div class="storm-settings-card-row">
-                <div class="storm-settings-row-info"><strong data-i18n="uset_version">Версия</strong><small id="uset-app-version-label">1.9.5</small></div>
+                <div class="storm-settings-row-info"><strong data-i18n="uset_version">Версия</strong><small id="uset-app-version-label">1.9.6</small></div>
                 <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="uset-check-updates-btn" data-i18n="uset_btn_updates" aria-label="Проверить обновления">Обновления</button>
               </div>
               <div class="storm-settings-card-row">
@@ -2295,13 +2317,13 @@
           <div class="filter-sheet-section-title"><svg class="storm-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="var(--ico-emerald, #34d399)" fill-opacity="0.14"/><path d="M3.6 9h16.8M3.6 15h16.8" stroke="var(--ico-sky, #38bdf8)"/><path d="M12 3a14 14 0 0 0 0 18a14 14 0 0 0 0-18Z"/></svg> Страна производства</div>
           <div class="filter-chips-grid" id="filter-sheet-countries">
             <button type="button" class="filter-chip is-active" data-country="all" aria-label="Все страны">Все страны</button>
-            <button type="button" class="filter-chip" data-country="foreign" aria-label="Зарубежные (кроме РФ)">🌍 Зарубежные (кроме РФ)</button>
-            <button type="button" class="filter-chip" data-country="Россия" aria-label="Только Россия">🇷🇺 Только Россия</button>
-            <button type="button" class="filter-chip" data-country="США" aria-label="США">🇺🇸 США</button>
-            <button type="button" class="filter-chip" data-country="Великобритания" aria-label="Великобритания">🇬🇧 Великобритания</button>
-            <button type="button" class="filter-chip" data-country="Корея Южная" aria-label="Южная Корея">🇰🇷 Южная Корея</button>
-            <button type="button" class="filter-chip" data-country="Япония" aria-label="Япония">🇯🇵 Япония</button>
-            <button type="button" class="filter-chip" data-country="Франция" aria-label="Франция">🇫🇷 Франция</button>
+            <button type="button" class="filter-chip" data-country="foreign" aria-label="Зарубежные (кроме РФ)"><svg class="storm-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3.6 9h16.8M3.6 15h16.8" stroke="var(--ico-sky, #38bdf8)"/><path d="M12 3a14 14 0 0 0 0 18a14 14 0 0 0 0-18Z"/></svg> <span>Зарубежные (кроме РФ)</span></button>
+            <button type="button" class="filter-chip" data-country="Россия" aria-label="Только Россия"><span class="storm-iso-badge">RU</span> <span>Только Россия</span></button>
+            <button type="button" class="filter-chip" data-country="США" aria-label="США"><span class="storm-iso-badge">US</span> <span>США</span></button>
+            <button type="button" class="filter-chip" data-country="Великобритания" aria-label="Великобритания"><span class="storm-iso-badge">GB</span> <span>Великобритания</span></button>
+            <button type="button" class="filter-chip" data-country="Корея Южная" aria-label="Южная Корея"><span class="storm-iso-badge">KR</span> <span>Южная Корея</span></button>
+            <button type="button" class="filter-chip" data-country="Япония" aria-label="Япония"><span class="storm-iso-badge">JP</span> <span>Япония</span></button>
+            <button type="button" class="filter-chip" data-country="Франция" aria-label="Франция"><span class="storm-iso-badge">FR</span> <span>Франция</span></button>
           </div>
         </div>
 
@@ -2460,7 +2482,7 @@
         <!-- 2. Сетка разрешений 4K / 1080p / 720p / 480p -->
         <div>
           <div style="font-size: 12px; font-weight: 800; color: var(--text-secondary); margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between;">
-            <span>🎬 Потоки видео по разрешению (.m3u8 / .mpd)</span>
+            <span style="display: inline-flex; align-items: center; gap: 6px;"><svg class="storm-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="2.2"/><line x1="7" y1="2" x2="7" y2="22" stroke="var(--ico-cyan, #22d3ee)"/><line x1="17" y1="2" x2="17" y2="22" stroke="var(--ico-cyan, #22d3ee)"/><line x1="2" y1="12" x2="22" y2="12"/></svg><span>Потоки видео по разрешению (.m3u8 / .mpd)</span></span>
             <span style="font-size: 11px; color: var(--text-muted); font-weight: 600;">Без рекламы - Прямой CDN</span>
           </div>
           <div class="lift-download-qualities-grid" id="lift-download-qualities-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px;"></div>
@@ -2468,16 +2490,18 @@
 
         <!-- 3. Студийные озвучки и аудиодорожки -->
         <div id="lift-download-voiceovers-row">
-          <div style="font-size: 12px; font-weight: 800; color: var(--text-secondary); margin-bottom: 8px;">
-            🎙️ Студийные озвучки и аудиопотоки (.m3u8)
+          <div style="font-size: 12px; font-weight: 800; color: var(--text-secondary); margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
+            <svg class="storm-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ico-violet, #c084fc)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2" stroke="var(--ico-cyan, #22d3ee)"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+            <span>Студийные озвучки и аудиопотоки (.m3u8)</span>
           </div>
           <div id="lift-download-voiceovers-list" style="display: flex; flex-wrap: wrap; gap: 8px;"></div>
         </div>
 
         <!-- 4. Отдельные файлы субтитров .vtt -->
         <div id="lift-download-subtitles-row" style="display: none;">
-          <div style="font-size: 12px; font-weight: 800; color: var(--text-secondary); margin-bottom: 8px;">
-            💬 Отдельные файлы субтитров (.vtt) - скачать или скопировать ссылку
+          <div style="font-size: 12px; font-weight: 800; color: var(--text-secondary); margin-bottom: 8px; display: flex; align-items: center; gap: 6px;">
+            <svg class="storm-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="6" y1="13" x2="12" y2="13" stroke="var(--ico-cyan, #22d3ee)"/><line x1="15" y1="13" x2="18" y2="13" stroke="var(--ico-cyan, #22d3ee)"/><line x1="6" y1="16" x2="10" y2="16"/><line x1="13" y1="16" x2="18" y2="16"/></svg>
+            <span>Отдельные файлы субтитров (.vtt) - скачать или скопировать ссылку</span>
           </div>
           <div id="lift-download-subtitles-list" style="display: flex; flex-wrap: wrap; gap: 8px;"></div>
         </div>
@@ -2486,7 +2510,7 @@
   </div>
 
   <!-- Модуль приложения -->
-  <script type="module" src="/js/app.js?v=1.9.5"></script>
+  <script type="module" src="/js/app.js?v=1.9.6"></script>
 
   <!-- Интеллектуальный сторожевой таймер (Watchdog): резервное восстановление при обрыве мобильной сети -->
   <script>
@@ -2519,7 +2543,7 @@
           } else {
             var s = document.createElement('script');
             s.type = 'module';
-            s.src = '/js/app.js?v=1.9.5&retry=' + Date.now();
+            s.src = '/js/app.js?v=1.9.6&retry=' + Date.now();
             document.body.appendChild(s);
           }
         }
@@ -2561,7 +2585,7 @@
     </div>
   </div>
 
-  <script defer src="/js/storm-uniform-icon-grid.js?v=1.9.5"></script>
-  <script defer src="/js/storm-hyperion-2026.js?v=1.9.5"></script>
+  <script defer src="/js/storm-uniform-icon-grid.js?v=1.9.6"></script>
+  <script defer src="/js/storm-hyperion-2026.js?v=1.9.6"></script>
 </body>
 </html>

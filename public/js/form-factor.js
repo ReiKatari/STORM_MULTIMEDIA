@@ -3,8 +3,9 @@
    (ADAPTIVE FORM FACTOR ENGINE: DESKTOP, MOBILE TOUCH, 10-FOOT TV)
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.5';
-import { t } from './i18n.js?v=1.9.5';
+import { showToast } from './auth.js?v=1.9.6';
+import { t } from './i18n.js?v=1.9.6';
+import { stormIcon } from './storm-icons.js?v=1.9.6';
 
 let currentProfile = 'auto'; // 'auto', 'desktop', 'mobile', 'tv'
 let activeEffectiveProfile = 'desktop';
@@ -14,7 +15,7 @@ let _cachedNativeBridgeState = null;
 
 function loadGamepadTvModule() {
   if (!_gamepadTvModPromise) {
-    _gamepadTvModPromise = import('./gamepad-tv.js?v=1.9.5').then(mod => {
+    _gamepadTvModPromise = import('./gamepad-tv.js?v=1.9.6').then(mod => {
       _gamepadTvLoaded = true;
       return mod;
     });
@@ -201,9 +202,9 @@ function applyEffectiveProfile(effective, notify = false) {
 
   if (notify) {
     const labels = {
-      desktop: `🖥️ ${t('ff_desktop_toast')}`,
-      mobile: `📱 ${t('ff_mobile_toast')}`,
-      tv: `📺 ${t('ff_tv_toast')}`
+      desktop: t('ff_desktop_toast'),
+      mobile: t('ff_mobile_toast'),
+      tv: t('ff_tv_toast')
     };
     showToast(labels[normalized] || t('ff_updated_toast'), 'info');
   }
@@ -214,14 +215,14 @@ function updateSwitcherButtonUI(effective) {
   const iconEl = document.getElementById('form-factor-icon');
   const labelEl = document.getElementById('form-factor-label');
 
-  const icons = { desktop: '🖥️', mobile: '📱', tv: '📺' };
+  const iconNames = { desktop: 'monitor', mobile: 'smartphone', tv: 'tv' };
   const labels = {
     desktop: t('ff_label_desktop'),
     mobile: t('ff_label_mobile'),
     tv: t('ff_label_tv')
   };
 
-  if (iconEl) iconEl.textContent = icons[effective] || '🖥️';
+  if (iconEl) iconEl.innerHTML = stormIcon(iconNames[effective] || 'monitor', 15);
   if (labelEl) labelEl.textContent = labels[effective] || labels.desktop;
   if (btn) btn.title = `${t('ff_title_prefix')}: ${labels[effective] || labels.desktop}`;
 
@@ -237,13 +238,13 @@ export function openFormFactorModal() {
       <div class="storm-modal form-factor-dialog">
         <div class="storm-modal-header form-factor-fullscreen-header">
           <div style="display:flex;align-items:center;gap:12px;">
-            <span style="font-size:26px;">📐</span>
+            <span class="storm-inline-ico" style="display:inline-flex;align-items:center;">${stormIcon('sliders', 24)}</span>
             <div>
               <h3 style="margin:0;font-size:20px;font-weight:800;color:var(--text-primary);">${t('ff_modal_title')}</h3>
               <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">${t('ff_modal_sub')}</div>
             </div>
           </div>
-          <button type="button" class="storm-modal-close" id="form-factor-close-btn" aria-label="${t('ff_modal_close')}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-orange, #fb923c)"/></svg></button>
+          <button type="button" class="storm-modal-close" id="form-factor-close-btn" aria-label="${t('ff_modal_close')}">${stormIcon('close', 16)}</button>
         </div>
         <div class="storm-modal-body form-factor-fullscreen-body">
           <p style="font-size:14px;color:var(--text-secondary);margin:0 0 6px 0;line-height:1.5;text-align:center;">
@@ -252,25 +253,25 @@ export function openFormFactorModal() {
 
           <div class="form-factor-options-grid">
             <div class="form-factor-card" data-profile="desktop">
-              <div class="form-factor-card-icon">🖥️</div>
+              <div class="form-factor-card-icon">${stormIcon('monitor', 32)}</div>
               <div class="form-factor-card-title">${t('ff_card_desktop_title')}</div>
               <div class="form-factor-card-desc">${t('ff_card_desktop_desc')}</div>
             </div>
 
             <div class="form-factor-card" data-profile="mobile">
-              <div class="form-factor-card-icon">📱</div>
+              <div class="form-factor-card-icon">${stormIcon('smartphone', 32)}</div>
               <div class="form-factor-card-title">${t('ff_card_mobile_title')}</div>
               <div class="form-factor-card-desc">${t('ff_card_mobile_desc')}</div>
             </div>
 
             <div class="form-factor-card" data-profile="tv">
-              <div class="form-factor-card-icon">📺</div>
+              <div class="form-factor-card-icon">${stormIcon('tv', 32)}</div>
               <div class="form-factor-card-title">${t('ff_card_tv_title')}</div>
               <div class="form-factor-card-desc">${t('ff_card_tv_desc')}</div>
             </div>
 
             <div class="form-factor-card" data-profile="auto">
-              <div class="form-factor-card-icon">⚡</div>
+              <div class="form-factor-card-icon">${stormIcon('bolt', 32)}</div>
               <div class="form-factor-card-title">${t('ff_card_auto_title')}</div>
               <div class="form-factor-card-desc">${t('ff_card_auto_desc')}</div>
             </div>

@@ -3,7 +3,8 @@
  * и интерактивным живым словарем (STORM Subtitles Studio 2.0)
  */
 
-import { showToast } from './auth.js?v=1.9.5';
+import { showToast } from './auth.js?v=1.9.6';
+import { stormIcon } from './storm-icons.js?v=1.9.6';
 
 let currentVideo = null;
 let parsedCues = [];
@@ -237,10 +238,10 @@ async function showWordTranslationPopup(word, contextSentence) {
   popup.style.display = 'block';
   popup.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
-      <strong style="color:var(--accent,#00d2ff);font-size:15px;">📖 ${word}</strong>
-      <button type="button" id="storm-dict-close-btn" aria-label="Закрыть" style="background:none;border:none;color:var(--text-muted,#94a3b8);cursor:pointer;display:inline-flex;align-items:center;">${DICT_CLOSE_ICON_SVG}</button>
+      <strong style="color:var(--accent,#00d2ff);font-size:15px;display:inline-flex;align-items:center;gap:6px;">${stormIcon('book', 15)} ${word}</strong>
+      <button type="button" id="storm-dict-close-btn" aria-label="Закрыть" style="background:none;border:none;color:var(--text-muted,#94a3b8);cursor:pointer;display:inline-flex;align-items:center;">${stormIcon('close', 14)}</button>
     </div>
-    <div style="color:var(--text-muted,#94a3b8);font-size:12px;">⏳ Перевод слова в контексте сцены...</div>
+    <div style="color:var(--text-muted,#94a3b8);font-size:12px;display:inline-flex;align-items:center;gap:6px;">${stormIcon('hourglass', 13)} Перевод слова в контексте сцены...</div>
   `;
   const closePopup = () => {
     popup.style.display = 'none';
@@ -263,18 +264,18 @@ async function showWordTranslationPopup(word, contextSentence) {
 
     popup.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
-        <div>
-          <strong style="color:var(--accent,#00d2ff);font-size:15px;">📖 ${data.word}</strong>
-          <span style="font-size:11px;color:var(--text-muted,#94a3b8);margin-left:6px;">${data.partOfSpeech || ''}</span>
+        <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <strong style="color:var(--accent,#00d2ff);font-size:15px;display:inline-flex;align-items:center;gap:6px;">${stormIcon('book', 15)} ${data.word}</strong>
+          <span style="font-size:11px;color:var(--text-muted,#94a3b8);">${data.partOfSpeech || ''}</span>
         </div>
-        <button type="button" id="storm-dict-close-btn" aria-label="Закрыть" style="background:none;border:none;color:var(--text-muted,#94a3b8);cursor:pointer;display:inline-flex;align-items:center;">${DICT_CLOSE_ICON_SVG}</button>
+        <button type="button" id="storm-dict-close-btn" aria-label="Закрыть" style="background:none;border:none;color:var(--text-muted,#94a3b8);cursor:pointer;display:inline-flex;align-items:center;">${stormIcon('close', 14)}</button>
       </div>
       <div style="font-size:14px;font-weight:700;color:#10b981;margin-bottom:6px;">${data.translation}</div>
-      ${data.contextTranslation ? `<div style="font-size:11.5px;color:var(--hyp-fg,var(--text-primary));background:var(--hyp-surf-2,var(--bg-tertiary));border:1px solid var(--hyp-border,var(--border-subtle));padding:6px 8px;border-radius:6px;margin-bottom:6px;">💬 <i>${data.contextTranslation}</i></div>` : ''}
-      ${data.example ? `<div style="font-size:11px;color:var(--text-muted,#94a3b8);">💡 ${data.example}</div>` : ''}
+      ${data.contextTranslation ? `<div style="font-size:11.5px;color:var(--hyp-fg,var(--text-primary));background:var(--hyp-surf-2,var(--bg-tertiary));border:1px solid var(--hyp-border,var(--border-subtle));padding:6px 8px;border-radius:6px;margin-bottom:6px;display:flex;align-items:flex-start;gap:6px;"><span style="flex-shrink:0;margin-top:1px;">${stormIcon('chat', 13)}</span> <i>${data.contextTranslation}</i></div>` : ''}
+      ${data.example ? `<div style="font-size:11px;color:var(--text-muted,#94a3b8);display:flex;align-items:flex-start;gap:5px;"><span style="flex-shrink:0;margin-top:1px;">${stormIcon('lightbulb', 13)}</span> <span>${data.example}</span></div>` : ''}
       <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:8px;">
-        <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="storm-dict-speak-btn" style="padding:3px 8px;font-size:11px;">🔊 Произношение</button>
-        <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="storm-dict-save-btn" style="padding:3px 8px;font-size:11px;">⭐ В словарь</button>
+        <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="storm-dict-speak-btn" style="padding:3px 8px;font-size:11px;display:inline-flex;align-items:center;gap:5px;">${stormIcon('volume', 13)} Произношение</button>
+        <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="storm-dict-save-btn" style="padding:3px 8px;font-size:11px;display:inline-flex;align-items:center;gap:5px;">${stormIcon('star', 13)} В словарь</button>
       </div>
     `;
     const cBtn = popup.querySelector('#storm-dict-close-btn');
@@ -643,14 +644,14 @@ export function renderSubtitlesControls(container) {
   container.innerHTML = `
     <div class="subtitles-studio-panel" style="background: var(--bg-tertiary); padding: 14px; border-radius: 12px; border: 1px solid var(--border-color); margin-top: 8px; display: flex; flex-direction: column; gap: 12px;">
       <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-        <span style="font-weight: 800; font-size: 13.5px;">💬 Студия субтитров 2.0 (Двойные субтитры RU + EN и Живой словарь)</span>
+        <span style="font-weight: 800; font-size: 13.5px; display: inline-flex; align-items: center; gap: 6px;">${stormIcon('chat', 15)} Студия субтитров 2.0 (Двойные субтитры RU + EN и Живой словарь)</span>
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-          <label class="storm-btn storm-btn-primary storm-btn-sm" style="cursor: pointer; margin: 0;">
-            📁 Основная дорожка (.srt / .vtt / .ass)
+          <label class="storm-btn storm-btn-primary storm-btn-sm" style="cursor: pointer; margin: 0; display: inline-flex; align-items: center; gap: 6px;">
+            ${stormIcon('folder', 14)} Основная дорожка (.srt / .vtt / .ass)
             <input type="file" id="ext-sub-file-input" accept=".srt,.vtt,.ass,.ssa" style="display: none;">
           </label>
-          <label class="storm-btn storm-btn-secondary storm-btn-sm" style="cursor: pointer; margin: 0; border-color: rgba(56,189,248,0.45);">
-            🌐 Вторая дорожка (Dual EN / Оригинал)
+          <label class="storm-btn storm-btn-secondary storm-btn-sm" style="cursor: pointer; margin: 0; border-color: rgba(56,189,248,0.45); display: inline-flex; align-items: center; gap: 6px;">
+            ${stormIcon('globe', 14)} Вторая дорожка (Dual EN / Оригинал)
             <input type="file" id="ext-sub-secondary-input" accept=".srt,.vtt,.ass,.ssa" style="display: none;">
           </label>
         </div>
@@ -660,15 +661,15 @@ export function renderSubtitlesControls(container) {
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; background: var(--hyp-surf-2, var(--bg-tertiary)); padding: 10px 12px; border-radius: 10px; border: 1px solid var(--hyp-border, var(--border-subtle)); color: var(--hyp-fg, var(--text-primary));">
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;font-weight:700;color:var(--hyp-fg, var(--text-primary));">
           <input type="checkbox" id="toggle-dual-subs" ${dualSubtitlesEnabled ? 'checked' : ''}>
-          <span>🌐 Двойные субтитры (RU + EN)</span>
+          <span style="display:inline-flex;align-items:center;gap:5px;">${stormIcon('globe', 14)} Двойные субтитры (RU + EN)</span>
         </label>
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;font-weight:700;color:var(--hyp-fg, var(--text-primary));">
           <input type="checkbox" id="toggle-live-dict" ${liveDictEnabled ? 'checked' : ''}>
-          <span>📖 Живой перевод слов по клику</span>
+          <span style="display:inline-flex;align-items:center;gap:5px;">${stormIcon('book', 14)} Живой перевод слов по клику</span>
         </label>
         <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;font-weight:700;color:var(--hyp-fg, var(--text-primary));">
           <input type="checkbox" id="toggle-sub-autopause" ${autoPauseOnHover ? 'checked' : ''}>
-          <span>⏸️ Авто-пауза при наведении</span>
+          <span style="display:inline-flex;align-items:center;gap:5px;">${stormIcon('pause', 14)} Авто-пауза при наведении</span>
         </label>
       </div>
 
@@ -691,7 +692,7 @@ export function renderSubtitlesControls(container) {
 
       ${savedVocab.length > 0 ? `
         <div style="border-top: 1px solid var(--border-subtle); padding-top: 10px;">
-          <div style="font-size: 11.5px; font-weight: 800; color: var(--accent); margin-bottom: 6px;">⭐ Сохраненные слова из фильмов (${savedVocab.length}):</div>
+          <div style="font-size: 11.5px; font-weight: 800; color: var(--accent); margin-bottom: 6px; display: inline-flex; align-items: center; gap: 5px;">${stormIcon('star', 13)} Сохраненные слова из фильмов (${savedVocab.length}):</div>
           <div style="display: flex; flex-wrap: wrap; gap: 6px; max-height: 90px; overflow-y: auto;">
             ${savedVocab.slice(0, 20).map(v => `
               <span style="font-size: 11px; background: rgba(0,210,255,0.1); border: 1px solid rgba(0,210,255,0.25); padding: 3px 8px; border-radius: 6px;">

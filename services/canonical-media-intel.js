@@ -193,6 +193,19 @@ export const KNOWN_RELEASE_YEARS = {
   'во все тяжкие': '2008',
   'лучше звоните солу': '2015',
   'медведь': '2022',
+  'the bear': '2022',
+  'неуязвимый': '2021',
+  'invincible': '2021',
+  'медленные лошади': '2022',
+  'slow horses': '2022',
+  'извне': '2022',
+  'from': '2022',
+  'настоящий детектив': '2014',
+  'true detective': '2014',
+  'фарго': '2014',
+  'fargo': '2014',
+  'наследники': '2018',
+  'succession': '2018',
   'шерлок': '2010',
   'доктор хаус': '2004',
   'острые козырьки': '2013',
@@ -213,15 +226,22 @@ export const KNOWN_RELEASE_YEARS = {
   'поднятие уровня в одиночку 2': '2025',
   'соло левелинг': '2024',
   'клинок, рассекающий демонов': '2019',
+  'клинок, рассекающий демонов: бесконечный поезд': '2020',
+  'истребитель демонов: бесконечный замок': '2025',
   'магическая битва': '2020',
+  'магическая битва 0': '2021',
   'человек-бензопила': '2022',
   'человек-бензопила. фильм: история резе': '2025',
   'кайдзю номер 8': '2024',
   'кайдзю номер 8 (2 сезон)': '2025',
   'семья шпиона': '2022',
+  'провожающая в последний путь фрирен': '2023',
   'фрирен, провожающая в последний путь': '2023',
   'фрирен': '2023',
   'атака титанов': '2013',
+  'ван-пис': '1999',
+  'блич': '2004',
+  'блич: тысячелетняя кровавая война': '2022',
   'киберпанк: бегущие по краю': '2022',
   'киберпанк бегущие по краю': '2022',
   'cyberpunk: edgerunners': '2022',
@@ -432,6 +452,37 @@ export const KNOWN_ANIME_SERIES = [
   'блич', 'наруто', 'ван-пис', 'тетрадь смерти', 'токийский гуль'
 ];
 
+// Реестр известных полнометражных аниме-фильмов (строго 'anime-movie', никогда не 'anime-series')
+export const KNOWN_ANIME_MOVIES = [
+  'унесённые призраками', 'унесенные призраками', 'spirited away', 'sen to chihiro no kamikakushi',
+  'ходячий замок', 'howl no ugoku shiro', "howl's moving castle",
+  'твоё имя', 'твое имя', 'your name', 'kimi no na wa',
+  'мальчик и птица', 'the boy and the heron', 'kimitachi wa dou ikiru ka',
+  'форма голоса', 'a silent voice', 'koe no katachi',
+  'судзумэ, закрывающая двери', 'судзумэ', 'suzume', 'suzume no tojimari',
+  'клинок, рассекающий демонов: бесконечный поезд', 'kimetsu no yaiba: mugen ressha-hen', 'demon slayer: mugen train',
+  'истребитель демонов: бесконечный замок', 'demon slayer: infinity castle',
+  'мой сосед тоторо', 'my neighbor totoro', 'tonari no totoro',
+  'принцесса мононоке', 'princess mononoke', 'mononoke hime',
+  'дитя погоды', 'weathering with you', 'tenki no ko',
+  'могила светлячков', 'grave of the fireflies', 'hotaru no haka',
+  'акира', 'akira',
+  'призрак в доспехах', 'ghost in the shell', 'koukaku kidoutai',
+  'истинная грусть', 'perfect blue',
+  'ветер крепчает', 'the wind rises', 'kaze tachinu',
+  'навсикая из долины ветров', 'nausicaa of the valley of the wind', 'kaze no tani no nausicaa',
+  'я хочу съесть твою поджелудочную', 'i want to eat your pancreas', 'kimi no suizou wo tabetai',
+  'магическая битва 0', 'jujutsu kaisen 0',
+  'небесный замок лапута', 'castle in the sky', 'tenkuu no shiro laputa',
+  'ведьмина служба доставки', "kiki's delivery service", 'majo no takkyuubin',
+  'оглянись', 'look back',
+  'паприка', 'paprika',
+  'редлайн', 'redline',
+  'евангелион 3.0+1.0', 'evangelion: 3.0+1.0', 'shin evangelion gekijouban',
+  'сад изящных слов', 'the garden of words', 'kotonoha no niwa',
+  'властелин колец: война рохирримов', 'война рохирримов', 'war of the rohirrim'
+];
+
 // Реестр известных анимационных фильмов (строго 'cartoon', никогда не 'series')
 export const KNOWN_ANIMATED_MOVIES = [
   'обитель зла: вендетта', 'обитель зла вендетта', 'resident evil: vendetta',
@@ -468,8 +519,7 @@ export const KNOWN_CARTOON_SERIES = [
   'время приключений', 'adventure time',
   'звёздные войны: войны клонов', 'войны клонов', 'the clone wars',
   'звёздные войны: бракованная партия', 'the bad batch',
-  'человек-паук 1994', 'spider-man 1994',
-  'бэтмен 1992', 'batman the animated series',
+  'batman the animated series',
   'аватар: легенда об аанге', 'легенда об аанге', 'avatar: the last airbender',
   'легенда о корре', 'the legend of korra',
   'неуязвимый', 'invincible',
@@ -708,7 +758,10 @@ const EXACT_MATCH_ONLY_TITLES = new Set([
   'валли', 'wall e', 'валл и', 'рататуй', 'ratatouille', 'миньоны', 'minions',
   'зверополис', 'zootopia', 'трансформеры', 'амфибия', 'amphibia',
   'блич', 'наруто', 'фрирен', 'frieren', 'дандадан', 'dandadan',
-  'головоломка', 'inside out', 'suits', '24 часа'
+  'головоломка', 'inside out', 'suits', '24 часа',
+  'человек паук', 'spider man', 'бэтмен', 'batman',
+  'акира', 'akira', 'паприка', 'paprika', 'редлайн', 'redline',
+  'оглянись', 'look back', 'судзумэ', 'suzume', 'твоё имя', 'твое имя'
 ]);
 
 /**
@@ -820,6 +873,9 @@ export function isAnimeMediaItem(item) {
   if (KNOWN_ANIME_SERIES.some(a => matchesKnownTitle(norm, a) || (origNorm && matchesKnownTitle(origNorm, a)))) {
     return true;
   }
+  if (KNOWN_ANIME_MOVIES.some(a => matchesKnownTitle(norm, a) || (origNorm && matchesKnownTitle(origNorm, a)))) {
+    return true;
+  }
   if (origNorm && KNOWN_ANIME_ROMAJI_TITLES.some(r => matchesKnownTitle(origNorm, r))) {
     return true;
   }
@@ -924,6 +980,16 @@ export function resolveCanonicalMediaType(title = '', link = '', category = '', 
     return 'cartoon-series';
   }
 
+  // Полнометражные мультфильмы «Человек-паук: Через вселенные / Паутина вселенных» всегда 'cartoon', никогда не 'cartoon-series'
+  if (
+    norm.includes('паутина вселенных') ||
+    origNorm.includes('across the spider verse') ||
+    norm.includes('через вселенные') ||
+    origNorm.includes('into the spider verse')
+  ) {
+    return 'cartoon';
+  }
+
   // =========================================================================
   // ЭТАП 1: СТРУКТУРНЫЕ ДАННЫЕ (Lift type, TMDB type/genres, seasons/episodes)
   // Имеют приоритет над эвристиками по названиям
@@ -983,10 +1049,17 @@ export function resolveCanonicalMediaType(title = '', link = '', category = '', 
     return 'show';
   }
 
+  const isKnownAnimeMovie = KNOWN_ANIME_MOVIES.some(
+    m => matchesKnownTitle(norm, m) || (origNorm && matchesKnownTitle(origNorm, m))
+  );
+
   // Структурный TMDB Animation (genre_id 16)
   if (genreIds.includes(16)) {
     const episodicFlag = hasStructuralTv || Boolean(safeItem.is_series || safeItem.isSeries || safeItem.media_type === 'series' || safeItem.media_type === 'cartoon-series' || safeItem.media_type === 'anime-series');
     if (isAnime) {
+      if (isKnownAnimeMovie || safeItem.media_type === 'cartoon' || safeItem.media_type === 'cartoons' || catStr === 'cartoons' || catStr === 'cartoon') {
+        return 'anime-movie';
+      }
       return episodicFlag ? 'anime-series' : 'anime-movie';
     }
     return episodicFlag ? 'cartoon-series' : 'cartoon';
@@ -1002,6 +1075,9 @@ export function resolveCanonicalMediaType(title = '', link = '', category = '', 
     );
     const explicitAnimeMovie =
       isAnimeMovieTitle ||
+      isKnownAnimeMovie ||
+      safeItem.media_type === 'cartoon' || safeItem.media_type === 'cartoons' ||
+      catStr === 'cartoons' || catStr === 'cartoon' ||
       catStr === 'anime-movies' || catStr === 'anime-movie' || catStr === 'аниме-фильм' ||
       safeItem.media_type === 'anime-movie' || safeItem.media_type === 'anime-movies' ||
       safeItem.kind === 'movie' || safeItem.is_movie === true ||
@@ -1012,6 +1088,9 @@ export function resolveCanonicalMediaType(title = '', link = '', category = '', 
 
   // Мультфильмы и мультсериалы (включая жанр "анимация" / "animation")
   if (isCartoon) {
+    if (KNOWN_ANIMATED_MOVIES.some(m => matchesKnownTitle(norm, m) || (origNorm && matchesKnownTitle(origNorm, m)))) {
+      return 'cartoon';
+    }
     const isCartoonSeries =
       hasStructuralTv ||
       Boolean(safeItem.is_series || safeItem.isSeries) ||
@@ -1153,11 +1232,16 @@ export function resolveCanonicalYear(title = '', link = '', poster = '', dateStr
     'тачки', 'шрек', 'ледниковый период', 'гадкий я', 'кунг-фу панда', 'история игрушек',
     'суперсемейка', 'бэтмен', 'супермен', 'человек-паук', 'мстители', 'тор', 'железный человек',
     'дюна', 'одиссея', 'кэрри', 'carrie', 'леон', 'начало', 'престиж', 'довод', 'прометей',
-    'дракула', 'франкенштейн', 'обезьяна', 'балерина', 'гладиатор', 'носферату', 'фоллаут', 'fallout'
+    'дракула', 'франкенштейн', 'обезьяна', 'балерина', 'гладиатор', 'носферату', 'фоллаут', 'fallout',
+    'клинок, рассекающий демонов', 'клинок рассекающий демонов', 'магическая битва',
+    'атака титанов', 'ван-пис', 'ван пис', 'блич',
+    'неуязвимый', 'invincible', 'извне', 'from', 'медведь', 'the bear',
+    'фарго', 'fargo', 'наследники', 'succession'
   ]);
   const sortedEntries = Object.entries(KNOWN_RELEASE_YEARS).sort((a, b) => b[0].length - a[0].length);
   for (const [knownTitle, yr] of sortedEntries) {
     const cleanKnown = knownTitle.replace(/ё/g, 'е');
+    const normKnown = normalizeTitle(knownTitle);
     if (cleanKnown === 'монстры' || cleanKnown === 'монстр') {
       if (isMonsterCartoonOrMovie) continue;
       if (norm === cleanKnown || norm.startsWith(cleanKnown + ' ') || norm.startsWith(cleanKnown + ':')) {
@@ -1165,11 +1249,11 @@ export function resolveCanonicalYear(title = '', link = '', poster = '', dateStr
       }
       continue;
     }
-    if (exactOnlyRoots.has(cleanKnown) || exactOnlyRoots.has(knownTitle)) {
-      if (norm === cleanKnown) return yr;
+    if (exactOnlyRoots.has(cleanKnown) || exactOnlyRoots.has(knownTitle) || exactOnlyRoots.has(normKnown)) {
+      if (norm === cleanKnown || norm === normKnown) return yr;
       continue;
     }
-    if (norm === cleanKnown || norm.startsWith(cleanKnown + ' ') || norm.startsWith(cleanKnown + ':')) {
+    if (norm === cleanKnown || norm === normKnown || norm.startsWith(cleanKnown + ' ') || norm.startsWith(cleanKnown + ':') || (normKnown && norm.startsWith(normKnown + ' '))) {
       return yr;
     }
   }

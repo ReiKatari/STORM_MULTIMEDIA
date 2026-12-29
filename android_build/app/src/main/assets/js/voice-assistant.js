@@ -4,8 +4,9 @@
    уровня сигнала (VU-Meter), потоковое и серверное распознавание речи 16 кГц
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.5';
-import { trackClientAction } from './achievements.js?v=1.9.5';
+import { showToast } from './auth.js?v=1.9.6';
+import { trackClientAction } from './achievements.js?v=1.9.6';
+import { stormIcon } from './storm-icons.js?v=1.9.6';
 
 let recognition = null;
 let isListening = false;
@@ -150,20 +151,16 @@ function ensureVoiceLiveHud() {
         <div id="storm-voice-vu-bars" style="display:flex;align-items:center;gap:3px;height:24px;padding:0 6px;">
           ${barsHtml}
         </div>
-        <button type="button" id="storm-voice-hud-close" title="Закрыть голосовой ввод" style="background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);color:#94a3b8;width:28px;height:28px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;font-size:13px;">✕</button>
+        <button type="button" id="storm-voice-hud-close" title="Закрыть голосовой ввод" aria-label="Закрыть голосовой ввод" style="background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);color:#94a3b8;width:28px;height:28px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;">${stormIcon('close', 13)}</button>
       </div>
 
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
         <div style="display:flex;align-items:center;gap:6px;flex:1;min-width:200px;">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;">
-            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"></path>
-            <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
-            <line x1="12" y1="19" x2="12" y2="22" stroke="var(--ico-cyan, #22d3ee)"></line>
-          </svg>
+          ${stormIcon('mic', 15)}
           <select id="storm-voice-mic-select" title="Выберите микрофон для голосового поиска" style="flex:1;background:rgba(15,23,42,0.9);color:#e2e8f0;border:1px solid rgba(255,255,255,0.15);border-radius:8px;padding:6px 10px;font-size:12px;font-weight:600;outline:none;cursor:pointer;min-width:0;">
             <option value="">Микрофон по умолчанию</option>
           </select>
-          <button type="button" id="storm-voice-refresh-mics" title="Обновить список микрофонов" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);color:#cbd5e1;border-radius:8px;padding:5px 8px;font-size:11.5px;cursor:pointer;">↻</button>
+          <button type="button" id="storm-voice-refresh-mics" title="Обновить список микрофонов" aria-label="Обновить список микрофонов" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);color:#cbd5e1;border-radius:8px;padding:5px 8px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;">${stormIcon('refresh', 13)}</button>
         </div>
         <button type="button" id="storm-voice-finish-btn" class="storm-btn storm-btn-primary storm-btn-sm" style="padding:6px 14px;font-size:12px;font-weight:700;border-radius:8px;">
           Распознать

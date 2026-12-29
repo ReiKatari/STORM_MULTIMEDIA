@@ -13,7 +13,11 @@ const MAX_MESSAGE_TEXT = 500;
 const MAX_REPLY_TEXT = 140;
 const MAX_USERNAME_LEN = 32;
 const MAX_TITLE_LEN = 120;
-const EMPTY_ROOM_CLEANUP_MS = 15 * 60 * 1000;
+export const ROOM_INACTIVITY_TTL_MS = 24 * 60 * 60 * 1000;
+export const ROOM_CODE_REGEX = /^[A-Z0-9-]{4,24}$/;
+export const MAX_ROOM_NAME_LEN = 80;
+const ROOM_TOMBSTONE_TTL_MS = 10 * 60 * 1000;
+const ACTIVE_PING_DB_SAVE_INTERVAL_MS = 5 * 60 * 1000;
 const DB_SAVE_THROTTLE_MS = 2500;
 const READY_CHECK_TIMEOUT_MS = 30000;
 const READY_COUNTDOWN_SECONDS = 3;
@@ -54,6 +58,15 @@ function sanitizeText(val, maxLen = 200) {
 function sanitizeUsername(val) {
   const clean = sanitizeText(val, MAX_USERNAME_LEN).replace(/[\r\n\t]+/g, ' ').trim();
   return clean || 'Гость';
+}
+
+export function sanitizeRoomTitle(raw) {
+  if (raw === null || raw === undefined) return '';
+  return String(raw)
+    .replace(/[\u0000-\u001F\u007F<>]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, MAX_ROOM_NAME_LEN);
 }
 
 function sanitizeSafeUrl(raw, maxLen = 512) {
@@ -293,7 +306,8 @@ function serializeRoomSnapshot(room) {
     readyCheck: serializeReadyCheck(room.readyCheck),
     participantsCount: room.participants ? room.participants.size : 0,
     createdAt: room.createdAt || Date.now(),
-    updatedAt: room.updatedAt || Date.now()
+    updatedAt: room.updatedAt || Date.now(),
+    lastActivityAt: room.lastActivityAt || room.updatedAt || Date.now()
   };
 }
 
@@ -306,11 +320,36 @@ export function createWatchRoomManager({
   saveWatchRoomDb,
   getWatchRoomDb,
   deleteWatchRoomDb,
+  deleteExpiredWatchRoomsDb,
   crypto: cryptoOverride
 } = {}) {
   const roomsMap = watchRooms instanceof Map ? watchRooms : new Map();
   const cryptoLib = cryptoOverride || nodeCrypto;
   const socketBuckets = new WeakMap();
+  const recentlyClosedCodes = new Map();
+
+  function pruneTombstones(now = Date.now()) {
+    for (const [c, ts] of recentlyClosedCodes.entries()) {
+      if (now - ts >= ROOM_TOMBSTONE_TTL_MS) recentlyClosedCodes.delete(c);
+    }
+  }
+
+  function isTombstoned(code, now = Date.now()) {
+    const ts = recentlyClosedCodes.get(code);
+    if (!ts) return false;
+    if (now - ts >= ROOM_TOMBSTONE_TTL_MS) {
+      recentlyClosedCodes.delete(code);
+      return false;
+    }
+    return true;
+  }
+
+  function isRoomExpired(room, now = Date.now()) {
+    if (!room) return true;
+    const lastAct = Number(room.lastActivityAt || room.updatedAt || room.createdAt || 0);
+    if (lastAct <= 0) return false;
+    return (now - lastAct) >= ROOM_INACTIVITY_TTL_MS;
+  }
 
   function consumeRateLimit(ws, bucketKey) {
     const cfg = RATE_LIMIT_CONFIG[bucketKey] || RATE_LIMIT_CONFIG.control;
@@ -341,8 +380,10 @@ export function createWatchRoomManager({
   function scheduleThrottledDbSave(room, immediate = false) {
     if (typeof saveWatchRoomDb !== 'function' || !room) return;
     const persistNow = () => {
-      room.lastSavedAt = Date.now();
+      const saveTs = Date.now();
+      room.lastSavedAt = saveTs;
       room.saveTimer = null;
+      const activityTs = Number(room.lastActivityAt || room.updatedAt) || saveTs;
       try {
         saveWatchRoomDb({
           id: room.code,
@@ -351,7 +392,13 @@ export function createWatchRoomManager({
           hostName: room.hostName || 'Хост',
           currentMedia: room.media || null,
           isPlaying: Boolean(room.playback?.isPlaying),
-          currentTime: Number(room.playback?.currentTime) || 0
+          currentTime: Number(room.playback?.currentTime) || 0,
+          isPrivate: Boolean(room.isPrivate),
+          isLocked: Boolean(room.isLocked),
+          controlMode: room.controlMode === 'everyone' ? 'everyone' : 'host_only',
+          createdAt: Number(room.createdAt) || activityTs,
+          updatedAt: activityTs,
+          lastActivityAt: activityTs
         });
       } catch (_) {}
     };
@@ -372,6 +419,16 @@ export function createWatchRoomManager({
     }
   }
 
+  function touchRoomActivity(room, { persist = false, immediate = false, now = Date.now() } = {}) {
+    if (!room) return;
+    const ts = Number.isFinite(Number(now)) ? Number(now) : Date.now();
+    room.lastActivityAt = ts;
+    room.updatedAt = ts;
+    if (persist || immediate) {
+      scheduleThrottledDbSave(room, immediate);
+    }
+  }
+
   function ensureRoomNormalized(rawRoom) {
     if (!rawRoom || typeof rawRoom !== 'object') return null;
     const code = normalizeRoomCode(rawRoom.code || rawRoom.id);
@@ -379,7 +436,7 @@ export function createWatchRoomManager({
 
     rawRoom.code = code;
     rawRoom.hostName = sanitizeUsername(rawRoom.hostName || 'Хост');
-    rawRoom.title = sanitizeText(rawRoom.title || rawRoom.name || `Комната ${rawRoom.hostName}`, MAX_TITLE_LEN);
+    rawRoom.title = sanitizeRoomTitle(rawRoom.title || rawRoom.name) || sanitizeRoomTitle(`Комната ${rawRoom.hostName}`) || 'Комната';
     rawRoom.name = rawRoom.title;
     if (rawRoom.hostUserId === undefined) rawRoom.hostUserId = rawRoom.hostId ?? null;
     if (rawRoom.hostClientId === undefined) rawRoom.hostClientId = null;
@@ -403,16 +460,48 @@ export function createWatchRoomManager({
     if (typeof rawRoom.lastSavedAt !== 'number') rawRoom.lastSavedAt = 0;
     if (typeof rawRoom.lastPlaybackSystemMsgAt !== 'number') rawRoom.lastPlaybackSystemMsgAt = 0;
     if (typeof rawRoom.msgSeq !== 'number') rawRoom.msgSeq = rawRoom.messages.length;
-    if (typeof rawRoom.createdAt !== 'number') rawRoom.createdAt = Date.now();
-    if (typeof rawRoom.updatedAt !== 'number') rawRoom.updatedAt = Date.now();
+    if (typeof rawRoom.createdAt !== 'number' || !Number.isFinite(rawRoom.createdAt)) rawRoom.createdAt = Date.now();
+    if (typeof rawRoom.updatedAt !== 'number' || !Number.isFinite(rawRoom.updatedAt)) rawRoom.updatedAt = rawRoom.createdAt;
+    if (typeof rawRoom.lastActivityAt !== 'number' || !Number.isFinite(rawRoom.lastActivityAt)) {
+      rawRoom.lastActivityAt = rawRoom.updatedAt;
+    }
 
     return rawRoom;
   }
 
-  function hydrateDbRecord(dbRec) {
+  function hydrateDbRecord(dbRec, { now = Date.now() } = {}) {
     if (!dbRec || !dbRec.id) return null;
     const code = normalizeRoomCode(dbRec.id);
     if (!code) return null;
+    if (isTombstoned(code, now)) return null;
+
+    const lastActivityAt = Number(dbRec.lastActivityAt ?? dbRec.updated_at ?? dbRec.updatedAt ?? dbRec.createdAt ?? 0);
+    if (lastActivityAt > 0 && (now - lastActivityAt) >= ROOM_INACTIVITY_TTL_MS) {
+      if (roomsMap.has(code)) {
+        const existing = roomsMap.get(code);
+        if (existing?.saveTimer) clearTimeout(existing.saveTimer);
+        if (existing?.cleanupTimer) clearTimeout(existing.cleanupTimer);
+        roomsMap.delete(code);
+      }
+      recentlyClosedCodes.set(code, now);
+      pruneTombstones(now);
+      if (typeof deleteWatchRoomDb === 'function') {
+        try { deleteWatchRoomDb(code); } catch (_) {}
+      }
+      return null;
+    }
+
+    // Не затираем уже активную в памяти комнату с участниками или более свежим состоянием
+    const liveExisting = roomsMap.get(code);
+    if (liveExisting) {
+      ensureRoomNormalized(liveExisting);
+      if (liveExisting.participants.size > 0 || (liveExisting.lastActivityAt || 0) >= lastActivityAt) {
+        return liveExisting;
+      }
+    }
+
+    const createdAt = Number(dbRec.createdAt ?? dbRec.created_at) || lastActivityAt || now;
+    const updatedAt = lastActivityAt || now;
     const room = ensureRoomNormalized({
       code,
       title: dbRec.name || `Комната ${dbRec.hostName || 'Хоста'}`,
@@ -422,9 +511,9 @@ export function createWatchRoomManager({
       hostClientId: null,
       hostSecret: null,
       media: sanitizeMedia(dbRec.currentMedia),
-      isPrivate: false,
-      isLocked: false,
-      controlMode: 'host_only',
+      isPrivate: Boolean(dbRec.isPrivate ?? dbRec.is_private),
+      isLocked: Boolean(dbRec.isLocked ?? dbRec.is_locked),
+      controlMode: (dbRec.controlMode ?? dbRec.control_mode) === 'everyone' ? 'everyone' : 'host_only',
       pinnedMessage: null,
       episodeState: createDefaultEpisodeState(),
       playback: {
@@ -432,25 +521,187 @@ export function createWatchRoomManager({
         currentTime: Number(dbRec.currentTime) || 0,
         playbackRate: 1,
         seq: 1,
-        updatedAt: Number(dbRec.updated_at) || Date.now(),
+        updatedAt,
         reason: 'restored'
       },
       participants: new Map(),
       messages: [],
       readyCheck: null,
       cleanupTimer: null,
-      createdAt: Number(dbRec.createdAt) || Date.now(),
-      updatedAt: Number(dbRec.updated_at) || Date.now()
+      createdAt,
+      updatedAt,
+      lastActivityAt: updatedAt
     });
     if (room) roomsMap.set(code, room);
     return room;
   }
 
+  function closeRoom(rawCode, { reason = 'closed', message = '', actor = null } = {}) {
+    const code = normalizeRoomCode(rawCode);
+    if (!code) return { closed: false, found: false, code: '' };
+
+    const room = roomsMap.get(code);
+    let dbExists = false;
+    if (!room && typeof getWatchRoomDb === 'function') {
+      try {
+        dbExists = Boolean(getWatchRoomDb(code));
+      } catch (_) {}
+    }
+    if (!room && !dbExists) {
+      return { closed: false, found: false, code };
+    }
+
+    const now = Date.now();
+    let disconnectedCount = 0;
+    const closeMessage = sanitizeText(
+      message || (reason === 'inactivity_expired'
+        ? 'Кинозал автоматически закрыт после 24 часов неактивности'
+        : 'Кинозал закрыт администратором'),
+      240
+    );
+
+    if (room) {
+      if (room.saveTimer) {
+        clearTimeout(room.saveTimer);
+        room.saveTimer = null;
+      }
+      if (room.cleanupTimer) {
+        clearTimeout(room.cleanupTimer);
+        room.cleanupTimer = null;
+      }
+      clearReadyCheck(room, false);
+
+      broadcastRoom(room, {
+        type: 'room_closed',
+        roomCode: code,
+        code,
+        reason,
+        message: closeMessage,
+        actor: actor || null,
+        timestamp: now
+      });
+
+      for (const [clientWs] of room.participants) {
+        clientWs.__watchRoomCode = null;
+        clientWs.__watchClientId = null;
+        disconnectedCount++;
+      }
+      room.participants.clear();
+      roomsMap.delete(code);
+    }
+
+    recentlyClosedCodes.set(code, now);
+    pruneTombstones(now);
+
+    if (typeof deleteWatchRoomDb === 'function') {
+      try {
+        deleteWatchRoomDb(code);
+      } catch (_) {}
+    }
+
+    return {
+      closed: true,
+      found: true,
+      code,
+      reason,
+      disconnectedCount
+    };
+  }
+
+  function renameRoom(rawCode, rawTitle, { actor = null } = {}) {
+    const code = normalizeRoomCode(rawCode);
+    const cleanTitle = sanitizeRoomTitle(rawTitle);
+    if (!cleanTitle) {
+      return { ok: false, notFound: false, error: 'Название комнаты не может быть пустым' };
+    }
+    const room = getOrLoadRoom(code);
+    if (!room) {
+      return { ok: false, notFound: true, error: 'Комната не найдена' };
+    }
+    const prevTitle = room.title || room.name || '';
+    const now = Date.now();
+    room.title = cleanTitle;
+    room.name = cleanTitle;
+    touchRoomActivity(room, { persist: true, immediate: true, now });
+
+    broadcastRoom(room, {
+      type: 'room_renamed',
+      roomCode: room.code,
+      code: room.code,
+      title: cleanTitle,
+      name: cleanTitle,
+      roomName: cleanTitle,
+      previousTitle: prevTitle,
+      actor: actor || null,
+      timestamp: now
+    });
+    const actorName = typeof actor === 'string' && actor.trim()
+      ? actor.trim()
+      : (actor && typeof actor === 'object' && actor.username ? String(actor.username) : 'Администратор');
+    appendAndBroadcastSystemEvent(
+      room,
+      `${actorName} переименовал кинозал: ${cleanTitle}`,
+      'room_renamed',
+      { title: cleanTitle, previousTitle: prevTitle }
+    );
+
+    return {
+      ok: true,
+      code: room.code,
+      title: cleanTitle,
+      room: serializeRoomSnapshot(room)
+    };
+  }
+
+  function sweepExpiredRooms({ now = Date.now(), includeAllEmpty = false } = {}) {
+    pruneTombstones(now);
+    const closedCodes = [];
+    for (const [code, room] of Array.from(roomsMap.entries())) {
+      ensureRoomNormalized(room);
+      const expired = isRoomExpired(room, now);
+      const isEmpty = !room.participants || room.participants.size === 0;
+      if (expired || (includeAllEmpty && isEmpty)) {
+        const res = closeRoom(code, {
+          reason: expired ? 'inactivity_expired' : 'admin_sweep_empty',
+          message: expired
+            ? 'Кинозал автоматически закрыт после 24 часов неактивности'
+            : 'Неактивный кинозал закрыт администратором',
+          actor: expired ? 'system' : 'admin'
+        });
+        if (res.closed) closedCodes.push(code);
+      }
+    }
+    const cutoffMs = now - ROOM_INACTIVITY_TTL_MS;
+    let dbDeletedCount = 0;
+    if (typeof deleteExpiredWatchRoomsDb === 'function') {
+      try {
+        dbDeletedCount = Number(deleteExpiredWatchRoomsDb(cutoffMs)) || 0;
+      } catch (_) {}
+    }
+    return {
+      closedCount: closedCodes.length,
+      closedCodes,
+      dbDeletedCount,
+      cutoffMs
+    };
+  }
+
   function getOrLoadRoom(rawCode) {
     const code = normalizeRoomCode(rawCode);
-    if (!code) return null;
+    if (!code || isTombstoned(code)) return null;
     const existing = roomsMap.get(code);
-    if (existing) return ensureRoomNormalized(existing);
+    if (existing) {
+      ensureRoomNormalized(existing);
+      if (isRoomExpired(existing)) {
+        closeRoom(code, {
+          reason: 'inactivity_expired',
+          message: 'Кинозал автоматически закрыт после 24 часов неактивности',
+          actor: 'system'
+        });
+        return null;
+      }
+      return existing;
+    }
     if (typeof getWatchRoomDb === 'function') {
       try {
         const dbRec = getWatchRoomDb(code);
@@ -551,7 +802,7 @@ export function createWatchRoomManager({
       room.playback.isPlaying = true;
       room.playback.updatedAt = startNow;
       room.playback.reason = 'ready_start';
-      room.updatedAt = startNow;
+      touchRoomActivity(room, { persist: true, now: startNow });
 
       clearReadyCheck(room, false);
 
@@ -573,7 +824,6 @@ export function createWatchRoomManager({
         participants: serializeParticipants(room)
       });
       appendAndBroadcastSystemEvent(room, 'Все готовы - синхронный старт просмотра!', 'ready_start');
-      scheduleThrottledDbSave(room);
     }, READY_COUNTDOWN_SECONDS * 1000);
     if (typeof room.readyCheck.timer.unref === 'function') room.readyCheck.timer.unref();
   }
@@ -594,9 +844,10 @@ export function createWatchRoomManager({
 
   function createRoom({ media = null, user = null, title = '', isPrivate = false, controlMode = 'host_only' } = {}) {
     const code = generateUniqueRoomCode();
+    recentlyClosedCodes.delete(code);
     const hostSecret = cryptoLib.randomBytes(24).toString('hex');
     const hostName = sanitizeUsername(user?.username || 'Хост');
-    const roomTitle = sanitizeText(title || `Комната ${hostName}`, MAX_TITLE_LEN);
+    const roomTitle = sanitizeRoomTitle(title) || sanitizeRoomTitle(`Комната ${hostName}`) || 'Комната';
     const normalizedMode = controlMode === 'everyone' ? 'everyone' : 'host_only';
     const now = Date.now();
 
@@ -627,11 +878,12 @@ export function createWatchRoomManager({
       readyCheck: null,
       cleanupTimer: null,
       createdAt: now,
-      updatedAt: now
+      updatedAt: now,
+      lastActivityAt: now
     });
 
     roomsMap.set(code, room);
-    scheduleThrottledDbSave(room, true);
+    touchRoomActivity(room, { persist: true, immediate: true, now });
 
     return {
       code: room.code,
@@ -646,14 +898,30 @@ export function createWatchRoomManager({
     return serializeRoomSnapshot(room);
   }
 
-  function listPublicRooms() {
+  function listRooms({ includePrivate = false, includeAdminMeta = false, now = Date.now() } = {}) {
     const list = [];
-    for (const room of roomsMap.values()) {
+    const expiredCodes = [];
+    for (const [code, room] of Array.from(roomsMap.entries())) {
       ensureRoomNormalized(room);
-      if (room.isPrivate) continue;
-      list.push({
+      if (isRoomExpired(room, now)) {
+        expiredCodes.push(code);
+        continue;
+      }
+      if (room.isPrivate && !includePrivate) continue;
+
+      const viewerCount = room.participants ? room.participants.size : 0;
+      const isActiveNow = viewerCount > 0;
+      const lastActivityAt = Number(room.lastActivityAt || room.updatedAt || room.createdAt) || now;
+      const createdAt = Number(room.createdAt) || lastActivityAt;
+      const updatedAt = Number(room.updatedAt) || lastActivityAt;
+      const roomTitle = room.title || room.name || `Комната ${room.hostName}`;
+      const mediaTitle = room.media?.title || '';
+
+      const item = {
         code: room.code,
-        title: room.title || room.name || `Комната ${room.hostName}`,
+        title: roomTitle,
+        roomName: roomTitle,
+        mediaTitle,
         hostName: room.hostName || 'Хост',
         media: room.media ? {
           id: room.media.id || room.media.tmdb_id || null,
@@ -663,16 +931,44 @@ export function createWatchRoomManager({
           quality: room.media.quality || '',
           type: room.media.type || room.media.media_type || ''
         } : null,
-        participantsCount: room.participants.size,
+        isActiveNow,
+        viewerCount,
+        participantsCount: viewerCount,
         isLocked: Boolean(room.isLocked),
-        controlMode: room.controlMode,
+        controlMode: room.controlMode === 'everyone' ? 'everyone' : 'host_only',
         isPlaying: Boolean(room.playback?.isPlaying),
         currentTime: Number(room.playback?.currentTime) || 0,
-        updatedAt: room.updatedAt || Date.now()
+        createdAt,
+        updatedAt,
+        lastActivityAt
+      };
+      if (includeAdminMeta) {
+        const expiresAt = lastActivityAt + ROOM_INACTIVITY_TTL_MS;
+        item.isPrivate = Boolean(room.isPrivate);
+        item.expiresAt = expiresAt;
+        item.expiresInMs = Math.max(0, expiresAt - now);
+      }
+      list.push(item);
+    }
+
+    for (const code of expiredCodes) {
+      closeRoom(code, {
+        reason: 'inactivity_expired',
+        message: 'Кинозал автоматически закрыт после 24 часов неактивности',
+        actor: 'system'
       });
     }
-    list.sort((a, b) => (b.participantsCount - a.participantsCount) || (b.updatedAt - a.updatedAt));
+
+    list.sort((a, b) =>
+      (Number(b.isActiveNow) - Number(a.isActiveNow)) ||
+      (b.viewerCount - a.viewerCount) ||
+      (b.lastActivityAt - a.lastActivityAt)
+    );
     return list;
+  }
+
+  function listPublicRooms() {
+    return listRooms({ includePrivate: false, includeAdminMeta: false });
   }
 
   function resolveAuthenticatedUser(data, req) {
@@ -712,24 +1008,8 @@ export function createWatchRoomManager({
         clearTimeout(room.cleanupTimer);
         room.cleanupTimer = null;
       }
-      room.cleanupTimer = setTimeout(() => {
-        room.cleanupTimer = null;
-        const current = roomsMap.get(roomCode);
-        if (current && current.participants.size === 0) {
-          if (current.saveTimer) {
-            clearTimeout(current.saveTimer);
-            current.saveTimer = null;
-          }
-          clearReadyCheck(current, false);
-          roomsMap.delete(roomCode);
-          if (typeof deleteWatchRoomDb === 'function') {
-            try {
-              deleteWatchRoomDb(roomCode);
-            } catch (_) {}
-          }
-        }
-      }, EMPTY_ROOM_CLEANUP_MS);
-      if (typeof room.cleanupTimer.unref === 'function') room.cleanupTimer.unref();
+      // Комната живёт 24 часа с момента последней активности без 15-минутного удаления
+      touchRoomActivity(room, { persist: true, immediate: true });
       return true;
     }
 
@@ -751,7 +1031,7 @@ export function createWatchRoomManager({
         room.hostName = nextHost.username;
         room.hostUserId = nextHost.isAuthenticated ? nextHost.id : null;
         room.hostSecret = cryptoLib.randomBytes(24).toString('hex');
-        room.updatedAt = Date.now();
+        touchRoomActivity(room, { persist: true });
 
         broadcastRoom(room, {
           type: 'host_changed',
@@ -760,8 +1040,9 @@ export function createWatchRoomManager({
           participants: serializeParticipants(room)
         });
         appendAndBroadcastSystemEvent(room, `Новый хост кинозала: ${nextHost.username}`, 'host_changed');
-        scheduleThrottledDbSave(room);
       }
+    } else {
+      touchRoomActivity(room, { persist: false });
     }
 
     broadcastRoom(room, {
@@ -797,10 +1078,16 @@ export function createWatchRoomManager({
     switch (data.type) {
       case 'sync_ping': {
         const clientTs = Number(data.clientTs);
+        const now = Date.now();
+        const ctx = getActiveContext(ws, data);
+        if (ctx && ctx.room) {
+          const shouldPersist = (now - (ctx.room.lastSavedAt || 0)) >= ACTIVE_PING_DB_SAVE_INTERVAL_MS;
+          touchRoomActivity(ctx.room, { persist: shouldPersist, now });
+        }
         safeSend(ws, {
           type: 'sync_pong',
-          clientTs: Number.isFinite(clientTs) ? clientTs : Date.now(),
-          serverTs: Date.now()
+          clientTs: Number.isFinite(clientTs) ? clientTs : now,
+          serverTs: now
         });
         return true;
       }
@@ -887,9 +1174,8 @@ export function createWatchRoomManager({
         room.participants.set(ws, participant);
         ws.__watchRoomCode = room.code;
         ws.__watchClientId = participant.clientId;
-        room.updatedAt = Date.now();
-
         const now = Date.now();
+        touchRoomActivity(room, { persist: true, now });
         safeSend(ws, {
           type: 'room_joined',
           roomCode: room.code,
@@ -952,7 +1238,7 @@ export function createWatchRoomManager({
           updatedAt: now,
           reason
         };
-        room.updatedAt = now;
+        touchRoomActivity(room, { persist: true, now });
 
         broadcastRoom(room, {
           type: 'playback_synced',
@@ -985,7 +1271,6 @@ export function createWatchRoomManager({
           }
         }
 
-        scheduleThrottledDbSave(room);
         return true;
       }
 
@@ -1021,7 +1306,7 @@ export function createWatchRoomManager({
           updatedAt: now,
           reason: 'episode'
         };
-        room.updatedAt = now;
+        touchRoomActivity(room, { persist: true, now });
 
         broadcastRoom(room, {
           type: 'episode_synced',
@@ -1048,7 +1333,6 @@ export function createWatchRoomManager({
           'episode'
         );
 
-        scheduleThrottledDbSave(room);
         return true;
       }
 
@@ -1078,7 +1362,7 @@ export function createWatchRoomManager({
           updatedAt: now,
           reason: 'media_change'
         };
-        room.updatedAt = now;
+        touchRoomActivity(room, { persist: true, immediate: true, now });
         clearReadyCheck(room, true);
 
         broadcastRoom(room, {
@@ -1097,7 +1381,6 @@ export function createWatchRoomManager({
 
         const title = room.media?.title || 'Новый релиз';
         appendAndBroadcastSystemEvent(room, `Новый релиз: ${title} (${participant.username})`, 'media_changed');
-        scheduleThrottledDbSave(room, true);
         return true;
       }
 
@@ -1145,7 +1428,7 @@ export function createWatchRoomManager({
 
         room.messages.push(newMsg);
         while (room.messages.length > MAX_MESSAGES) room.messages.shift();
-        room.updatedAt = now;
+        touchRoomActivity(room, { persist: (now - (room.lastSavedAt || 0)) >= ACTIVE_PING_DB_SAVE_INTERVAL_MS, now });
 
         broadcastRoom(room, {
           type: 'chat_received',
@@ -1269,6 +1552,7 @@ export function createWatchRoomManager({
 
         const now = Date.now();
         room.msgSeq = (room.msgSeq || 0) + 1;
+        touchRoomActivity(room, { persist: (now - (room.lastSavedAt || 0)) >= ACTIVE_PING_DB_SAVE_INTERVAL_MS, now });
         broadcastRoom(room, {
           type: 'live_reaction',
           emoji,
@@ -1333,7 +1617,7 @@ export function createWatchRoomManager({
 
         const nextMode = data.controlMode === 'everyone' ? 'everyone' : 'host_only';
         room.controlMode = nextMode;
-        room.updatedAt = Date.now();
+        touchRoomActivity(room, { persist: true });
 
         broadcastRoom(room, {
           type: 'control_mode_changed',
@@ -1362,7 +1646,7 @@ export function createWatchRoomManager({
         }
 
         room.isLocked = typeof data.isLocked === 'boolean' ? data.isLocked : !room.isLocked;
-        room.updatedAt = Date.now();
+        touchRoomActivity(room, { persist: true });
 
         broadcastRoom(room, {
           type: 'room_lock_changed',
@@ -1407,7 +1691,7 @@ export function createWatchRoomManager({
         room.hostUserId = targetParticipant.isAuthenticated ? targetParticipant.id : null;
         // Rotate hostSecret so former host cannot silently reclaim host after explicit transfer
         room.hostSecret = cryptoLib.randomBytes(24).toString('hex');
-        room.updatedAt = Date.now();
+        touchRoomActivity(room, { persist: true });
 
         broadcastRoom(room, {
           type: 'host_changed',
@@ -1420,7 +1704,6 @@ export function createWatchRoomManager({
           `${participant.username} передал права хоста участнику ${targetParticipant.username}`,
           'host_changed'
         );
-        scheduleThrottledDbSave(room);
         return true;
       }
 
@@ -1486,6 +1769,7 @@ export function createWatchRoomManager({
         }
 
         if (data.cancel === true) {
+          touchRoomActivity(room, { persist: false });
           clearReadyCheck(room, true);
           appendAndBroadcastSystemEvent(room, 'Проверка готовности отменена', 'ready_cancel');
           return true;
@@ -1493,6 +1777,7 @@ export function createWatchRoomManager({
 
         clearReadyCheck(room, false);
         const now = Date.now();
+        touchRoomActivity(room, { persist: (now - (room.lastSavedAt || 0)) >= ACTIVE_PING_DB_SAVE_INTERVAL_MS, now });
         const rc = {
           id: `rc_${now}_${++room.msgSeq}`,
           startedBy: participant.username,
@@ -1540,6 +1825,8 @@ export function createWatchRoomManager({
         if (!room.readyCheck || room.readyCheck.status !== 'active') return true;
 
         const isReady = Boolean(data.ready);
+        const now = Date.now();
+        touchRoomActivity(room, { persist: (now - (room.lastSavedAt || 0)) >= ACTIVE_PING_DB_SAVE_INTERVAL_MS, now });
         participant.isReady = isReady;
         room.readyCheck.responses[participant.clientId] = isReady;
 
@@ -1580,10 +1867,15 @@ export function createWatchRoomManager({
     createRoom,
     handleMessage,
     handleDisconnect,
+    listRooms,
     listPublicRooms,
     getRoomPublicInfo,
     getOrLoadRoom,
-    hydrateDbRecord
+    hydrateDbRecord,
+    isRoomExpired,
+    closeRoom,
+    renameRoom,
+    sweepExpiredRooms
   };
 }
 

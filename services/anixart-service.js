@@ -366,57 +366,91 @@ export async function getAnixartReleaseDetails(releaseId) {
 }
 
 /**
- * Получение списка серий конкретной озвучки
+ * Получение списка серий конкретной озвучки со ВСЕМИ доступными источниками (Kodik, Libria, Sibnet и др.)
  */
 export async function getAnixartEpisodes(releaseId, typeId) {
   const numReleaseId = parseInt(releaseId, 10);
   const numTypeId = parseInt(typeId, 10);
   if (!numReleaseId || !numTypeId) return [];
 
-  const cacheKey = `episodes_${numReleaseId}_${numTypeId}`;
+  const cacheKey = `episodes_v2_${numReleaseId}_${numTypeId}`;
   const cached = getCache('anixart', cacheKey);
   if (cached) return cached;
 
   try {
     const sourcesRes = await anixartRequest(`/episode/${numReleaseId}/${numTypeId}`);
-    const sources = sourcesRes?.sources || [];
+    const sources = Array.isArray(sourcesRes?.sources) ? sourcesRes.sources : [];
     if (!sources.length) return [];
 
-    const orderedSources = [
-      ...sources.filter(s => s?.name?.toLowerCase().includes('kodik')),
-      ...sources.filter(s => !s?.name?.toLowerCase().includes('kodik'))
-    ];
+    const scoreSource = (s) => {
+      const name = String(s?.name || '').toLowerCase();
+      if (name.includes('kodik')) return 0;
+      if (name.includes('libria') || name.includes('anilibria')) return 1;
+      if (name.includes('sibnet')) return 2;
+      return 3;
+    };
+    const orderedSources = sources
+      .filter(s => s && s.id !== undefined && s.id !== null)
+      .slice()
+      .sort((a, b) => scoreSource(a) - scoreSource(b))
+      .slice(0, 8);
 
-    for (const candidateSource of orderedSources) {
-      if (!candidateSource || candidateSource.id === undefined || candidateSource.id === null) continue;
-      try {
-        const episodesRes = await anixartRequest(`/episode/${numReleaseId}/${numTypeId}/${candidateSource.id}`);
+    const settled = await Promise.allSettled(
+      orderedSources.map(async (candidateSource) => {
+        const episodesRes = await anixartRequest(
+          `/episode/${numReleaseId}/${numTypeId}/${candidateSource.id}`,
+          { timeoutMs: 4500 }
+        );
         const rawEpisodes = Array.isArray(episodesRes?.episodes) ? episodesRes.episodes : [];
-        if (rawEpisodes.length === 0) continue;
+        return { source: candidateSource, rawEpisodes };
+      })
+    );
 
-        const episodes = rawEpisodes.map((ep, idx) => {
-          let finalUrl = (ep.url || '').trim();
-          if (finalUrl.startsWith('//')) {
-            finalUrl = 'https:' + finalUrl;
-          }
-          return {
-            position: ep.position || (idx + 1),
-            name: ep.name || `${ep.position || (idx + 1)} серия`,
+    const byPosition = new Map();
+    for (const outcome of settled) {
+      if (outcome.status !== 'fulfilled') continue;
+      const { source: candidateSource, rawEpisodes } = outcome.value;
+      if (!rawEpisodes || rawEpisodes.length === 0) continue;
+
+      rawEpisodes.forEach((ep, idx) => {
+        let finalUrl = String(ep?.url || '').trim();
+        if (!finalUrl) return;
+        if (finalUrl.startsWith('//')) {
+          finalUrl = 'https:' + finalUrl;
+        }
+        const pos = Number(ep?.position) || (idx + 1);
+        const sourceEntry = {
+          source_id: candidateSource.id,
+          source_name: candidateSource.name || 'AniXart',
+          url: finalUrl,
+          is_iframe: Boolean(ep?.iframe),
+          quality: ep?.quality || 0
+        };
+
+        if (!byPosition.has(pos)) {
+          byPosition.set(pos, {
+            position: pos,
+            name: ep?.name || `${pos} серия`,
             url: finalUrl,
-            is_iframe: !!ep.iframe,
-            quality: ep.quality || 0,
-            source_name: candidateSource.name
-          };
-        });
-
-        setCache('anixart', cacheKey, episodes, 1800); // 30 минут
-        return episodes;
-      } catch (_) {
-        // Пробуем следующий резервный источник AniXart
-      }
+            is_iframe: Boolean(ep?.iframe),
+            quality: ep?.quality || 0,
+            source_name: sourceEntry.source_name,
+            sources: [sourceEntry]
+          });
+        } else {
+          const existing = byPosition.get(pos);
+          if (!existing.sources.some(s => s.url === finalUrl)) {
+            existing.sources.push(sourceEntry);
+          }
+        }
+      });
     }
 
-    return [];
+    const episodes = Array.from(byPosition.values()).sort((a, b) => a.position - b.position);
+    if (episodes.length > 0) {
+      setCache('anixart', cacheKey, episodes, 1800); // 30 минут
+    }
+    return episodes;
   } catch (err) {
     console.error(`[AniXart] Ошибка получения серий для ${releaseId} (type ${typeId}):`, err.message);
     return [];

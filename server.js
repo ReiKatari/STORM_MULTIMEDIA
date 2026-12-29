@@ -146,6 +146,7 @@ import {
   getWatchRoomDb,
   getAllWatchRoomsDb,
   deleteWatchRoomDb,
+  deleteExpiredWatchRoomsDb,
   checkpointWal,
   purgeUserData,
   isMariaDbActive,
@@ -167,9 +168,18 @@ import {
   consumeTwoFactorBackupCode,
   findUserByLogin,
   verifyUserPasswordByIdAsync,
-  normalizeIdentity
+  normalizeIdentity,
+  upsertCatalogItems,
+  queryCatalogItems,
+  countCatalogItems,
+  seedCatalogFromFallbackIfEmpty,
+  getCatalogSyncState,
+  updateCatalogSyncState
 } from './db.js';
 import * as dbModule from './db.js';
+import { startCatalogSyncDaemon } from './services/catalog-sync-daemon.js';
+import { searchYummyAnime, getYummyAnimeStreams } from './services/yummyanime-service.js';
+import { searchAnimeVost, getAnimeVostStreams } from './services/animevost-service.js';
 import { l1Cache, StormLruCache } from './services/lru-cache.js';
 import { logger, requestTracingMiddleware } from './services/logger.js';
 import {
@@ -200,7 +210,10 @@ import { createAdminRouter } from './routes/admin.routes.js';
 import {
   createWatchRoomManager,
   buildStormIframeSyncBridgeTag,
-  notifyAllSocketsServerRestarting
+  notifyAllSocketsServerRestarting,
+  ROOM_INACTIVITY_TTL_MS,
+  ROOM_CODE_REGEX,
+  sanitizeRoomTitle
 } from './sockets/watch-room.socket.js';
 
 import {
@@ -209,6 +222,7 @@ import {
   getFanFilmDetails,
   resolveMediaYear,
   extractFanfilmId,
+  isFanfilmPlayerHost,
   FANFILM_PINNED_CAROUSEL_IDS,
   fetchHtml
 } from './services/fanfilm-service.js';
@@ -245,7 +259,9 @@ import {
 import {
   getAniLibriaCatalog,
   getAniLibriaDetails,
-  searchAniLibria
+  searchAniLibria,
+  sanitizeAniLibriaHlsUrl,
+  buildAniLibriaMasterM3u8
 } from './services/anilibria-service.js';
 
 import {
@@ -262,7 +278,8 @@ import {
 } from './services/fanfilm-catalog-intel.js';
 
 import {
-  getCategoryFallback
+  getCategoryFallback,
+  VERIFIED_CATALOG_FALLBACK
 } from './services/catalog-fallback.js';
 
 import {
@@ -320,7 +337,7 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-let APP_VERSION = '1.9.5';
+let APP_VERSION = '1.9.6';
 try {
   const pkgJson = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
   if (pkgJson && pkgJson.version) APP_VERSION = String(pkgJson.version).trim();
@@ -352,17 +369,28 @@ const watchRoomManager = createWatchRoomManager({
   saveWatchRoomDb,
   getWatchRoomDb,
   deleteWatchRoomDb,
+  deleteExpiredWatchRoomsDb,
   crypto: nodeCrypto
 });
 
-// Восстановление активных комнат из SQLite
+// Очистка просроченных (> 24ч неактивности) и восстановление актуальных комнат из SQLite
 try {
+  deleteExpiredWatchRoomsDb(Date.now() - ROOM_INACTIVITY_TTL_MS);
   const savedRooms = getAllWatchRoomsDb();
   for (const r of savedRooms) {
     watchRoomManager.hydrateDbRecord(r);
   }
 } catch (e) {
   console.warn('Ошибка восстановления комнат совместного просмотра:', e.message);
+}
+
+// Периодическая автоочистка неактивных (> 24ч) комнат совместного просмотра каждые 5 минут
+if (!IS_TEST_RUNTIME) {
+  setInterval(() => {
+    try {
+      watchRoomManager.sweepExpiredRooms();
+    } catch (_) {}
+  }, 5 * 60 * 1000).unref();
 }
 
 // Периодическая проверка живых WebSocket-клиентов (ping/pong reaper каждые 25 сек)
@@ -903,6 +931,136 @@ export async function safeFetchFollowRedirects(url, opts = {}, validatorFn = isS
 app.locals.isSafeExternalHttpUrl = isSafeExternalHttpUrl;
 app.locals.isSafeRutubeProxyUrl = isSafeRutubeProxyUrl;
 app.locals.safeFetchFollowRedirects = safeFetchFollowRedirects;
+
+function withTimeout(promise, ms = 3200, fallback = []) {
+  let timerId;
+  const timeoutPromise = new Promise((resolve) => {
+    timerId = setTimeout(() => resolve(fallback), ms);
+    if (typeof timerId?.unref === 'function') timerId.unref();
+  });
+  return Promise.race([
+    Promise.resolve(promise).catch(() => fallback),
+    timeoutPromise
+  ]).finally(() => clearTimeout(timerId));
+}
+
+function isFanfilmEmbedPlayerHost(url) {
+  if (!url || typeof url !== 'string') return false;
+  if (/fanfilm4k\.media/i.test(url)) return false;
+  return Boolean(isFanfilmPlayerHost(url)) || /(?:stravers\.live|standoffyc\.com|transfusion[^/"']*|allplay)/i.test(url);
+}
+
+function buildImageProxyUrl({ url = '', title = '', orig = '', mediaType = '', year = '' } = {}) {
+  const params = new URLSearchParams();
+  if (url) params.set('url', String(url));
+  if (title) params.set('title', String(title));
+  if (orig) params.set('orig', String(orig));
+  if (mediaType) params.set('type', String(mediaType));
+  if (year) params.set('year', String(year).replace(/\D/g, '').slice(0, 4));
+  return `/api/media/image-proxy?${params.toString()}`;
+}
+
+function isNonFanfilmDirectCdnHost(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return (
+      host === 'libria.fun' || host.endsWith('.libria.fun') ||
+      host === 'anilibria.top' || host.endsWith('.anilibria.top') ||
+      host === 'aniliberty.top' || host.endsWith('.aniliberty.top') ||
+      host === 'animetop.info' || host.endsWith('.animetop.info') ||
+      host.includes('animevost') || host.endsWith('.vost.pw') || host.endsWith('.agorov.org')
+    );
+  } catch {
+    return false;
+  }
+}
+
+async function streamWebBodyToExpress(upstreamResp, req, res, abortController, { maxCacheBytes = 0, onCompleteCache = null } = {}) {
+  if (!upstreamResp || !upstreamResp.body) {
+    if (!res.writableEnded) res.end();
+    return;
+  }
+  const reader = upstreamResp.body.getReader();
+  let clientClosed = false;
+  const cleanup = () => {
+    if (res.writableEnded) return;
+    clientClosed = true;
+    try { abortController?.abort?.(); } catch (_) {}
+    try { reader.cancel().catch(() => {}); } catch (_) {}
+  };
+  req.on('aborted', cleanup);
+  req.on('close', () => {
+    if (req.aborted || (!res.writableEnded && req.socket?.destroyed)) {
+      cleanup();
+    }
+  });
+  res.on('close', cleanup);
+
+  let cacheChunks = maxCacheBytes > 0 ? [] : null;
+  let totalBytes = 0;
+  try {
+    while (!clientClosed && !res.writableEnded) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      const buf = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+      if (cacheChunks) {
+        totalBytes += buf.length;
+        if (totalBytes <= maxCacheBytes) {
+          cacheChunks.push(buf);
+        } else {
+          cacheChunks = null;
+        }
+      }
+      if (!res.writableEnded && !clientClosed) {
+        const ok = res.write(buf);
+        if (!ok && !clientClosed && !res.writableEnded) {
+          await new Promise((resolve) => {
+            const onDrain = () => {
+              res.off('drain', onDrain);
+              res.off('close', onDrain);
+              resolve();
+            };
+            res.once('drain', onDrain);
+            res.once('close', onDrain);
+          });
+        }
+      }
+    }
+    if (!res.writableEnded) {
+      res.end();
+    }
+    if (!clientClosed && cacheChunks && totalBytes > 0 && typeof onCompleteCache === 'function') {
+      try {
+        onCompleteCache(Buffer.concat(cacheChunks));
+      } catch (_) {}
+    }
+  } catch (err) {
+    if (!clientClosed && !res.headersSent) {
+      res.status(502).send('Stream proxy error');
+    } else if (!res.writableEnded) {
+      try { res.end(); } catch (_) {}
+    }
+  } finally {
+    try { reader.releaseLock(); } catch (_) {}
+  }
+}
+
+function enforceHonestPagination(rawItems, rawTotalItems, page = 1, limit = 24) {
+  const safeLimit = Math.min(48, Math.max(12, parseInt(limit, 10) || 24));
+  const safePage = Math.max(1, parseInt(page, 10) || 1);
+  const items = Array.isArray(rawItems) ? rawItems.slice(0, safeLimit) : [];
+  let totalItems = Math.max(
+    items.length,
+    Number.isFinite(Number(rawTotalItems)) ? Math.floor(Number(rawTotalItems)) : 0
+  );
+  if (safePage === 1 && items.length < safeLimit) {
+    totalItems = items.length;
+  }
+  const totalPages = Math.max(1, Math.ceil(totalItems / safeLimit));
+  return { items, totalItems, totalPages, page: safePage, limit: safeLimit };
+}
 
 app.use(requestTracingMiddleware);
 app.use(helmetSecurityHeadersMiddleware);
@@ -1634,6 +1792,13 @@ const roomCreateRateLimiter = createRateLimiter({
   message: 'Слишком частое создание кинокомнат. Подождите 1 минуту.'
 });
 
+const roomAdminRateLimiter = createRateLimiter({
+  prefix: 'rooms_admin',
+  maxRequests: 30,
+  windowMs: 60000,
+  message: 'Слишком частые запросы управления кинозалами. Подождите 1 минуту.'
+});
+
 const castRateLimiter = createRateLimiter({
   prefix: 'cast_api',
   maxRequests: 30,
@@ -1650,7 +1815,7 @@ const visualSearchRateLimiter = createRateLimiter({
 
 const chunkProxyRateLimiter = createRateLimiter({
   prefix: 'chunk_proxy',
-  maxRequests: 240,
+  maxRequests: 1200,
   windowMs: 60000,
   message: 'Превышен лимит запросов прокси видеопотока.'
 });
@@ -1665,6 +1830,13 @@ const ecosystemProfileRateLimiter = createRateLimiter({
 // ==========================================
 // 1. АУТЕНТИФИКАЦИЯ И ПРОФИЛЬ ПОЛЬЗОВАТЕЛЯ
 // ==========================================
+
+function stripKvStoreFromPublicSettings(rawSettings) {
+  const clean = sanitizePublicUserSettings(rawSettings || {});
+  delete clean.kv_store;
+  delete clean.recovery_codes;
+  return clean;
+}
 
 function readCurrentPublicUserSettings(userId) {
   try {
@@ -1721,7 +1893,7 @@ app.post('/api/auth/register', registerRateLimiter, async (req, res) => {
     const stats = getUserStats(session.user.id);
     session.user = {
       ...session.user,
-      settings: sanitizePublicUserSettings(session.user.settings || {}),
+      settings: stripKvStoreFromPublicSettings(session.user.settings || {}),
       stats
     };
     const vaultRes = getSavedAccountsByTokens([session.token, ...parseVaultTokensFromReq(req)], session.user.id);
@@ -1809,14 +1981,16 @@ app.post('/api/auth/login', loginRateLimiter, async (req, res) => {
       }
     }
 
+    const stats = getUserStats(session.user.id);
     session.user = {
       ...session.user,
-      settings: sanitizePublicUserSettings(session.user.settings || {})
+      settings: stripKvStoreFromPublicSettings(session.user.settings || {})
     };
     const vaultRes = getSavedAccountsByTokens([session.token, ...parseVaultTokensFromReq(req)], session.user.id);
     setSessionCookie(res, session.token, req, vaultRes.validTokens);
     res.json({
       ...session,
+      stats,
       savedAccounts: vaultRes.accounts,
       vaultTokens: vaultRes.validTokens
     });
@@ -1933,20 +2107,11 @@ app.get('/api/auth/device/poll', deviceCodeRateLimiter, (req, res) => {
 // ==========================================
 // МОНИТОРИНГ ЗДОРОВЬЯ ИСТОЧНИКОВ (SMART HEALTH CHECK)
 // ==========================================
-const sourceHealthStatus = {
-  lift_adfree: { status: 'healthy', latency: 26, lastCheck: Date.now() },
-  fanfilm4k_uhd: { status: 'healthy', latency: 40, lastCheck: Date.now() },
-  kodik_direct: { status: 'healthy', latency: 32, lastCheck: Date.now() },
-  rutube_stream: { status: 'healthy', latency: 45, lastCheck: Date.now() },
-  vk_video_stream: { status: 'healthy', latency: 38, lastCheck: Date.now() },
-  alloha_player: { status: 'healthy', latency: 62, lastCheck: Date.now() }
-};
-
 app.get('/api/player/health', (req, res) => {
   res.json({
     success: true,
     timestamp: Date.now(),
-    sources: { ...sourceHealthStatus, ...getBalancerHealthSnapshot() }
+    sources: getBalancerHealthSnapshot()
   });
 });
 
@@ -2061,7 +2226,7 @@ app.get('/api/auth/me', (req, res) => {
   const stats = getUserStats(req.user.id);
   const safeUser = {
     ...req.user,
-    settings: sanitizePublicUserSettings(req.user.settings || {})
+    settings: stripKvStoreFromPublicSettings(req.user.settings || {})
   };
   res.json({
     user: safeUser,
@@ -3564,8 +3729,8 @@ export const KNOWN_VERIFIED_POSTERS = {
   [normPosterKey('death note')]: 'https://image.tmdb.org/t/p/w500/tCZFfYTIwrR7n94J6G14Y4hAFU6.jpg',
   [normPosterKey('провожающая в последний путь фрирен')]: 'https://image.tmdb.org/t/p/w500/dqZENchTd7lp5zht7BdlqM7RBhD.jpg',
   [normPosterKey('провожающая в последний путь фрирен золотая земля')]: 'https://image.tmdb.org/t/p/w500/dqZENchTd7lp5zht7BdlqM7RBhD.jpg',
-  [normPosterKey('о моем перерождении в слизь')]: 'https://image.tmdb.org/t/p/w500/jQb1z04cI12k0f2P6xCFncP9xG.jpg',
-  [normPosterKey('монолог фармацевта')]: 'https://image.tmdb.org/t/p/w500/e3ojpANrFnmJCyeBNTinJcmathR.jpg',
+  [normPosterKey('о моем перерождении в слизь')]: 'https://image.tmdb.org/t/p/w500/dyvUkf3bFFd0tC2yJCJ6rUgeZRO.jpg',
+  [normPosterKey('монолог фармацевта')]: 'https://image.tmdb.org/t/p/w500/7ABzbWhBzp4YjkXziGl77HmPa1h.jpg',
   [normPosterKey('дракон раджа')]: 'https://shikimori.io/system/animes/original/52357.jpg',
   [normPosterKey('обитель зла')]: 'https://image.tmdb.org/t/p/w500/vLl5tcuabARqGBefccSsYAYXdgA.jpg',
   [normPosterKey('resident evil')]: 'https://image.tmdb.org/t/p/w500/vLl5tcuabARqGBefccSsYAYXdgA.jpg',
@@ -3589,7 +3754,7 @@ if (!IS_TEST_RUNTIME && !global._postersPrewarmed) {
   }, 1500).unref();
 }
 
-async function resolveUniversalMediaPosterBuffer(title, orig) {
+async function resolveUniversalMediaPosterBuffer(title, orig, mediaType = '', year = '') {
   function cleanStr(s) {
     return (s || '')
       .replace(/[«»"']/g, '')
@@ -3599,6 +3764,13 @@ async function resolveUniversalMediaPosterBuffer(title, orig) {
 
   const cleanTitle = cleanStr(title);
   const cleanOrig = cleanStr(orig);
+  const normType = String(mediaType || '').trim().toLowerCase();
+  const normYear = String(year || '').trim().replace(/\D/g, '').slice(0, 4);
+  const reqYearNum = normYear.length === 4 ? parseInt(normYear, 10) : 0;
+  const wantTv = ['series', 'anime-series', 'cartoon-series', 'show', 'shows', 'tvshows', 'tv'].includes(normType);
+  const wantMovie = ['movie', 'movies', 'cartoon', 'cartoons', 'anime-movie', 'anime-movies'].includes(normType);
+  const wantAnimation = ['cartoon', 'cartoons', 'cartoon-series', 'anime-movie', 'anime-movies', 'anime-series'].includes(normType);
+
   const key1 = normPosterKey(cleanTitle);
   const key2 = normPosterKey(cleanOrig);
   const matchedPoster = KNOWN_VERIFIED_POSTERS[key1] || KNOWN_VERIFIED_POSTERS[key2];
@@ -3607,7 +3779,8 @@ async function resolveUniversalMediaPosterBuffer(title, orig) {
     if (img) return img;
   }
 
-  const cacheKey = `universal_cover_v7_${cleanTitle.toLowerCase()}:::${cleanOrig.toLowerCase()}`;
+  const normKey = `${cleanTitle.toLowerCase()}:::${cleanOrig.toLowerCase()}`;
+  const cacheKey = `universal_cover_v8_${normType}_${normYear}_${normKey}`;
   const cachedUrl = getCache('universal_covers', cacheKey);
   if (cachedUrl && !isPlaceholderImage(cachedUrl)) {
     const img = await fetchImageBuffer(cachedUrl, 4000);
@@ -3629,23 +3802,100 @@ async function resolveUniversalMediaPosterBuffer(title, orig) {
     return false;
   };
 
-  // 1. Поиск через TMDB (мировая база фильмов, сериалов и мультфильмов)
-  for (const term of [cleanTitle, cleanOrig].filter(Boolean)) {
-    try {
-      const tmdbRes = await searchTmdb(term);
-      for (const cand of (tmdbRes?.items || [])) {
-        if (!cand?.poster || isPlaceholderImage(cand.poster)) continue;
-        if (!matchesUniversalTitle(cand.title, cand.original_title)) continue;
-        const img = await fetchImageBuffer(cand.poster, 4000);
-        if (img) {
-          setCache('universal_covers', cacheKey, cand.poster, 86400 * 30);
-          return img;
-        }
+  const isYearCompatible = (candYearRaw, maxDelta = 1) => {
+    if (!reqYearNum) return true;
+    const cy = parseInt(String(candYearRaw || '').slice(0, 4), 10) || 0;
+    if (!cy) return true;
+    return Math.abs(cy - reqYearNum) <= maxDelta;
+  };
+
+  const hasLatinOrig = Boolean(cleanOrig && /[a-zA-Z]/.test(cleanOrig));
+  const orderedTerms = hasLatinOrig
+    ? Array.from(new Set([cleanOrig, cleanTitle].filter(Boolean)))
+    : Array.from(new Set([cleanTitle, cleanOrig].filter(Boolean)));
+
+  const searchTmdbTyped = async (kind, term, yearNum) => {
+    if (!term || !TMDB_API_KEY) return null;
+    const isTvKind = kind === 'tv';
+    const yearParam = yearNum ? (isTvKind ? `&first_air_date_year=${yearNum}` : `&year=${yearNum}`) : '';
+    const endpoint = `/search/${isTvKind ? 'tv' : 'movie'}?api_key=${encodeURIComponent(TMDB_API_KEY)}&language=ru-RU&query=${encodeURIComponent(term)}${yearParam}`;
+    const res = await tmdbFetch(endpoint, { timeout: 3500 });
+    if (!res || !res.ok) return null;
+    const data = await res.json();
+    const list = Array.isArray(data?.results) ? data.results : [];
+    const ranked = list
+      .filter((c) => c && c.poster_path)
+      .map((c) => {
+        const cTitle = isTvKind ? c.name : c.title;
+        const cOrig = isTvKind ? c.original_name : c.original_title;
+        const cDate = isTvKind ? c.first_air_date : c.release_date;
+        const cYr = parseInt(String(cDate || '').slice(0, 4), 10) || 0;
+        const titleMatched = matchesUniversalTitle(cTitle, cOrig);
+        const yearOk = isYearCompatible(cYr, yearNum ? 1 : 2);
+        const genresArr = Array.isArray(c.genre_ids) ? c.genre_ids : [];
+        const hasAnim = genresArr.includes(16);
+        let score = 0;
+        if (titleMatched) score += 100;
+        if (reqYearNum && cYr === reqYearNum) score += 60;
+        else if (reqYearNum && cYr && Math.abs(cYr - reqYearNum) === 1) score += 30;
+        if (wantAnimation && hasAnim) score += 40;
+        else if (!wantAnimation && !hasAnim) score += 5;
+        score += Math.min(20, Number(c.popularity || 0) / 25);
+        return { cand: c, titleMatched, yearOk, score };
+      })
+      .filter((x) => x.titleMatched && x.yearOk)
+      .sort((a, b) => b.score - a.score);
+
+    for (const entry of ranked) {
+      const posterUrl = `${IMAGE_BASE}${entry.cand.poster_path}`;
+      const img = await fetchImageBuffer(posterUrl, 4000);
+      if (img) {
+        setCache('universal_covers', cacheKey, posterUrl, 86400 * 30);
+        return img;
       }
-    } catch {}
+    }
+    return null;
+  };
+
+  // 1. Поиск через TMDB с развязкой TV vs Movie и года выпуска
+  if (wantTv || wantMovie) {
+    const primaryKind = wantTv ? 'tv' : 'movie';
+    for (const term of orderedTerms) {
+      try {
+        if (reqYearNum) {
+          const hitExact = await searchTmdbTyped(primaryKind, term, reqYearNum);
+          if (hitExact) return hitExact;
+        }
+        const hitAny = await searchTmdbTyped(primaryKind, term, 0);
+        if (hitAny) return hitAny;
+      } catch (_) {}
+    }
+  } else {
+    for (const term of orderedTerms) {
+      try {
+        const tmdbRes = await searchTmdb(term);
+        const cands = (tmdbRes?.items || [])
+          .filter((cand) => cand?.poster && !isPlaceholderImage(cand.poster) && matchesUniversalTitle(cand.title, cand.original_title))
+          .sort((a, b) => {
+            const ay = parseInt(a.year, 10) || 0;
+            const by = parseInt(b.year, 10) || 0;
+            const aDelta = reqYearNum && ay ? Math.abs(ay - reqYearNum) : 999;
+            const bDelta = reqYearNum && by ? Math.abs(by - reqYearNum) : 999;
+            return aDelta - bDelta;
+          });
+        for (const cand of cands) {
+          if (reqYearNum && !isYearCompatible(cand.year, 1)) continue;
+          const img = await fetchImageBuffer(cand.poster, 4000);
+          if (img) {
+            setCache('universal_covers', cacheKey, cand.poster, 86400 * 30);
+            return img;
+          }
+        }
+      } catch (_) {}
+    }
   }
 
-  // 2. Поиск через FanFilm4K (4K кино и сериалы) - строго при совпадении названия!
+  // 2. Поиск через FanFilm4K (4K кино и сериалы) - строго при совпадении названия, типа и года!
   for (const term of [cleanTitle, cleanOrig].filter(Boolean)) {
     try {
       const ffRes = await searchFanFilm(term);
@@ -3653,13 +3903,17 @@ async function resolveUniversalMediaPosterBuffer(title, orig) {
       for (const cand of ffList) {
         if (!cand?.poster || isPlaceholderImage(cand.poster)) continue;
         if (!matchesUniversalTitle(cand.title, cand.original_title)) continue;
+        if (reqYearNum && !isYearCompatible(cand.year, 1)) continue;
+        const candIsTv = isTvMediaType(cand.media_type);
+        if (wantTv && cand.media_type && !candIsTv) continue;
+        if (wantMovie && cand.media_type && candIsTv) continue;
         const img = await fetchImageBuffer(cand.poster, 4000);
         if (img) {
           setCache('universal_covers', cacheKey, cand.poster, 86400 * 30);
           return img;
         }
       }
-    } catch {}
+    } catch (_) {}
   }
 
   // 3. Каскад для аниме
@@ -3707,7 +3961,9 @@ async function transformImageWithSharp(imgObj, req) {
 
   if (!reqWidth && !wantsWebp && !wantsAvif) return imgObj;
 
-  const cacheKey = `sharp_img:${req.query.url || req.query.title || ''}:w${reqWidth}:q${reqQuality}:${wantsAvif ? 'avif' : (wantsWebp ? 'webp' : 'orig')}`;
+  const sharpType = String(req.query.type || req.query.media_type || '').trim().toLowerCase();
+  const sharpYear = String(req.query.year || '').trim().replace(/\D/g, '').slice(0, 4);
+  const cacheKey = `sharp_img:${req.query.url || `${req.query.title || ''}:${req.query.orig || ''}:${sharpType}:${sharpYear}`}:w${reqWidth}:q${reqQuality}:${wantsAvif ? 'avif' : (wantsWebp ? 'webp' : 'orig')}`;
   const cached = l1Cache.get(cacheKey);
   if (cached) return cached;
 
@@ -3762,9 +4018,11 @@ app.get(['/api/media/image-proxy', '/api/proxy/image'], async (req, res) => {
     const rawUrl = req.query.url || '';
     const title = req.query.title || '';
     const orig = req.query.orig || '';
+    const mediaType = String(req.query.type || req.query.media_type || '').trim().toLowerCase();
+    const year = String(req.query.year || '').trim().replace(/\D/g, '').slice(0, 4);
 
     const normalizedUrl = normalizeImageUrl(rawUrl);
-    const targetUrl = normalizedUrl || (title ? `title:${title}:${orig}` : '');
+    const targetUrl = normalizedUrl || (title || orig ? `title:${title}:${orig}:${mediaType}:${year}` : '');
     let diskCacheFilePath = null;
     let diskHash = '';
     const extMimeMap = {
@@ -3787,7 +4045,7 @@ app.get(['/api/media/image-proxy', '/api/proxy/image'], async (req, res) => {
       } else if (accept.includes('image/webp') || req.query.fmt === 'webp' || sharp) {
         outputFormat = 'webp';
       }
-      const diskKey = `${targetUrl}|${req.query.w || ''}|${outputFormat}`;
+      const diskKey = `${targetUrl}|${mediaType}|${year}|${req.query.w || ''}|${outputFormat}`;
       diskHash = nodeCrypto.createHash('sha1').update(diskKey).digest('hex');
       const ext = outputFormat === 'jpeg' ? 'jpg' : outputFormat;
       diskCacheFilePath = path.join(IMAGE_CACHE_DIR, `${diskHash}.${ext}`);
@@ -3861,7 +4119,7 @@ app.get(['/api/media/image-proxy', '/api/proxy/image'], async (req, res) => {
 
     // 2. Если по переданной ссылке получить обложку не удалось или она оказалась одноцветной заглушкой - подключаем интеллектуальный каскад
     if (title || orig) {
-      const resolvedImg = await resolveUniversalMediaPosterBuffer(title, orig);
+      const resolvedImg = await resolveUniversalMediaPosterBuffer(title, orig, mediaType, year);
       if (resolvedImg && await isValidPosterImageBuffer(resolvedImg.buffer, resolvedImg.contentType)) {
         const optimized = await transformImageWithSharp(resolvedImg, req);
         if (optimized?.buffer && await isValidPosterImageBuffer(optimized.buffer, optimized.contentType)) {
@@ -4485,53 +4743,56 @@ app.post('/api/media/batch-probe', async (req, res) => {
 
 async function executeCatalogFetch(category, page = 1, source = 'all', extraFilters = {}) {
   const normCategory = category === 'home' ? 'popular' : category;
+  const pageLimit = Math.min(48, Math.max(12, parseInt(extraFilters?.limit, 10) || 24));
   const CATALOG_GATHER_TIMEOUT_MS = 4500;
+  const PROVIDER_TIMEOUT_MS = 3200;
 
   const fetchTask = async () => {
     let fetchedItems = [];
     let fetchedTotal = 0;
 
-    // 0. Прямой источник: Lift (api.liftw.ws - 88 000+ фильмов, сериалов, мультфильмов, аниме и дорам без рекламы)
+    // 0. Прямой источник: Lift (api.liftw.ws - фильмы, сериалы, мультфильмы, аниме и дорамы без рекламы)
     if (source === 'lift') {
       const liftCat = (normCategory === 'shows' || normCategory === 'show') ? 'tvshows' : normCategory;
-      const liftRes = await Promise.race([
-        getLiftCatalog({ category: liftCat, page, limit: 24, ...extraFilters }),
-        new Promise(resolve => setTimeout(() => resolve({ items: [], total_items: 0 }), 3800))
-      ]);
+      const liftRes = await withTimeout(
+        getLiftCatalog({ category: liftCat, page, limit: pageLimit, ...extraFilters }),
+        PROVIDER_TIMEOUT_MS,
+        { items: [], total_items: 0 }
+      );
       fetchedItems = Array.isArray(liftRes) ? liftRes : (liftRes?.items || []);
-      fetchedTotal = liftRes?.total_items || Math.max(fetchedItems.length, 500 * 24);
+      fetchedTotal = fetchedItems.length;
     }
     // 1. Прямой источник: The Movie Database (TMDB)
     else if (source === 'tmdb') {
       const tmdbPage1 = page * 2 - 1;
       const tmdbPage2 = page * 2;
       const [res1, res2] = await Promise.allSettled([
-        getTmdbCatalog(normCategory, tmdbPage1, extraFilters),
-        getTmdbCatalog(normCategory, tmdbPage2, extraFilters)
+        withTimeout(getTmdbCatalog(normCategory, tmdbPage1, extraFilters), PROVIDER_TIMEOUT_MS, { items: [] }),
+        withTimeout(getTmdbCatalog(normCategory, tmdbPage2, extraFilters), PROVIDER_TIMEOUT_MS, { items: [] })
       ]);
       const items1 = res1.status === 'fulfilled' ? res1.value?.items || [] : [];
       const items2 = res2.status === 'fulfilled' ? res2.value?.items || [] : [];
       fetchedItems = [...items1, ...items2];
-      fetchedTotal = res1.status === 'fulfilled' ? res1.value?.total_items || fetchedItems.length : fetchedItems.length;
+      fetchedTotal = fetchedItems.length;
     }
     // 2. Прямой источник: AniLibria
     else if (source === 'anilibria') {
       const [aLibRes1, aLibRes2] = await Promise.allSettled([
-        getAniLibriaCatalog(normCategory, page * 2 - 1),
-        getAniLibriaCatalog(normCategory, page * 2)
+        withTimeout(getAniLibriaCatalog(normCategory, page * 2 - 1), PROVIDER_TIMEOUT_MS, { items: [] }),
+        withTimeout(getAniLibriaCatalog(normCategory, page * 2), PROVIDER_TIMEOUT_MS, { items: [] })
       ]);
       const items1 = aLibRes1.status === 'fulfilled' ? aLibRes1.value?.items || [] : [];
       const items2 = aLibRes2.status === 'fulfilled' ? aLibRes2.value?.items || [] : [];
       fetchedItems = [...items1, ...items2];
-      fetchedTotal = aLibRes1.status === 'fulfilled' ? aLibRes1.value?.total_items || fetchedItems.length : fetchedItems.length;
+      fetchedTotal = fetchedItems.length;
     }
     // 3. Стриминговые и торрент провайдеры
     else if (['kodik', 'hdrezka', 'collaps', 'alloha', 'videocdn', 'ashdi', 'kinobox', 'vidsrc', 'kinobaza', 'kinogo', 'webtorrent', 'rutracker', 'nnmclub', 'rutor', 'lostfilm', 'redheadsound', 'animevost'].includes(source)) {
       const tmdbPage1 = page * 2 - 1;
       const tmdbPage2 = page * 2;
       const [res1, res2] = await Promise.allSettled([
-        getTmdbCatalog(normCategory, tmdbPage1),
-        getTmdbCatalog(normCategory, tmdbPage2)
+        withTimeout(getTmdbCatalog(normCategory, tmdbPage1), PROVIDER_TIMEOUT_MS, { items: [] }),
+        withTimeout(getTmdbCatalog(normCategory, tmdbPage2), PROVIDER_TIMEOUT_MS, { items: [] })
       ]);
       const items1 = res1.status === 'fulfilled' ? res1.value?.items || [] : [];
       const items2 = res2.status === 'fulfilled' ? res2.value?.items || [] : [];
@@ -4541,63 +4802,60 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
         source: source,
         provider_name: source.toUpperCase()
       }));
-      fetchedTotal = res1.status === 'fulfilled' ? res1.value?.total_items || fetchedItems.length : fetchedItems.length;
+      fetchedTotal = fetchedItems.length;
     }
-    // 4. Прямой источник: FanFilm4K (с жестким таймаутом гонки)
+    // 4. Прямой источник: FanFilm4K
     else if (source === 'fanfilm4k') {
       const cat = normCategory === 'home' ? 'popular' : normCategory;
-      const fanfilmRes = await Promise.race([
+      const fanfilmRes = await withTimeout(
         getFanFilmCatalog(cat, page),
-        new Promise(resolve => setTimeout(() => resolve({ items: [], total_items: 0 }), 3200))
-      ]);
+        PROVIDER_TIMEOUT_MS,
+        { items: [], total_items: 0 }
+      );
       fetchedItems = fanfilmRes?.items || [];
-      fetchedTotal = fanfilmRes?.total_items || fetchedItems.length;
+      fetchedTotal = fetchedItems.length;
     }
     // 5. Прямой источник: AniXart
     else if (source === 'anixart') {
       const cat = normCategory === 'home' ? 'popular' : normCategory;
       const [anixRes1, anixRes2] = await Promise.allSettled([
-        getAnixartDiscover(cat, (page - 1) * 2),
-        getAnixartDiscover(cat, (page - 1) * 2 + 1)
+        withTimeout(getAnixartDiscover(cat, (page - 1) * 2), PROVIDER_TIMEOUT_MS, { items: [] }),
+        withTimeout(getAnixartDiscover(cat, (page - 1) * 2 + 1), PROVIDER_TIMEOUT_MS, { items: [] })
       ]);
       const items1 = anixRes1.status === 'fulfilled' ? anixRes1.value?.items || [] : [];
       const items2 = anixRes2.status === 'fulfilled' ? anixRes2.value?.items || [] : [];
       fetchedItems = [...items1, ...items2];
-      fetchedTotal = Math.max(items1.length + items2.length, 300);
+      fetchedTotal = fetchedItems.length;
     }
     // 6. Прямой источник: Shikimori
     else if (source === 'shikimori') {
       const cat = normCategory === 'home' ? 'popular' : normCategory;
-      const shikiRes = await getShikimoriCatalog(cat, page);
+      const shikiRes = await withTimeout(getShikimoriCatalog(cat, page), PROVIDER_TIMEOUT_MS, { items: [] });
       fetchedItems = shikiRes?.items || [];
       fetchedTotal = fetchedItems.length;
     }
     // 7. Прямой источник: RuTube
     else if (source === 'rutube') {
-      fetchedItems = await getRuTubeCatalog(normCategory, page);
-      fetchedTotal = Math.max(fetchedItems.length, 100);
+      fetchedItems = await withTimeout(getRuTubeCatalog(normCategory, page), PROVIDER_TIMEOUT_MS, []);
+      if (!Array.isArray(fetchedItems)) fetchedItems = [];
+      fetchedTotal = fetchedItems.length;
     }
     // 8. Прямой источник: VK Видео
     else if (source === 'vkvideo') {
-      fetchedItems = await getVkVideoCatalog(normCategory, page);
-      fetchedTotal = Math.max(fetchedItems.length, 100);
+      fetchedItems = await withTimeout(getVkVideoCatalog(normCategory, page), PROVIDER_TIMEOUT_MS, []);
+      if (!Array.isArray(fetchedItems)) fetchedItems = [];
+      fetchedTotal = fetchedItems.length;
     }
-    // 9. Сводный каталог всех источников ('all')
+    // 9. Сводный каталог всех источников ('all') со строгим per-provider timeout 3200ms
     else {
       if (normCategory === 'anime-movies') {
         const [anixRes, shikiRes, libRes, tmdbRes, liftRes, ffRes] = await Promise.allSettled([
-          getAnixartDiscover('anime-movies', page - 1),
-          getShikimoriCatalog('anime-movies', page),
-          getAniLibriaCatalog('anime-movies', page),
-          getTmdbCatalog('anime-movies', page),
-          Promise.race([
-            getLiftCatalog({ category: 'anime-movies', page, limit: 20, ...extraFilters }),
-            new Promise(resolve => setTimeout(() => resolve({ items: [] }), 2800))
-          ]),
-          Promise.race([
-            getFanFilmCatalog('cartoons', page),
-            new Promise(resolve => setTimeout(() => resolve({ items: [] }), 2500))
-          ])
+          withTimeout(getAnixartDiscover('anime-movies', page - 1), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getShikimoriCatalog('anime-movies', page), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getAniLibriaCatalog('anime-movies', page), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getTmdbCatalog('anime-movies', page), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getLiftCatalog({ category: 'anime-movies', page, limit: 20, ...extraFilters }), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getFanFilmCatalog('cartoons', page), PROVIDER_TIMEOUT_MS, { items: [] })
         ]);
         const liftAnimeMovies = liftRes.status === 'fulfilled' ? (Array.isArray(liftRes.value) ? liftRes.value : (liftRes.value?.items || [])) : [];
         const ffAnime = (ffRes.status === 'fulfilled' ? ffRes.value?.items || [] : []).filter(item => isAnimeMediaItem(item));
@@ -4609,17 +4867,14 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
           libRes.status === 'fulfilled' ? libRes.value?.items || [] : [],
           tmdbRes.status === 'fulfilled' ? tmdbRes.value?.items || [] : []
         ]);
-        fetchedTotal = Math.max(fetchedItems.length, 200);
+        fetchedTotal = fetchedItems.length;
       } else if (normCategory === 'anime-series') {
         const [anixRes, libRes, shikiRes, tmdbRes, liftRes] = await Promise.allSettled([
-          getAnixartDiscover('anime-series', page - 1),
-          getAniLibriaCatalog('anime-series', page),
-          getShikimoriCatalog('anime-series', page),
-          getTmdbCatalog('anime-series', page),
-          Promise.race([
-            getLiftCatalog({ category: 'anime-series', page, limit: 20, ...extraFilters }),
-            new Promise(resolve => setTimeout(() => resolve({ items: [] }), 2800))
-          ])
+          withTimeout(getAnixartDiscover('anime-series', page - 1), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getAniLibriaCatalog('anime-series', page), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getShikimoriCatalog('anime-series', page), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getTmdbCatalog('anime-series', page), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getLiftCatalog({ category: 'anime-series', page, limit: 20, ...extraFilters }), PROVIDER_TIMEOUT_MS, { items: [] })
         ]);
         const liftAnimeSeries = liftRes.status === 'fulfilled' ? (Array.isArray(liftRes.value) ? liftRes.value : (liftRes.value?.items || [])) : [];
         fetchedItems = interleaveSources([
@@ -4629,21 +4884,14 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
           shikiRes.status === 'fulfilled' ? shikiRes.value?.items || [] : [],
           tmdbRes.status === 'fulfilled' ? tmdbRes.value?.items || [] : []
         ]);
-        fetchedTotal = Math.max(fetchedItems.length, 300);
+        fetchedTotal = fetchedItems.length;
       } else if (normCategory === 'cartoon-series' || normCategory === 'cartoons') {
-        const promises = [
-          getTmdbCatalog(normCategory, page * 2 - 1, extraFilters),
-          getTmdbCatalog(normCategory, page * 2, extraFilters),
-          Promise.race([
-            getFanFilmCatalog(normCategory, page),
-            new Promise(resolve => setTimeout(() => resolve({ items: [] }), 2500))
-          ]),
-          Promise.race([
-            getLiftCatalog({ category: normCategory, page, limit: 20, ...extraFilters }),
-            new Promise(resolve => setTimeout(() => resolve({ items: [] }), 2800))
-          ])
-        ];
-        const results = await Promise.allSettled(promises);
+        const results = await Promise.allSettled([
+          withTimeout(getTmdbCatalog(normCategory, page * 2 - 1, extraFilters), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getTmdbCatalog(normCategory, page * 2, extraFilters), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getFanFilmCatalog(normCategory, page), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getLiftCatalog({ category: normCategory, page, limit: 20, ...extraFilters }), PROVIDER_TIMEOUT_MS, { items: [] })
+        ]);
         const tmdbRes1 = results[0]?.status === 'fulfilled' ? results[0].value : null;
         const tmdbRes2 = results[1]?.status === 'fulfilled' ? results[1].value : null;
         const fanfilmRes = results[2]?.status === 'fulfilled' ? results[2].value : null;
@@ -4660,23 +4908,12 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
           tmdbItems1,
           tmdbItems2
         ]).filter(item => !isAnimeMediaItem(item));
-
-        const tmdbTotalPages = Math.min(250, Math.ceil((tmdbRes1?.total_pages || 500) / 2));
-        fetchedTotal = Math.max(fetchedItems.length, tmdbTotalPages * 20);
+        fetchedTotal = fetchedItems.length;
       } else if (normCategory === 'shows' || normCategory === 'tvshows' || normCategory === 'show') {
         const [liftRes, tmdbRes, ruRes] = await Promise.allSettled([
-          Promise.race([
-            getLiftCatalog({ category: 'tvshows', page, limit: 24, ...extraFilters }),
-            new Promise(resolve => setTimeout(() => resolve({ items: [] }), 2800))
-          ]),
-          Promise.race([
-            getTmdbCatalog('shows', page, extraFilters),
-            new Promise(resolve => setTimeout(() => resolve({ items: [], total_pages: 0, total_items: 0 }), 3000))
-          ]),
-          Promise.race([
-            getRuTubeCatalog('show', page),
-            new Promise(resolve => setTimeout(() => resolve([]), 2500))
-          ])
+          withTimeout(getLiftCatalog({ category: 'tvshows', page, limit: 24, ...extraFilters }), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getTmdbCatalog('shows', page, extraFilters), PROVIDER_TIMEOUT_MS, { items: [], total_pages: 0, total_items: 0 }),
+          withTimeout(getRuTubeCatalog('show', page), PROVIDER_TIMEOUT_MS, [])
         ]);
         const liftShows = liftRes.status === 'fulfilled' ? (Array.isArray(liftRes.value) ? liftRes.value : (liftRes.value?.items || [])) : [];
         const tmdbShows = tmdbRes.status === 'fulfilled' ? (tmdbRes.value?.items || []) : [];
@@ -4690,28 +4927,15 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
           tmdbShows,
           ruShows
         ]);
-        const tmdbShowPages = tmdbRes.status === 'fulfilled' ? (tmdbRes.value?.total_pages || 0) : 0;
-        fetchedTotal = Math.max(fetchedItems.length, (tmdbShowPages || 25) * 20);
+        fetchedTotal = fetchedItems.length;
       } else if (normCategory === 'movies' || normCategory === 'series') {
         const tmdbP1 = page * 2 - 1;
         const tmdbP2 = page * 2;
         const [fanfilmRes, tmdbRes1, tmdbRes2, liftRes] = await Promise.allSettled([
-          Promise.race([
-            getFanFilmCatalog(normCategory, page),
-            new Promise(resolve => setTimeout(() => resolve({ items: [], total_pages: 0 }), 2500))
-          ]),
-          Promise.race([
-            getTmdbCatalog(normCategory, tmdbP1, extraFilters),
-            new Promise(resolve => setTimeout(() => resolve({ items: [], total_pages: 0, total_items: 0 }), 3000))
-          ]),
-          Promise.race([
-            getTmdbCatalog(normCategory, tmdbP2, extraFilters),
-            new Promise(resolve => setTimeout(() => resolve({ items: [], total_pages: 0, total_items: 0 }), 3000))
-          ]),
-          Promise.race([
-            getLiftCatalog({ category: normCategory, page, limit: 20, ...extraFilters }),
-            new Promise(resolve => setTimeout(() => resolve({ items: [], total_pages: 0 }), 2800))
-          ])
+          withTimeout(getFanFilmCatalog(normCategory, page), PROVIDER_TIMEOUT_MS, { items: [], total_pages: 0 }),
+          withTimeout(getTmdbCatalog(normCategory, tmdbP1, extraFilters), PROVIDER_TIMEOUT_MS, { items: [], total_pages: 0, total_items: 0 }),
+          withTimeout(getTmdbCatalog(normCategory, tmdbP2, extraFilters), PROVIDER_TIMEOUT_MS, { items: [], total_pages: 0, total_items: 0 }),
+          withTimeout(getLiftCatalog({ category: normCategory, page, limit: 20, ...extraFilters }), PROVIDER_TIMEOUT_MS, { items: [], total_pages: 0 })
         ]);
         const ffItems = fanfilmRes.status === 'fulfilled' ? fanfilmRes.value?.items || [] : [];
         const t1 = tmdbRes1.status === 'fulfilled' ? tmdbRes1.value : null;
@@ -4723,46 +4947,15 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
           liftItems,
           tmdbItems
         ]);
-        const ffPages = fanfilmRes.status === 'fulfilled' ? fanfilmRes.value?.total_pages : 0;
-        const tmdbRawPages = Math.max(t1?.total_pages || 0, t2?.total_pages || 0);
-        const tmdbPages = tmdbRawPages > 0 ? Math.ceil(tmdbRawPages / 2) : 0;
-        const tmdbTotal = Math.max(t1?.total_items || 0, t2?.total_items || 0);
-
-        const hasFilterActive = Boolean(
-          (extraFilters.genre && extraFilters.genre !== 'all') ||
-          (extraFilters.country && extraFilters.country !== 'all') ||
-          (extraFilters.year && extraFilters.year !== 'all') ||
-          extraFilters.rating > 0 ||
-          extraFilters.quality ||
-          (extraFilters.q && extraFilters.q.trim().length >= 2) ||
-          extraFilters.kpMin ||
-          extraFilters.imdbMin
-        );
-
-        if (hasFilterActive) {
-          const realPages = tmdbPages || ffPages || (fetchedItems.length > 0 ? 1 : 0);
-          fetchedTotal = tmdbTotal || (realPages * Math.max(20, fetchedItems.length || 36));
-        } else {
-          const realPages = Math.max(ffPages || 0, tmdbPages || 0) || (normCategory === 'movies' ? 718 : 162);
-          fetchedTotal = realPages * Math.max(20, fetchedItems.length || 56);
-        }
+        fetchedTotal = fetchedItems.length;
       } else if (normCategory === 'new') {
         const [fRes, tmdbRes, liftRes, aRes, libRes, sRes] = await Promise.allSettled([
-          Promise.race([
-            getFanFilmCatalog('new', page),
-            new Promise(resolve => setTimeout(() => resolve({ items: [] }), 2500))
-          ]),
-          Promise.race([
-            getTmdbCatalog('new', page),
-            new Promise(resolve => setTimeout(() => resolve({ items: [] }), 3000))
-          ]),
-          Promise.race([
-            getLiftCatalog({ category: 'new', page, limit: 20, ...extraFilters }),
-            new Promise(resolve => setTimeout(() => resolve({ items: [] }), 2800))
-          ]),
-          getAnixartDiscover('new', page - 1),
-          getAniLibriaCatalog('new', page),
-          getShikimoriCatalog('new', page)
+          withTimeout(getFanFilmCatalog('new', page), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getTmdbCatalog('new', page), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getLiftCatalog({ category: 'new', page, limit: 20, ...extraFilters }), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getAnixartDiscover('new', page - 1), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getAniLibriaCatalog('new', page), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getShikimoriCatalog('new', page), PROVIDER_TIMEOUT_MS, { items: [] })
         ]);
         fetchedItems = interleaveSources([
           fRes.status === 'fulfilled' ? fRes.value?.items || [] : [],
@@ -4772,25 +4965,16 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
           libRes.status === 'fulfilled' ? libRes.value?.items || [] : [],
           sRes.status === 'fulfilled' ? sRes.value?.items || [] : []
         ]);
-        fetchedTotal = Math.max(fetchedItems.length, 500 * 20);
+        fetchedTotal = fetchedItems.length;
       } else {
         // Главная (home / popular)
         const [fRes, tmdbRes, liftRes, aRes, libRes, sRes] = await Promise.allSettled([
-          Promise.race([
-            getFanFilmCatalog('popular', page),
-            new Promise(resolve => setTimeout(() => resolve({ items: [] }), 2500))
-          ]),
-          Promise.race([
-            getTmdbCatalog('popular', page),
-            new Promise(resolve => setTimeout(() => resolve({ items: [] }), 3000))
-          ]),
-          Promise.race([
-            getLiftCatalog({ category: 'popular', page, limit: 20, ...extraFilters }),
-            new Promise(resolve => setTimeout(() => resolve({ items: [] }), 2800))
-          ]),
-          getAnixartDiscover('popular', page - 1),
-          getAniLibriaCatalog('popular', page),
-          getShikimoriCatalog('popular', page)
+          withTimeout(getFanFilmCatalog('popular', page), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getTmdbCatalog('popular', page), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getLiftCatalog({ category: 'popular', page, limit: 20, ...extraFilters }), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getAnixartDiscover('popular', page - 1), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getAniLibriaCatalog('popular', page), PROVIDER_TIMEOUT_MS, { items: [] }),
+          withTimeout(getShikimoriCatalog('popular', page), PROVIDER_TIMEOUT_MS, { items: [] })
         ]);
         fetchedItems = interleaveSources([
           fRes.status === 'fulfilled' ? fRes.value?.items || [] : [],
@@ -4800,7 +4984,7 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
           libRes.status === 'fulfilled' ? libRes.value?.items || [] : [],
           sRes.status === 'fulfilled' ? sRes.value?.items || [] : []
         ]);
-        fetchedTotal = Math.max(fetchedItems.length, 500 * 20);
+        fetchedTotal = fetchedItems.length;
       }
     }
 
@@ -4848,6 +5032,8 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
       const genres = resolveCanonicalGenres(cleanItemTitle, normCategory, i.description || '', i.genres);
       const mediaType = normalizeCanonicalMediaType(resolveCanonicalMediaType(cleanItemTitle, i.link || i.url || '', normCategory, genres, i));
       const categoryLabel = getCategoryLabelForMediaType(mediaType);
+      const rdYrMatch = String(i.release_date || '').match(/^(19\d\d|20\d\d)/);
+      const premiereYearNum = parseInt(i.premiere_year, 10) || (rdYrMatch ? parseInt(rdYrMatch[1], 10) : 0) || parseInt(yr, 10) || null;
 
       return {
         ...i,
@@ -4855,6 +5041,7 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
         original_title: cleanOrigTitle,
         detected_season: detectedSeason,
         year: String(yr),
+        premiere_year: premiereYearNum,
         genres,
         media_type: mediaType,
         category: categoryLabel,
@@ -5006,7 +5193,12 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
         applyHonestQualityToMediaItem(merged);
         merged.poster = (prevHasRealPoster ? prev.poster : null)
           || (itemHasRealPoster ? item.poster : null)
-          || `/api/media/image-proxy?title=${encodeURIComponent(merged.title || '')}&orig=${encodeURIComponent(merged.original_title || '')}`;
+          || buildImageProxyUrl({
+            title: merged.title || '',
+            orig: merged.original_title || '',
+            mediaType: merged.media_type || '',
+            year: merged.year || ''
+          });
         merged.rating = Math.max(parseFloat(prev.rating) || 0, parseFloat(item.rating) || 0) || prev.rating || item.rating;
         catalogDedupMap.set(k, merged);
       }
@@ -5016,6 +5208,41 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
       items = items.filter(i => allowedTabTypes.has(normalizeCanonicalMediaType(i.media_type)));
     }
     await verifyItemsDigitalStreamAvailability(items);
+
+    const curCalYear = new Date().getFullYear();
+    items.forEach(it => {
+      if (!it.poster || isPlaceholderImage(it.poster)) {
+        it.poster = buildImageProxyUrl({
+          title: it.title || '',
+          orig: it.original_title || '',
+          mediaType: it.media_type || '',
+          year: it.year || ''
+        });
+      }
+    });
+
+    // Асинхронное инкрементальное сохранение очищенных живых карточек в media_catalog_items
+    if (items.length > 0 && typeof upsertCatalogItems === 'function') {
+      const cleanItemsForDb = items.map(it => ({ ...it }));
+      setImmediate(() => {
+        try {
+          upsertCatalogItems(cleanItemsForDb);
+        } catch (_) {}
+      });
+    }
+
+    // Строгий фильтр новизны для вкладки 'new' (premiere_year >= currentYear - 1, исключаем старые многосезонники 2019-2023)
+    if (normCategory === 'new') {
+      const minNewYear = curCalYear - 1;
+      items = items.filter(it => {
+        const rdMatch = String(it.release_date || '').match(/^(19\d\d|20\d\d)/);
+        const premYr = parseInt(it.premiere_year, 10)
+          || (rdMatch ? parseInt(rdMatch[1], 10) : 0)
+          || parseInt(it.year, 10)
+          || 0;
+        return premYr >= minNewYear && premYr <= curCalYear + 1;
+      });
+    }
 
     // 1. Фильтрация по жанру
     if (extraFilters.genre && extraFilters.genre !== 'all') {
@@ -5112,13 +5339,6 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
       });
     }
 
-    const curCalYear = new Date().getFullYear();
-    items.forEach(it => {
-      if (!it.poster || isPlaceholderImage(it.poster)) {
-        it.poster = `/api/media/image-proxy?title=${encodeURIComponent(it.title || '')}&orig=${encodeURIComponent(it.original_title || '')}`;
-      }
-    });
-
     // 7. Сортировка
     if (extraFilters.sort === 'rating') {
       items.sort((a, b) => (parseFloat(b.rating_kp || b.rating_imdb || b.rating) || 0) - (parseFloat(a.rating_kp || a.rating_imdb || a.rating) || 0));
@@ -5138,44 +5358,9 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
     }
   }
 
-  const hasAnyFilterActive = Boolean(
-    (extraFilters.genre && extraFilters.genre !== 'all') ||
-    (extraFilters.country && extraFilters.country !== 'all') ||
-    (extraFilters.year && extraFilters.year !== 'all') ||
-    extraFilters.rating > 0 ||
-    extraFilters.quality === '4k' ||
-    (extraFilters.q && extraFilters.q.trim().length >= 2) ||
-    extraFilters.kpMin ||
-    extraFilters.imdbMin
-  );
-
-  let calculatedTotalPages = 1;
-  if (hasAnyFilterActive) {
-    if (totalItems > 0 && items.length > 0) {
-      calculatedTotalPages = Math.min(250, Math.max(1, Math.ceil(totalItems / Math.max(20, items.length))));
-    } else if (items.length > 0) {
-      calculatedTotalPages = 1;
-      totalItems = items.length;
-    } else {
-      calculatedTotalPages = 1;
-      totalItems = 0;
-    }
-  } else {
-    if (normCategory === 'movies') calculatedTotalPages = 718;
-    else if (normCategory === 'series') calculatedTotalPages = 162;
-    else if (normCategory === 'cartoons') calculatedTotalPages = 35;
-    else if (normCategory === 'cartoon-series') calculatedTotalPages = 20;
-    else if (normCategory === 'anime-movies') calculatedTotalPages = 50;
-    else if (normCategory === 'anime-series') calculatedTotalPages = 50;
-    else if (normCategory === 'new') calculatedTotalPages = 50;
-    else if (normCategory === 'popular' || normCategory === 'home') calculatedTotalPages = 500;
-    else if (totalItems > 0 && items.length > 0) {
-      calculatedTotalPages = Math.max(1, Math.ceil(totalItems / Math.max(20, items.length)));
-    } else {
-      calculatedTotalPages = 50;
-    }
-    totalItems = calculatedTotalPages * Math.max(20, items.length || 36);
-  }
+  // Честная пагинация без фиктивных захардкоженных страниц (P0-1302)
+  const realTotalItems = items.length;
+  const calculatedTotalPages = Math.max(1, Math.ceil(realTotalItems / pageLimit));
 
   // Неблокирующий фоновый предпрогрев обложек первой витрины в RAM (imageBinaryCache)
   if (Array.isArray(items) && items.length > 0) {
@@ -5192,7 +5377,7 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
 
   return {
     items,
-    totalItems: totalItems || (calculatedTotalPages * 20),
+    totalItems: realTotalItems,
     totalPages: calculatedTotalPages
   };
 }
@@ -5202,15 +5387,16 @@ if (!IS_TEST_RUNTIME) setTimeout(async () => {
   try {
     const warmupCategories = ['popular', 'movies', 'series', 'cartoons', 'new', 'anime-series', 'anime-movies'];
     for (const cat of warmupCategories) {
-      const cacheKey = `${cat}_1_all`;
+      const cacheKey = `${cat}_1_24_all`;
       if (!memoryCatalogCache.has(cacheKey)) {
         try {
-          const res = await executeCatalogFetch(cat, 1, 'all');
+          const res = await executeCatalogFetch(cat, 1, 'all', { limit: 24 });
           if (res && res.items && res.items.length > 0) {
+            const honest = enforceHonestPagination(res.items, res.totalItems, 1, 24);
             setMemoryCatalogEntry(cacheKey, {
-              items: res.items,
-              totalItems: res.totalItems,
-              totalPages: res.totalPages,
+              items: honest.items,
+              totalItems: honest.totalItems,
+              totalPages: honest.totalPages,
               timestamp: Date.now(),
               isRevalidating: false
             });
@@ -5369,116 +5555,19 @@ app.get('/api/lift/home-rails', async (req, res) => {
   }
 });
 
+const catalogBgRefreshInFlight = new Set();
+
 app.get('/api/media/catalog', async (req, res) => {
-  try {
-    let category = req.query.category || req.query.type || req.query.tab || 'popular';
-    if (category === 'home') category = 'popular';
-    const page = parseInt(req.query.page, 10) || 1;
-    const source = req.query.source || 'all';
-    const extraFilters = {
-      country: (req.query.country || '').trim(),
-      exceptCountry: (req.query.exceptCountry || '').trim(),
-      kpMin: req.query.kpMin || '',
-      kpMax: req.query.kpMax || '',
-      imdbMin: req.query.imdbMin || '',
-      imdbMax: req.query.imdbMax || '',
-      yearFrom: req.query.yearFrom || '',
-      yearTo: req.query.yearTo || '',
-      genre: (req.query.genre || '').trim(),
-      year: (req.query.year || '').trim(),
-      rating: parseFloat(req.query.rating || req.query.minRating) || 0,
-      quality: (req.query.quality || '').trim(),
-      q: (req.query.q || req.query.search || '').trim(),
-      sort: (req.query.sort || 'newest').trim()
-    };
-    const filterSig = Object.entries(extraFilters)
-      .filter(([k, v]) => v !== '' && v !== undefined && !(k === 'sort' && v === 'newest') && !(k === 'rating' && v === 0))
-      .map(([k, v]) => `${k}:${v}`)
-      .join('|');
+  let category = String(req.query.category || req.query.type || req.query.tab || 'popular').trim();
+  if (category === 'home') category = 'popular';
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(48, Math.max(12, parseInt(req.query.limit, 10) || 24));
+  const source = String(req.query.source || 'all').trim() || 'all';
+  const currentYear = new Date().getFullYear();
 
-    const cacheKey = filterSig ? `${category}_${page}_${source}_${filterSig}` : `${category}_${page}_${source}`;
-    const cachedEntry = memoryCatalogCache.get(cacheKey);
-    const now = Date.now();
-
-    // Stale-While-Revalidate: отдаем кэш мгновенно (< 3ms) при любом наличии данных
-    if (cachedEntry && Array.isArray(cachedEntry.items) && cachedEntry.items.length > 0) {
-      res.setHeader('X-Storm-Cache', 'HIT-L1');
-      const isStale = now - (cachedEntry.timestamp || 0) > MEMORY_CATALOG_FRESH_TTL;
-
-      if (isStale && !cachedEntry.isRevalidating) {
-        cachedEntry.isRevalidating = true;
-        // Фоновая тихая ревалидация свежих данных через setImmediate
-        setImmediate(() => {
-          executeCatalogFetch(category, page, source, extraFilters).then(fresh => {
-            if (fresh && fresh.items && fresh.items.length > 0) {
-              setMemoryCatalogEntry(cacheKey, {
-                items: fresh.items,
-                totalItems: fresh.totalItems,
-                totalPages: fresh.totalPages,
-                timestamp: Date.now(),
-                isRevalidating: false
-              });
-            } else {
-              cachedEntry.isRevalidating = false;
-            }
-          }).catch(() => {
-            cachedEntry.isRevalidating = false;
-          });
-        });
-      }
-
-      let finalItems = cachedEntry.items;
-      const activeUserId = req.user?.id || null;
-      finalItems = finalItems.map(item => {
-        const bookmark = activeUserId ? getBookmark(activeUserId, item.id, item.source, item.title, item.original_title) : null;
-        const bStatus = bookmark?.status || item.user_status || null;
-        const bPct = bookmark?.progress_percent || item.progress_percent || 0.0;
-        const userWatched = Boolean(['completed', 'watching', 'on_hold', 'dropped'].includes(String(bStatus || '').toLowerCase()) || Number(bPct) > 0);
-        return {
-          ...item,
-          is_upcoming: userWatched ? false : item.is_upcoming,
-          is4K: Boolean(item.is_verified_4k && !item.is_cam_or_ts && !(userWatched ? false : item.is_upcoming)),
-          quality: userWatched && item.quality === 'Ожидается'
-            ? (item.quality_badge && !/ожидается/i.test(item.quality_badge) ? item.quality_badge : '')
-            : item.quality,
-          user_status: bStatus,
-          progress_percent: bPct,
-          episodes_watched: bookmark?.episodes_watched || item.episodes_watched || 0,
-          total_episodes: bookmark?.total_episodes || item.total_episodes || 0
-        };
-      });
-
-      return res.json({
-        category,
-        page,
-        source,
-        total_items: cachedEntry.totalItems,
-        total_pages: cachedEntry.totalPages,
-        items: finalItems,
-        from_cache: true,
-        is_stale: isStale
-      });
-    }
-
-    // Если кэша еще нет или он полностью истек (холодный запрос)
-    const fetched = await executeCatalogFetch(category, page, source, extraFilters);
-    let items = fetched.items || [];
-    let totalItems = fetched.totalItems || (fetched.totalPages * 20);
-    let calculatedTotalPages = fetched.totalPages || 1;
-
-    if (items && items.length > 0) {
-      setMemoryCatalogEntry(cacheKey, {
-        items,
-        totalItems,
-        totalPages: calculatedTotalPages,
-        timestamp: Date.now(),
-        isRevalidating: false
-      });
-    }
-
-    // Прикрепляем закладки и статусы только для авторизованных пользователей
+  const attachUserBookmarks = (list) => {
     const activeUserId = req.user?.id || null;
-    items = items.map(item => {
+    return (Array.isArray(list) ? list : []).map(item => {
       const bookmark = activeUserId ? getBookmark(activeUserId, item.id, item.source, item.title, item.original_title) : null;
       const bStatus = bookmark?.status || item.user_status || null;
       const bPct = bookmark?.progress_percent || item.progress_percent || 0.0;
@@ -5496,25 +5585,249 @@ app.get('/api/media/catalog', async (req, res) => {
         total_episodes: bookmark?.total_episodes || item.total_episodes || 0
       };
     });
+  };
+
+  try {
+    const extraFilters = {
+      country: (req.query.country || '').trim(),
+      exceptCountry: (req.query.exceptCountry || '').trim(),
+      kpMin: req.query.kpMin || '',
+      kpMax: req.query.kpMax || '',
+      imdbMin: req.query.imdbMin || '',
+      imdbMax: req.query.imdbMax || '',
+      yearFrom: req.query.yearFrom || '',
+      yearTo: req.query.yearTo || '',
+      genre: (req.query.genre || '').trim(),
+      year: (req.query.year || '').trim(),
+      rating: parseFloat(req.query.rating || req.query.minRating) || 0,
+      quality: (req.query.quality || '').trim(),
+      q: (req.query.q || req.query.search || '').trim(),
+      sort: (req.query.sort || 'newest').trim(),
+      limit
+    };
+    const effectiveRating = Math.max(
+      extraFilters.rating || 0,
+      parseFloat(extraFilters.kpMin) || 0,
+      parseFloat(extraFilters.imdbMin) || 0
+    );
+    const hasAnyFilterActive = Boolean(
+      (extraFilters.genre && extraFilters.genre !== 'all') ||
+      (extraFilters.country && extraFilters.country !== 'all') ||
+      extraFilters.exceptCountry ||
+      (extraFilters.year && extraFilters.year !== 'all') ||
+      extraFilters.yearFrom ||
+      extraFilters.yearTo ||
+      effectiveRating > 0 ||
+      extraFilters.quality === '4k' ||
+      (extraFilters.q && extraFilters.q.trim().length >= 2)
+    );
+    const filterSig = Object.entries(extraFilters)
+      .filter(([k, v]) => k !== 'limit' && v !== '' && v !== undefined && !(k === 'sort' && v === 'newest') && !(k === 'rating' && v === 0))
+      .map(([k, v]) => `${k}:${v}`)
+      .join('|');
+    const cacheKey = filterSig ? `${category}_${page}_${limit}_${source}_${filterSig}` : `${category}_${page}_${limit}_${source}`;
+    const now = Date.now();
+
+    // Гарантируем первичное наполнение встроенной SQLite-базы каталога по требованию
+    try {
+      if (typeof countCatalogItems === 'function' && countCatalogItems('all') === 0) {
+        seedCatalogFromFallbackIfEmpty(VERIFIED_CATALOG_FALLBACK);
+      }
+    } catch (_) {}
+
+    // 1. SQL-first запрос к встроенной базе media_catalog_items (< 10 мс отклик)
+    const normDbGenre = (extraFilters.genre && extraFilters.genre.toLowerCase() !== 'all') ? extraFilters.genre : '';
+    let normDbCountry = (extraFilters.country && extraFilters.country.toLowerCase() !== 'all') ? extraFilters.country : '';
+    let normDbExceptCountry = extraFilters.exceptCountry || '';
+    if (normDbCountry.toLowerCase() === 'foreign') {
+      normDbCountry = '';
+      normDbExceptCountry = normDbExceptCountry ? `${normDbExceptCountry},россия,ссср` : 'россия,ссср';
+    }
+    let normDbYear = (extraFilters.year && extraFilters.year.toLowerCase() !== 'all') ? extraFilters.year.replace(/_/g, '-') : '';
+    let normDbYearTo = extraFilters.yearTo || '';
+    if (normDbYear === '1980-down' || normDbYear === 'pre-1980') {
+      normDbYear = '';
+      normDbYearTo = normDbYearTo || '1979';
+    }
+    const dbQueryArgs = {
+      category,
+      source,
+      genre: normDbGenre,
+      country: normDbCountry,
+      exceptCountry: normDbExceptCountry,
+      year: normDbYear,
+      yearFrom: extraFilters.yearFrom,
+      yearTo: normDbYearTo,
+      rating: effectiveRating,
+      quality: extraFilters.quality,
+      q: extraFilters.q,
+      sort: extraFilters.sort,
+      page,
+      limit,
+      currentYear
+    };
+    let dbRes = null;
+    try {
+      if (typeof queryCatalogItems === 'function') {
+        dbRes = queryCatalogItems(dbQueryArgs);
+      }
+    } catch (_) {
+      dbRes = null;
+    }
+
+    const dbItems = Array.isArray(dbRes?.items) ? dbRes.items : [];
+    const dbTotal = Number(dbRes?.totalItems) || 0;
+
+    if (dbItems.length >= limit) {
+      res.setHeader('X-Storm-Cache', 'HIT-SQLITE');
+      const syncKey = `catalog:${category}:${source}:p${page}`;
+      let isStale = false;
+      try {
+        const syncState = typeof getCatalogSyncState === 'function' ? getCatalogSyncState(syncKey) : null;
+        const lastSyncedAt = Number(syncState?.last_success_at || syncState?.last_synced_at || syncState?.updated_at || 0);
+        isStale = !lastSyncedAt || (now - lastSyncedAt > MEMORY_CATALOG_FRESH_TTL);
+      } catch (_) {
+        isStale = false;
+      }
+
+      if (isStale && !IS_TEST_RUNTIME && !catalogBgRefreshInFlight.has(syncKey)) {
+        catalogBgRefreshInFlight.add(syncKey);
+        setImmediate(() => {
+          executeCatalogFetch(category, page, source, extraFilters).then(fresh => {
+            if (fresh && Array.isArray(fresh.items) && fresh.items.length > 0) {
+              try { upsertCatalogItems(fresh.items); } catch (_) {}
+              try {
+                updateCatalogSyncState(syncKey, {
+                  last_page_synced: page,
+                  last_success_at: Date.now(),
+                  last_error: '',
+                  consecutive_errors: 0
+                });
+              } catch (_) {}
+            }
+          }).catch(() => {}).finally(() => {
+            catalogBgRefreshInFlight.delete(syncKey);
+          });
+        });
+      }
+
+      const honest = enforceHonestPagination(dbItems, dbTotal, page, limit);
+      return res.json({
+        category,
+        page: honest.page,
+        limit: honest.limit,
+        source,
+        total_items: honest.totalItems,
+        total_pages: honest.totalPages,
+        items: attachUserBookmarks(honest.items),
+        from_cache: true,
+        from_db: true,
+        is_stale: isStale
+      });
+    }
+
+    // 2. Если в локальной БД недостаточно строк для запрошенной страницы или фильтра: проверяем свежий L1 кэш
+    const cachedEntry = memoryCatalogCache.get(cacheKey);
+    if (
+      cachedEntry &&
+      Array.isArray(cachedEntry.items) &&
+      (now - (cachedEntry.timestamp || 0) <= MEMORY_CATALOG_FRESH_TTL) &&
+      cachedEntry.dbTotalAtFetch === dbTotal
+    ) {
+      res.setHeader('X-Storm-Cache', 'HIT-L1');
+      const honest = enforceHonestPagination(cachedEntry.items, cachedEntry.totalItems, page, limit);
+      return res.json({
+        category,
+        page: honest.page,
+        limit: honest.limit,
+        source,
+        total_items: honest.totalItems,
+        total_pages: honest.totalPages,
+        items: attachUserBookmarks(honest.items),
+        from_cache: true,
+        is_stale: false
+      });
+    }
+
+    // 3. Ограниченный живой запрос к провайдерам + сохранение в media_catalog_items + повторный SQL запрос
+    const fetched = await executeCatalogFetch(category, page, source, extraFilters);
+    const liveItems = Array.isArray(fetched?.items) ? fetched.items : [];
+    if (liveItems.length > 0 && typeof upsertCatalogItems === 'function') {
+      try {
+        upsertCatalogItems(liveItems);
+      } catch (_) {}
+      try {
+        updateCatalogSyncState(`catalog:${category}:${source}:p${page}`, {
+          last_page_synced: page,
+          last_success_at: Date.now(),
+          last_error: '',
+          consecutive_errors: 0
+        });
+      } catch (_) {}
+    }
+
+    let finalRawItems = [];
+    let finalRawTotal = 0;
+
+    let requery = null;
+    try {
+      if (typeof queryCatalogItems === 'function') {
+        requery = queryCatalogItems(dbQueryArgs);
+      }
+    } catch (_) {
+      requery = null;
+    }
+
+    const requeryItems = Array.isArray(requery?.items) ? requery.items : [];
+    const requeryTotal = Number(requery?.totalItems) || 0;
+
+    if (requeryItems.length > 0 && requeryItems.length >= Math.min(limit, liveItems.length)) {
+      finalRawItems = requeryItems;
+      finalRawTotal = requeryTotal;
+    } else if (liveItems.length > 0) {
+      finalRawItems = liveItems.slice(0, limit);
+      finalRawTotal = Math.max(finalRawItems.length, requeryTotal, liveItems.length);
+    } else if (dbItems.length > 0) {
+      finalRawItems = dbItems;
+      finalRawTotal = dbTotal;
+    } else if (page === 1 && !hasAnyFilterActive && source === 'all') {
+      const fb = getCategoryFallback(category);
+      finalRawItems = fb.slice(0, limit);
+      finalRawTotal = fb.length;
+    }
+
+    const honest = enforceHonestPagination(finalRawItems, finalRawTotal, page, limit);
+
+    setMemoryCatalogEntry(cacheKey, {
+      items: honest.items,
+      totalItems: honest.totalItems,
+      totalPages: honest.totalPages,
+      dbTotalAtFetch: requeryTotal || dbTotal,
+      timestamp: Date.now(),
+      isRevalidating: false
+    });
 
     res.json({
       category,
-      page,
+      page: honest.page,
+      limit: honest.limit,
       source,
-      total_items: totalItems,
-      total_pages: calculatedTotalPages,
-      items
+      total_items: honest.totalItems,
+      total_pages: honest.totalPages,
+      items: attachUserBookmarks(honest.items)
     });
   } catch (err) {
     console.error('Ошибка агрегации каталога:', err.message);
-    const fallbackItems = page === 1 ? getCategoryFallback(req.query.category || 'popular') : [];
+    const fallbackItems = page === 1 ? getCategoryFallback(category) : [];
+    const honest = enforceHonestPagination(fallbackItems, fallbackItems.length, page, limit);
     res.json({
-      category: req.query.category || 'popular',
-      page: parseInt(req.query.page, 10) || 1,
-      source: req.query.source || 'all',
-      total_items: fallbackItems.length,
-      total_pages: Math.max(1, Math.ceil(fallbackItems.length / 20)),
-      items: fallbackItems
+      category,
+      page: honest.page,
+      limit: honest.limit,
+      source,
+      total_items: honest.totalItems,
+      total_pages: honest.totalPages,
+      items: honest.items
     });
   }
 });
@@ -6420,13 +6733,20 @@ app.get('/api/media/rutube-proxy', async (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
 
-    const pRes = await safeFetchFollowRedirects(targetUrl, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
-        'Referer': 'https://rutube.ru/'
-      },
-      signal: AbortSignal.timeout(12000)
-    }, isSafeRutubeProxyUrl, 3);
+    const abortController = new AbortController();
+    const fetchTimeout = setTimeout(() => abortController.abort(), 12000);
+    let pRes;
+    try {
+      pRes = await safeFetchFollowRedirects(targetUrl, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+          'Referer': 'https://rutube.ru/'
+        },
+        signal: abortController.signal
+      }, isSafeRutubeProxyUrl, 3);
+    } finally {
+      clearTimeout(fetchTimeout);
+    }
 
     if (!pRes.ok) {
       return res.status(pRes.status).send('Proxy upstream error');
@@ -6456,19 +6776,19 @@ app.get('/api/media/rutube-proxy', async (req, res) => {
       return res.send(lines.join('\n'));
     }
 
-    // Стриминг видеосегмента (.ts или .mp4) с пробросом заголовков
+    // Zero-copy стриминг видеосегмента (.ts или .mp4) с отменой reader при закрытии соединения
     res.setHeader('Content-Type', cType);
     const cLen = pRes.headers.get('content-length');
     if (cLen) res.setHeader('Content-Length', cLen);
+    const cRange = pRes.headers.get('content-range');
+    if (cRange) res.setHeader('Content-Range', cRange);
+    const acceptRanges = pRes.headers.get('accept-ranges');
+    if (acceptRanges) res.setHeader('Accept-Ranges', acceptRanges);
     res.setHeader('Cache-Control', 'public, max-age=86400, immutable');
+    res.status(pRes.status);
 
-    const reader = pRes.body.getReader();
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      res.write(value);
-    }
-    return res.end();
+    await streamWebBodyToExpress(pRes, req, res, abortController);
+    return;
   } catch (e) {
     if (!res.headersSent) {
       res.status(500).send(e.message);
@@ -8280,9 +8600,11 @@ app.get('/api/media/series-episodes', async (req, res) => {
             const epN = m ? parseInt(m[1], 10) : (epMap.size + 1);
             if (epN >= 1 && epN <= 100 && !epMap.has(epN)) {
               const rawThumb = rt.poster || rt.thumbnail_url || '';
+              const epMediaType = String(req.query.media_type || 'series');
+              const epYear = String(req.query.year || '');
               const proxiedThumb = (rawThumb && rawThumb.startsWith('http'))
-                ? `/api/media/image-proxy?url=${encodeURIComponent(rawThumb)}&title=${encodeURIComponent(cleanTitle)}`
-                : `/api/media/image-proxy?title=${encodeURIComponent(cleanTitle)}`;
+                ? buildImageProxyUrl({ url: rawThumb, title: cleanTitle, mediaType: epMediaType, year: epYear })
+                : buildImageProxyUrl({ title: cleanTitle, mediaType: epMediaType, year: epYear });
               epMap.set(epN, {
                 episode_number: epN,
                 name: `${epN} серия`,
@@ -8302,7 +8624,7 @@ app.get('/api/media/series-episodes', async (req, res) => {
               if (epMap.has(i)) {
                 built.push(epMap.get(i));
               } else {
-                const thumb = allThumbs.length > 0 ? allThumbs[(i - 1) % allThumbs.length] : `/api/media/image-proxy?title=${encodeURIComponent(cleanTitle)}`;
+                const thumb = allThumbs.length > 0 ? allThumbs[(i - 1) % allThumbs.length] : buildImageProxyUrl({ title: cleanTitle, mediaType: String(req.query.media_type || 'series'), year: String(req.query.year || '') });
                 built.push({
                   episode_number: i,
                   name: `${i} серия`,
@@ -8324,12 +8646,14 @@ app.get('/api/media/series-episodes', async (req, res) => {
     // Проксируем все внешние ссылки на превью серий (image.tmdb.org и др.), чтобы они гарантированно открывались в РФ
     if (Array.isArray(data.episodes) && data.episodes.length > 0) {
       const fallbackTitle = cleanTitle || 'Сериал';
+      const epMediaType = String(req.query.media_type || 'series');
+      const epYear = String(req.query.year || '');
       data.episodes = data.episodes.map(ep => {
         let sUrl = ep.still || ep.still_path || '';
         if (sUrl && (sUrl.startsWith('http://') || sUrl.startsWith('https://')) && !sUrl.startsWith('/api/media/image-proxy')) {
-          sUrl = `/api/media/image-proxy?url=${encodeURIComponent(sUrl)}&title=${encodeURIComponent(fallbackTitle)}`;
+          sUrl = buildImageProxyUrl({ url: sUrl, title: fallbackTitle, mediaType: epMediaType, year: epYear });
         } else if (!sUrl || sUrl === 'assets/favicon.svg') {
-          sUrl = `/api/media/image-proxy?title=${encodeURIComponent(fallbackTitle)}`;
+          sUrl = buildImageProxyUrl({ title: fallbackTitle, mediaType: epMediaType, year: epYear });
         }
         return {
           ...ep,
@@ -8345,7 +8669,7 @@ app.get('/api/media/series-episodes', async (req, res) => {
       isSynthesizedFallback = true;
       const fallbackTitle = cleanTitle || 'Сериал';
       const fallbackCount = 8;
-      const proxyThumb = `/api/media/image-proxy?title=${encodeURIComponent(fallbackTitle)}`;
+      const proxyThumb = buildImageProxyUrl({ title: fallbackTitle, mediaType: String(req.query.media_type || 'series'), year: String(req.query.year || '') });
       data.episodes = Array.from({ length: fallbackCount }, (_, i) => ({
         episode_number: i + 1,
         name: `${i + 1} серия`,
@@ -8366,7 +8690,7 @@ app.get('/api/media/series-episodes', async (req, res) => {
   } catch (err) {
     const cleanTitle = (req.query.title || 'Сериал').replace(/\s*[\(\[]?\s*(?:постер|4[kк]|сериал|фильм|\d+\s*сезон|сезон\s*\d+|[\d]{4}).*?[\)\]]?/gi, '').trim();
     const fallbackCount = 8;
-    const proxyThumb = `/api/media/image-proxy?title=${encodeURIComponent(cleanTitle)}`;
+    const proxyThumb = buildImageProxyUrl({ title: cleanTitle, mediaType: String(req.query.media_type || 'series'), year: String(req.query.year || '') });
     const fallbackEpisodes = Array.from({ length: fallbackCount }, (_, i) => ({
       episode_number: i + 1,
       name: `${i + 1} серия`,
@@ -8376,7 +8700,7 @@ app.get('/api/media/series-episodes', async (req, res) => {
       air_date: '',
       overview: `Серия ${i + 1}. Смотрите ${i + 1}-ю серию проекта «${cleanTitle}» в высоком разрешении.`
     }));
-    res.json({ episodes: fallbackEpisodes, overview: `Сезон 1 • ${fallbackCount} серий.` });
+    res.json({ episodes: fallbackEpisodes, overview: `Сезон 1 - ${fallbackCount} серий.` });
   }
 });
 
@@ -9107,58 +9431,368 @@ app.post('/api/search/visual', visualSearchRateLimiter, express.json({ limit: '2
 });
 
 // ==========================================
-// 4.9.3 P2P SMART-CACHE И СКОРОСТНОЕ ПРОКСИРОВАНИЕ ЧАНКОВ (4K HDR STREAM ACCELERATOR)
+// 4.9.3 P2P SMART-CACHE И ZERO-COPY ПРОКСИРОВАНИЕ ЧАНКОВ (4K HDR STREAM ACCELERATOR)
 // ==========================================
 const streamChunkCache = new BoundedLruMap(120, 64 * 1024 * 1024);
 
+function isAllowedAniLibriaHlsUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return false;
+  const clean = rawUrl.trim();
+  if (!isSafeExternalHttpUrl(clean)) return false;
+  try {
+    const parsed = new URL(clean);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'libria.fun' || host.endsWith('.libria.fun') ||
+      host === 'anilibria.top' || host.endsWith('.anilibria.top') ||
+      host === 'aniliberty.top' || host.endsWith('.aniliberty.top')
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isSafeCdnVideoHubUrl(rawUrl) {
+  if (!isSafeExternalHttpUrl(rawUrl)) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return host === 'plapi.cdnvideohub.com' || host.endsWith('.cdnvideohub.com');
+  } catch {
+    return false;
+  }
+}
+
+// Мультибитрейтный ABR мастер-плейлист AniLibria (1080p / 720p / 480p, P0-1305)
+app.get('/api/player/anilibria-master.m3u8', async (req, res) => {
+  try {
+    const raw1080 = String(req.query.hls1080 || req.query.hls_1080 || '').trim();
+    const raw720 = String(req.query.hls720 || req.query.hls_720 || '').trim();
+    const raw480 = String(req.query.hls480 || req.query.hls_480 || '').trim();
+
+    let hls1080 = '';
+    let hls720 = '';
+    let hls480 = '';
+
+    if (raw1080 || raw720 || raw480) {
+      if (raw1080) {
+        const clean = sanitizeAniLibriaHlsUrl(raw1080) || raw1080;
+        if (!isAllowedAniLibriaHlsUrl(clean)) return res.status(403).type('text/plain; charset=utf-8').send('Forbidden AniLibria HLS host');
+        hls1080 = clean;
+      }
+      if (raw720) {
+        const clean = sanitizeAniLibriaHlsUrl(raw720) || raw720;
+        if (!isAllowedAniLibriaHlsUrl(clean)) return res.status(403).type('text/plain; charset=utf-8').send('Forbidden AniLibria HLS host');
+        hls720 = clean;
+      }
+      if (raw480) {
+        const clean = sanitizeAniLibriaHlsUrl(raw480) || raw480;
+        if (!isAllowedAniLibriaHlsUrl(clean)) return res.status(403).type('text/plain; charset=utf-8').send('Forbidden AniLibria HLS host');
+        hls480 = clean;
+      }
+    } else {
+      const releaseId = String(req.query.releaseId || req.query.release_id || req.query.id || '').trim();
+      const epNum = Math.max(1, parseInt(req.query.ep || req.query.episode || req.query.ordinal || '1', 10) || 1);
+      if (!releaseId) {
+        return res.status(400).type('text/plain; charset=utf-8').send('Provide hls1080/hls720/hls480 or releaseId');
+      }
+      const details = await withTimeout(getAniLibriaDetails(releaseId, String(req.query.title || '')), 4500, null);
+      const episodesList = Array.isArray(details?.episodes) ? details.episodes : [];
+      const matchedEp = episodesList.find(e => Number(e?.ordinal || e?.episode_number) === epNum) || episodesList[0] || null;
+      if (matchedEp) {
+        const c1080 = matchedEp.hls_1080 ? (sanitizeAniLibriaHlsUrl(matchedEp.hls_1080) || matchedEp.hls_1080) : '';
+        const c720 = matchedEp.hls_720 ? (sanitizeAniLibriaHlsUrl(matchedEp.hls_720) || matchedEp.hls_720) : '';
+        const c480 = matchedEp.hls_480 ? (sanitizeAniLibriaHlsUrl(matchedEp.hls_480) || matchedEp.hls_480) : '';
+        if (c1080 && isAllowedAniLibriaHlsUrl(c1080)) hls1080 = c1080;
+        if (c720 && isAllowedAniLibriaHlsUrl(c720)) hls720 = c720;
+        if (c480 && isAllowedAniLibriaHlsUrl(c480)) hls480 = c480;
+      }
+    }
+
+    if (!hls1080 && !hls720 && !hls480) {
+      return res.status(404).type('text/plain; charset=utf-8').send('No valid AniLibria HLS streams found');
+    }
+
+    const useProxy = req.query.proxy === '1' || req.query.proxy === 'true';
+    const masterM3u8 = buildAniLibriaMasterM3u8({
+      hls_1080: hls1080 || null,
+      hls_720: hls720 || null,
+      hls_480: hls480 || null,
+      hls1080: hls1080 || null,
+      hls720: hls720 || null,
+      hls480: hls480 || null
+    }, useProxy ? { proxyPrefix: '/api/player/stravers-api-proxy?url=' } : {});
+
+    if (!masterM3u8 || !String(masterM3u8).includes('#EXTM3U')) {
+      return res.status(404).type('text/plain; charset=utf-8').send('Master playlist generation failed');
+    }
+
+    res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    return res.status(200).send(masterM3u8);
+  } catch (err) {
+    return res.status(500).type('text/plain; charset=utf-8').send(`AniLibria ABR error: ${err.message}`);
+  }
+});
+
+// Быстрый источник YummyAnime: сгруппированные пред-подписанные iframe Alloha / Kodik / CVH / Aksor (P0-1307)
+app.get('/api/media/yummyanime-streams', async (req, res) => {
+  try {
+    const title = String(req.query.title || '').trim();
+    const orig = String(req.query.orig || req.query.original_title || '').trim();
+    const year = String(req.query.year || '').trim();
+    if (!title && !orig) {
+      return res.status(400).json({ success: false, error: 'Укажите title или orig', groups: {}, streams: [] });
+    }
+    if (req.query.mode === 'search') {
+      const hits = await withTimeout(searchYummyAnime(title || orig), 4000, []);
+      return res.json({ success: true, query: title || orig, items: Array.isArray(hits) ? hits : [] });
+    }
+    const data = await withTimeout(getYummyAnimeStreams(title, orig, year), 4500, null);
+    if (!data) {
+      return res.json({ success: true, found: false, title, orig, year, groups: {}, streams: [] });
+    }
+    if (Array.isArray(data)) {
+      const groups = { Alloha: [], Kodik: [], CVH: [], Aksor: [] };
+      for (const s of data) {
+        const label = String(s?.player || s?.balancer || s?.group || '').toLowerCase();
+        if (label.includes('alloha')) groups.Alloha.push(s);
+        else if (label.includes('kodik')) groups.Kodik.push(s);
+        else if (label.includes('cvh') || label.includes('cdnvideohub')) groups.CVH.push(s);
+        else if (label.includes('aksor') || label.includes('sovetromantica')) groups.Aksor.push(s);
+      }
+      return res.json({ success: true, found: data.length > 0, title, orig, year, groups, streams: data });
+    }
+    const existingGroups = data.groups || data.grouped || data.byBalancer || null;
+    const rawStreams = Array.isArray(data.streams) ? data.streams : (Array.isArray(data.players) ? data.players : []);
+    let groups = existingGroups;
+    if (!groups) {
+      groups = { Alloha: [], Kodik: [], CVH: [], Aksor: [] };
+      for (const s of rawStreams) {
+        const label = String(s?.player || s?.balancer || s?.group || '').toLowerCase();
+        if (label.includes('alloha')) groups.Alloha.push(s);
+        else if (label.includes('kodik')) groups.Kodik.push(s);
+        else if (label.includes('cvh') || label.includes('cdnvideohub')) groups.CVH.push(s);
+        else if (label.includes('aksor')) groups.Aksor.push(s);
+      }
+    }
+    const hasGroups = Array.isArray(groups)
+      ? groups.length > 0
+      : Boolean(groups && typeof groups === 'object' && Object.values(groups).some(a => Array.isArray(a) && a.length > 0));
+    return res.json({
+      success: true,
+      ...data,
+      found: Boolean(data.found ?? (rawStreams.length > 0 || hasGroups)),
+      groups,
+      streams: rawStreams
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message, groups: {}, streams: [] });
+  }
+});
+
+// Быстрый источник AnimeVost: прямые MP4 серии через zero-copy chunk-proxy + OP/ED интервалы пропуска (P0-1307)
+app.get('/api/media/animevost-streams', async (req, res) => {
+  try {
+    const title = String(req.query.title || '').trim();
+    const orig = String(req.query.orig || req.query.original_title || '').trim();
+    if (!title && !orig) {
+      return res.status(400).json({ success: false, error: 'Укажите title или orig', episodes: [] });
+    }
+    if (req.query.mode === 'search') {
+      const hits = await withTimeout(searchAnimeVost(title || orig), 4000, []);
+      return res.json({ success: true, query: title || orig, items: Array.isArray(hits) ? hits : [] });
+    }
+    const data = await withTimeout(getAnimeVostStreams(title, orig), 4500, null);
+    if (!data) {
+      return res.json({ success: true, found: false, title, orig, episodes: [] });
+    }
+    const wrapProxy = (raw) => {
+      if (!raw || typeof raw !== 'string') return '';
+      const clean = raw.trim();
+      if (!clean) return '';
+      if (clean.startsWith('/api/stream/chunk-proxy')) return clean;
+      if (!isSafeExternalHttpUrl(clean)) return '';
+      return `/api/stream/chunk-proxy?url=${encodeURIComponent(clean)}`;
+    };
+    const rawEpisodes = Array.isArray(data) ? data : (Array.isArray(data.episodes) ? data.episodes : []);
+    const proxiedEpisodes = rawEpisodes.map(ep => {
+      if (!ep || typeof ep !== 'object') return ep;
+      const rawHd = ep.hd_url || ep.hd || '';
+      const rawSd = ep.sd_url || ep.sd || ep.std || '';
+      return {
+        ...ep,
+        hd_url: rawHd ? wrapProxy(rawHd) : '',
+        sd_url: rawSd ? wrapProxy(rawSd) : ''
+      };
+    });
+    if (Array.isArray(data)) {
+      return res.json({ success: true, found: proxiedEpisodes.length > 0, title, orig, episodes: proxiedEpisodes });
+    }
+    return res.json({
+      success: true,
+      ...data,
+      found: Boolean(data.found ?? proxiedEpisodes.length > 0),
+      episodes: proxiedEpisodes
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, error: err.message, episodes: [] });
+  }
+});
+
+// Быстрая мета-проба плейлиста CDNVideoHub по Kinopoisk ID (2s таймаут + SSRF-allowlist, P0-1307)
+app.get('/api/media/cdnvideohub', async (req, res) => {
+  try {
+    const cleanKpId = String(req.query.kpId || req.query.kp_id || req.query.kinopoisk || '').replace(/^kp_/i, '').trim();
+    if (!/^\d{2,10}$/.test(cleanKpId)) {
+      return res.status(400).json({ success: false, error: 'Укажите корректный числовой kpId' });
+    }
+    const targetUrl = `https://plapi.cdnvideohub.com/api/v1/player/sv/playlist?pub=12&aggr=kp&id=${encodeURIComponent(cleanKpId)}`;
+    const startedAt = Date.now();
+    const upstream = await safeFetchFollowRedirects(
+      targetUrl,
+      {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          'Accept': 'application/json, text/plain, */*'
+        },
+        signal: AbortSignal.timeout(2000)
+      },
+      isSafeCdnVideoHubUrl,
+      2
+    );
+    if (!upstream.ok) {
+      return res.status(200).json({
+        success: false,
+        available: false,
+        kpId: cleanKpId,
+        status: upstream.status,
+        elapsed_ms: Date.now() - startedAt
+      });
+    }
+    const data = await upstream.json();
+    const itemsList = Array.isArray(data?.items) ? data.items : (Array.isArray(data) ? data : []);
+    return res.json({
+      success: true,
+      available: Boolean(itemsList.length > 0 || (data && typeof data === 'object' && Object.keys(data).length > 0)),
+      kpId: cleanKpId,
+      elapsed_ms: Date.now() - startedAt,
+      data
+    });
+  } catch (err) {
+    if (String(err?.message || '').includes('SSRF_')) {
+      return res.status(403).json({ success: false, available: false, error: 'Forbidden host' });
+    }
+    return res.status(200).json({ success: false, available: false, error: err.message });
+  }
+});
+
 app.get('/api/stream/chunk-proxy', chunkProxyRateLimiter, async (req, res) => {
   try {
-    const chunkUrl = req.query.url;
-    if (!chunkUrl) return res.status(400).send('No url provided');
+    const rawChunkUrl = String(req.query.url || '').trim();
+    if (!rawChunkUrl) return res.status(400).send('No url provided');
+    const chunkUrl = rawChunkUrl.startsWith('//') ? `https:${rawChunkUrl}` : rawChunkUrl;
     if (!isSafeExternalHttpUrl(chunkUrl)) return res.status(403).send('Forbidden target host');
 
-    if (streamChunkCache.has(chunkUrl)) {
-      const cached = streamChunkCache.get(chunkUrl);
+    const rangeHeader = String(req.headers.range || '').trim();
+    const cacheKey = rangeHeader ? `${chunkUrl}|range:${rangeHeader}` : chunkUrl;
+
+    if (streamChunkCache.has(cacheKey)) {
+      const cached = streamChunkCache.get(cacheKey);
+      res.set('Access-Control-Allow-Origin', '*');
+      res.set('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges');
       res.set('Content-Type', cached.contentType || 'video/MP2T');
       res.set('Accept-Ranges', 'bytes');
+      if (cached.contentRange) res.set('Content-Range', cached.contentRange);
+      res.set('Content-Length', String(cached.buffer.length));
       res.set('Cache-Control', 'public, max-age=86400, immutable');
       res.set('X-Storm-Cache', 'HIT');
-      return res.send(cached.buffer);
+      return res.status(cached.status || 200).send(cached.buffer);
     }
 
     const headers = {
-      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
-      'Referer': req.query.referer || 'https://v17.fanfilm4k.media/'
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
     };
 
-    if (req.headers.range) {
-      headers['Range'] = req.headers.range;
+    const reqReferer = String(req.query.referer || '').trim();
+    if (reqReferer && isSafeExternalHttpUrl(reqReferer)) {
+      headers['Referer'] = reqReferer;
+    } else if (isFanfilmPlayerHost(chunkUrl) || chunkUrl.includes('fanfilm4k') || chunkUrl.includes('fanfilm')) {
+      headers['Referer'] = 'https://v17.fanfilm4k.media/';
+    } else if (!isNonFanfilmDirectCdnHost(chunkUrl)) {
+      try {
+        headers['Referer'] = `${new URL(chunkUrl).origin}/`;
+      } catch (_) {}
     }
 
-    const chunkResp = await fetch(chunkUrl, { headers, signal: AbortSignal.timeout(10000) });
-    if (!chunkResp.ok) {
+    if (rangeHeader) {
+      headers['Range'] = rangeHeader;
+    }
+
+    const abortController = new AbortController();
+    const fetchTimer = setTimeout(() => abortController.abort(), 15000);
+    let chunkResp;
+    try {
+      chunkResp = await safeFetchFollowRedirects(
+        chunkUrl,
+        { headers, signal: abortController.signal },
+        isSafeExternalHttpUrl,
+        3
+      );
+    } finally {
+      clearTimeout(fetchTimer);
+    }
+
+    if (!chunkResp.ok && chunkResp.status !== 206) {
+      try { chunkResp.body?.cancel?.(); } catch (_) {}
       return res.status(chunkResp.status).send('Chunk fetch error');
     }
 
     const contentType = chunkResp.headers.get('content-type') || 'video/MP2T';
-    const buffer = Buffer.from(await chunkResp.arrayBuffer());
+    const contentLength = chunkResp.headers.get('content-length');
+    const contentRange = chunkResp.headers.get('content-range');
+    const acceptRanges = chunkResp.headers.get('accept-ranges') || 'bytes';
+    const parsedLength = contentLength ? parseInt(contentLength, 10) : 0;
 
-    if (buffer.length < 15 * 1024 * 1024) {
-      if (streamChunkCache.size > 150) {
-        const firstKey = streamChunkCache.keys().next().value;
-        streamChunkCache.delete(firstKey);
-      }
-      streamChunkCache.set(chunkUrl, { buffer, contentType, time: Date.now() });
-    }
-
+    res.set('Access-Control-Allow-Origin', '*');
+    res.set('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges');
     res.set('Content-Type', contentType);
-    res.set('Accept-Ranges', 'bytes');
+    res.set('Accept-Ranges', acceptRanges);
+    if (contentLength) res.set('Content-Length', contentLength);
+    if (contentRange) res.set('Content-Range', contentRange);
     res.set('Cache-Control', 'public, max-age=86400, immutable');
     res.set('X-Storm-Cache', 'MISS');
     res.set('X-Storm-Buffer-Status', `${streamChunkCache.size} chunks`);
-    res.send(buffer);
+    res.status(chunkResp.status);
+
+    // Zero-copy стриминг; кэшируем только компактные сегменты <= 8MB
+    const maxCacheBytes = (parsedLength > 8 * 1024 * 1024) ? 0 : (8 * 1024 * 1024);
+    await streamWebBodyToExpress(chunkResp, req, res, abortController, {
+      maxCacheBytes,
+      onCompleteCache: (buf) => {
+        if (buf.length > 0 && buf.length <= 8 * 1024 * 1024) {
+          streamChunkCache.set(cacheKey, {
+            buffer: buf,
+            contentType,
+            contentRange: contentRange || '',
+            status: chunkResp.status,
+            time: Date.now()
+          });
+        }
+      }
+    });
   } catch (err) {
-    res.status(500).send('Stream accelerator error: ' + err.message);
+    if (String(err?.message || '').includes('SSRF_')) {
+      return res.status(403).send('Forbidden redirect host');
+    }
+    if (!res.headersSent) {
+      res.status(500).send('Stream accelerator error: ' + err.message);
+    } else if (!res.writableEnded) {
+      try { res.end(); } catch (_) {}
+    }
   }
 });
 
@@ -9166,16 +9800,16 @@ app.get('/api/stream/chunk-proxy', chunkProxyRateLimiter, async (req, res) => {
 // 5.1 СТИЛИЗОВАННЫЙ ПРОКСИ ПЛЕЕРА И СЕРИЙНЫХ ОПЦИЙ
 // ==========================================
 
-// Быстрая проверка доступности стриминговых ссылок и обнаружение мертвых потоков FanFilm / Stravers
+// Быстрая проверка доступности стриминговых ссылок и обнаружение мертвых потоков FanFilm / Stravers / Standoffyc
 app.get('/api/player/check-stream', async (req, res) => {
   try {
     const targetUrl = req.query.url;
     if (!targetUrl) return res.json({ alive: true });
     if (!isSafeExternalHttpUrl(targetUrl)) return res.status(403).json({ alive: false, error: 'Forbidden host' });
 
-    // Потоки FanFilm4K и Stravers штатно воспроизводятся в браузерных iframe клиентов,
+    // Потоки FanFilm4K / Stravers / Standoffyc штатно воспроизводятся в браузерных iframe клиентов,
     // но блокируют прямые датацентровые запросы Node.js (403 Cloudflare). Всегда считаем их доступными.
-    if (targetUrl.includes('stravers.live') || targetUrl.includes('fanfilm4k') || targetUrl.includes('fanfilm')) {
+    if (isFanfilmPlayerHost(targetUrl) || targetUrl.includes('fanfilm4k') || targetUrl.includes('fanfilm')) {
       return res.json({ alive: true });
     }
 
@@ -9229,7 +9863,7 @@ async function getStraversCss(cssUrl, referer) {
   return null;
 }
 
-// Проксирование внутренних API запросов Stravers / Transfusion (/bnsi/movies/..., /sarn, /vorf, /events и HLS потоков vkvideo.ru/okcdn.ru) без CORS и preflight блокировок
+// Проксирование внутренних API запросов Stravers / Transfusion / Standoffyc и zero-copy HLS потоков без CORS и preflight блокировок
 app.all('/api/player/stravers-api-proxy', express.raw({ type: '*/*', limit: '10mb' }), async (req, res) => {
   try {
     if (req.method === 'OPTIONS') {
@@ -9237,45 +9871,46 @@ app.all('/api/player/stravers-api-proxy', express.raw({ type: '*/*', limit: '10m
         'access-control-allow-origin': '*',
         'access-control-allow-methods': 'GET, POST, OPTIONS, PUT, DELETE, HEAD',
         'access-control-allow-headers': 'Borth, borth, acceptis, accepts-block, Accepts-Controls, accepts-controls, Authorization, authorization, Range, range, Content-Type, X-Requested-With, *',
-        'access-control-expose-headers': 'Borth, borth, Content-Length, Content-Range, *'
+        'access-control-expose-headers': 'Borth, borth, Content-Length, Content-Range, Accept-Ranges, *'
       });
       return res.end();
     }
 
-    let targetUrl = req.query.url;
-    if (targetUrl && typeof targetUrl === 'string' && targetUrl.includes('libria.fun')) {
-      targetUrl = targetUrl.replace(/^https?:\/\/cache-[a-z0-9-]+\.libria\.fun\//i, 'https://cache.libria.fun/');
-      if (targetUrl.includes('.m3u8')) {
-        targetUrl = targetUrl.split('?')[0];
-      }
+    let targetUrl = String(req.query.url || '').trim();
+    if (targetUrl.startsWith('//')) targetUrl = `https:${targetUrl}`;
+    if (!targetUrl || !isSafeExternalHttpUrl(targetUrl)) {
+      return res.status(403).json({ error: 'Запрещенный или неверный URL' });
     }
-    const isCdnStream = targetUrl && (
+
+    const isCdnStream = Boolean(
       targetUrl.includes('vkvideo.ru') ||
       targetUrl.includes('okcdn.ru') ||
       targetUrl.includes('mycdn.me') ||
       targetUrl.includes('userapi.com') ||
       targetUrl.includes('libria.fun') ||
-      targetUrl.includes('anilibria.top')
+      targetUrl.includes('anilibria.top') ||
+      targetUrl.includes('aniliberty.top') ||
+      targetUrl.includes('animetop.info')
     );
-    if (!targetUrl || (!targetUrl.includes('stravers.live') && !targetUrl.includes('transfusion') && !targetUrl.includes('fanfilm') && !isCdnStream)) {
+    if (!isFanfilmPlayerHost(targetUrl) && !targetUrl.includes('fanfilm') && !isCdnStream) {
       return res.status(400).json({ error: 'Неверный URL' });
     }
 
-    const isLibriaStream = targetUrl.includes('libria.fun') || targetUrl.includes('anilibria.top');
-    let targetOrigin = isLibriaStream ? 'https://anilibria.top' : 'https://transfusion-as.stravers.live';
-    if (!isCdnStream) {
+    const isDirectAnimeCdn = isNonFanfilmDirectCdnHost(targetUrl);
+    const headers = {
+      'User-Agent': req.headers['user-agent'] || 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      'Accept': req.headers['accept'] || '*/*',
+      'Accept-Language': req.headers['accept-language'] || 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7'
+    };
+
+    if (!isDirectAnimeCdn) {
+      let targetOrigin = 'https://transfusion-as.stravers.live';
       try {
         targetOrigin = new URL(targetUrl).origin;
       } catch (_) {}
+      headers['Referer'] = `${targetOrigin}/`;
+      headers['Origin'] = targetOrigin;
     }
-
-    const headers = {
-      'User-Agent': req.headers['user-agent'] || 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
-      'Accept': req.headers['accept'] || '*/*',
-      'Accept-Language': req.headers['accept-language'] || 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7',
-      'Referer': `${targetOrigin}/`,
-      'Origin': targetOrigin
-    };
 
     if (req.headers['borth']) headers['Borth'] = req.headers['borth'];
     if (req.headers['acceptis']) headers['acceptis'] = req.headers['acceptis'];
@@ -9286,10 +9921,12 @@ app.all('/api/player/stravers-api-proxy', express.raw({ type: '*/*', limit: '10m
     if (req.headers['content-type']) headers['Content-Type'] = req.headers['content-type'];
     if (req.headers['x-requested-with']) headers['X-Requested-With'] = req.headers['x-requested-with'];
 
+    const abortController = new AbortController();
+    const fetchTimer = setTimeout(() => abortController.abort(), 15000);
     const fetchOptions = {
       method: req.method || 'GET',
       headers,
-      signal: AbortSignal.timeout(10000)
+      signal: abortController.signal
     };
 
     if (req.method !== 'GET' && req.method !== 'HEAD' && req.body !== undefined && req.body !== null) {
@@ -9311,18 +9948,24 @@ app.all('/api/player/stravers-api-proxy', express.raw({ type: '*/*', limit: '10m
       }
     }
 
-    let proxyRes = await fetch(targetUrl, fetchOptions);
-    if (proxyRes.status === 403 && isCdnStream) {
-      const retryHeaders = { ...headers };
-      delete retryHeaders['Referer'];
-      delete retryHeaders['Origin'];
-      proxyRes = await fetch(targetUrl, { ...fetchOptions, headers: retryHeaders });
+    let proxyRes;
+    try {
+      proxyRes = await safeFetchFollowRedirects(targetUrl, fetchOptions, isSafeExternalHttpUrl, 3);
+      if (proxyRes.status === 403 && isCdnStream) {
+        try { proxyRes.body?.cancel?.(); } catch (_) {}
+        const retryHeaders = { ...headers };
+        delete retryHeaders['Referer'];
+        delete retryHeaders['Origin'];
+        proxyRes = await safeFetchFollowRedirects(targetUrl, { ...fetchOptions, headers: retryHeaders }, isSafeExternalHttpUrl, 3);
+      }
+    } finally {
+      clearTimeout(fetchTimer);
     }
 
     const resHeaders = {};
     proxyRes.headers.forEach((val, key) => {
       const lowKey = key.toLowerCase();
-      if (!['content-encoding', 'transfer-encoding', 'connection', 'content-length', 'permissions-policy', 'feature-policy', 'content-security-policy'].includes(lowKey)) {
+      if (!['content-encoding', 'transfer-encoding', 'connection', 'permissions-policy', 'feature-policy', 'content-security-policy'].includes(lowKey)) {
         resHeaders[key] = val;
       }
     });
@@ -9334,27 +9977,23 @@ app.all('/api/player/stravers-api-proxy', express.raw({ type: '*/*', limit: '10m
     resHeaders['access-control-allow-origin'] = '*';
     resHeaders['access-control-allow-methods'] = 'GET, POST, OPTIONS, PUT, DELETE, HEAD';
     resHeaders['access-control-allow-headers'] = 'Borth, borth, acceptis, accepts-block, Accepts-Controls, accepts-controls, Authorization, authorization, Range, range, Content-Type, X-Requested-With, *';
-    resHeaders['access-control-expose-headers'] = 'Borth, borth, Content-Length, Content-Range, *';
+    resHeaders['access-control-expose-headers'] = 'Borth, borth, Content-Length, Content-Range, Accept-Ranges, *';
 
+    const finalBaseUrl = proxyRes.finalUrl || targetUrl;
     const cType = String(proxyRes.headers.get('content-type') || '').toLowerCase();
-    if (proxyRes.ok && (targetUrl.includes('.m3u8') || cType.includes('mpegurl'))) {
+    if (proxyRes.ok && (finalBaseUrl.includes('.m3u8') || cType.includes('mpegurl'))) {
+      delete resHeaders['content-length'];
       const m3u8Text = await proxyRes.text();
       const rewritten = m3u8Text.split('\n').map(line => {
         const trimmed = line.trim();
         if (!trimmed) return line;
         if (!trimmed.startsWith('#')) {
-          let abs = trimmed.startsWith('http') ? trimmed : new URL(trimmed, targetUrl).href;
-          if (abs.includes('libria.fun')) {
-            abs = abs.replace(/^https?:\/\/cache-[a-z0-9-]+\.libria\.fun\//i, 'https://cache.libria.fun/');
-          }
+          const abs = trimmed.startsWith('http') ? trimmed : new URL(trimmed, finalBaseUrl).href;
           return `/api/player/stravers-api-proxy?url=${encodeURIComponent(abs)}`;
         }
         if (trimmed.includes('URI="')) {
           return trimmed.replace(/URI="([^"]+)"/g, (_, u) => {
-            let abs = u.startsWith('http') ? u : new URL(u, targetUrl).href;
-            if (abs.includes('libria.fun')) {
-              abs = abs.replace(/^https?:\/\/cache-[a-z0-9-]+\.libria\.fun\//i, 'https://cache.libria.fun/');
-            }
+            const abs = u.startsWith('http') ? u : new URL(u, finalBaseUrl).href;
             return `URI="/api/player/stravers-api-proxy?url=${encodeURIComponent(abs)}"`;
           });
         }
@@ -9366,10 +10005,16 @@ app.all('/api/player/stravers-api-proxy', express.raw({ type: '*/*', limit: '10m
     }
 
     res.writeHead(proxyRes.status, resHeaders);
-    const resBuffer = await proxyRes.arrayBuffer();
-    res.end(Buffer.from(resBuffer));
+    await streamWebBodyToExpress(proxyRes, req, res, abortController);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    if (String(err?.message || '').includes('SSRF_')) {
+      return res.status(403).json({ error: 'Запрещенный редирект' });
+    }
+    if (!res.headersSent) {
+      res.status(500).json({ error: err.message });
+    } else if (!res.writableEnded) {
+      try { res.end(); } catch (_) {}
+    }
   }
 });
 
@@ -10259,7 +10904,7 @@ function renderPremiereOrTrailerFallbackHtml({ title = '', original_title = '', 
 
 const _fanFilmIframeCache = new BoundedLruMap(1000);
 async function verifyStraversIframeLive(straversUrl) {
-  if (!straversUrl || !straversUrl.includes('stravers.live')) return Boolean(straversUrl);
+  if (!straversUrl || !isFanfilmEmbedPlayerHost(straversUrl)) return Boolean(straversUrl);
   try {
     const embedRes = await fetch(straversUrl, {
       headers: {
@@ -10316,7 +10961,7 @@ async function resolveFanFilmDirectIframe(cleanTitle = '', preferHd = false, yea
     _fanFilmIframeCache.set(normKey, { url: '', ts: Date.now() });
     return '';
   }
-  if (pageUrl.includes('stravers.live')) {
+  if (isFanfilmEmbedPlayerHost(pageUrl)) {
     const isLive = await verifyStraversIframeLive(pageUrl);
     const finalUrl = isLive ? pageUrl : '';
     _fanFilmIframeCache.set(normKey, { url: finalUrl, ts: Date.now() });
@@ -10327,7 +10972,7 @@ async function resolveFanFilmDirectIframe(cleanTitle = '', preferHd = false, yea
     const pageHtml = await fetchHtml(pageUrl, { timeout: 3500 });
     const m4k = pageHtml.match(/data-tab-content=["']4kplayer["'][^>]*>[\s\S]*?<iframe[^>]*(?:src|data-src)=["']([^"']+)["']/i);
     const mHd = pageHtml.match(/data-tab-content=["']hdplayer["'][^>]*>[\s\S]*?<iframe[^>]*(?:src|data-src)=["']([^"']+)["']/i);
-    const mAny = pageHtml.match(/<iframe[^>]*(?:src|data-src)=["']([^"']*(?:stravers\.live|allplay|kodik|videocdn|collaps|alloha)[^"']*)["']/i);
+    const mAny = pageHtml.match(/<iframe[^>]*(?:src|data-src)=["']([^"']*(?:stravers\.live|standoffyc\.com|transfusion[^"'/]*|allplay|kodik|videocdn|collaps|alloha)[^"']*)["']/i);
     const rawSrc = preferHd
       ? ((mHd && mHd[1]) || (m4k && m4k[1]) || (mAny && mAny[1]) || '')
       : ((m4k && m4k[1]) || (mHd && mHd[1]) || (mAny && mAny[1]) || '');
@@ -10344,8 +10989,139 @@ async function resolveFanFilmDirectIframe(cleanTitle = '', preferHd = false, yea
   return '';
 }
 
+function extractYummyKodikUrl(yummyRes, episode = '') {
+  if (!yummyRes) return '';
+  const epNum = Math.max(1, parseInt(episode, 10) || 1);
+  const lists = [];
+  if (Array.isArray(yummyRes)) lists.push(yummyRes);
+  if (Array.isArray(yummyRes.players)) lists.push(yummyRes.players);
+  if (Array.isArray(yummyRes.streams)) lists.push(yummyRes.streams);
+  if (Array.isArray(yummyRes.groups)) lists.push(yummyRes.groups);
+  const grp = yummyRes.groups && !Array.isArray(yummyRes.groups)
+    ? yummyRes.groups
+    : (yummyRes.grouped || yummyRes.byBalancer || yummyRes.balancers);
+  if (grp && typeof grp === 'object') {
+    for (const [k, v] of Object.entries(grp)) {
+      if (/kodik/i.test(k) && Array.isArray(v)) lists.unshift(v);
+    }
+  }
+  if (Array.isArray(yummyRes.kodik)) lists.unshift(yummyRes.kodik);
+  if (Array.isArray(yummyRes.Kodik)) lists.unshift(yummyRes.Kodik);
+  for (const arr of lists) {
+    for (const item of arr) {
+      if (!item) continue;
+      const pName = String(item.player || item.balancer || item.source || item.name || '').toLowerCase();
+      if (Array.isArray(item.episodes) && item.episodes.length > 0 && pName.includes('kodik')) {
+        const epHit = item.episodes.find(e => Number(e?.episode) === epNum) || item.episodes[0];
+        const epUrl = String(epHit?.iframe_url || epHit?.url || '').trim();
+        if (epUrl) return epUrl.startsWith('//') ? `https:${epUrl}` : epUrl;
+      }
+      const rawUrl = typeof item === 'string'
+        ? item
+        : String(item.iframe_url || item.iframeUrl || item.url || item.link || item.src || '').trim();
+      if (!rawUrl) continue;
+      const normUrl = rawUrl.startsWith('//') ? `https:${rawUrl}` : rawUrl;
+      if (/kodik|aniqit|kodikplayer/i.test(normUrl) || pName.includes('kodik')) {
+        return normUrl;
+      }
+    }
+  }
+  return '';
+}
+
+async function resolveDirectAllohaIframe({ kp_id = '', imdb_id = '', title = '', season = '', episode = '' } = {}) {
+  const token = String(process.env.ALLOHA_API_TOKEN || '').trim();
+  if (!token) return null;
+  const cleanKp = String(kp_id || '').replace(/^kp_/i, '').trim();
+  const cleanImdb = /^tt\d{5,10}$/i.test(String(imdb_id || '').trim()) ? String(imdb_id).trim() : '';
+  const cleanTitle = String(title || '').trim();
+  if (!/^\d{3,10}$/.test(cleanKp) && !cleanImdb && !cleanTitle) return null;
+
+  try {
+    const params = new URLSearchParams({ token });
+    if (/^\d{3,10}$/.test(cleanKp)) params.set('kp', cleanKp);
+    else if (cleanImdb) params.set('imdb', cleanImdb);
+    else params.set('name', cleanTitle);
+
+    const url = `https://api.alloha.tv/?${params.toString()}`;
+    const res = await safeFetchFollowRedirects(url, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        'Accept': 'application/json'
+      },
+      signal: AbortSignal.timeout(2500)
+    }, isSafeExternalHttpUrl, 2);
+    if (!res.ok) return null;
+    const json = await res.json();
+    const rec = Array.isArray(json?.data) ? json.data[0] : (json?.data || json);
+    let iframeUrl = String(rec?.iframe || rec?.iframe_url || '').trim();
+    if (!iframeUrl) return null;
+    if (iframeUrl.startsWith('//')) iframeUrl = `https:${iframeUrl}`;
+    if (!isSafeExternalHttpUrl(iframeUrl)) return null;
+    if (season && !iframeUrl.includes('season=')) {
+      iframeUrl += `${iframeUrl.includes('?') ? '&' : '?'}season=${encodeURIComponent(season)}&episode=${encodeURIComponent(episode || '1')}`;
+    }
+    return {
+      balancer: 'alloha',
+      iframeUrl,
+      raw_quality: String(rec?.quality || '').trim(),
+      translations: Array.isArray(rec?.translation_iframe) ? rec.translation_iframe : []
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
+async function resolveDirectCollapsIframe({ kp_id = '', imdb_id = '', title = '', season = '', episode = '' } = {}) {
+  const token = String(process.env.COLLAPS_API_TOKEN || '').trim();
+  if (!token) return null;
+  const cleanKp = String(kp_id || '').replace(/^kp_/i, '').trim();
+  const cleanImdb = /^tt\d{5,10}$/i.test(String(imdb_id || '').trim()) ? String(imdb_id).trim() : '';
+  const cleanTitle = String(title || '').trim();
+  if (!/^\d{3,10}$/.test(cleanKp) && !cleanImdb && !cleanTitle) return null;
+
+  try {
+    const params = new URLSearchParams({ token });
+    let endpoint = 'https://api.bhcesh.me/franchise/details';
+    if (/^\d{3,10}$/.test(cleanKp)) {
+      params.set('kinopoisk_id', cleanKp);
+    } else if (cleanImdb) {
+      params.set('imdb_id', cleanImdb);
+    } else {
+      endpoint = 'https://api.bhcesh.me/list';
+      params.set('name', cleanTitle);
+    }
+
+    const res = await safeFetchFollowRedirects(`${endpoint}?${params.toString()}`, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        'Accept': 'application/json'
+      },
+      signal: AbortSignal.timeout(2500)
+    }, isSafeExternalHttpUrl, 2);
+    if (!res.ok) return null;
+    const json = await res.json();
+    const rec = Array.isArray(json?.results) ? json.results[0] : json;
+    let iframeUrl = String(rec?.iframe_url || rec?.iframe || '').trim();
+    if (!iframeUrl) return null;
+    if (iframeUrl.startsWith('//')) iframeUrl = `https:${iframeUrl}`;
+    if (!isSafeExternalHttpUrl(iframeUrl)) return null;
+    if (season && !iframeUrl.includes('season=')) {
+      iframeUrl += `${iframeUrl.includes('?') ? '&' : '?'}season=${encodeURIComponent(season)}&episode=${encodeURIComponent(episode || '1')}`;
+    }
+    return {
+      balancer: 'collaps',
+      iframeUrl,
+      raw_quality: String(rec?.quality || '').trim(),
+      translations: Array.isArray(rec?.voiceActing) ? rec.voiceActing : []
+    };
+  } catch (_) {
+    return null;
+  }
+}
+
 const _kodikDirectCache = new BoundedLruMap(1000);
-async function resolveKodikDirectIframe({ cleanTitle = '', original_title = '', shikimori_id = '', season = '', episode = '' } = {}) {
+async function resolveKodikDirectIframe({ cleanTitle = '', original_title = '', year = '', shikimori_id = '', season = '', episode = '' } = {}) {
   const cacheKey = `${cleanTitle}_${original_title}_${shikimori_id}_${season}_${episode}`.toLowerCase();
   const cached = _kodikDirectCache.get(cacheKey);
   if (cached && (Date.now() - cached.ts < 1800000)) {
@@ -10353,12 +11129,12 @@ async function resolveKodikDirectIframe({ cleanTitle = '', original_title = '', 
   }
 
   let resolvedShikiId = String(shikimori_id || '').replace(/\D/g, '');
-  if (!resolvedShikiId && (cleanTitle || original_title)) {
+  const kodikToken = String(process.env.KODIK_API_TOKEN || '').trim();
+
+  // Неблокирующий Shikimori: пропускаем при деградации балансера (экономит 2.8с на каждый запрос!)
+  if (!resolvedShikiId && kodikToken && !isBalancerDegraded('shikimori') && (cleanTitle || original_title)) {
     try {
-      const shikiList = await Promise.race([
-        searchShikimori(cleanTitle || original_title),
-        new Promise(r => setTimeout(() => r([]), 2800))
-      ]);
+      const shikiList = await withTimeout(searchShikimori(cleanTitle || original_title), 2500, []);
       if (Array.isArray(shikiList) && shikiList.length > 0) {
         const normTarget = (cleanTitle || original_title).toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
         const match = shikiList.find(s => {
@@ -10374,37 +11150,63 @@ async function resolveKodikDirectIframe({ cleanTitle = '', original_title = '', 
     } catch (_) {}
   }
 
-  if (!resolvedShikiId) return '';
-  const kodikToken = String(process.env.KODIK_API_TOKEN || '').trim();
-  if (!kodikToken) return null;
+  if (resolvedShikiId && kodikToken) {
+    try {
+      const params = new URLSearchParams({
+        token: kodikToken,
+        shikimoriID: resolvedShikiId
+      });
+      if (season) params.set('season', String(season));
+      if (episode) params.set('episode', String(episode));
 
-  try {
-    const params = new URLSearchParams({
-      token: kodikToken,
-      shikimoriID: resolvedShikiId
-    });
-    if (season) params.set('season', String(season));
-    if (episode) params.set('episode', String(episode));
-
-    const kRes = await fetch(`https://kodik-api.com/get-player?${params.toString()}`, {
-      headers: {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
-        'Referer': 'https://kodikplayer.com/'
-      },
-      signal: AbortSignal.timeout(2500)
-    });
-    if (kRes.ok) {
-      const kData = await kRes.json();
-      if (kData && kData.found && kData.link) {
-        let link = kData.link.startsWith('//') ? `https:${kData.link}` : kData.link;
-        if (season) {
-          link += `${link.includes('?') ? '&' : '?'}season=${encodeURIComponent(season)}&episode=${encodeURIComponent(episode || '1')}`;
+      const kRes = await fetch(`https://kodik-api.com/get-player?${params.toString()}`, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36',
+          'Referer': 'https://kodikplayer.com/'
+        },
+        signal: AbortSignal.timeout(2500)
+      });
+      if (kRes.ok) {
+        const kData = await kRes.json();
+        if (kData && kData.found && kData.link) {
+          let link = kData.link.startsWith('//') ? `https:${kData.link}` : kData.link;
+          if (season) {
+            link += `${link.includes('?') ? '&' : '?'}season=${encodeURIComponent(season)}&episode=${encodeURIComponent(episode || '1')}`;
+          }
+          _kodikDirectCache.set(cacheKey, { url: link, ts: Date.now() });
+          return link;
         }
-        _kodikDirectCache.set(cacheKey, { url: link, ts: Date.now() });
-        return link;
       }
-    }
-  } catch (_) {}
+    } catch (_) {}
+  }
+
+  // Резерв #1: пред-подписанный Kodik embed из быстрого YummyAnime (без Shikimori и без токена)
+  if (cleanTitle || original_title) {
+    try {
+      const yummyRes = await withTimeout(getYummyAnimeStreams(cleanTitle, original_title, year), 2400, null);
+      let yummyKodik = extractYummyKodikUrl(yummyRes, episode);
+      if (yummyKodik && isSafeExternalHttpUrl(yummyKodik)) {
+        if (season && !yummyKodik.includes('season=')) {
+          yummyKodik += `${yummyKodik.includes('?') ? '&' : '?'}season=${encodeURIComponent(season)}&episode=${encodeURIComponent(episode || '1')}`;
+        }
+        _kodikDirectCache.set(cacheKey, { url: yummyKodik, ts: Date.now() });
+        return yummyKodik;
+      }
+    } catch (_) {}
+
+    // Резерв #2: пред-подписанный Kodik embed из AniXart
+    try {
+      const anixRes = await withTimeout(
+        resolveAnixartPlayableSource({ title: cleanTitle, original_title, season: season || 1, episode: episode || 1, timeoutMs: 2000 }),
+        2200,
+        null
+      );
+      if (anixRes?.url && /kodik|aniqit|kodikplayer/i.test(anixRes.url)) {
+        _kodikDirectCache.set(cacheKey, { url: anixRes.url, ts: Date.now() });
+        return anixRes.url;
+      }
+    } catch (_) {}
+  }
 
   return '';
 }
@@ -10853,7 +11655,7 @@ app.get('/api/player/resolve-working-sources', async (req, res) => {
         if (ffDet.is_verified_4k) uhdFlag = true;
       }
 
-      if (available && directUrl.includes('stravers.live') && translations.length === 0) {
+      if (available && isFanfilmEmbedPlayerHost(directUrl) && translations.length === 0) {
         try {
           const strRes = await withBudget(
             fetch(directUrl, {
@@ -11080,10 +11882,12 @@ app.get('/api/player/resolve-working-sources', async (req, res) => {
         : (resolveFanFilmUrl(cleanTitle, year) || '');
       const validDirectFf = directFfCandidate && !directFfCandidate.includes('do=search') ? directFfCandidate : '';
 
-      const [matchedLiftId, kbPlayers, ffProbe] = await Promise.all([
+      const [matchedLiftId, kbPlayers, ffProbe, directAlloha, directCollaps] = await Promise.all([
         withBudget(lift_id ? Promise.resolve(String(lift_id).replace(/^lift_/i, '')) : resolveLiftMatch({ title: cleanTitle, original_title, year, is_series: isSeries }), ''),
         withBudget(getKinoboxPlayers({ kp_id, imdb_id, title: cleanTitle, original_title, year, media_type: normalizedMediaType, release_window: releaseWindow, timeoutMs: 2200 }), []),
-        validDirectFf ? inspectFanfilmQuality(validDirectFf) : Promise.resolve(null)
+        validDirectFf ? inspectFanfilmQuality(validDirectFf) : Promise.resolve(null),
+        withBudget(resolveDirectAllohaIframe({ kp_id, imdb_id, title: cleanTitle, season: isSeries ? season : '', episode: isSeries ? episode : '' }), null),
+        withBudget(resolveDirectCollapsIframe({ kp_id, imdb_id, title: cleanTitle, season: isSeries ? season : '', episode: isSeries ? episode : '' }), null)
       ]);
 
       const liftProbe = matchedLiftId ? await inspectLiftQuality(matchedLiftId) : { qualityInfo: null, rawQuality: '', translationsCount: 0, maxHeight: 0 };
@@ -11106,7 +11910,8 @@ app.get('/api/player/resolve-working-sources', async (req, res) => {
         ['videocdn', 'videocdn_stream']
       ];
       for (const [kbKey, pid] of kbMap) {
-        const hit = (kbPlayers || []).find(p => p.balancer === kbKey);
+        const directOverride = kbKey === 'alloha' ? directAlloha : (kbKey === 'collaps' ? directCollaps : null);
+        const hit = directOverride || (kbPlayers || []).find(p => p.balancer === kbKey);
         checkedSources.push(buildScoredEntry({
           id: pid,
           balancer: kbKey,
@@ -11133,17 +11938,31 @@ app.get('/api/player/resolve-working-sources', async (req, res) => {
         }));
       }
 
-      const kbBest = (kbPlayers || [])[0] || null;
+      const kbBest = directAlloha || directCollaps || (kbPlayers || [])[0] || null;
       checkedSources.push(buildScoredEntry({
         id: 'kinobox_universal',
         balancer: 'kinobox',
-        available: Array.isArray(kbPlayers) && kbPlayers.length > 0,
+        available: Boolean(kbBest && kbBest.iframeUrl),
         url: `/api/player/kinobox-embed?balancer=kinobox&title=${safeTitle}${origParam}${yrParam}${kpParam}${imdbParam}${mtParam}${epParam}`,
         direct_iframe: kbBest?.iframeUrl || '',
         raw_quality: kbBest?.raw_quality || kbBest?.quality || '',
         quality_info: kbBest?.quality_info || null,
         translations_count: Array.isArray(kbBest?.translations) ? kbBest.translations.length : 0
       }));
+
+      const rawTmdbForVidlink = String(req.query.tmdb_id || '').replace(/^tmdb_(?:movie|tv|series|up)_/i, '').trim();
+      if (/^\d+$/.test(rawTmdbForVidlink) && !isRussian) {
+        checkedSources.push(buildScoredEntry({
+          id: 'vidlink_pro',
+          balancer: 'vidlink_pro',
+          available: true,
+          url: `/api/player/kinobox-embed?balancer=vidlink_pro&tmdb_id=${encodeURIComponent(rawTmdbForVidlink)}&title=${safeTitle}${origParam}${yrParam}${mtParam}${epParam}`,
+          direct_iframe: isSeries
+            ? `https://vidlink.pro/tv/${encodeURIComponent(rawTmdbForVidlink)}/${encodeURIComponent(season || '1')}/${encodeURIComponent(episode || '1')}`
+            : `https://vidlink.pro/movie/${encodeURIComponent(rawTmdbForVidlink)}`,
+          raw_quality: '1080p FHD'
+        }));
+      }
     }
 
     checkedSources.forEach(s => {
@@ -11211,37 +12030,51 @@ app.get('/api/player/kinobox-embed', async (req, res) => {
     );
     const effectiveBalancer = from_balancer || balancer;
 
-    // 1. Для международного балансера Vidsrc пробуем IMDb ID или поиск в TMDB (через доступное зеркало vidsrc.me)
-    if (balancer === 'vidsrc') {
+    // 1. Международные балансеры Vidsrc / Vidlink Pro (с полной поддержкой series, cartoon-series, anime-series)
+    if (balancer === 'vidsrc' || balancer === 'vidlink_pro' || balancer === 'vidlink') {
       let resolvedImdb = String(imdb_id || '').trim();
-      let resolvedTmdbId = '';
-      let isTv = wantSeries;
-      if (!resolvedImdb && cleanTitle) {
+      let resolvedTmdbId = String(req.query.tmdb_id || '').replace(/^tmdb_(?:movie|tv|series|up)_/i, '').trim();
+      if (!/^\d+$/.test(resolvedTmdbId)) resolvedTmdbId = '';
+      const isTvLikeType = (mt) => ['series', 'tv', 'cartoon-series', 'anime-series', 'show'].includes(String(mt || '').toLowerCase().trim());
+      let isTv = wantSeries || isTvLikeType(media_type);
+      if ((!resolvedTmdbId && (balancer === 'vidlink_pro' || balancer === 'vidlink' || !resolvedImdb)) && (cleanTitle || original_title)) {
         try {
-          const tmdbResults = await Promise.race([
-            searchTmdb(cleanTitle, 1),
-            new Promise(r => setTimeout(() => r({ items: [] }), 2500))
-          ]);
-          const tmdbItems = Array.isArray(tmdbResults) ? tmdbResults : (tmdbResults?.items || []);
+          const tmdbResults = await withTimeout(searchTmdb(original_title || cleanTitle, 1), 2500, { items: [] });
+          let tmdbItems = Array.isArray(tmdbResults) ? tmdbResults : (tmdbResults?.items || []);
+          if (tmdbItems.length === 0 && original_title && cleanTitle && original_title !== cleanTitle) {
+            const tmdbRu = await withTimeout(searchTmdb(cleanTitle, 1), 2000, { items: [] });
+            tmdbItems = Array.isArray(tmdbRu) ? tmdbRu : (tmdbRu?.items || []);
+          }
           if (tmdbItems.length > 0) {
             const matchedItem = tmdbItems.find(it => {
-              const itTv = it.media_type === 'series' || it.media_type === 'tv';
-              return wantSeries ? itTv : true;
+              const itTv = isTvLikeType(it.media_type);
+              return isTv ? itTv : !itTv;
             }) || tmdbItems[0];
             const rawTmdb = String(matchedItem.id || '').replace(/^tmdb_(?:movie|tv|series|up)_/i, '');
             if (/^\d+$/.test(rawTmdb)) {
               resolvedTmdbId = rawTmdb;
-              isTv = matchedItem.media_type === 'series' || matchedItem.media_type === 'tv';
+              isTv = isTvLikeType(matchedItem.media_type);
             }
           }
         } catch (_) {}
       }
-      const tvEpSuffix = isTv && season ? `&season=${encodeURIComponent(season)}&episode=${encodeURIComponent(episode || '1')}` : '';
-      if (resolvedImdb) {
-        return res.redirect(302, `https://vidsrc.me/embed/${isTv ? 'tv' : 'movie'}?imdb=${encodeURIComponent(resolvedImdb)}${tvEpSuffix}`);
-      }
-      if (resolvedTmdbId) {
-        return res.redirect(302, `https://vidsrc.me/embed/${isTv ? 'tv' : 'movie'}?tmdb=${encodeURIComponent(resolvedTmdbId)}${tvEpSuffix}`);
+      if (balancer === 'vidlink_pro' || balancer === 'vidlink') {
+        if (resolvedTmdbId) {
+          const sNum = encodeURIComponent(String(season || '1'));
+          const eNum = encodeURIComponent(String(episode || '1'));
+          const vidlinkUrl = isTv
+            ? `https://vidlink.pro/tv/${encodeURIComponent(resolvedTmdbId)}/${sNum}/${eNum}`
+            : `https://vidlink.pro/movie/${encodeURIComponent(resolvedTmdbId)}`;
+          return res.redirect(302, vidlinkUrl);
+        }
+      } else {
+        const tvEpSuffix = isTv && season ? `&season=${encodeURIComponent(season)}&episode=${encodeURIComponent(episode || '1')}` : '';
+        if (resolvedImdb) {
+          return res.redirect(302, `https://vidsrc.me/embed/${isTv ? 'tv' : 'movie'}?imdb=${encodeURIComponent(resolvedImdb)}${tvEpSuffix}`);
+        }
+        if (resolvedTmdbId) {
+          return res.redirect(302, `https://vidsrc.me/embed/${isTv ? 'tv' : 'movie'}?tmdb=${encodeURIComponent(resolvedTmdbId)}${tvEpSuffix}`);
+        }
       }
     }
 
@@ -11275,7 +12108,20 @@ app.get('/api/player/kinobox-embed', async (req, res) => {
       }
     }
 
-    // 4. Реальный запрос к Kinobox API (Alloha / Collaps / HDRezka / VideoCDN / Kodik / Kinobox)
+    // 4. Прямые токен-хуки Alloha / Collaps (если заданы ALLOHA_API_TOKEN / COLLAPS_API_TOKEN) + резервный Kinobox API
+    if ((balancer === 'alloha' || balancer === 'kinobox' || balancer === 'kinobox_all' || balancer === 'auto') && process.env.ALLOHA_API_TOKEN) {
+      const directAlloha = await resolveDirectAllohaIframe({ kp_id, imdb_id, title: cleanTitle, season, episode });
+      if (directAlloha && directAlloha.iframeUrl) {
+        return res.redirect(302, `/api/player/adblock-proxy?url=${encodeURIComponent(directAlloha.iframeUrl)}&fallback_title=${encodeURIComponent(cleanTitle)}&fallback_year=${encodeURIComponent(year)}`);
+      }
+    }
+    if ((balancer === 'collaps' || balancer === 'kinobox' || balancer === 'kinobox_all' || balancer === 'auto') && process.env.COLLAPS_API_TOKEN) {
+      const directCollaps = await resolveDirectCollapsIframe({ kp_id, imdb_id, title: cleanTitle, season, episode });
+      if (directCollaps && directCollaps.iframeUrl) {
+        return res.redirect(302, `/api/player/adblock-proxy?url=${encodeURIComponent(directCollaps.iframeUrl)}&fallback_title=${encodeURIComponent(cleanTitle)}&fallback_year=${encodeURIComponent(year)}`);
+      }
+    }
+
     const kinoboxTargetBalancers = ['kinobox', 'kinobox_all', 'alloha', 'collaps', 'hdrezka', 'videocdn', 'kodik', 'rhs', 'bazon', 'auto'];
     if (kinoboxTargetBalancers.includes(balancer)) {
       try {
@@ -11309,9 +12155,9 @@ app.get('/api/player/kinobox-embed', async (req, res) => {
       } catch (_) {}
     }
 
-    // 5. Для Kodik / AniXart / Shikimori проверяем прямое наличие в базе Kodik API
+    // 5. Для Kodik / AniXart / Shikimori проверяем прямое наличие в базе Kodik API / YummyAnime / AniXart
     if (balancer === 'kodik' || balancer === 'anixart' || balancer === 'shikimori' || shikimori_id) {
-      const kodikDirect = await resolveKodikDirectIframe({ cleanTitle, original_title, shikimori_id, season, episode });
+      const kodikDirect = await resolveKodikDirectIframe({ cleanTitle, original_title, year, shikimori_id, season, episode });
       if (kodikDirect) {
         return res.redirect(302, `/api/player/adblock-proxy?url=${encodeURIComponent(kodikDirect)}&fallback_title=${encodeURIComponent(cleanTitle)}&fallback_year=${encodeURIComponent(year)}`);
       }
@@ -11426,8 +12272,11 @@ app.get('/api/player/fanfilm-embed', async (req, res) => {
       return res.status(400).send('URL плеера не указан');
     }
 
-    if (!targetUrl.includes('stravers.live') && !targetUrl.includes('fanfilm4k')) {
+    if (!isFanfilmPlayerHost(targetUrl) && !targetUrl.includes('fanfilm4k')) {
       // Для сторонних плееров делаем прямой безопасный редирект
+      if (!isSafeExternalHttpUrl(targetUrl)) {
+        return res.status(403).send('Forbidden target host');
+      }
       return res.redirect(targetUrl);
     }
 
@@ -11463,13 +12312,13 @@ app.get('/api/player/fanfilm-embed', async (req, res) => {
       }
     }
 
-    // 2. Извлекаем прямой iframe 4K / HD плеера со страницы релиза FanFilm4K (поддержка src и data-src)
-    if (directIframe.includes('fanfilm4k.media') && !directIframe.includes('stravers.live') && !directIframe.includes('do=search')) {
+    // 2. Извлекаем прямой iframe 4K / HD плеера со страницы релиза FanFilm4K (поддержка src и data-src, standoffyc.com, transfusion*, allplay, stravers.live)
+    if (directIframe.includes('fanfilm4k.media') && !isFanfilmEmbedPlayerHost(directIframe) && !directIframe.includes('do=search')) {
       try {
         const pageHtml = await fetchHtml(directIframe, { timeout: 3500 });
         const m4k = pageHtml.match(/data-tab-content=["']4kplayer["'][^>]*>[\s\S]*?<iframe[^>]*(?:src|data-src)=["']([^"']+)["']/i);
         const mHd = pageHtml.match(/data-tab-content=["']hdplayer["'][^>]*>[\s\S]*?<iframe[^>]*(?:src|data-src)=["']([^"']+)["']/i);
-        const mAny = pageHtml.match(/<iframe[^>]*(?:src|data-src)=["']([^"']*(?:stravers\.live|allplay|kodik|videocdn|collaps|alloha)[^"']*)["']/i);
+        const mAny = pageHtml.match(/<iframe[^>]*(?:src|data-src)=["']([^"']*(?:stravers\.live|standoffyc\.com|transfusion[^"'/]*|allplay|kodik|videocdn|collaps|alloha)[^"']*)["']/i);
         const rawSrc = (m4k && m4k[1]) || (mHd && mHd[1]) || (mAny && mAny[1]) || '';
         const extractedIframe = rawSrc ? (rawSrc.startsWith('//') ? 'https:' + rawSrc : rawSrc) : '';
         if (extractedIframe) {
@@ -11480,7 +12329,7 @@ app.get('/api/player/fanfilm-embed', async (req, res) => {
 
     // 3. Если со страницы FanFilm4K не удалось извлечь iframe плеера (релиза еще нет на зеркале FanFilm4K),
     // перенаправляем на мульти-балансер с автоматическим резервом RuTube / VK Видео / Kodik без жесткой блокировки года
-    if (directIframe.includes('fanfilm4k.media') && !directIframe.includes('stravers.live')) {
+    if (directIframe.includes('fanfilm4k.media') && !isFanfilmEmbedPlayerHost(directIframe)) {
       const epQuery = season ? `&season=${encodeURIComponent(season)}&episode=${encodeURIComponent(episode || '1')}` : '';
       return res.redirect(302, `/api/player/rutube-search-embed?title=${encodeURIComponent(fallbackTitle)}&year=${encodeURIComponent(year || '')}${epQuery}&no_ff=1`);
     }
@@ -11689,7 +12538,7 @@ app.get('/api/player/fanfilm-embed', async (req, res) => {
               if (s.includes('/api/player/stravers-api-proxy')) return false;
               return s.includes('/bnsi/') || s.includes('/sarn') || s.includes('/vorf') ||
                      s.includes('/events') || s.includes('/stat') || s.includes('/errors') ||
-                     s.includes('/lists.php') || s.includes('stravers.live') || s.includes('transfusion') ||
+                     s.includes('/lists.php') || s.includes('stravers.live') || s.includes('standoffyc.com') || s.includes('transfusion') || s.includes('allplay') ||
                      s.includes('vkvideo.ru') || s.includes('okcdn.ru') || s.includes('mycdn.me') || s.includes('userapi.com');
             };
 
@@ -13193,16 +14042,25 @@ app.get('/api/player/hls-vpn-proxy', chunkProxyRateLimiter, async (req, res) => 
       'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
       'Accept': 'application/vnd.apple.mpegurl, application/x-mpegURL, text/plain, */*'
     };
-    if (safeReferer) headers['Referer'] = safeReferer;
+    if (safeReferer && !isNonFanfilmDirectCdnHost(cleanUrl)) headers['Referer'] = safeReferer;
+    if (req.headers.range) headers['Range'] = req.headers.range;
 
-    const upstream = await safeFetchFollowRedirects(
-      cleanUrl,
-      { headers, signal: AbortSignal.timeout(10000) },
-      isSafeExternalHttpUrl,
-      3
-    );
+    const abortController = new AbortController();
+    const fetchTimer = setTimeout(() => abortController.abort(), 15000);
+    let upstream;
+    try {
+      upstream = await safeFetchFollowRedirects(
+        cleanUrl,
+        { headers, signal: abortController.signal },
+        isSafeExternalHttpUrl,
+        3
+      );
+    } finally {
+      clearTimeout(fetchTimer);
+    }
 
-    if (!upstream.ok) {
+    if (!upstream.ok && upstream.status !== 206) {
+      try { upstream.body?.cancel?.(); } catch (_) {}
       return res.status(upstream.status || 502).type('text/plain; charset=utf-8').send('Ошибка загрузки HLS плейлиста');
     }
 
@@ -13212,12 +14070,19 @@ app.get('/api/player/hls-vpn-proxy', chunkProxyRateLimiter, async (req, res) => 
 
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Length, Content-Range, Accept-Ranges');
 
     if (!looksLikeM3u8) {
-      const buf = Buffer.from(await upstream.arrayBuffer());
       res.setHeader('Content-Type', cType || 'application/octet-stream');
+      const uLen = upstream.headers.get('content-length');
+      if (uLen) res.setHeader('Content-Length', uLen);
+      const uRange = upstream.headers.get('content-range');
+      if (uRange) res.setHeader('Content-Range', uRange);
+      res.setHeader('Accept-Ranges', upstream.headers.get('accept-ranges') || 'bytes');
       res.setHeader('Cache-Control', 'public, max-age=300');
-      return res.send(buf);
+      res.status(upstream.status);
+      await streamWebBodyToExpress(upstream, req, res, abortController);
+      return;
     }
 
     const bodyText = await upstream.text();
@@ -14709,7 +15574,7 @@ app.get('/api/player/series-options', async (req, res) => {
 
     let iframeSrc = targetUrl;
 
-    if (targetUrl.includes('fanfilm4k.media') && !targetUrl.includes('stravers.live')) {
+    if (targetUrl.includes('fanfilm4k.media') && !isFanfilmEmbedPlayerHost(targetUrl)) {
       try {
         const pageHtml = await fetchHtml(targetUrl);
         const m = pageHtml.match(/data-tab-content=["']4kplayer["'][^>]*>[\s\S]*?<iframe[^>]*src=["']([^"']+)["']/i);
@@ -15270,15 +16135,99 @@ app.post('/api/rooms/create', roomCreateRateLimiter, (req, res) => {
 
 app.get('/api/rooms/list', (req, res) => {
   try {
-    const list = watchRoomManager.listPublicRooms();
-    res.json({ success: true, count: list.length, rooms: list });
+    res.setHeader('Cache-Control', 'no-store');
+    const isAdmin = isUserAdmin(req.user);
+    const rooms = watchRoomManager.listRooms({
+      includePrivate: isAdmin,
+      includeAdminMeta: isAdmin
+    });
+    res.json({
+      success: true,
+      isAdmin,
+      count: rooms.length,
+      ttlMs: ROOM_INACTIVITY_TTL_MS,
+      rooms
+    });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message, rooms: [] });
   }
 });
 
+app.post('/api/rooms/sweep-inactive', requireAdmin, roomAdminRateLimiter, (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    const mode = String(req.body?.mode || 'all_empty').trim().toLowerCase();
+    const includeAllEmpty = mode !== 'expired_only';
+    const result = watchRoomManager.sweepExpiredRooms({ includeAllEmpty });
+    const rooms = watchRoomManager.listRooms({ includePrivate: true, includeAdminMeta: true });
+    res.json({
+      success: true,
+      mode: includeAllEmpty ? 'all_empty' : 'expired_only',
+      ...result,
+      remainingCount: rooms.length,
+      rooms
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.patch('/api/rooms/:code', requireAdmin, roomAdminRateLimiter, (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    const code = String(req.params.code || '').toUpperCase().trim();
+    if (!ROOM_CODE_REGEX.test(code)) {
+      return res.status(400).json({ success: false, error: 'Некорректный код комнаты' });
+    }
+    const rawTitle = req.body?.title ?? req.body?.name ?? req.body?.roomName ?? '';
+    const cleanTitle = sanitizeRoomTitle(rawTitle);
+    if (!cleanTitle || cleanTitle.length < 1 || cleanTitle.length > 80) {
+      return res.status(400).json({ success: false, error: 'Название комнаты должно содержать от 1 до 80 символов' });
+    }
+    const result = watchRoomManager.renameRoom(code, cleanTitle, {
+      actor: req.user?.username || 'Администратор'
+    });
+    if (!result.ok) {
+      return res.status(result.notFound ? 404 : 400).json({ success: false, error: result.error });
+    }
+    res.json({
+      success: true,
+      code: result.code,
+      title: result.title,
+      room: result.room
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/rooms/:code', requireAdmin, roomAdminRateLimiter, (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store');
+    const code = String(req.params.code || '').toUpperCase().trim();
+    if (!ROOM_CODE_REGEX.test(code)) {
+      return res.status(400).json({ success: false, error: 'Некорректный код комнаты' });
+    }
+    const result = watchRoomManager.closeRoom(code, {
+      reason: 'admin_closed',
+      message: 'Кинозал закрыт администратором',
+      actor: req.user?.username || 'Администратор'
+    });
+    if (!result.closed) {
+      return res.status(404).json({ success: false, error: 'Комната не найдена' });
+    }
+    res.json({
+      success: true,
+      ...result
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 app.get('/api/rooms/:code', (req, res) => {
   try {
+    res.setHeader('Cache-Control', 'no-store');
     const info = watchRoomManager.getRoomPublicInfo(req.params.code);
     if (!info) return res.status(404).json({ error: 'Комната не найдена' });
     res.json(info);
@@ -16072,7 +17021,7 @@ app.get('/api/media/airing-tracker', async (req, res) => {
         media_id: item.media_id,
         source: item.source || 'tmdb',
         title: cleanT,
-        poster: item.poster_url || `/api/media/image-proxy?title=${encodeURIComponent(cleanT)}`,
+        poster: item.poster_url || buildImageProxyUrl({ title: cleanT, mediaType: item.media_type || 'series', year: item.year || '' }),
         year: item.year || '2025',
         media_type: item.media_type || 'series',
         user_status: item.status || 'watching',
@@ -16094,7 +17043,7 @@ app.get('/api/media/airing-tracker', async (req, res) => {
           media_id: sched.id,
           source: sched.source || 'anilibria',
           title: sched.title,
-          poster: sched.poster || `/api/media/image-proxy?title=${encodeURIComponent(sched.title || '')}`,
+          poster: sched.poster || buildImageProxyUrl({ title: sched.title || '', mediaType: sched.media_type || 'anime-series', year: sched.year || '' }),
           year: sched.year || '2025',
           media_type: sched.media_type || 'anime-series',
           user_status: 'watching',
@@ -16131,7 +17080,7 @@ app.get('/api/user/rewind-stats', (req, res) => {
     const totalWatching = bookmarks.filter(b => b.status === 'watching').length;
     const totalPlanned = bookmarks.filter(b => b.status === 'planned').length;
     const totalEpisodes = bookmarks.reduce((acc, b) => acc + (Number(b.episodes_watched) || 0), 0) + cw.length * 2;
-    const totalHours = Math.max(Math.round((Number(stats.total_seconds) || 0) / 3600), totalCompleted * 2 + Math.round(totalEpisodes * 0.6) + 14);
+    const totalHours = Math.max(Math.round(Number(stats.totalWatchedHours) || 0), totalCompleted * 2 + Math.round(totalEpisodes * 0.6) + 14);
 
     const decadeCounts = { '2020-е': 0, '2010-е': 0, '2000-е': 0, 'Классика XX века': 0 };
     bookmarks.forEach(b => {
@@ -16261,7 +17210,7 @@ app.post('/api/sync/import-external', requireAuth, async (req, res) => {
         source: item.source || 'tmdb',
         title,
         original_title: item.original_title || '',
-        poster_url: item.poster_url || item.poster || `/api/media/image-proxy?title=${encodeURIComponent(title)}`,
+        poster_url: item.poster_url || item.poster || buildImageProxyUrl({ title, orig: item.original_title || '', mediaType: item.media_type || 'movie', year: String(item.year || '') }),
         media_type: item.media_type || 'movie',
         year: String(item.year || ''),
         status: item.status || 'planned',
@@ -16568,7 +17517,7 @@ app.post('/api/local-library/scan', requireAdmin, async (req, res) => {
         media_type: parsed.isSeries ? 'series' : 'movie',
         season: parsed.season,
         episode: parsed.episode,
-        poster: `/api/media/image-proxy?title=${encodeURIComponent(parsed.cleanTitle)}`,
+        poster: buildImageProxyUrl({ title: parsed.cleanTitle, mediaType: parsed.isSeries ? 'series' : 'movie', year: String(parsed.year || '') }),
         stream_url: `/api/local-library/stream?id=${encodeURIComponent(id)}`
       };
       localLibraryStore.set(id, item);
@@ -16671,11 +17620,80 @@ export {
 };
 
 // Запуск сервера с поддержкой WebSockets, шлюзом первичной синхронизации БД и фоновых демонов балансеров
+let catalogSyncDaemonHandle = null;
+
 async function startServer() {
   try {
     await ensureInitialDbSyncReady({ timeoutMs: 5000 });
+    try {
+      watchRoomManager.sweepExpiredRooms();
+      const syncedRooms = getAllWatchRoomsDb();
+      for (const r of syncedRooms) {
+        watchRoomManager.hydrateDbRecord(r);
+      }
+    } catch (roomSyncErr) {
+      logger.warn('Post-sync watch rooms hydration notice', { error: roomSyncErr?.message });
+    }
   } catch (syncErr) {
     logger.warn('Initial DB sync gate completed with warning', { error: syncErr?.message });
+  }
+
+  try {
+    if (typeof seedCatalogFromFallbackIfEmpty === 'function') {
+      seedCatalogFromFallbackIfEmpty(VERIFIED_CATALOG_FALLBACK);
+    }
+  } catch (seedErr) {
+    logger.warn('Catalog fallback seed notice', { error: seedErr?.message });
+  }
+
+  try {
+    if (typeof startCatalogSyncDaemon === 'function') {
+      const syncDaemonDbAdapter = {
+        upsertCatalogItems: (items) => upsertCatalogItems(items),
+        countCatalogItems: (cat) => countCatalogItems(cat),
+        getCatalogSyncState: (categoryOrKey, providerName) => {
+          const key = providerName ? `${categoryOrKey}:${providerName}` : String(categoryOrKey || '');
+          const row = getCatalogSyncState(key);
+          if (!row) return null;
+          return {
+            ...row,
+            last_page: row.last_page_synced,
+            last_synced_at: row.last_success_at,
+            last_fresh_at: row.last_success_at
+          };
+        },
+        updateCatalogSyncState: (categoryOrKey, providerOrPatch, maybePatch) => {
+          const hasTwoKeyArgs = Boolean(maybePatch && typeof maybePatch === 'object');
+          const key = hasTwoKeyArgs ? `${categoryOrKey}:${providerOrPatch}` : String(categoryOrKey || '');
+          const rawPatch = hasTwoKeyArgs ? maybePatch : (providerOrPatch || {});
+          return updateCatalogSyncState(key, {
+            last_page_synced: rawPatch.last_page_synced ?? rawPatch.last_page ?? rawPatch.backfill_page,
+            remote_total_pages: rawPatch.remote_total_pages,
+            last_success_at: rawPatch.last_error ? undefined : (rawPatch.last_success_at ?? rawPatch.last_synced_at ?? Date.now()),
+            last_error: rawPatch.last_error === null ? '' : rawPatch.last_error,
+            consecutive_errors: rawPatch.last_error ? 1 : 0
+          });
+        }
+      };
+      catalogSyncDaemonHandle = startCatalogSyncDaemon({
+        db: syncDaemonDbAdapter,
+        providers: {
+          tmdb: (category, page) => getTmdbCatalog(category, page),
+          lift: (category, page) => getLiftCatalog({
+            category: (category === 'shows' || category === 'show') ? 'tvshows' : category,
+            page,
+            limit: 24
+          }),
+          fanfilm4k: (category, page) => getFanFilmCatalog(category, page),
+          anilibria: (category, page) => getAniLibriaCatalog(category, page),
+          anixart: (category, page) => getAnixartDiscover(category, Math.max(0, (parseInt(page, 10) || 1) - 1))
+        },
+        logger,
+        isTestRuntime: IS_TEST_RUNTIME
+      });
+    }
+  } catch (daemonErr) {
+    logger.warn('Catalog sync daemon start notice', { error: daemonErr?.message });
   }
 
   server.listen(PORT, () => {
@@ -16688,16 +17706,17 @@ async function startServer() {
 
     startBalancerDaemons(async () => {
       try {
-        const fresh = await executeCatalogFetch('popular', 1, 'all', {});
+        const fresh = await executeCatalogFetch('popular', 1, 'all', { limit: 24 });
         if (fresh && fresh.items && fresh.items.length > 0) {
-          setMemoryCatalogEntry('popular_1_all', {
-            items: fresh.items,
-            totalItems: fresh.totalItems,
-            totalPages: Math.max(1, Math.ceil(fresh.totalItems / 24)),
+          const honest = enforceHonestPagination(fresh.items, fresh.totalItems, 1, 24);
+          setMemoryCatalogEntry('popular_1_24_all', {
+            items: honest.items,
+            totalItems: honest.totalItems,
+            totalPages: honest.totalPages,
             timestamp: Date.now(),
             isRevalidating: false
           });
-          console.log(`[L1 Pre-Warm] Главный каталог (popular_1_all) успешно загружен в RAM: ${fresh.items.length} тайтлов`);
+          console.log(`[L1 Pre-Warm] Главный каталог (popular_1_24_all) успешно загружен в RAM: ${honest.items.length} тайтлов`);
         }
       } catch (_) {}
     });
@@ -16735,6 +17754,7 @@ async function handleGracefulShutdown(signal) {
   if (typeof forceExitTimer.unref === 'function') forceExitTimer.unref();
 
   try { stopBalancerDaemons(); } catch (_) {}
+  try { catalogSyncDaemonHandle?.stop?.(); } catch (_) {}
   try { if (wsHeartbeatTimer) clearInterval(wsHeartbeatTimer); } catch (_) {}
   try { notifyAllSocketsServerRestarting(wss); } catch (_) {}
   try {

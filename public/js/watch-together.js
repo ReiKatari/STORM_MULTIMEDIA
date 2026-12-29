@@ -1,13 +1,14 @@
 /* ==========================================================================
-   STORM MULTIMEDIA 1.9.5 - КИНОЗАЛ И WATCH TOGETHER (СОВМЕСТНЫЙ ПРОСМОТР)
+   STORM MULTIMEDIA 1.9.6 - КИНОЗАЛ И WATCH TOGETHER (СОВМЕСТНЫЙ ПРОСМОТР)
    NTP clock sync, 3-tier smooth playback sync (video + iframe),
    XSS-proof live chat, GPU-pooled reactions, docking & Fullscreen Top Layer,
    host moderation, ready-check 3-2-1 countdown, and resilient auto-reconnect.
    ========================================================================== */
 
-import { getUser, showToast } from './auth.js?v=1.9.5';
-import { trackClientAction } from './achievements.js?v=1.9.5';
-import { t, translations, getResolvedLanguage } from './i18n.js?v=1.9.5';
+import { getUser, getToken, showToast } from './auth.js?v=1.9.6';
+import { trackClientAction } from './achievements.js?v=1.9.6';
+import { t, translations, getResolvedLanguage } from './i18n.js?v=1.9.6';
+import { stormIcon } from './storm-icons.js?v=1.9.6';
 
 const openPlayerModal = (...args) => (
   typeof window !== 'undefined' && typeof window.openPlayerModal === 'function'
@@ -456,23 +457,131 @@ function sendWs(payload) {
 }
 
 // ==========================================================================
-// ROOM CREATION, JOINING, PUBLIC LIST & LEAVE
+// ROOM CREATION, JOINING, PUBLIC LIST, ADMIN API & LEAVE
 // ==========================================================================
-export async function fetchPublicWatchRooms() {
+function resolveAuthToken() {
   try {
-    const res = await fetch('/api/rooms/list', { credentials: 'same-origin' });
-    if (!res.ok) return [];
+    const tkn = typeof getToken === 'function' ? getToken() : '';
+    if (tkn) return String(tkn).trim();
+  } catch (_) {}
+  if (typeof localStorage !== 'undefined') {
+    return String(localStorage.getItem('storm_token') || localStorage.getItem('storm_auth_token') || '').trim();
+  }
+  return '';
+}
+
+export async function fetchWatchRoomsSnapshot() {
+  try {
+    const token = resolveAuthToken();
+    const res = await fetch('/api/rooms/list', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
+    if (!res.ok) return { rooms: [], isAdmin: false, ttlMs: 0 };
     const data = await res.json();
-    return Array.isArray(data?.rooms) ? data.rooms : [];
+    return {
+      rooms: Array.isArray(data?.rooms) ? data.rooms : [],
+      isAdmin: Boolean(data?.isAdmin),
+      ttlMs: Number(data?.ttlMs) || 0
+    };
   } catch (_) {
-    return [];
+    return { rooms: [], isAdmin: false, ttlMs: 0 };
+  }
+}
+
+export async function fetchPublicWatchRooms() {
+  const snapshot = await fetchWatchRoomsSnapshot();
+  return snapshot.rooms;
+}
+
+export async function adminRenameWatchRoom(code, title) {
+  const normalizedCode = String(code || '').toUpperCase().trim();
+  const normalizedTitle = String(title || '').trim();
+  if (!normalizedCode) {
+    return { ok: false, error: tr('wt_room_error', 'Ошибка кинозала') };
+  }
+  try {
+    const token = resolveAuthToken();
+    const res = await fetch(`/api/rooms/${encodeURIComponent(normalizedCode)}`, {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
+      body: JSON.stringify({ title: normalizedTitle })
+    });
+    let data = {};
+    try { data = await res.json(); } catch (_) {}
+    if (!res.ok) {
+      return { ok: false, status: res.status, error: data?.error || tr('wt_room_error', 'Ошибка кинозала') };
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('storm:watch-rooms-changed'));
+    }
+    return { ok: true, ...data };
+  } catch (err) {
+    return { ok: false, error: err?.message || tr('wt_room_error', 'Ошибка кинозала') };
+  }
+}
+
+export async function adminCloseWatchRoom(code) {
+  const normalizedCode = String(code || '').toUpperCase().trim();
+  if (!normalizedCode) {
+    return { ok: false, error: tr('wt_room_error', 'Ошибка кинозала') };
+  }
+  try {
+    const token = resolveAuthToken();
+    const res = await fetch(`/api/rooms/${encodeURIComponent(normalizedCode)}`, {
+      method: 'DELETE',
+      credentials: 'same-origin',
+      headers: token ? { Authorization: `Bearer ${token}` } : {}
+    });
+    let data = {};
+    try { data = await res.json(); } catch (_) {}
+    if (!res.ok) {
+      return { ok: false, status: res.status, error: data?.error || tr('wt_room_error', 'Ошибка кинозала') };
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('storm:watch-rooms-changed'));
+    }
+    return { ok: true, ...data };
+  } catch (err) {
+    return { ok: false, error: err?.message || tr('wt_room_error', 'Ошибка кинозала') };
+  }
+}
+
+export async function adminSweepInactiveRooms(mode = 'all_empty') {
+  try {
+    const token = resolveAuthToken();
+    const res = await fetch('/api/rooms/sweep-inactive', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {})
+      },
+      body: JSON.stringify({ mode: mode || 'all_empty' })
+    });
+    let data = {};
+    try { data = await res.json(); } catch (_) {}
+    if (!res.ok) {
+      return { ok: false, status: res.status, error: data?.error || tr('wt_room_error', 'Ошибка кинозала') };
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('storm:watch-rooms-changed'));
+    }
+    return { ok: true, ...data };
+  } catch (err) {
+    return { ok: false, error: err?.message || tr('wt_room_error', 'Ошибка кинозала') };
   }
 }
 
 export async function createWatchRoom(mediaItem, options = {}) {
   try {
     const user = getUser();
-    const token = typeof localStorage !== 'undefined' ? localStorage.getItem('storm_token') : null;
+    const token = resolveAuthToken();
     const res = await fetch('/api/rooms/create', {
       method: 'POST',
       headers: {
@@ -1447,9 +1556,11 @@ function handleSocketMessage(data) {
       myClientId = data.clientId || null;
       isHost = Boolean(data.isHost);
       const msgs = Array.isArray(data.messages) ? data.messages.slice(-MAX_CHAT_MESSAGES) : [];
+      const roomTitle = String(data.room?.title || data.room?.name || data.title || '').trim();
       currentRoom = {
         code: data.roomCode || data.room?.code || activeRoomCode,
-        title: data.room?.title || data.room?.name || '',
+        title: roomTitle,
+        name: roomTitle,
         media: data.media || data.room?.media || activeJoinMediaHint || null,
         participants: Array.isArray(data.participants) ? data.participants : [],
         messages: msgs,
@@ -1704,8 +1815,39 @@ function handleSocketMessage(data) {
       leaveWatchRoom({ silent: true, skipServerNotify: true });
       break;
 
+    case 'room_closed':
+      intentionalDisconnect = true;
+      activeRoomCode = null;
+      showToast(data.message || tr('wt_room_closed_toast', 'Кинозал был закрыт'), 'warning');
+      leaveWatchRoom({ silent: true, skipServerNotify: true });
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('storm:watch-rooms-changed'));
+      }
+      break;
+
+    case 'room_renamed': {
+      if (!currentRoom) break;
+      const nextTitle = String(data.title || data.name || '').trim();
+      currentRoom.title = nextTitle || currentRoom.title || '';
+      currentRoom.name = currentRoom.title;
+      const titleDisplay = document.getElementById('wt-room-title-display');
+      if (titleDisplay) {
+        const displayLabel = currentRoom.title || tr('watch_together', 'Кинозал');
+        titleDisplay.textContent = displayLabel;
+        titleDisplay.title = displayLabel;
+      }
+      showToast(
+        tr('wt_room_renamed_toast', 'Кинозал переименован: {title}', { title: currentRoom.title || currentRoom.code }),
+        'info'
+      );
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('storm:watch-rooms-changed'));
+      }
+      break;
+    }
+
     case 'storm_remote_action':
-      import('./storm-remote.js?v=1.9.5').then(m => m.handleIncomingRemoteAction?.(data)).catch(() => {});
+      import('./storm-remote.js?v=1.9.6').then(m => m.handleIncomingRemoteAction?.(data)).catch(() => {});
       break;
 
     case 'error':
@@ -2245,7 +2387,7 @@ function startCountdownOverlay(seconds = 3, startAtMs = Date.now() + 3000) {
     const rem = Math.ceil((activeCountdownTargetMs - serverNow) / 1000);
     const numEl = overlay.querySelector('.wt-countdown-num');
     if (rem <= 0) {
-      if (numEl) numEl.textContent = '▶';
+      if (numEl) numEl.innerHTML = stormIcon('play', 56);
       clearCountdownOverlay();
       return;
     }
@@ -2390,9 +2532,9 @@ function updateHostControlsUi() {
 
   const lockBtn = document.getElementById('room-lock-btn');
   if (lockBtn) {
-    lockBtn.textContent = currentRoom.isLocked
-      ? tr('wt_room_locked_btn', '🔒 Закрыта')
-      : tr('wt_room_unlocked_btn', '🔓 Открыта');
+    lockBtn.innerHTML = currentRoom.isLocked
+      ? `${stormIcon('lock', 12)} ${escapeHtml(tr('wt_room_locked_btn', 'Закрыта'))}`
+      : `${stormIcon('unlock', 12)} ${escapeHtml(tr('wt_room_unlocked_btn', 'Открыта'))}`;
     lockBtn.className = `storm-btn storm-btn-sm ${currentRoom.isLocked ? 'storm-btn-danger' : 'storm-btn-secondary'}`;
   }
 
@@ -2429,10 +2571,10 @@ function renderPinnedMessageBanner() {
   banner.style.display = 'flex';
   banner.innerHTML = `
     <div class="wt-pinned-content" style="flex:1;min-width:0;overflow:hidden;">
-      <span class="wt-pinned-label" style="font-weight:800;color:var(--accent);margin-right:4px;">📌 ${escapeHtml(pin.username)}:</span>
+      <span class="wt-pinned-label" style="font-weight:800;color:var(--accent);margin-right:4px;display:inline-flex;align-items:center;gap:4px;vertical-align:middle;">${stormIcon('pin', 12)} ${escapeHtml(pin.username)}:</span>
       <span class="wt-pinned-text">${escapeHtml(pin.text)}</span>
     </div>
-    ${isHost ? `<button type="button" class="storm-btn storm-btn-sm wt-unpin-btn" id="wt-unpin-btn" title="${escapeHtml(tr('wt_unpin', 'Открепить сообщение'))}" style="padding:2px 6px;font-size:10px;flex-shrink:0;">✕</button>` : ''}
+    ${isHost ? `<button type="button" class="storm-btn storm-btn-sm wt-unpin-btn" id="wt-unpin-btn" title="${escapeHtml(tr('wt_unpin', 'Открепить сообщение'))}" style="padding:2px 6px;font-size:10px;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;">${stormIcon('close', 11)}</button>` : ''}
   `;
   const unpinBtn = banner.querySelector('#wt-unpin-btn');
   if (unpinBtn) {
@@ -2463,16 +2605,16 @@ function renderReadyCheckBanner() {
           : escapeHtml(tr('wt_ready_check_progress', 'Проверка готовности: {ready}/{total}', { ready: readyCount, total }))}
       </div>
       ${isHost && rc.status === 'active'
-        ? `<button type="button" class="storm-btn storm-btn-sm" id="wt-ready-cancel-btn" style="padding:2px 6px;font-size:10px;">✕</button>`
+        ? `<button type="button" class="storm-btn storm-btn-sm" id="wt-ready-cancel-btn" style="padding:2px 6px;font-size:10px;display:inline-flex;align-items:center;justify-content:center;">${stormIcon('close', 11)}</button>`
         : ''}
     </div>
     ${rc.status === 'active' ? `
       <div style="display:flex;gap:6px;width:100%;margin-top:6px;">
-        <button type="button" class="storm-btn storm-btn-sm ${myResp === true ? 'storm-btn-primary' : 'storm-btn-secondary'}" id="wt-ready-yes-btn" style="flex:1;font-size:11px;">
-          ✅ ${escapeHtml(tr('wt_ready_yes', 'Я готов'))}
+        <button type="button" class="storm-btn storm-btn-sm ${myResp === true ? 'storm-btn-primary' : 'storm-btn-secondary'}" id="wt-ready-yes-btn" style="flex:1;font-size:11px;display:inline-flex;align-items:center;justify-content:center;gap:5px;">
+          ${stormIcon('check-circle', 13)} ${escapeHtml(tr('wt_ready_yes', 'Я готов'))}
         </button>
-        <button type="button" class="storm-btn storm-btn-sm ${myResp === false ? 'storm-btn-danger' : 'storm-btn-secondary'}" id="wt-ready-no-btn" style="flex:1;font-size:11px;">
-          ⏳ ${escapeHtml(tr('wt_ready_wait', 'Подождите'))}
+        <button type="button" class="storm-btn storm-btn-sm ${myResp === false ? 'storm-btn-danger' : 'storm-btn-secondary'}" id="wt-ready-no-btn" style="flex:1;font-size:11px;display:inline-flex;align-items:center;justify-content:center;gap:5px;">
+          ${stormIcon('hourglass', 13)} ${escapeHtml(tr('wt_ready_wait', 'Подождите'))}
         </button>
       </div>
     ` : ''}
@@ -2488,7 +2630,7 @@ function updateUnreadIndicators() {
   if (pill) {
     if (unreadMessagesCount > 0) {
       pill.style.display = 'inline-flex';
-      pill.textContent = `↓ ${tr('wt_new_messages', 'Новые сообщения ({count})', { count: unreadMessagesCount })}`;
+      pill.innerHTML = `${stormIcon('arrow-down', 12)} <span>${escapeHtml(tr('wt_new_messages', 'Новые сообщения ({count})', { count: unreadMessagesCount }))}</span>`;
     } else {
       pill.style.display = 'none';
     }
@@ -2527,24 +2669,26 @@ export function renderRoomUi(room) {
 
   const media = room.media || null;
   const safeCode = escapeHtml(room.code);
+  const rawRoomTitle = String(room.title || room.name || '').trim();
+  const safeRoomTitle = escapeHtml(rawRoomTitle || tr('watch_together', 'Кинозал'));
   const safeTitle = escapeHtml(media?.title || tr('wt_media_none', 'Медиа не выбрано'));
   const safePoster = escapeHtml(toSafePosterUrl(media?.poster));
   const safeYear = media?.year ? `${escapeHtml(media.year)} г.` : escapeHtml(tr('wt_sync_screening', 'Синхронный показ'));
 
   container.innerHTML = `
     <div class="watch-room-header">
-      <div style="min-width:0;">
-        <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--accent); font-weight: 800;">${escapeHtml(tr('watch_together', 'Кинозал'))}</div>
+      <div style="min-width:0;flex:1;">
+        <div id="wt-room-title-display" class="watch-room-title-label" title="${safeRoomTitle}" style="font-size: 11px; text-transform: uppercase; letter-spacing: 0.8px; color: var(--accent); font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${safeRoomTitle}</div>
         <div style="font-size: 14px; font-weight: 800; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
           <span>${escapeHtml(tr('wt_code_label', 'Код:'))}</span>
           <span id="room-code-display" style="color: var(--accent); cursor: pointer; letter-spacing: 0.8px;" title="${escapeHtml(tr('wt_copy_code_hint', 'Скопировать код комнаты'))}">${safeCode}</span>
-          <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="room-copy-invite-btn" title="${escapeHtml(tr('wt_copy_invite', 'Скопировать ссылку-приглашение'))}" style="padding: 2px 7px; font-size: 11px;">🔗</button>
+          <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="room-copy-invite-btn" title="${escapeHtml(tr('wt_copy_invite', 'Скопировать ссылку-приглашение'))}" aria-label="${escapeHtml(tr('wt_copy_invite', 'Скопировать ссылку-приглашение'))}" style="padding: 2px 7px; font-size: 11px; display:inline-flex; align-items:center; justify-content:center;">${stormIcon('link', 13)}</button>
         </div>
       </div>
       <div style="display: flex; align-items: center; gap: 5px; flex-shrink: 0;">
-        <button type="button" class="storm-btn storm-btn-sm" id="room-minimize-btn" title="${escapeHtml(tr('wt_minimize', 'Свернуть панель кинозала'))}" style="padding: 4px 8px; font-size: 12px;"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></button>
-        <button type="button" class="storm-btn storm-btn-sm" id="room-wallpaper-btn" title="${escapeHtml(tr('wt_wallpapers', 'Обои кинозала'))}" style="padding: 4px 8px; font-size: 12px;">🖼️</button>
-        <button type="button" class="storm-btn storm-btn-danger storm-btn-sm" id="leave-room-btn" title="${escapeHtml(tr('wt_leave', 'Покинуть кинозал'))}" style="padding: 4px 8px; font-size: 11px;">✕</button>
+        <button type="button" class="storm-btn storm-btn-sm" id="room-minimize-btn" title="${escapeHtml(tr('wt_minimize', 'Свернуть панель кинозала'))}" aria-label="${escapeHtml(tr('wt_minimize', 'Свернуть панель кинозала'))}" style="padding: 4px 8px; font-size: 12px; display:inline-flex; align-items:center; justify-content:center;">${stormIcon('chevron-down', 13)}</button>
+        <button type="button" class="storm-btn storm-btn-sm" id="room-wallpaper-btn" title="${escapeHtml(tr('wt_wallpapers', 'Обои кинозала'))}" aria-label="${escapeHtml(tr('wt_wallpapers', 'Обои кинозала'))}" style="padding: 4px 8px; font-size: 12px; display:inline-flex; align-items:center; justify-content:center;">${stormIcon('image', 13)}</button>
+        <button type="button" class="storm-btn storm-btn-danger storm-btn-sm" id="leave-room-btn" title="${escapeHtml(tr('wt_leave', 'Покинуть кинозал'))}" aria-label="${escapeHtml(tr('wt_leave', 'Покинуть кинозал'))}" style="padding: 4px 8px; font-size: 11px; display:inline-flex; align-items:center; justify-content:center;">${stormIcon('close', 12)}</button>
       </div>
     </div>
 
@@ -2573,19 +2717,19 @@ export function renderRoomUi(room) {
     </div>
 
     <div class="watch-room-controls-bar">
-      <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="room-play-pause-btn" style="flex: 1; font-size: 11px; border-radius: 6px;">
-        ⏯️ ${escapeHtml(tr('wt_play_pause', 'Пауза / Плей'))}
+      <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="room-play-pause-btn" style="flex: 1; font-size: 11px; border-radius: 6px; display:inline-flex; align-items:center; justify-content:center; gap:5px;">
+        ${stormIcon('play-pause', 13)} ${escapeHtml(tr('wt_play_pause', 'Пауза / Плей'))}
       </button>
-      <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="room-sync-timecode-btn" style="flex: 1; font-size: 11px; border-radius: 6px;" title="${escapeHtml(tr('wt_sync_now_hint', 'Синхронизировать текущий таймкод со всеми'))}">
-        ⏱️ ${escapeHtml(tr('wt_sync_now', 'Синхронизация'))}
+      <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="room-sync-timecode-btn" style="flex: 1; font-size: 11px; border-radius: 6px; display:inline-flex; align-items:center; justify-content:center; gap:5px;" title="${escapeHtml(tr('wt_sync_now_hint', 'Синхронизировать текущий таймкод со всеми'))}">
+        ${stormIcon('clock', 13)} ${escapeHtml(tr('wt_sync_now', 'Синхронизация'))}
       </button>
     </div>
 
     <div class="wt-host-toolbar" id="wt-host-toolbar" style="display: ${isHost ? 'flex' : 'none'}; gap: 5px; flex-wrap: wrap; margin-bottom: 8px;">
       <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="room-control-mode-btn" style="flex:1;font-size:10px;padding:4px 6px;"></button>
-      <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="room-lock-btn" style="font-size:10px;padding:4px 8px;"></button>
-      <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="room-ready-check-btn" style="font-size:10px;padding:4px 8px;" title="${escapeHtml(tr('wt_ready_check_hint', 'Проверить готовность зрителей и запустить отсчёт 3-2-1'))}">
-        🚦 ${escapeHtml(tr('wt_ready_check_btn', 'Готовы?'))}
+      <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="room-lock-btn" style="font-size:10px;padding:4px 8px;display:inline-flex;align-items:center;gap:4px;"></button>
+      <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="room-ready-check-btn" style="font-size:10px;padding:4px 8px;display:inline-flex;align-items:center;gap:4px;" title="${escapeHtml(tr('wt_ready_check_hint', 'Проверить готовность зрителей и запустить отсчёт 3-2-1'))}">
+        ${stormIcon('flag', 12)} ${escapeHtml(tr('wt_ready_check_btn', 'Готовы?'))}
       </button>
     </div>
 
@@ -2604,17 +2748,17 @@ export function renderRoomUi(room) {
 
     <div class="watch-chat-stickers-popover" id="chat-stickers-popover" style="display: none;">
       <div class="stickers-tabs-header">
-        <button type="button" class="stickers-tab-btn active" data-tab="top" title="Популярные">🌟</button>
-        <button type="button" class="stickers-tab-btn" data-tab="smiles" title="Смайлы">😊</button>
-        <button type="button" class="stickers-tab-btn" data-tab="cinema" title="Кино и еда">🍿</button>
-        <button type="button" class="stickers-tab-btn" data-tab="gestures" title="Жесты">👋</button>
-        <button type="button" class="stickers-tab-btn" data-tab="hearts" title="Сердца">💖</button>
-        <button type="button" class="stickers-tab-btn" data-tab="anime" title="Аниме">⛩️</button>
-        <button type="button" class="stickers-tab-btn" data-tab="games" title="Игры">🎮</button>
-        <button type="button" class="stickers-tab-btn" data-tab="pepe" title="Пепе">🐸</button>
-        <button type="button" class="stickers-tab-btn" data-tab="cats" title="Котики">🐱</button>
-        <button type="button" class="stickers-tab-btn" data-tab="popcorn" title="Попкорн">🥤</button>
-        <button type="button" class="stickers-tab-btn" data-tab="memes" title="Мемы">🗿</button>
+        <button type="button" class="stickers-tab-btn active" data-tab="top" title="Популярные" aria-label="Популярные">${stormIcon('star', 14)}</button>
+        <button type="button" class="stickers-tab-btn" data-tab="smiles" title="Смайлы" aria-label="Смайлы">${stormIcon('smile', 14)}</button>
+        <button type="button" class="stickers-tab-btn" data-tab="cinema" title="Кино и еда" aria-label="Кино и еда">${stormIcon('popcorn', 14)}</button>
+        <button type="button" class="stickers-tab-btn" data-tab="gestures" title="Жесты" aria-label="Жесты">${stormIcon('thumbs-up', 14)}</button>
+        <button type="button" class="stickers-tab-btn" data-tab="hearts" title="Сердца" aria-label="Сердца">${stormIcon('heart', 14)}</button>
+        <button type="button" class="stickers-tab-btn" data-tab="anime" title="Аниме" aria-label="Аниме">${stormIcon('anime', 14)}</button>
+        <button type="button" class="stickers-tab-btn" data-tab="games" title="Игры" aria-label="Игры">${stormIcon('gamepad', 14)}</button>
+        <button type="button" class="stickers-tab-btn" data-tab="pepe" title="Пепе" aria-label="Пепе">${stormIcon('sparkle', 14)}</button>
+        <button type="button" class="stickers-tab-btn" data-tab="cats" title="Котики" aria-label="Котики">${stormIcon('kid', 14)}</button>
+        <button type="button" class="stickers-tab-btn" data-tab="popcorn" title="Попкорн" aria-label="Попкорн">${stormIcon('film', 14)}</button>
+        <button type="button" class="stickers-tab-btn" data-tab="memes" title="Мемы" aria-label="Мемы">${stormIcon('theater', 14)}</button>
       </div>
       <div class="stickers-grid" id="stickers-grid-content"></div>
     </div>
@@ -2624,7 +2768,7 @@ export function renderRoomUi(room) {
         <span>${escapeHtml(tr('wt_reply_to', 'Ответ для'))} <b id="reply-author-name" style="color: var(--accent);"></b>: </span>
         <span id="reply-text-preview" style="color: var(--text-muted);"></span>
       </div>
-      <button type="button" id="cancel-reply-btn" class="storm-btn storm-btn-sm" style="padding: 1px 6px; font-size: 10px; margin-left: 6px;">✕</button>
+      <button type="button" id="cancel-reply-btn" class="storm-btn storm-btn-sm" style="padding: 1px 6px; font-size: 10px; margin-left: 6px; display:inline-flex; align-items:center; justify-content:center;" aria-label="Отменить ответ">${stormIcon('close', 11)}</button>
     </div>
 
     <div class="watch-room-reactions-bar" id="watch-room-reactions-bar">
@@ -2641,13 +2785,13 @@ export function renderRoomUi(room) {
       <button type="button" class="chat-format-btn" data-tag="italic" title="Курсив (*текст*)"><i>I</i></button>
       <button type="button" class="chat-format-btn" data-tag="code" title="Моноширинный код"><code>&lt;/&gt;</code></button>
       <button type="button" class="chat-format-btn" data-tag="strike" title="Зачеркнутый (~~текст~~)"><s>S</s></button>
-      <button type="button" class="chat-format-btn" data-tag="quote" title="Цитата (&gt; цитата)">❝</button>
+      <button type="button" class="chat-format-btn" data-tag="quote" title="Цитата (&gt; цитата)" aria-label="Цитата">${stormIcon('quote', 13)}</button>
     </div>
 
     <form class="watch-room-chat-form" id="watch-room-chat-form">
-      <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="toggle-stickers-btn" style="padding: 6px 10px;" title="${escapeHtml(tr('wt_stickers_hint', 'Смайлы и стикеры'))}">😊</button>
+      <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="toggle-stickers-btn" style="padding: 6px 10px; display:inline-flex; align-items:center; justify-content:center;" title="${escapeHtml(tr('wt_stickers_hint', 'Смайлы и стикеры'))}" aria-label="${escapeHtml(tr('wt_stickers_hint', 'Смайлы и стикеры'))}">${stormIcon('smile', 15)}</button>
       <input type="text" class="storm-input" id="watch-chat-input" maxlength="500" placeholder="${escapeHtml(tr('wt_chat_placeholder', 'Написать зрителям...'))}" autocomplete="off" style="font-size: 12px; padding: 6px 10px;">
-      <button type="submit" class="storm-btn storm-btn-primary storm-btn-sm" style="padding: 6px 12px;" title="${escapeHtml(tr('wt_send', 'Отправить'))}">➤</button>
+      <button type="submit" class="storm-btn storm-btn-primary storm-btn-sm" style="padding: 6px 12px; display:inline-flex; align-items:center; justify-content:center;" title="${escapeHtml(tr('wt_send', 'Отправить'))}" aria-label="${escapeHtml(tr('wt_send', 'Отправить'))}">${stormIcon('send', 14)}</button>
     </form>
   `;
 
@@ -2978,10 +3122,10 @@ function renderParticipants(participants) {
         const canModerate = Boolean(isHost && !isSelf && p.clientId);
         const latTitle = p.latencyMs > 0 ? ` - ${p.latencyMs} мс` : '';
         const statusIcons = [
-          p.isHost ? '<span class="host-crown" title="Хост">👑</span>' : '',
-          p.isBuffering ? '<span class="wt-p-buffering" title="Буферизация">⏳</span>' : '',
-          p.isReady === true ? '<span class="wt-p-ready" title="Готов">✅</span>' : '',
-          p.isReady === false ? '<span class="wt-p-not-ready" title="Не готов">⏸️</span>' : ''
+          p.isHost ? `<span class="host-crown" title="Хост" style="display:inline-flex;align-items:center;">${stormIcon('crown', 12)}</span>` : '',
+          p.isBuffering ? `<span class="wt-p-buffering" title="Буферизация" style="display:inline-flex;align-items:center;">${stormIcon('hourglass', 12)}</span>` : '',
+          p.isReady === true ? `<span class="wt-p-ready" title="Готов" style="display:inline-flex;align-items:center;">${stormIcon('check-circle', 12)}</span>` : '',
+          p.isReady === false ? `<span class="wt-p-not-ready" title="Не готов" style="display:inline-flex;align-items:center;">${stormIcon('pause', 12)}</span>` : ''
         ].join('');
 
         return `
@@ -2991,8 +3135,8 @@ function renderParticipants(participants) {
             ${statusIcons}
             ${canModerate ? `
               <span class="wt-p-mod-actions" style="display:inline-flex;gap:2px;margin-left:3px;">
-                <button type="button" class="wt-p-mod-btn wt-transfer-host-btn" data-cid="${safeCid}" title="${escapeHtml(tr('wt_transfer_host', 'Передать права хоста'))}" style="background:transparent;border:none;cursor:pointer;padding:0 2px;font-size:11px;">👑</button>
-                <button type="button" class="wt-p-mod-btn wt-kick-btn" data-cid="${safeCid}" title="${escapeHtml(tr('wt_kick_user', 'Исключить из кинозала'))}" style="background:transparent;border:none;cursor:pointer;padding:0 2px;font-size:11px;">🚫</button>
+                <button type="button" class="wt-p-mod-btn wt-transfer-host-btn" data-cid="${safeCid}" title="${escapeHtml(tr('wt_transfer_host', 'Передать права хоста'))}" aria-label="${escapeHtml(tr('wt_transfer_host', 'Передать права хоста'))}" style="background:transparent;border:none;cursor:pointer;padding:0 2px;display:inline-flex;align-items:center;">${stormIcon('crown', 12)}</button>
+                <button type="button" class="wt-p-mod-btn wt-kick-btn" data-cid="${safeCid}" title="${escapeHtml(tr('wt_kick_user', 'Исключить из кинозала'))}" aria-label="${escapeHtml(tr('wt_kick_user', 'Исключить из кинозала'))}" style="background:transparent;border:none;cursor:pointer;padding:0 2px;display:inline-flex;align-items:center;">${stormIcon('ban', 12)}</button>
               </span>
             ` : ''}
           </div>
@@ -3070,7 +3214,7 @@ function appendChatMessage(msg, { forceScroll = false, isHydrate = false } = {})
     const formattedContent = formatChatMessageText(msg.text);
     const safeAuthor = escapeHtml(msg.username || 'Гость');
     const quoteHtml = msg.replyTo
-      ? `<div class="chat-msg-quote">↩️ <b>@${escapeHtml(msg.replyTo.username)}:</b> ${escapeHtml(msg.replyTo.text)}</div>`
+      ? `<div class="chat-msg-quote">${stormIcon('reply', 12)} <b>@${escapeHtml(msg.replyTo.username)}:</b> ${escapeHtml(msg.replyTo.text)}</div>`
       : '';
 
     row.innerHTML = `
@@ -3078,13 +3222,13 @@ function appendChatMessage(msg, { forceScroll = false, isHydrate = false } = {})
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
         <div style="flex:1;min-width:0;">
           <span class="chat-msg-time">${escapeHtml(localTime)}</span>
-          <span class="chat-msg-author">${safeAuthor}${msg.isHost ? ' 👑' : ''}:</span>
+          <span class="chat-msg-author">${safeAuthor}${msg.isHost ? ` <span class="host-crown" title="Хост" style="display:inline-flex;align-items:center;vertical-align:middle;">${stormIcon('crown', 12)}</span>` : ''}:</span>
           <span class="chat-msg-text">${formattedContent}</span>
         </div>
         <div class="chat-msg-actions" style="display:inline-flex;gap:3px;flex-shrink:0;">
-          <button type="button" class="chat-msg-action-btn reply-btn" title="${escapeHtml(tr('wt_reply', 'Ответить'))}" style="min-width:26px;min-height:26px;">💬</button>
-          ${isHost ? `<button type="button" class="chat-msg-action-btn pin-btn" title="${escapeHtml(tr('wt_pin', 'Закрепить сообщение'))}" style="min-width:26px;min-height:26px;">📌</button>` : ''}
-          ${canDelete ? `<button type="button" class="chat-msg-action-btn delete-btn" title="${escapeHtml(tr('wt_delete', 'Удалить сообщение'))}" style="min-width:26px;min-height:26px;">🗑️</button>` : ''}
+          <button type="button" class="chat-msg-action-btn reply-btn" title="${escapeHtml(tr('wt_reply', 'Ответить'))}" aria-label="${escapeHtml(tr('wt_reply', 'Ответить'))}" style="min-width:26px;min-height:26px;display:inline-flex;align-items:center;justify-content:center;">${stormIcon('chat', 13)}</button>
+          ${isHost ? `<button type="button" class="chat-msg-action-btn pin-btn" title="${escapeHtml(tr('wt_pin', 'Закрепить сообщение'))}" aria-label="${escapeHtml(tr('wt_pin', 'Закрепить сообщение'))}" style="min-width:26px;min-height:26px;display:inline-flex;align-items:center;justify-content:center;">${stormIcon('pin', 13)}</button>` : ''}
+          ${canDelete ? `<button type="button" class="chat-msg-action-btn delete-btn" title="${escapeHtml(tr('wt_delete', 'Удалить сообщение'))}" aria-label="${escapeHtml(tr('wt_delete', 'Удалить сообщение'))}" style="min-width:26px;min-height:26px;display:inline-flex;align-items:center;justify-content:center;">${stormIcon('trash', 13)}</button>` : ''}
         </div>
       </div>
     `;

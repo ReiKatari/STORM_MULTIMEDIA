@@ -3,7 +3,8 @@
  * аналитики «Кино-итоги STORM Rewind» и сканера локальной медиатеки (ПК / NAS)
  */
 
-import { showToast, getUser, getToken } from './auth.js?v=1.9.5';
+import { showToast, getUser, getToken } from './auth.js?v=1.9.6';
+import { stormIcon } from './storm-icons.js?v=1.9.6';
 
 function getAuthHeaders() {
   const token = (typeof getToken === 'function' ? getToken() : '') || localStorage.getItem('storm_token') || localStorage.getItem('storm_auth_token');
@@ -41,14 +42,14 @@ export async function renderSyncModalContent(body = document.getElementById('syn
     <div style="display: flex; flex-direction: column; gap: 18px;">
       <!-- Навигация по разделам центра синхронизации и медиатеки -->
       <div style="display: flex; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid var(--border-subtle); padding-bottom: 10px;">
-        <button type="button" class="storm-btn storm-btn-primary storm-btn-sm sync-tab-switch" data-sync-tab="backup">
-          💾 Бэкап и Импорт списков
+        <button type="button" class="storm-btn storm-btn-primary storm-btn-sm sync-tab-switch" data-sync-tab="backup" style="display: inline-flex; align-items: center; gap: 6px;">
+          ${stormIcon('save', 14)} Бэкап и Импорт списков
         </button>
-        <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm sync-tab-switch" data-sync-tab="rewind">
-          📊 Кино-итоги STORM Rewind
+        <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm sync-tab-switch" data-sync-tab="rewind" style="display: inline-flex; align-items: center; gap: 6px;">
+          ${stormIcon('chart', 14)} Кино-итоги STORM Rewind
         </button>
-        <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm sync-tab-switch" data-sync-tab="local">
-          📂 Локальная медиатека (ПК и NAS)
+        <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm sync-tab-switch" data-sync-tab="local" style="display: inline-flex; align-items: center; gap: 6px;">
+          ${stormIcon('folder-open', 14)} Локальная медиатека (ПК и NAS)
         </button>
       </div>
 
@@ -57,7 +58,7 @@ export async function renderSyncModalContent(body = document.getElementById('syn
         <!-- 1. Экспорт данных (JSON / CSV / MyAnimeList XML) -->
         <div style="background: var(--bg-tertiary); padding: 16px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
           <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
-            <span style="font-size: 22px;">💾</span>
+            <span style="display: inline-flex; align-items: center;">${stormIcon('save', 22)}</span>
             <div>
               <h4 style="margin: 0; font-size: 15px;">Экспорт ваших списков и резервная копия</h4>
               <p style="margin: 2px 0 0; font-size: 12px; color: var(--text-muted);">
@@ -66,14 +67,14 @@ export async function renderSyncModalContent(body = document.getElementById('syn
             </div>
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-            <button class="storm-btn storm-btn-primary storm-btn-sm" id="export-backup-btn">
-              ⬇️ Полный бэкап (.json)
+            <button class="storm-btn storm-btn-primary storm-btn-sm" id="export-backup-btn" style="display: inline-flex; align-items: center; gap: 6px;">
+              ${stormIcon('download', 14)} Полный бэкап (.json)
             </button>
-            <button class="storm-btn storm-btn-secondary storm-btn-sm" id="export-csv-btn">
-              📊 Таблица Кинопоиск / Excel (.csv)
+            <button class="storm-btn storm-btn-secondary storm-btn-sm" id="export-csv-btn" style="display: inline-flex; align-items: center; gap: 6px;">
+              ${stormIcon('chart', 14)} Таблица Кинопоиск / Excel (.csv)
             </button>
-            <button class="storm-btn storm-btn-secondary storm-btn-sm" id="export-mal-xml-btn">
-              ⛩️ Формат MyAnimeList / Shikimori (.xml)
+            <button class="storm-btn storm-btn-secondary storm-btn-sm" id="export-mal-xml-btn" style="display: inline-flex; align-items: center; gap: 6px;">
+              ${stormIcon('anime', 14)} Формат MyAnimeList / Shikimori (.xml)
             </button>
           </div>
         </div>
@@ -81,7 +82,7 @@ export async function renderSyncModalContent(body = document.getElementById('syn
         <!-- 2. Импорт резервной копии STORM JSON -->
         <div style="background: var(--bg-tertiary); padding: 16px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
           <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
-            <span style="font-size: 22px;">📂</span>
+            <span style="display: inline-flex; align-items: center;">${stormIcon('folder-open', 22)}</span>
             <div>
               <h4 style="margin: 0; font-size: 15px;">Восстановление из резервной копии STORM (.json)</h4>
               <p style="margin: 2px 0 0; font-size: 12px; color: var(--text-muted);">
@@ -89,8 +90,8 @@ export async function renderSyncModalContent(body = document.getElementById('syn
               </p>
             </div>
           </div>
-          <label class="storm-btn storm-btn-secondary storm-btn-sm" style="cursor: pointer; display: inline-flex;">
-            ⬆️ Выбрать файл резервной копии (.json)
+          <label class="storm-btn storm-btn-secondary storm-btn-sm" style="cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+            ${stormIcon('upload', 14)} Выбрать файл резервной копии (.json)
             <input type="file" id="import-backup-file" accept=".json" style="display: none;">
           </label>
         </div>
@@ -98,7 +99,7 @@ export async function renderSyncModalContent(body = document.getElementById('syn
         <!-- 3. Прямая синхронизация с Shikimori.io -->
         <div style="background: var(--bg-tertiary); padding: 16px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
           <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 10px;">
-            <span style="font-size: 22px;">⛩️</span>
+            <span style="display: inline-flex; align-items: center;">${stormIcon('anime', 22)}</span>
             <div>
               <h4 style="margin: 0; font-size: 15px;">Прямой импорт аниме-списка из Shikimori</h4>
               <p style="margin: 2px 0 0; font-size: 12px; color: var(--text-muted);">
@@ -108,8 +109,8 @@ export async function renderSyncModalContent(body = document.getElementById('syn
           </div>
           <div style="display: flex; gap: 8px;">
             <input type="text" class="storm-input" id="shikimori-username-input" placeholder="Ваш никнейм на Shikimori..." style="flex: 1;">
-            <button class="storm-btn storm-btn-primary storm-btn-sm" id="sync-shikimori-btn">
-              🔄 Синхронизировать
+            <button class="storm-btn storm-btn-primary storm-btn-sm" id="sync-shikimori-btn" style="display: inline-flex; align-items: center; gap: 6px;">
+              ${stormIcon('refresh', 14)} Синхронизировать
             </button>
           </div>
         </div>
@@ -117,7 +118,7 @@ export async function renderSyncModalContent(body = document.getElementById('syn
         <!-- 4. Универсальный импорт из Кинопоиска / IMDb / MyAnimeList -->
         <div style="background: var(--bg-tertiary); padding: 16px; border-radius: var(--radius-md); border: 1px solid var(--border-color);">
           <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 8px;">
-            <span style="font-size: 22px;">🌐</span>
+            <span style="display: inline-flex; align-items: center;">${stormIcon('globe', 22)}</span>
             <div>
               <h4 style="margin: 0; font-size: 15px;">Импорт списков из MyAnimeList (.xml), Кинопоиска и IMDb (.csv)</h4>
               <p style="margin: 2px 0 0; font-size: 12px; color: var(--text-muted);">
@@ -125,8 +126,8 @@ export async function renderSyncModalContent(body = document.getElementById('syn
               </p>
             </div>
           </div>
-          <label class="storm-btn storm-btn-primary storm-btn-sm" style="cursor: pointer; display: inline-flex;">
-            📥 Загрузить файл списка (.xml, .csv, .json)
+          <label class="storm-btn storm-btn-primary storm-btn-sm" style="cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+            ${stormIcon('download', 14)} Загрузить файл списка (.xml, .csv, .json)
             <input type="file" id="external-lists-file" accept=".xml,.json,.csv" style="display: none;">
           </label>
           <div id="external-import-result" style="margin-top: 8px; font-size: 12px; color: #10b981; display: none;"></div>
@@ -135,20 +136,20 @@ export async function renderSyncModalContent(body = document.getElementById('syn
 
       <!-- ВКЛАДКА 2: КИНО-ИТОГИ STORM REWIND -->
       <div id="sync-pane-rewind" style="display: none; flex-direction: column; gap: 14px;">
-        <div style="text-align: center; padding: 24px; color: var(--text-muted);">⏳ Подсчет вашей персональной кино-статистики...</div>
+        <div style="text-align: center; padding: 24px; color: var(--text-muted); display: inline-flex; align-items: center; justify-content: center; gap: 8px;">${stormIcon('hourglass', 16)} Подсчет вашей персональной кино-статистики...</div>
       </div>
 
       <!-- ВКЛАДКА 3: СКАНЕР ЛОКАЛЬНОЙ МЕДИАТЕКИ (ПК И NAS) -->
       <div id="sync-pane-local" style="display: none; flex-direction: column; gap: 14px;">
         <div style="background: var(--hyp-surf-2, var(--bg-tertiary)); padding: 16px; border-radius: 8px; border: 1px solid var(--hyp-border, var(--border-color));">
-          <div style="font-weight: 800; font-size: 14px; margin-bottom: 4px;">📂 Сканер домашней видеотеки (ПК / NAS / Внешний диск)</div>
+          <div style="font-weight: 800; font-size: 14px; margin-bottom: 4px; display: inline-flex; align-items: center; gap: 7px;">${stormIcon('folder-open', 16)} Сканер домашней видеотеки (ПК / NAS / Внешний диск)</div>
           <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 12px;">
             Укажите путь к папке с фильмами или сериалами (.mp4, .mkv, .webm, .avi). STORM автоматически распознает названия, загрузит постеры 4K и позволит смотреть их во встроенном плеере с эквалайзером и Ambilight.
           </div>
           <div style="display: flex; gap: 8px; flex-wrap: wrap;">
             <input type="text" class="storm-input" id="local-folder-path-input" placeholder="Например: D:\Movies или оставьте пустым для папки Видео" style="flex: 1; min-width: 220px;">
-            <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="scan-local-folder-btn">
-              🔍 Просканировать папку
+            <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="scan-local-folder-btn" style="display: inline-flex; align-items: center; gap: 6px;">
+              ${stormIcon('search', 14)} Просканировать папку
             </button>
           </div>
         </div>
@@ -209,7 +210,7 @@ export async function renderSyncModalContent(body = document.getElementById('syn
     const folderPath = document.getElementById('local-folder-path-input')?.value.trim() || '';
     const resContainer = document.getElementById('local-library-results');
     if (resContainer) {
-      resContainer.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:20px;color:var(--text-muted);">⏳ Сканирование видеофайлов на диске...</div>`;
+      resContainer.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:20px;color:var(--text-muted);display:inline-flex;align-items:center;justify-content:center;gap:8px;">${stormIcon('hourglass', 15)} Сканирование видеофайлов на диске...</div>`;
     }
     try {
       const res = await fetch('/api/local-library/scan', {
@@ -246,7 +247,7 @@ async function loadStormRewindStats(container) {
     container.innerHTML = `
       <div style="background: color-mix(in srgb, var(--accent) 12%, var(--hyp-surf)); border: 1px solid var(--accent); border-radius: 8px; padding: 18px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;">
         <div>
-          <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--accent); font-weight: 800;">🏆 Ваш персональный ранг киномана</div>
+          <div style="font-size: 11px; text-transform: uppercase; letter-spacing: 1px; color: var(--accent); font-weight: 800; display: inline-flex; align-items: center; gap: 6px;">${stormIcon('trophy', 14)} Ваш персональный ранг киномана</div>
           <div style="font-size: 20px; font-weight: 900; color: var(--hyp-fg, var(--text-primary)); margin-top: 2px;">${data.cinephileRank}</div>
           <div style="font-size: 12px; color: var(--text-muted); margin-top: 4px;">Любимый формат: <b style="color: var(--hyp-fg, var(--text-primary));">${data.preferredQuality}</b> - Озвучка: <b style="color: var(--hyp-fg, var(--text-primary));">${data.favoriteVoiceover}</b></div>
         </div>
@@ -276,7 +277,7 @@ async function loadStormRewindStats(container) {
       </div>
 
       <div style="background: var(--hyp-surf-2, var(--bg-tertiary)); padding: 14px; border-radius: 8px; border: 1px solid var(--hyp-border, var(--border-color));">
-        <div style="font-weight: 800; font-size: 13px; color: var(--hyp-fg, var(--text-primary)); margin-bottom: 10px;">🎭 Любимые жанры</div>
+        <div style="font-weight: 800; font-size: 13px; color: var(--hyp-fg, var(--text-primary)); margin-bottom: 10px; display: inline-flex; align-items: center; gap: 6px;">${stormIcon('theater', 15)} Любимые жанры</div>
         <div style="display: flex; flex-direction: column; gap: 8px;">
           ${(data.topGenres || []).map(g => `
             <div>
@@ -293,7 +294,7 @@ async function loadStormRewindStats(container) {
       </div>
 
       <div style="background: var(--hyp-surf-2, var(--bg-tertiary)); padding: 14px; border-radius: 8px; border: 1px solid var(--hyp-border, var(--border-color));">
-        <div style="font-weight: 800; font-size: 13px; color: var(--hyp-fg, var(--text-primary)); margin-bottom: 8px;">🕰️ Любимые эпохи кинематографа</div>
+        <div style="font-weight: 800; font-size: 13px; color: var(--hyp-fg, var(--text-primary)); margin-bottom: 8px; display: inline-flex; align-items: center; gap: 6px;">${stormIcon('clock', 15)} Любимые эпохи кинематографа</div>
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 8px;">
           ${decadesHtml}
         </div>
@@ -316,7 +317,7 @@ async function loadLocalLibraryList(container) {
 function renderLocalLibraryCards(container, items) {
   if (!container) return;
   if (!items || items.length === 0) {
-    container.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:18px;color:var(--text-muted);font-size:12.5px;">Локальные видеофайлы еще не просканированы. Нажмите «🔍 Просканировать папку» выше.</div>`;
+    container.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:18px;color:var(--text-muted);font-size:12.5px;">Локальные видеофайлы еще не просканированы. Нажмите «Просканировать папку» выше.</div>`;
     return;
   }
 
@@ -329,7 +330,7 @@ function renderLocalLibraryCards(container, items) {
           <div style="font-size:11px;color:var(--text-muted);">${it.year || ''} - ${it.sizeFormatted}</div>
           <div style="font-size:10.5px;color:var(--accent);margin-top:2px;">${it.quality}</div>
         </div>
-        <span style="font-size:11px;font-weight:700;color:var(--ico-emerald, #047857);">▶ Запустить в плеере</span>
+        <span style="font-size:11px;font-weight:700;color:var(--ico-emerald, #047857);display:inline-flex;align-items:center;gap:4px;">${stormIcon('play', 12)} Запустить в плеере</span>
       </div>
     </div>
   `).join('');
@@ -339,7 +340,7 @@ function renderLocalLibraryCards(container, items) {
       const item = items[parseInt(card.dataset.idx, 10)];
       if (!item) return;
       document.getElementById('sync-modal')?.classList.remove('is-open');
-      import('./player.js?v=1.9.5').then(m => {
+      import('./player.js?v=1.9.6').then(m => {
         if (m.openPlayerModal) {
           m.openPlayerModal({
             ...item,
@@ -443,8 +444,10 @@ async function importExternalListFile(file) {
       if (!res.ok) throw new Error(data.error || 'Ошибка импорта списка');
       const resBox = document.getElementById('external-import-result');
       if (resBox) {
-        resBox.style.display = 'block';
-        resBox.textContent = `✅ Успешно импортировано в вашу библиотеку: ${data.count} релизов из файла «${file.name}»!`;
+        resBox.style.display = 'flex';
+        resBox.style.alignItems = 'center';
+        resBox.style.gap = '6px';
+        resBox.innerHTML = `${stormIcon('check-circle', 14)} <span>Успешно импортировано в вашу библиотеку: ${data.count} релизов из файла «${file.name.replace(/[<>&"']/g, '')}»!</span>`;
       }
       showToast(`Импортировано из «${file.name}»: ${data.count} тайтлов`, 'success');
     } catch (err) {

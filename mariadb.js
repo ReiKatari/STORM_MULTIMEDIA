@@ -22,6 +22,7 @@ let lastSyncAt = 0;
 let lastSyncError = null;
 let emptyPassLogged = false;
 const INIT_RETRY_COOLDOWN_MS = 60 * 1000;
+export const ROOM_INACTIVITY_TTL_MS = 24 * 60 * 60 * 1000;
 
 export function normalizeIdentity(value) {
   return String(value || '').trim().normalize('NFC').toLowerCase();
@@ -72,6 +73,19 @@ function mergeJsonArrayByKey(rawA, rawB, keyFn) {
   return JSON.stringify(Array.from(map.values()));
 }
 
+function stripBlacklistedKvSettingsJson(rawJson) {
+  if (!rawJson) return '{}';
+  try {
+    const obj = typeof rawJson === 'string' ? JSON.parse(rawJson || '{}') : { ...rawJson };
+    if (obj && typeof obj === 'object' && obj.kv_store && typeof obj.kv_store === 'object') {
+      delete obj.kv_store.storm_local_bookmarks;
+    }
+    return JSON.stringify(obj || {});
+  } catch (_) {
+    return typeof rawJson === 'string' ? rawJson : '{}';
+  }
+}
+
 function mergeUserSettingsJson(mariaJson, localJson) {
   const mRaw = mariaJson || '{}';
   const lRaw = localJson || '{}';
@@ -85,6 +99,17 @@ function mergeUserSettingsJson(mariaJson, localJson) {
     baseSet.kv_store = localWasNewer
       ? { ...(mSet.kv_store || {}), ...(lSet.kv_store || {}) }
       : { ...(lSet.kv_store || {}), ...(mSet.kv_store || {}) };
+
+    // P0-1210: Никогда не реинжектируем устаревший усеченный storm_local_bookmarks
+    if (baseSet.kv_store && typeof baseSet.kv_store === 'object') {
+      delete baseSet.kv_store.storm_local_bookmarks;
+    }
+
+    const mClearedAt = Number(mSet.historyClearedAt) || 0;
+    const lClearedAt = Number(lSet.historyClearedAt) || 0;
+    if (mClearedAt > 0 || lClearedAt > 0) {
+      baseSet.historyClearedAt = Math.max(mClearedAt, lClearedAt);
+    }
 
     if (lSet.kv_store?.storm_dismissed_continue_v1 || mSet.kv_store?.storm_dismissed_continue_v1) {
       baseSet.kv_store.storm_dismissed_continue_v1 = mergeJsonArrayByKey(
@@ -111,7 +136,7 @@ function mergeUserSettingsJson(mariaJson, localJson) {
     };
   } catch (_) {
     return {
-      mergedJson: mRaw || lRaw || '{}',
+      mergedJson: stripBlacklistedKvSettingsJson(mRaw || lRaw || '{}'),
       localWasNewer: false,
       changedFromMaria: false
     };
@@ -153,6 +178,71 @@ function remapLocalUserIdInSqlite(sqliteDb, oldId, newId) {
       sqliteDb.prepare(`UPDATE OR IGNORE ${tbl} SET user_id = ? WHERE user_id = ?`).run(newId, oldId);
     } catch (_) {}
   }
+
+  // Перед UPDATE OR IGNORE удаляем устаревшие строки у newId, если у oldId есть более свежий updated_at
+  try {
+    sqliteDb.prepare(`
+      DELETE FROM bookmarks
+      WHERE user_id = ?
+        AND EXISTS (
+          SELECT 1 FROM bookmarks AS old_b
+          WHERE old_b.user_id = ?
+            AND old_b.media_id = bookmarks.media_id
+            AND old_b.source = bookmarks.source
+            AND COALESCE(old_b.updated_at, 0) > COALESCE(bookmarks.updated_at, 0)
+        )
+    `).run(newId, oldId);
+  } catch (_) {}
+
+  try {
+    sqliteDb.prepare(`
+      DELETE FROM watch_history
+      WHERE user_id = ?
+        AND EXISTS (
+          SELECT 1 FROM watch_history AS old_h
+          WHERE old_h.user_id = ?
+            AND old_h.media_id = watch_history.media_id
+            AND old_h.source = watch_history.source
+            AND COALESCE(old_h.season, 1) = COALESCE(watch_history.season, 1)
+            AND COALESCE(old_h.episode, 1) = COALESCE(watch_history.episode, 1)
+            AND COALESCE(old_h.updated_at, 0) > COALESCE(watch_history.updated_at, 0)
+        )
+    `).run(newId, oldId);
+  } catch (_) {}
+
+  try {
+    sqliteDb.prepare(`
+      DELETE FROM release_subscriptions
+      WHERE user_id = ?
+        AND EXISTS (
+          SELECT 1 FROM release_subscriptions AS old_s
+          WHERE old_s.user_id = ?
+            AND old_s.media_id = release_subscriptions.media_id
+            AND old_s.source = release_subscriptions.source
+            AND COALESCE(old_s.updated_at, 0) > COALESCE(release_subscriptions.updated_at, 0)
+        )
+    `).run(newId, oldId);
+  } catch (_) {}
+
+  try {
+    sqliteDb.prepare(`
+      DELETE FROM user_achievements
+      WHERE user_id = ?
+        AND EXISTS (
+          SELECT 1 FROM user_achievements AS old_a
+          WHERE old_a.user_id = ?
+            AND old_a.achievement_id = user_achievements.achievement_id
+            AND (
+              COALESCE(old_a.unlocked, 0) > COALESCE(user_achievements.unlocked, 0)
+              OR (
+                COALESCE(old_a.unlocked, 0) = COALESCE(user_achievements.unlocked, 0)
+                AND COALESCE(old_a.progress, 0) > COALESCE(user_achievements.progress, 0)
+              )
+            )
+        )
+    `).run(newId, oldId);
+  } catch (_) {}
+
   const uniqueTables = ['bookmarks', 'watch_history', 'review_likes', 'user_achievements', 'release_subscriptions'];
   for (const tbl of uniqueTables) {
     try {
@@ -325,6 +415,39 @@ export async function initMariaDb(force = false) {
               console.log('[MariaDB 10] Добавлены колонки расширенной телеметрии в sessions');
             }
             await candidatePool.query(`
+              CREATE TABLE IF NOT EXISTS watch_rooms (
+                room_id VARCHAR(100) NOT NULL,
+                name VARCHAR(255) NOT NULL,
+                host_id INT UNSIGNED NULL,
+                host_name VARCHAR(255) NOT NULL,
+                current_media_json LONGTEXT NULL,
+                is_playing TINYINT(1) NOT NULL DEFAULT 0,
+                \`current_time\` DOUBLE NOT NULL DEFAULT 0.0,
+                is_private TINYINT(1) NOT NULL DEFAULT 0,
+                is_locked TINYINT(1) NOT NULL DEFAULT 0,
+                control_mode VARCHAR(32) NOT NULL DEFAULT 'host_only',
+                created_at BIGINT NOT NULL,
+                updated_at BIGINT NOT NULL,
+                PRIMARY KEY (room_id),
+                KEY idx_watch_rooms_updated (updated_at)
+              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+            `);
+            const [wrPrivCols] = await candidatePool.query("SHOW COLUMNS FROM watch_rooms LIKE 'is_private'");
+            if (!wrPrivCols || wrPrivCols.length === 0) {
+              await candidatePool.query('ALTER TABLE watch_rooms ADD COLUMN is_private TINYINT(1) NOT NULL DEFAULT 0');
+              console.log('[MariaDB 10] Добавлена колонка watch_rooms.is_private');
+            }
+            const [wrLockCols] = await candidatePool.query("SHOW COLUMNS FROM watch_rooms LIKE 'is_locked'");
+            if (!wrLockCols || wrLockCols.length === 0) {
+              await candidatePool.query('ALTER TABLE watch_rooms ADD COLUMN is_locked TINYINT(1) NOT NULL DEFAULT 0');
+              console.log('[MariaDB 10] Добавлена колонка watch_rooms.is_locked');
+            }
+            const [wrModeCols] = await candidatePool.query("SHOW COLUMNS FROM watch_rooms LIKE 'control_mode'");
+            if (!wrModeCols || wrModeCols.length === 0) {
+              await candidatePool.query("ALTER TABLE watch_rooms ADD COLUMN control_mode VARCHAR(32) NOT NULL DEFAULT 'host_only'");
+              console.log('[MariaDB 10] Добавлена колонка watch_rooms.control_mode');
+            }
+            await candidatePool.query(`
               CREATE TABLE IF NOT EXISTS release_subscriptions (
                 id INT AUTO_INCREMENT PRIMARY KEY,
                 user_id INT NOT NULL,
@@ -344,6 +467,66 @@ export async function initMariaDb(force = false) {
                 KEY idx_release_subs_user_state (user_id, last_notified_state)
               ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
             `);
+            await candidatePool.query(`
+              CREATE TABLE IF NOT EXISTS media_catalog_items (
+                canonical_key VARCHAR(191) NOT NULL,
+                media_type VARCHAR(32) NOT NULL,
+                primary_id VARCHAR(191) NOT NULL,
+                primary_source VARCHAR(64) NOT NULL,
+                title VARCHAR(500) NOT NULL,
+                title_norm VARCHAR(191) NOT NULL,
+                original_title VARCHAR(500) NOT NULL DEFAULT '',
+                original_title_norm VARCHAR(191) NOT NULL DEFAULT '',
+                premiere_year SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+                latest_season_year SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+                release_date VARCHAR(32) NOT NULL DEFAULT '',
+                poster_url TEXT NULL,
+                backdrop_url TEXT NULL,
+                poster_verified TINYINT(1) NOT NULL DEFAULT 0,
+                rating DOUBLE NOT NULL DEFAULT 0.0,
+                rating_kp DOUBLE NOT NULL DEFAULT 0.0,
+                rating_imdb DOUBLE NOT NULL DEFAULT 0.0,
+                popularity DOUBLE NOT NULL DEFAULT 0.0,
+                vote_count INT UNSIGNED NOT NULL DEFAULT 0,
+                genres_json TEXT NULL,
+                countries_json TEXT NULL,
+                source_ids_json TEXT NULL,
+                tmdb_id VARCHAR(64) NOT NULL DEFAULT '',
+                kp_id VARCHAR(64) NOT NULL DEFAULT '',
+                lift_id VARCHAR(64) NOT NULL DEFAULT '',
+                fanfilm_url TEXT NULL,
+                anilibria_id VARCHAR(64) NOT NULL DEFAULT '',
+                anixart_id VARCHAR(64) NOT NULL DEFAULT '',
+                quality_tier VARCHAR(32) NOT NULL DEFAULT 'unknown',
+                quality_badge VARCHAR(64) NOT NULL DEFAULT '',
+                is_verified_4k TINYINT(1) NOT NULL DEFAULT 0,
+                is_cam_or_ts TINYINT(1) NOT NULL DEFAULT 0,
+                is_upcoming TINYINT(1) NOT NULL DEFAULT 0,
+                seasons_count SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+                description TEXT NULL,
+                category_flags INT UNSIGNED NOT NULL DEFAULT 0,
+                payload_json LONGTEXT NULL,
+                synced_at BIGINT NOT NULL,
+                updated_at BIGINT NOT NULL,
+                PRIMARY KEY (canonical_key, media_type),
+                KEY idx_mci_type_year_pop (media_type, is_upcoming, premiere_year, popularity),
+                KEY idx_mci_new (is_upcoming, premiere_year, release_date, popularity),
+                KEY idx_mci_title_norm (title_norm),
+                KEY idx_mci_synced (synced_at)
+              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+            `);
+            await candidatePool.query(`
+              CREATE TABLE IF NOT EXISTS media_catalog_sync_state (
+                sync_key VARCHAR(191) NOT NULL,
+                last_page_synced INT NOT NULL DEFAULT 0,
+                remote_total_pages INT NOT NULL DEFAULT 0,
+                last_success_at BIGINT NOT NULL DEFAULT 0,
+                last_error TEXT NULL,
+                consecutive_errors INT NOT NULL DEFAULT 0,
+                next_run_at BIGINT NOT NULL DEFAULT 0,
+                PRIMARY KEY (sync_key)
+              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+            `);
             const ensureMariaIndex = async (table, indexName, columnsSql) => {
               try {
                 const [idxRows] = await candidatePool.query(`SHOW INDEX FROM \`${table}\` WHERE Key_name = ?`, [indexName]);
@@ -356,6 +539,7 @@ export async function initMariaDb(force = false) {
             await ensureMariaIndex('users', 'idx_users_email_norm', 'email_norm');
             await ensureMariaIndex('custom_lists', 'idx_custom_lists_share_uuid', 'share_uuid');
             await ensureMariaIndex('sessions', 'idx_sessions_expires', 'expires_at');
+            await ensureMariaIndex('watch_rooms', 'idx_watch_rooms_updated', 'updated_at');
             await ensureMariaIndex('release_subscriptions', 'idx_release_subs_user_state', 'user_id, last_notified_state');
           } catch (migErr) {
             console.warn('[MariaDB 10] Проверка миграции таблиц:', migErr.message);
@@ -701,6 +885,8 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
           usersToPushToMaria.push(mergedUser);
         }
       } else {
+        const cleanedMariaSettings = stripBlacklistedKvSettingsJson(mu.settings_json || '{}');
+        const settingsHadBlacklisted = cleanedMariaSettings !== (mu.settings_json || '{}');
         const cleanMariaUser = {
           id: mId,
           username: mu.username,
@@ -712,12 +898,12 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
           avatar: mu.avatar || null,
           role: mu.role || 'user',
           created_at: Number(mu.created_at) || Date.now(),
-          settings_json: mu.settings_json || '{}',
+          settings_json: cleanedMariaSettings,
           remapFromId: null
         };
         usersToWriteToSqlite.push(cleanMariaUser);
         validUserIds.add(mId);
-        if (!mu.username_norm || !mu.email_norm) {
+        if (!mu.username_norm || !mu.email_norm || settingsHadBlacklisted) {
           usersToPushToMaria.push(cleanMariaUser);
         }
       }
@@ -747,7 +933,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
         avatar: lu.avatar || null,
         role: lu.role || 'user',
         created_at: Number(lu.created_at) || Date.now(),
-        settings_json: lu.settings_json || '{}'
+        settings_json: stripBlacklistedKvSettingsJson(lu.settings_json || '{}')
       };
 
       validUserIds.add(targetId);
@@ -1087,6 +1273,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
         INSERT INTO custom_lists (id, user_id, title, description, color, is_public, share_uuid, cover_url, sort_order, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(id) DO UPDATE SET
+          user_id = excluded.user_id,
           title = excluded.title,
           description = excluded.description,
           color = excluded.color,
@@ -1095,11 +1282,42 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
           cover_url = COALESCE(NULLIF(excluded.cover_url, ''), custom_lists.cover_url),
           sort_order = COALESCE(excluded.sort_order, custom_lists.sort_order)
       `);
+      const mariaListByOwnerTitle = new Set(
+        mLists.map(x => `${Number(x.user_id)}_${String(x.title || '').trim().toLowerCase()}`)
+      );
+      const maxMariaListId = mLists.reduce((maxId, x) => Math.max(maxId, Number(x.id) || 0), 0);
       runSqliteTransaction(sqliteDb, () => {
+        const maxLocalListId = Number(sqliteDb.prepare('SELECT COALESCE(MAX(id), 0) AS max_id FROM custom_lists').get()?.max_id || 0);
+        let nextFreeListId = Math.max(maxMariaListId, maxLocalListId) + 1;
+        const getLocalListById = sqliteDb.prepare('SELECT id, user_id, title FROM custom_lists WHERE id = ?');
+        const moveItemsStmt = sqliteDb.prepare('UPDATE OR IGNORE custom_list_items SET list_id = ? WHERE list_id = ?');
+        const cleanupOldItemsStmt = sqliteDb.prepare('DELETE FROM custom_list_items WHERE list_id = ?');
+        const moveListIdStmt = sqliteDb.prepare('UPDATE custom_lists SET id = ? WHERE id = ?');
+        const delLocalListStmt = sqliteDb.prepare('DELETE FROM custom_lists WHERE id = ?');
+
         for (const l of mLists) {
           if (!validUserIds.has(Number(l.user_id))) continue;
-          validListIds.add(Number(l.id));
-          mariaListIds.add(Number(l.id));
+          const mListId = Number(l.id);
+          const mOwnerId = Number(l.user_id);
+
+          // Защита от коллизии id между разными пользователями в SQLite и MariaDB
+          const collidingLocal = getLocalListById.get(mListId);
+          if (collidingLocal && Number(collidingLocal.user_id) !== mOwnerId) {
+            const localOwnerId = Number(collidingLocal.user_id);
+            const ownerTitleKey = `${localOwnerId}_${String(collidingLocal.title || '').trim().toLowerCase()}`;
+            if (validUserIds.has(localOwnerId) && !mariaListByOwnerTitle.has(ownerTitleKey)) {
+              const relocatedId = nextFreeListId++;
+              moveItemsStmt.run(relocatedId, mListId);
+              cleanupOldItemsStmt.run(mListId);
+              moveListIdStmt.run(relocatedId, mListId);
+            } else {
+              cleanupOldItemsStmt.run(mListId);
+              delLocalListStmt.run(mListId);
+            }
+          }
+
+          validListIds.add(mListId);
+          mariaListIds.add(mListId);
           upsertList.run(
             l.id,
             l.user_id,
@@ -1273,7 +1491,14 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
       const tSec = Number(h.time_seconds) || 0;
       const rSec = Number(h.real_watched_seconds ?? h.time_seconds) || 0;
       const pct = Number(h.progress_percent) || 0;
-      if (tSec < 600 || rSec < 600 || pct >= 90) return true;
+      const mType = String(h.media_type || 'movie').toLowerCase().trim();
+      const isMovieType = ['movie', 'movies', 'cartoon', 'cartoons', 'anime-movie', 'anime-movies'].includes(mType);
+      if (isMovieType) {
+        if (tSec < 600 || rSec < 600 || pct >= 90) return true;
+      } else {
+        const isNextOrDone = (tSec === 0 && pct === 0 && rSec >= 600) || pct >= 90;
+        if (!isNextOrDone && rSec < 600 && tSec < 600) return true;
+      }
       const ex = excludedUserMedia.get(Number(h.user_id));
       if (ex) {
         const mId = String(h.media_id || '').trim();
@@ -1451,13 +1676,25 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
       }
     }
 
-    // 7. Двусторонняя синхронизация комнат совместного просмотра (watch_rooms)
-    const [mRooms] = await (pool || activePool).query('SELECT * FROM watch_rooms');
+    // 7. Двусторонняя синхронизация комнат совместного просмотра (watch_rooms) с автоочисткой > 24ч неактивности
+    const expireCutoff = now - ROOM_INACTIVITY_TTL_MS;
+    try {
+      await (pool || activePool).query('DELETE FROM watch_rooms WHERE updated_at < ?', [expireCutoff]);
+    } catch (wrMariaErr) {
+      console.warn('[MariaDB Sync] Ошибка очистки просроченных комнат:', wrMariaErr?.message || wrMariaErr);
+    }
+    try {
+      sqliteDb.prepare('DELETE FROM watch_rooms WHERE updated_at < ?').run(expireCutoff);
+    } catch (wrSqliteErr) {
+      console.warn('[SQLite Sync] Ошибка очистки просроченных комнат:', wrSqliteErr?.message || wrSqliteErr);
+    }
+
+    const [mRooms] = await (pool || activePool).query('SELECT * FROM watch_rooms WHERE updated_at >= ?', [expireCutoff]);
     const mRoomMap = new Map();
     if (mRooms) {
       const upsertRoom = sqliteDb.prepare(`
-        INSERT INTO watch_rooms (room_id, name, host_id, host_name, current_media_json, is_playing, current_time, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO watch_rooms (room_id, name, host_id, host_name, current_media_json, is_playing, current_time, is_private, is_locked, control_mode, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(room_id) DO UPDATE SET
           name = excluded.name,
           host_id = excluded.host_id,
@@ -1465,12 +1702,17 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
           current_media_json = excluded.current_media_json,
           is_playing = excluded.is_playing,
           current_time = excluded.current_time,
+          is_private = excluded.is_private,
+          is_locked = excluded.is_locked,
+          control_mode = excluded.control_mode,
           updated_at = excluded.updated_at
         WHERE excluded.updated_at >= watch_rooms.updated_at
       `);
       runSqliteTransaction(sqliteDb, () => {
         for (const r of mRooms) {
-          mRoomMap.set(String(r.room_id), Number(r.updated_at) || 0);
+          const rUpd = Number(r.updated_at) || 0;
+          if (rUpd < expireCutoff) continue;
+          mRoomMap.set(String(r.room_id), rUpd);
           upsertRoom.run(
             r.room_id,
             r.name,
@@ -1479,20 +1721,23 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
             r.current_media_json || null,
             r.is_playing ? 1 : 0,
             r.current_time || 0.0,
+            r.is_private ? 1 : 0,
+            r.is_locked ? 1 : 0,
+            r.control_mode === 'everyone' ? 'everyone' : 'host_only',
             Number(r.created_at) || now,
-            Number(r.updated_at) || now
+            rUpd || now
           );
         }
       });
     }
-    const localRooms = sqliteDb.prepare('SELECT * FROM watch_rooms').all();
+    const localRooms = sqliteDb.prepare('SELECT * FROM watch_rooms WHERE updated_at >= ?').all(expireCutoff);
     for (const lr of localRooms) {
       const mUpd = mRoomMap.get(String(lr.room_id));
       if (mUpd === undefined || (Number(lr.updated_at) || 0) > mUpd) {
         try {
           await (pool || activePool).query(
-            `INSERT INTO watch_rooms (room_id, name, host_id, host_name, current_media_json, is_playing, \`current_time\`, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `INSERT INTO watch_rooms (room_id, name, host_id, host_name, current_media_json, is_playing, \`current_time\`, is_private, is_locked, control_mode, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
                name = VALUES(name),
                host_id = VALUES(host_id),
@@ -1500,6 +1745,9 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
                current_media_json = VALUES(current_media_json),
                is_playing = VALUES(is_playing),
                \`current_time\` = VALUES(\`current_time\`),
+               is_private = VALUES(is_private),
+               is_locked = VALUES(is_locked),
+               control_mode = VALUES(control_mode),
                updated_at = VALUES(updated_at)`,
             [
               lr.room_id,
@@ -1509,6 +1757,9 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
               lr.current_media_json || null,
               lr.is_playing ? 1 : 0,
               lr.current_time || 0.0,
+              lr.is_private ? 1 : 0,
+              lr.is_locked ? 1 : 0,
+              lr.control_mode === 'everyone' ? 'everyone' : 'host_only',
               Number(lr.created_at) || now,
               Number(lr.updated_at) || now
             ]
@@ -1790,6 +2041,7 @@ export function mariaSaveUser(user) {
   const uNorm = user.username_norm || normalizeIdentity(user.username);
   const eNorm = user.email_norm || normalizeIdentity(user.email);
   const pwUpdatedAt = Number(user.password_updated_at) || 0;
+  const cleanSettingsJson = stripBlacklistedKvSettingsJson(user.settings_json || '{}');
   return enqueueResilientMariaDbWrite(
     `INSERT INTO users (id, username, username_norm, email, email_norm, password_hash, password_updated_at, avatar, role, settings_json, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -1816,9 +2068,18 @@ export function mariaSaveUser(user) {
       pwUpdatedAt,
       user.avatar || null,
       user.role || 'user',
-      user.settings_json || '{}',
+      cleanSettingsJson,
       user.created_at || Date.now()
     ]
+  );
+}
+
+export function mariaUpdateUserSettings(userId, settingsJsonOrObj) {
+  if (IS_TEST_RUNTIME || !userId) return Promise.resolve(null);
+  const cleanSettingsJson = stripBlacklistedKvSettingsJson(settingsJsonOrObj || '{}');
+  return enqueueResilientMariaDbWrite(
+    'UPDATE users SET settings_json = ? WHERE id = ?',
+    [cleanSettingsJson, Number(userId)]
   );
 }
 
@@ -1904,36 +2165,38 @@ export function mariaSaveBookmark(b) {
 }
 
 export function mariaDeleteBookmark(userId, mediaId, source, matchedRows = [], title = '') {
-  if (!userId) return;
+  if (!userId) return Promise.resolve([]);
+  const writes = [];
   if (mediaId && source) {
     const cleanId = String(mediaId).replace(/^[a-z]+_/, '');
-    enqueueResilientMariaDbWrite(
+    writes.push(enqueueResilientMariaDbWrite(
       'DELETE FROM bookmarks WHERE user_id = ? AND (media_id = ? OR media_id = ? OR media_id = ?)',
       [userId, String(mediaId), cleanId, `${source}_${cleanId}`]
-    );
+    ));
   } else if (mediaId) {
     const cleanId = String(mediaId).replace(/^[a-z]+_/, '');
-    enqueueResilientMariaDbWrite(
+    writes.push(enqueueResilientMariaDbWrite(
       'DELETE FROM bookmarks WHERE user_id = ? AND (media_id = ? OR media_id = ?)',
       [userId, String(mediaId), cleanId]
-    );
+    ));
   }
   if (Array.isArray(matchedRows) && matchedRows.length > 0) {
     for (const row of matchedRows) {
       if (row && typeof row === 'object' && row.media_id) {
-        enqueueResilientMariaDbWrite(
+        writes.push(enqueueResilientMariaDbWrite(
           'DELETE FROM bookmarks WHERE user_id = ? AND media_id = ? AND source = ?',
           [userId, String(row.media_id), String(row.source || '')]
-        );
+        ));
       }
     }
   }
   if (title && String(title).trim()) {
-    enqueueResilientMariaDbWrite(
+    writes.push(enqueueResilientMariaDbWrite(
       'DELETE FROM bookmarks WHERE user_id = ? AND LOWER(TRIM(title)) = LOWER(TRIM(?))',
       [userId, String(title).trim()]
-    );
+    ));
   }
+  return writes.length > 0 ? Promise.allSettled(writes) : Promise.resolve([]);
 }
 
 export function mariaDeleteWatchHistory(userId, mediaId = '', title = '') {
@@ -1953,6 +2216,14 @@ export function mariaDeleteWatchHistory(userId, mediaId = '', title = '') {
       [userId, cleanTitle]
     );
   }
+}
+
+export function mariaClearUserWatchHistory(userId) {
+  if (IS_TEST_RUNTIME || !userId) return Promise.resolve(null);
+  return enqueueResilientMariaDbWrite(
+    'DELETE FROM watch_history WHERE user_id = ?',
+    [Number(userId)]
+  );
 }
 
 export function mariaSaveWatchHistory(h) {
@@ -1990,32 +2261,87 @@ export function mariaSaveWatchHistory(h) {
   );
 }
 
+const PROTECTED_OWNER_SUBQUERY = `AND user_id NOT IN (SELECT id FROM (SELECT id FROM users WHERE id IS NOT NULL AND (LOWER(username) = 'reikatari' OR username_norm = 'reikatari')) AS protected_u)`;
+
+function runOwnerGuardedMariaDeletes(userId, statements, opName) {
+  if (IS_TEST_RUNTIME) return Promise.resolve(null);
+  const uid = Number(userId);
+  if (!Number.isFinite(uid) || uid <= 0) return Promise.resolve(null);
+  mariaWriteQueue = mariaWriteQueue
+    .then(async () => {
+      if (pool && isConnected) {
+        try {
+          const [rows] = await pool.query(
+            'SELECT username, username_norm FROM users WHERE id = ? LIMIT 1',
+            [uid]
+          );
+          if (rows && rows.length > 0) {
+            const uName = normalizeIdentity(rows[0].username);
+            const uNorm = normalizeIdentity(rows[0].username_norm);
+            if (uName === 'reikatari' || uNorm === 'reikatari') {
+              console.warn(`[MariaDB Owner Lock] Заблокирована попытка ${opName} для защищённого владельца ReiKatari (id=${uid})`);
+              return null;
+            }
+          }
+        } catch (_) {}
+      }
+      let lastRes = null;
+      for (const { sql, params } of statements) {
+        const res = await queryMariaDb(sql, params);
+        if (res === null && !IS_TEST_RUNTIME && typeof sqliteFallbackQueuePersister === 'function') {
+          try { sqliteFallbackQueuePersister(sql, params); } catch (_) {}
+        }
+        lastRes = res;
+      }
+      return lastRes;
+    })
+    .catch(() => null);
+  return mariaWriteQueue;
+}
+
 export function mariaDeleteUserAccount(userId) {
-  enqueueResilientMariaDbWrite('DELETE FROM sessions WHERE user_id = ?', [userId]);
-  enqueueResilientMariaDbWrite('DELETE FROM bookmarks WHERE user_id = ?', [userId]);
-  enqueueResilientMariaDbWrite('DELETE FROM watch_history WHERE user_id = ?', [userId]);
-  enqueueResilientMariaDbWrite('DELETE FROM user_achievements WHERE user_id = ?', [userId]);
-  enqueueResilientMariaDbWrite('DELETE FROM release_subscriptions WHERE user_id = ?', [userId]);
-  enqueueResilientMariaDbWrite(
-    `DELETE FROM custom_list_items WHERE list_id IN (
-       SELECT id FROM custom_lists WHERE user_id = ?
-     )`,
-    [userId]
+  if (IS_TEST_RUNTIME) return Promise.resolve(null);
+  return runOwnerGuardedMariaDeletes(
+    userId,
+    [
+      { sql: `DELETE FROM sessions WHERE user_id = ? ${PROTECTED_OWNER_SUBQUERY}`, params: [userId] },
+      { sql: `DELETE FROM bookmarks WHERE user_id = ? ${PROTECTED_OWNER_SUBQUERY}`, params: [userId] },
+      { sql: `DELETE FROM watch_history WHERE user_id = ? ${PROTECTED_OWNER_SUBQUERY}`, params: [userId] },
+      { sql: `DELETE FROM user_achievements WHERE user_id = ? ${PROTECTED_OWNER_SUBQUERY}`, params: [userId] },
+      { sql: `DELETE FROM release_subscriptions WHERE user_id = ? ${PROTECTED_OWNER_SUBQUERY}`, params: [userId] },
+      {
+        sql: `DELETE FROM custom_list_items WHERE list_id IN (
+          SELECT id FROM custom_lists WHERE user_id = ? ${PROTECTED_OWNER_SUBQUERY}
+        )`,
+        params: [userId]
+      },
+      { sql: `DELETE FROM custom_lists WHERE user_id = ? ${PROTECTED_OWNER_SUBQUERY}`, params: [userId] },
+      {
+        sql: "DELETE FROM users WHERE id = ? AND LOWER(username) <> 'reikatari' AND COALESCE(username_norm, '') <> 'reikatari'",
+        params: [userId]
+      }
+    ],
+    'mariaDeleteUserAccount'
   );
-  enqueueResilientMariaDbWrite('DELETE FROM custom_lists WHERE user_id = ?', [userId]);
-  return enqueueResilientMariaDbWrite('DELETE FROM users WHERE id = ?', [userId]);
 }
 
 export function mariaPurgeUserData(userId) {
-  enqueueResilientMariaDbWrite('DELETE FROM bookmarks WHERE user_id = ?', [userId]);
-  enqueueResilientMariaDbWrite('DELETE FROM watch_history WHERE user_id = ?', [userId]);
-  enqueueResilientMariaDbWrite(
-    `DELETE FROM custom_list_items WHERE list_id IN (
-       SELECT id FROM custom_lists WHERE user_id = ?
-     )`,
-    [userId]
+  if (IS_TEST_RUNTIME) return Promise.resolve(null);
+  return runOwnerGuardedMariaDeletes(
+    userId,
+    [
+      { sql: `DELETE FROM bookmarks WHERE user_id = ? ${PROTECTED_OWNER_SUBQUERY}`, params: [userId] },
+      { sql: `DELETE FROM watch_history WHERE user_id = ? ${PROTECTED_OWNER_SUBQUERY}`, params: [userId] },
+      {
+        sql: `DELETE FROM custom_list_items WHERE list_id IN (
+          SELECT id FROM custom_lists WHERE user_id = ? ${PROTECTED_OWNER_SUBQUERY}
+        )`,
+        params: [userId]
+      },
+      { sql: `DELETE FROM custom_lists WHERE user_id = ? ${PROTECTED_OWNER_SUBQUERY}`, params: [userId] }
+    ],
+    'mariaPurgeUserData'
   );
-  return enqueueResilientMariaDbWrite('DELETE FROM custom_lists WHERE user_id = ?', [userId]);
 }
 
 export function mariaSaveCustomList(list) {
@@ -2146,9 +2472,15 @@ export function mariaSaveAchievement(ach) {
 }
 
 export function mariaSaveWatchRoom(room) {
-  return enqueueMariaDbWrite(
-    `INSERT INTO watch_rooms (room_id, name, host_id, host_name, current_media_json, is_playing, \`current_time\`, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  const now = Date.now();
+  const createdAt = Number(room.createdAt ?? room.created_at) || now;
+  const updatedAt = Number(room.lastActivityAt ?? room.updatedAt ?? room.updated_at) || now;
+  const isPrivate = (room.isPrivate ?? room.is_private) ? 1 : 0;
+  const isLocked = (room.isLocked ?? room.is_locked) ? 1 : 0;
+  const controlMode = (room.controlMode ?? room.control_mode) === 'everyone' ? 'everyone' : 'host_only';
+  return enqueueResilientMariaDbWrite(
+    `INSERT INTO watch_rooms (room_id, name, host_id, host_name, current_media_json, is_playing, \`current_time\`, is_private, is_locked, control_mode, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
        name = VALUES(name),
        host_id = VALUES(host_id),
@@ -2156,6 +2488,9 @@ export function mariaSaveWatchRoom(room) {
        current_media_json = VALUES(current_media_json),
        is_playing = VALUES(is_playing),
        \`current_time\` = VALUES(\`current_time\`),
+       is_private = VALUES(is_private),
+       is_locked = VALUES(is_locked),
+       control_mode = VALUES(control_mode),
        updated_at = VALUES(updated_at)`,
     [
       room.id,
@@ -2164,15 +2499,24 @@ export function mariaSaveWatchRoom(room) {
       room.hostName || 'Гость',
       room.currentMedia ? JSON.stringify(room.currentMedia) : null,
       room.isPlaying ? 1 : 0,
-      room.currentTime || 0.0,
-      room.createdAt || Date.now(),
-      Date.now()
+      Number(room.currentTime) || 0.0,
+      isPrivate,
+      isLocked,
+      controlMode,
+      createdAt,
+      updatedAt
     ]
   );
 }
 
 export function mariaDeleteWatchRoom(roomId) {
-  return enqueueMariaDbWrite('DELETE FROM watch_rooms WHERE room_id = ?', [roomId]);
+  return enqueueResilientMariaDbWrite('DELETE FROM watch_rooms WHERE room_id = ?', [roomId]);
+}
+
+export function mariaDeleteExpiredWatchRooms(cutoffMs) {
+  const cutoff = Number(cutoffMs);
+  if (!Number.isFinite(cutoff) || cutoff <= 0) return Promise.resolve(null);
+  return enqueueResilientMariaDbWrite('DELETE FROM watch_rooms WHERE updated_at < ?', [cutoff]);
 }
 
 export function mariaSaveCache(source, cacheKey, dataJson, expiresAt) {
@@ -2259,6 +2603,151 @@ export function mariaDeleteReleaseSubscription(userId, mediaId, source) {
     'DELETE FROM release_subscriptions WHERE user_id = ? AND media_id = ? AND source = ?',
     [userId, String(mediaId), source || 'tmdb']
   );
+}
+
+export function mariaUpsertCatalogItems(items = []) {
+  if (IS_TEST_RUNTIME || !Array.isArray(items) || items.length === 0) {
+    return Promise.resolve(0);
+  }
+  const chunkSize = 50;
+  let queuedCount = 0;
+
+  for (let i = 0; i < items.length; i += chunkSize) {
+    const chunk = items.slice(i, i + chunkSize).filter(it => it && it.canonical_key && it.media_type);
+    if (chunk.length === 0) continue;
+
+    const placeholders = [];
+    const params = [];
+    const now = Date.now();
+
+    for (const row of chunk) {
+      placeholders.push('(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+      params.push(
+        String(row.canonical_key || '').slice(0, 191),
+        String(row.media_type || 'movie').slice(0, 32),
+        String(row.primary_id || '').slice(0, 191),
+        String(row.primary_source || 'tmdb').slice(0, 64),
+        String(row.title || '').slice(0, 500),
+        String(row.title_norm || '').slice(0, 191),
+        String(row.original_title || '').slice(0, 500),
+        String(row.original_title_norm || '').slice(0, 191),
+        Math.min(65535, Math.max(0, parseInt(row.premiere_year, 10) || 0)),
+        Math.min(65535, Math.max(0, parseInt(row.latest_season_year, 10) || 0)),
+        String(row.release_date || '').slice(0, 32),
+        String(row.poster_url || ''),
+        String(row.backdrop_url || ''),
+        row.poster_verified ? 1 : 0,
+        Number(row.rating) || 0.0,
+        Number(row.rating_kp) || 0.0,
+        Number(row.rating_imdb) || 0.0,
+        Number(row.popularity) || 0.0,
+        Math.max(0, parseInt(row.vote_count, 10) || 0),
+        String(row.genres_json || '[]'),
+        String(row.countries_json || '[]'),
+        String(row.source_ids_json || '{}'),
+        String(row.tmdb_id || '').slice(0, 64),
+        String(row.kp_id || '').slice(0, 64),
+        String(row.lift_id || '').slice(0, 64),
+        String(row.fanfilm_url || ''),
+        String(row.anilibria_id || '').slice(0, 64),
+        String(row.anixart_id || '').slice(0, 64),
+        String(row.quality_tier || 'unknown').slice(0, 32),
+        String(row.quality_badge || '').slice(0, 64),
+        row.is_verified_4k ? 1 : 0,
+        row.is_cam_or_ts ? 1 : 0,
+        row.is_upcoming ? 1 : 0,
+        Math.min(65535, Math.max(0, parseInt(row.seasons_count, 10) || 0)),
+        String(row.description || ''),
+        Math.max(0, parseInt(row.category_flags, 10) || 0),
+        String(row.payload_json || '{}'),
+        Number(row.synced_at) || now,
+        Number(row.updated_at) || now
+      );
+      queuedCount++;
+    }
+
+    const sql = `
+      INSERT INTO media_catalog_items (
+        canonical_key, media_type, primary_id, primary_source, title, title_norm,
+        original_title, original_title_norm, premiere_year, latest_season_year, release_date,
+        poster_url, backdrop_url, poster_verified, rating, rating_kp, rating_imdb,
+        popularity, vote_count, genres_json, countries_json, source_ids_json,
+        tmdb_id, kp_id, lift_id, fanfilm_url, anilibria_id, anixart_id,
+        quality_tier, quality_badge, is_verified_4k, is_cam_or_ts, is_upcoming,
+        seasons_count, description, category_flags, payload_json, synced_at, updated_at
+      ) VALUES ${placeholders.join(', ')}
+      ON DUPLICATE KEY UPDATE
+        primary_id = COALESCE(NULLIF(VALUES(primary_id), ''), media_catalog_items.primary_id),
+        primary_source = COALESCE(NULLIF(VALUES(primary_source), ''), media_catalog_items.primary_source),
+        title = COALESCE(NULLIF(VALUES(title), ''), media_catalog_items.title),
+        title_norm = COALESCE(NULLIF(VALUES(title_norm), ''), media_catalog_items.title_norm),
+        original_title = COALESCE(NULLIF(VALUES(original_title), ''), media_catalog_items.original_title),
+        original_title_norm = COALESCE(NULLIF(VALUES(original_title_norm), ''), media_catalog_items.original_title_norm),
+        premiere_year = CASE
+          WHEN media_catalog_items.premiere_year >= 1900 AND VALUES(premiere_year) >= 1900
+            THEN LEAST(media_catalog_items.premiere_year, VALUES(premiere_year))
+          ELSE GREATEST(media_catalog_items.premiere_year, VALUES(premiere_year))
+        END,
+        latest_season_year = GREATEST(media_catalog_items.latest_season_year, VALUES(latest_season_year)),
+        release_date = COALESCE(NULLIF(VALUES(release_date), ''), media_catalog_items.release_date),
+        poster_url = CASE
+          WHEN media_catalog_items.poster_verified = 1 AND COALESCE(media_catalog_items.poster_url, '') != ''
+            THEN media_catalog_items.poster_url
+          WHEN COALESCE(VALUES(poster_url), '') != ''
+            THEN VALUES(poster_url)
+          ELSE media_catalog_items.poster_url
+        END,
+        backdrop_url = COALESCE(NULLIF(VALUES(backdrop_url), ''), media_catalog_items.backdrop_url),
+        poster_verified = GREATEST(media_catalog_items.poster_verified, VALUES(poster_verified)),
+        rating = GREATEST(media_catalog_items.rating, VALUES(rating)),
+        rating_kp = GREATEST(media_catalog_items.rating_kp, VALUES(rating_kp)),
+        rating_imdb = GREATEST(media_catalog_items.rating_imdb, VALUES(rating_imdb)),
+        popularity = GREATEST(media_catalog_items.popularity, VALUES(popularity)),
+        vote_count = GREATEST(media_catalog_items.vote_count, VALUES(vote_count)),
+        genres_json = CASE
+          WHEN COALESCE(VALUES(genres_json), '') NOT IN ('', '[]') THEN VALUES(genres_json)
+          ELSE media_catalog_items.genres_json
+        END,
+        countries_json = CASE
+          WHEN COALESCE(VALUES(countries_json), '') NOT IN ('', '[]') THEN VALUES(countries_json)
+          ELSE media_catalog_items.countries_json
+        END,
+        source_ids_json = VALUES(source_ids_json),
+        tmdb_id = COALESCE(NULLIF(VALUES(tmdb_id), ''), media_catalog_items.tmdb_id),
+        kp_id = COALESCE(NULLIF(VALUES(kp_id), ''), media_catalog_items.kp_id),
+        lift_id = COALESCE(NULLIF(VALUES(lift_id), ''), media_catalog_items.lift_id),
+        fanfilm_url = COALESCE(NULLIF(VALUES(fanfilm_url), ''), media_catalog_items.fanfilm_url),
+        anilibria_id = COALESCE(NULLIF(VALUES(anilibria_id), ''), media_catalog_items.anilibria_id),
+        anixart_id = COALESCE(NULLIF(VALUES(anixart_id), ''), media_catalog_items.anixart_id),
+        quality_tier = CASE
+          WHEN VALUES(is_cam_or_ts) = 1 THEN VALUES(quality_tier)
+          WHEN VALUES(is_verified_4k) = 1 THEN VALUES(quality_tier)
+          WHEN media_catalog_items.quality_tier = 'unknown' THEN VALUES(quality_tier)
+          ELSE media_catalog_items.quality_tier
+        END,
+        quality_badge = COALESCE(NULLIF(VALUES(quality_badge), ''), media_catalog_items.quality_badge),
+        is_verified_4k = CASE
+          WHEN VALUES(is_cam_or_ts) = 1 OR VALUES(is_upcoming) = 1 THEN 0
+          ELSE GREATEST(media_catalog_items.is_verified_4k, VALUES(is_verified_4k))
+        END,
+        is_cam_or_ts = VALUES(is_cam_or_ts),
+        is_upcoming = VALUES(is_upcoming),
+        seasons_count = GREATEST(media_catalog_items.seasons_count, VALUES(seasons_count)),
+        description = CASE
+          WHEN CHAR_LENGTH(COALESCE(VALUES(description), '')) > CHAR_LENGTH(COALESCE(media_catalog_items.description, ''))
+            THEN VALUES(description)
+          ELSE media_catalog_items.description
+        END,
+        category_flags = (media_catalog_items.category_flags | VALUES(category_flags)),
+        payload_json = VALUES(payload_json),
+        synced_at = GREATEST(media_catalog_items.synced_at, VALUES(synced_at)),
+        updated_at = GREATEST(media_catalog_items.updated_at, VALUES(updated_at))
+    `;
+
+    enqueueMariaDbWrite(sql, params);
+  }
+
+  return mariaWriteQueue.then(() => queuedCount).catch(() => 0);
 }
 
 export async function closeMariaDbPool() {

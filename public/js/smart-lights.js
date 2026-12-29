@@ -3,7 +3,8 @@
    Поддержка протоколов WLED, Hyperion, Philips Hue, Yeelight и Webhook
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.5';
+import { showToast } from './auth.js?v=1.9.6';
+import { stormIcon } from './storm-icons.js?v=1.9.6';
 
 let lightsConfig = {
   enabled: false,
@@ -279,7 +280,7 @@ export function renderSmartLightsSettings(container) {
   container.innerHTML = `
     <div class="smart-lights-panel" style="color: var(--hyp-fg, var(--text-primary));">
       <div style="font-weight: 700; font-size: 13px; margin-bottom: 8px; color: var(--accent); display: flex; align-items: center; gap: 6px;">
-        <span>💡</span>
+        <span style="display:inline-flex;align-items:center;">${stormIcon('lightbulb', 15)}</span>
         <span>Синхронизация с умным домом (WLED / Hyperion / Hue / Yeelight)</span>
       </div>
 

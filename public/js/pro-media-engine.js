@@ -12,7 +12,8 @@
  * - Студийный 10-полосный параметрический эквалайзер и Subwoofer Bass Boost
  */
 
-import { showToast } from './auth.js?v=1.9.5';
+import { showToast } from './auth.js?v=1.9.6';
+import { stormIcon } from './storm-icons.js?v=1.9.6';
 
 // ==========================================
 // 0. ПРОФИЛЬ АППАРАТНЫХ ВОЗМОЖНОСТЕЙ УСТРОЙСТВА (KICKPI KP1 / ANDROID TV)
@@ -793,39 +794,76 @@ function ensureSvgFiltersInjected() {
   document.body.appendChild(svg);
 }
 
+const CANONICAL_ASPECT_SCALE_TABLE = {
+  '16:9': { scale: 'scale(1)', objectFit: 'contain', cssClass: '', storageMode: 'default' },
+  'fit': { scale: 'scale(1.08)', objectFit: 'cover', cssClass: 'aspect-fit', storageMode: 'fit' },
+  '21:9': { scale: 'scale(1.33)', objectFit: 'cover', cssClass: 'aspect-fill', storageMode: 'fill' }
+};
+
+function normalizeCanonicalAspectKey(rawMode) {
+  const mode = String(rawMode || '16:9').trim().toLowerCase();
+  if (mode === '21:9' || mode === 'fill' || mode === 'cinemascope') return '21:9';
+  if (mode === 'fit' || mode === 'original') return 'fit';
+  return '16:9';
+}
+
+function applyCanonicalAspectToTarget(canonKey, activeTarget, container) {
+  const spec = CANONICAL_ASPECT_SCALE_TABLE[canonKey] || CANONICAL_ASPECT_SCALE_TABLE['16:9'];
+  if (activeTarget) {
+    activeTarget.style.transform = spec.scale;
+    activeTarget.style.transformOrigin = 'center center';
+    activeTarget.style.objectFit = spec.objectFit;
+  }
+  if (container && canonKey !== '16:9') {
+    container.style.overflow = 'hidden';
+  }
+  return spec;
+}
+
 let _isDispatchingAspectEvent = false;
-let _lastDispatchedProAspect = proVideoSettings.aspectRatio || '16:9';
+let _lastDispatchedProAspect = normalizeCanonicalAspectKey(proVideoSettings.aspectRatio || '16:9');
 
 function syncUnifiedAspectClasses(aspectRatio, activeTarget, container, { notify = false } = {}) {
+  const canonKey = normalizeCanonicalAspectKey(aspectRatio);
+  const spec = CANONICAL_ASPECT_SCALE_TABLE[canonKey] || CANONICAL_ASPECT_SCALE_TABLE['16:9'];
   const playerContainer = document.getElementById('cinema-player-container');
   const aspectBtn = document.getElementById('player-aspect-btn');
-  const isCustomProAspect = aspectRatio === '21:9' || aspectRatio === 'fit';
+  const isCustomProAspect = canonKey === '21:9' || canonKey === 'fit';
 
-  // Всегда снимаем конфликтующие классы .aspect-fill / .aspect-original при применении Pro Video aspect ratio, чтобы исключить двойной зум
-  if (isCustomProAspect || notify) {
-    if (playerContainer) {
-      playerContainer.classList.remove('aspect-fill', 'aspect-original');
+  // Единая синхронизация классов: не снимаем .aspect-fill / .aspect-fit, когда aspectRatio совпадает с активным режимом
+  const syncElClasses = (el) => {
+    if (!el) return;
+    if (canonKey === '21:9') {
+      el.classList.remove('aspect-fit', 'aspect-original');
+      el.classList.add('aspect-fill');
+    } else if (canonKey === 'fit') {
+      el.classList.remove('aspect-fill', 'aspect-original');
+      el.classList.add('aspect-fit');
+    } else {
+      el.classList.remove('aspect-fill', 'aspect-fit', 'aspect-original');
     }
-    if (container && container !== playerContainer) {
-      container.classList.remove('aspect-fill', 'aspect-original');
-    }
-    if (aspectBtn) {
-      aspectBtn.classList.toggle('active', isCustomProAspect);
-    }
-    if (notify) {
-      try {
-        localStorage.setItem('storm_aspect_ratio_mode', aspectRatio === '21:9' ? 'fill' : (aspectRatio === 'fit' ? 'original' : 'default'));
-      } catch (_) {}
-    }
+  };
+
+  syncElClasses(playerContainer);
+  if (container && container !== playerContainer) {
+    syncElClasses(container);
+  }
+  if (aspectBtn) {
+    aspectBtn.classList.toggle('active', isCustomProAspect);
+  }
+  if (notify) {
+    try {
+      localStorage.setItem('storm_aspect_ratio_mode', spec.storageMode);
+    } catch (_) {}
   }
 
-  if (notify || _lastDispatchedProAspect !== aspectRatio) {
-    _lastDispatchedProAspect = aspectRatio;
+  if (notify || _lastDispatchedProAspect !== canonKey) {
+    _lastDispatchedProAspect = canonKey;
     if (typeof window !== 'undefined' && !_isDispatchingAspectEvent) {
       _isDispatchingAspectEvent = true;
       try {
         window.dispatchEvent(new CustomEvent('storm:aspect-ratio-changed', {
-          detail: { aspectRatio, source: 'pro-video' }
+          detail: { aspectRatio: canonKey, mode: spec.storageMode, source: 'pro-video' }
         }));
       } finally {
         _isDispatchingAspectEvent = false;
@@ -838,18 +876,16 @@ if (typeof window !== 'undefined' && !window._stormProAspectListenerAttached) {
   window._stormProAspectListenerAttached = true;
   window.addEventListener('storm:aspect-ratio-changed', (e) => {
     if (_isDispatchingAspectEvent || !e?.detail || e.detail.source === 'pro-video') return;
-    const mode = String(e.detail.aspectRatio || e.detail.mode || '16:9');
-    if (mode === 'fill' || mode === '21:9') proVideoSettings.aspectRatio = '21:9';
-    else if (mode === 'original' || mode === 'fit') proVideoSettings.aspectRatio = 'fit';
-    else proVideoSettings.aspectRatio = '16:9';
-    _lastDispatchedProAspect = proVideoSettings.aspectRatio;
+    const canonKey = normalizeCanonicalAspectKey(e.detail.aspectRatio || e.detail.mode || '16:9');
+    proVideoSettings.aspectRatio = canonKey;
+    _lastDispatchedProAspect = canonKey;
     try {
       localStorage.setItem('storm_pro_video_settings', JSON.stringify(proVideoSettings));
     } catch (_) {}
     const activeTarget = document.getElementById('storm-video-player') || document.querySelector('.cinema-player-iframe');
-    if (activeTarget) {
-      activeTarget.style.transform = 'scale(1)';
-    }
+    const container = activeTarget ? (activeTarget.closest('.player-video-box') || activeTarget.parentElement) : null;
+    syncUnifiedAspectClasses(canonKey, activeTarget, container, { notify: false });
+    applyCanonicalAspectToTarget(canonKey, activeTarget, container);
     document.querySelectorAll('#pro-video-panel [data-aspect]').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.aspect === proVideoSettings.aspectRatio);
     });
@@ -989,23 +1025,12 @@ export function applyProVideoSettings(target = null, options = {}) {
   }
   activeTarget.style.transition = 'filter 0.2s ease, transform 0.2s ease';
 
-  // 2. Соотношение сторон и кадрирование (Aspect Ratio / 21:9 Cinemascope)
+  // 2. Соотношение сторон и кадрирование (единая каноническая таблица масштабирования 16:9 / fit / 21:9)
   const container = activeTarget.closest('.player-video-box') || activeTarget.parentElement;
   if (container) {
-    syncUnifiedAspectClasses(s.aspectRatio || '16:9', activeTarget, container, { notify: Boolean(options && options.fromAspectControl) });
-    if (s.aspectRatio === '21:9') {
-      // 21:9 Cinemascope - масштабируем изображение по высоте, убирая черные полосы
-      activeTarget.style.transform = 'scale(1.33)';
-      activeTarget.style.transformOrigin = 'center center';
-      container.style.overflow = 'hidden';
-    } else if (s.aspectRatio === 'fit') {
-      activeTarget.style.transform = 'scale(1.08)';
-      activeTarget.style.transformOrigin = 'center center';
-      container.style.overflow = 'hidden';
-    } else {
-      activeTarget.style.transform = 'scale(1)';
-      activeTarget.style.transformOrigin = 'center center';
-    }
+    const canonKey = normalizeCanonicalAspectKey(s.aspectRatio || '16:9');
+    syncUnifiedAspectClasses(canonKey, activeTarget, container, { notify: Boolean(options && options.fromAspectControl) });
+    applyCanonicalAspectToTarget(canonKey, activeTarget, container);
   }
 
   // 3. WebGL шейдерный апскейлер (FSR 1.0, CAS, Anime4K) - отключен по умолчанию на Android TV / Mali-G31
@@ -1416,10 +1441,10 @@ export function renderProVideoPanel(hostElement) {
     <div class="pro-engine-panel" id="pro-video-panel" style="color: var(--hyp-fg, var(--text-primary));">
       <div class="pro-engine-header">
         <div class="pro-engine-title">
-          <span>🎛️</span>
+          <span style="display: inline-flex; align-items: center;">${stormIcon('sliders', 18)}</span>
           <span>Профессиональные настройки изображения</span>
         </div>
-        ${inStudioDrawer ? '' : `<button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="close-pro-video-btn" aria-label="Закрыть" style="padding: 4px 8px; display: inline-flex; align-items: center;">${PRO_CLOSE_ICON_SVG}</button>`}
+        ${inStudioDrawer ? '' : `<button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="close-pro-video-btn" aria-label="Закрыть" style="padding: 4px 8px; display: inline-flex; align-items: center;">${stormIcon('close', 14)}</button>`}
       </div>
 
       <!-- Секция 1: Цветопередача и HDR Режимы -->
@@ -1427,32 +1452,32 @@ export function renderProVideoPanel(hostElement) {
         <div class="pro-section-title">Цветопередача и кинематографический HDR</div>
         <div class="pro-preset-grid">
           <button type="button" class="pro-card-btn ${s.preset === 'standard' ? 'active' : ''}" data-preset="standard">
-            <span class="pro-card-icon">📺</span>
+            <span class="pro-card-icon">${stormIcon('tv', 22)}</span>
             <span class="pro-card-name">Стандарт</span>
             <span class="pro-card-desc">Естественная цветопередача</span>
           </button>
           <button type="button" class="pro-card-btn ${s.preset === 'hdr10' ? 'active' : ''}" data-preset="hdr10">
-            <span class="pro-card-icon">✨</span>
+            <span class="pro-card-icon">${stormIcon('sparkle', 22)}</span>
             <span class="pro-card-name">HDR10 Vivid</span>
             <span class="pro-card-desc">Пиковая яркость и контраст</span>
           </button>
           <button type="button" class="pro-card-btn ${s.preset === 'dolby_vision_dark' ? 'active' : ''}" data-preset="dolby_vision_dark">
-            <span class="pro-card-icon">🎬</span>
+            <span class="pro-card-icon">${stormIcon('film', 22)}</span>
             <span class="pro-card-name">Dolby Vision Dark</span>
             <span class="pro-card-desc">Глубокий черный для OLED</span>
           </button>
           <button type="button" class="pro-card-btn ${s.preset === 'dolby_vision_bright' ? 'active' : ''}" data-preset="dolby_vision_bright">
-            <span class="pro-card-icon">☀️</span>
+            <span class="pro-card-icon">${stormIcon('sun', 22)}</span>
             <span class="pro-card-name">Dolby Vision Bright</span>
             <span class="pro-card-desc">Для освещенных комнат</span>
           </button>
           <button type="button" class="pro-card-btn ${s.preset === 'filmmaker' ? 'active' : ''}" data-preset="filmmaker">
-            <span class="pro-card-icon">🎞️</span>
+            <span class="pro-card-icon">${stormIcon('camera', 22)}</span>
             <span class="pro-card-name">Filmmaker Mode</span>
             <span class="pro-card-desc">Теплый баланс режиссера D65</span>
           </button>
           <button type="button" class="pro-card-btn ${s.preset === 'oled_black' ? 'active' : ''}" data-preset="oled_black">
-            <span class="pro-card-icon">🌑</span>
+            <span class="pro-card-icon">${stormIcon('moon', 22)}</span>
             <span class="pro-card-name">OLED True Black</span>
             <span class="pro-card-desc">Максимальный контраст</span>
           </button>
@@ -1701,13 +1726,13 @@ function resolveAudioDspStatusMeta(passthroughOn) {
       return {
         label: 'HDMI / S/PDIF Passthrough (DSP в обходе)',
         tone: 'var(--accent)',
-        icon: '🔊'
+        icon: stormIcon('volume', 13)
       };
     }
     return {
       label: 'Direct WebAudio DSP активен',
       tone: '#10b981',
-      icon: '🟢'
+      icon: stormIcon('dot-live', 12)
     };
   }
   const iframeEl = typeof document !== 'undefined'
@@ -1721,19 +1746,19 @@ function resolveAudioDspStatusMeta(passthroughOn) {
       return {
         label: 'Мост Lift / FanFilm / RuTube iframe активен',
         tone: '#10b981',
-        icon: '🟢'
+        icon: stormIcon('dot-live', 12)
       };
     }
     return {
       label: 'Ограничено политикой cross-origin стороннего iframe',
       tone: '#f59e0b',
-      icon: '🟡'
+      icon: stormIcon('dot-warn', 12)
     };
   }
   return {
     label: 'Ожидание активного видеопотока',
     tone: 'var(--text-muted)',
-    icon: '⚪'
+    icon: stormIcon('dot-idle', 12)
   };
 }
 
@@ -1751,14 +1776,14 @@ export function renderProAudioPanel(hostElement) {
     <div class="pro-engine-panel" id="pro-audio-panel" style="color: var(--hyp-fg, var(--text-primary));">
       <div class="pro-engine-header">
         <div class="pro-engine-title" style="flex-wrap: wrap; gap: 8px;">
-          <span>🔊</span>
+          <span style="display: inline-flex; align-items: center;">${stormIcon('volume', 18)}</span>
           <span>Профессиональная студия звука и эквалайзер</span>
           <span id="pro-audio-dsp-status-pill" style="display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--hyp-surf-2, var(--bg-tertiary)); border: 1px solid var(--hyp-border, var(--border-subtle)); color: ${dspStatus.tone};">
-            <span>${dspStatus.icon}</span>
+            <span style="display: inline-flex; align-items: center;">${dspStatus.icon}</span>
             <span>${dspStatus.label}</span>
           </span>
         </div>
-        ${inStudioDrawer ? '' : `<button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="close-pro-audio-btn" aria-label="Закрыть" style="padding: 4px 8px; display: inline-flex; align-items: center;">${PRO_CLOSE_ICON_SVG}</button>`}
+        ${inStudioDrawer ? '' : `<button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="close-pro-audio-btn" aria-label="Закрыть" style="padding: 4px 8px; display: inline-flex; align-items: center;">${stormIcon('close', 14)}</button>`}
       </div>
 
       <!-- Секция 0: Аппаратный HDMI / S/PDIF Bitstream Passthrough (P0-201) -->
@@ -1772,8 +1797,8 @@ export function renderProAudioPanel(hostElement) {
                 : 'Отключен - при включении эффектов DSP ниже активируется программный WebAudio-процессор (2.0 PCM)'}
             </div>
           </div>
-          <button type="button" class="storm-btn ${passthroughOn ? 'storm-btn-primary' : 'storm-btn-secondary'} storm-btn-sm" id="pro-passthrough-toggle-btn">
-            ${passthroughOn ? '🔊 Passthrough: ВКЛ' : '🎛️ Passthrough: ВЫКЛ (DSP)'}
+          <button type="button" class="storm-btn ${passthroughOn ? 'storm-btn-primary' : 'storm-btn-secondary'} storm-btn-sm" id="pro-passthrough-toggle-btn" style="display: inline-flex; align-items: center; gap: 6px;">
+            ${passthroughOn ? `${stormIcon('volume', 14)} Passthrough: ВКЛ` : `${stormIcon('sliders', 14)} Passthrough: ВЫКЛ (DSP)`}
           </button>
         </div>
       </div>
@@ -1783,22 +1808,22 @@ export function renderProAudioPanel(hostElement) {
         <div class="pro-section-title">Пространственное 3D-аудио и акустика зала</div>
         <div class="pro-preset-grid">
           <button type="button" class="pro-card-btn ${s.spatialMode === 'stereo' ? 'active' : ''}" data-spatial="stereo">
-            <span class="pro-card-icon">🎧</span>
+            <span class="pro-card-icon">${stormIcon('headphones', 22)}</span>
             <span class="pro-card-name">Студийное стерео</span>
             <span class="pro-card-desc">Прямой чистый звук</span>
           </button>
           <button type="button" class="pro-card-btn ${s.spatialMode === 'atmos' ? 'active' : ''}" data-spatial="atmos">
-            <span class="pro-card-icon">🌌</span>
+            <span class="pro-card-icon">${stormIcon('galaxy', 22)}</span>
             <span class="pro-card-name">Dolby Atmos 3D</span>
             <span class="pro-card-desc">Кинематографический объем</span>
           </button>
           <button type="button" class="pro-card-btn ${s.spatialMode === 'dtsx' ? 'active' : ''}" data-spatial="dtsx">
-            <span class="pro-card-icon">💥</span>
+            <span class="pro-card-icon">${stormIcon('bolt', 22)}</span>
             <span class="pro-card-name">DTS:X Surround</span>
             <span class="pro-card-desc">Динамика боевиков и экшна</span>
           </button>
           <button type="button" class="pro-card-btn ${s.spatialMode === 'headphones' ? 'active' : ''}" data-spatial="headphones">
-            <span class="pro-card-icon">🦻</span>
+            <span class="pro-card-icon">${stormIcon('music', 22)}</span>
             <span class="pro-card-name">Наушники 3D HRTF</span>
             <span class="pro-card-desc">Бинауральная панорама</span>
           </button>
@@ -1844,8 +1869,8 @@ export function renderProAudioPanel(hostElement) {
             <button type="button" class="pro-pill-btn ${s.eqPreset === 'voice' ? 'active' : ''}" data-eq-preset="voice">Вокал</button>
             <button type="button" class="pro-pill-btn ${s.eqPreset === 'night' ? 'active' : ''}" data-eq-preset="night">Ночь</button>
             <button type="button" class="pro-pill-btn ${s.eqPreset === 'live' ? 'active' : ''}" data-eq-preset="live">Концерт</button>
-            <button type="button" class="pro-pill-btn ${s.eqPreset === 'anime_ost' ? 'active' : ''}" data-eq-preset="anime_ost">⛩️ Аниме</button>
-            <button type="button" class="pro-pill-btn ${s.eqPreset === 'headphones_hifi' ? 'active' : ''}" data-eq-preset="headphones_hifi">🎧 Hi-Fi</button>
+            <button type="button" class="pro-pill-btn ${s.eqPreset === 'anime_ost' ? 'active' : ''}" data-eq-preset="anime_ost" style="display: inline-flex; align-items: center; gap: 4px;">${stormIcon('anime', 12)} Аниме</button>
+            <button type="button" class="pro-pill-btn ${s.eqPreset === 'headphones_hifi' ? 'active' : ''}" data-eq-preset="headphones_hifi" style="display: inline-flex; align-items: center; gap: 4px;">${stormIcon('headphones', 12)} Hi-Fi</button>
             <button type="button" class="pro-pill-btn ${s.eqPreset === 'flat' ? 'active' : ''}" data-eq-preset="flat">Плоский</button>
           </div>
         </div>
@@ -1874,8 +1899,8 @@ export function renderProAudioPanel(hostElement) {
             <div class="pro-section-title" style="margin-bottom: 2px;">Ночной режим звука (Dynamic Range)</div>
             <div style="font-size: 11px; color: var(--text-muted);">Сглаживает громкие взрывы и выстрелы, делает шепот четким и разборчивым</div>
           </div>
-          <button type="button" class="storm-btn ${s.nightMode ? 'storm-btn-primary' : 'storm-btn-secondary'} storm-btn-sm" id="pro-night-mode-toggle-btn">
-            ${s.nightMode ? '🌙 Ночной режим включен' : '🌑 Включить ночной режим'}
+          <button type="button" class="storm-btn ${s.nightMode ? 'storm-btn-primary' : 'storm-btn-secondary'} storm-btn-sm" id="pro-night-mode-toggle-btn" style="display: inline-flex; align-items: center; gap: 6px;">
+            ${s.nightMode ? `${stormIcon('moon', 14)} Ночной режим включен` : `${stormIcon('moon', 14)} Включить ночной режим`}
           </button>
         </div>
       </div>
@@ -1904,7 +1929,7 @@ export function renderProAudioPanel(hostElement) {
             <div style="font-size: 11px; color: var(--text-muted);">Точная задержка аудио дорожки (WebAudio DelayNode, от 0 до +1500 мс)</div>
           </div>
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-            <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="audio-delay-test-btn" title="Проверить синхронизацию вспышкой и звуком">⚡ Тест синхронизации</button>
+            <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="audio-delay-test-btn" title="Проверить синхронизацию вспышкой и звуком" style="display: inline-flex; align-items: center; gap: 5px;">${stormIcon('bolt', 13)} Тест синхронизации</button>
             <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="audio-delay-minus" ${s.audioDelayMs <= 0 ? 'disabled' : ''}>-50 мс</button>
             <span id="audio-delay-val" style="font-size: 13px; font-weight: 800; min-width: 70px; text-align: center; color: var(--accent);">
               ${s.audioDelayMs > 0 ? '+' + s.audioDelayMs : s.audioDelayMs} мс
@@ -1936,8 +1961,8 @@ export function renderProAudioPanel(hostElement) {
 
       <!-- Кнопка сброса настроек -->
       <div style="display: flex; justify-content: flex-end;">
-        <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="reset-pro-audio-btn">
-          ↺ Сбросить настройки звука
+        <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="reset-pro-audio-btn" style="display: inline-flex; align-items: center; gap: 6px;">
+          ${stormIcon('refresh', 13)} Сбросить настройки звука
         </button>
       </div>
     </div>
@@ -1952,8 +1977,8 @@ export function renderProAudioPanel(hostElement) {
       renderProAudioPanel(hostElement);
       showToast(
         nextState
-          ? '🔊 HDMI / S/PDIF Passthrough включен (WebAudio DSP обойден для чистого Dolby/DTS)'
-          : '🎛️ Bitstream Passthrough отключен - доступны программные эффекты WebAudio DSP',
+          ? 'HDMI / S/PDIF Passthrough включен (WebAudio DSP обойден для чистого Dolby/DTS)'
+          : 'Bitstream Passthrough отключен - доступны программные эффекты WebAudio DSP',
         'info'
       );
     };
@@ -1966,7 +1991,7 @@ export function renderProAudioPanel(hostElement) {
       proAudioSettings.nightMode = !proAudioSettings.nightMode;
       setProAudioNightMode(proAudioSettings.nightMode);
       renderProAudioPanel(hostElement);
-      showToast(proAudioSettings.nightMode ? '🌙 Ночной режим звука включен' : 'Ночной режим звука выключен', 'info');
+      showToast(proAudioSettings.nightMode ? 'Ночной режим звука включен' : 'Ночной режим звука выключен', 'info');
     };
   }
 
@@ -1984,7 +2009,7 @@ export function renderProAudioPanel(hostElement) {
       } else {
         btn.classList.add('active');
         proAudioSettings.preampGain = val;
-        showToast(`🔊 Предусилитель: ${Math.round(val * 100)}%`, 'info');
+        showToast(`Предусилитель: ${Math.round(val * 100)}%`, 'info');
       }
       applyProAudioSettings();
     };
@@ -2004,7 +2029,7 @@ export function renderProAudioPanel(hostElement) {
         btn.classList.add('active');
         proAudioSettings.spatialMode = btn.dataset.spatial;
         const name = btn.querySelector('.pro-card-name')?.textContent || btn.textContent.trim();
-        showToast(`🎧 3D Звук: ${name}`, 'info');
+        showToast(`3D Звук: ${name}`, 'info');
       }
       applyProAudioSettings();
     };
@@ -2023,7 +2048,7 @@ export function renderProAudioPanel(hostElement) {
       } else {
         btn.classList.add('active');
         setProAudioSpeechIsolation(btn.dataset.speechIso);
-        showToast(`🎙️ Выделение диалогов: ${btn.textContent.trim()}`, 'info');
+        showToast(`Выделение диалогов: ${btn.textContent.trim()}`, 'info');
       }
     };
   });
@@ -2041,7 +2066,7 @@ export function renderProAudioPanel(hostElement) {
       } else {
         btn.classList.add('active');
         proAudioSettings.bassBoost = btn.dataset.bass;
-        showToast(`🔊 Усиление баса: ${btn.textContent.trim()}`, 'info');
+        showToast(`Усиление баса: ${btn.textContent.trim()}`, 'info');
       }
       applyProAudioSettings();
     };
@@ -2063,7 +2088,7 @@ export function renderProAudioPanel(hostElement) {
         btn.classList.add('active');
         proAudioSettings.eqPreset = p;
         proAudioSettings.eqBands = [...EQ_PRESETS[p]];
-        showToast(`🎛️ Эквалайзер: ${btn.textContent.trim()}`, 'info');
+        showToast(`Эквалайзер: ${btn.textContent.trim()}`, 'info');
       }
 
       // Обновляем ползунки в UI

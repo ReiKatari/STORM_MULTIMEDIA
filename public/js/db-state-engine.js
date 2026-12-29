@@ -14,6 +14,38 @@
   const nativeLSRef = (() => {
     try { return window.localStorage; } catch (_) { return null; }
   })();
+  let localStorageIntercepted = false;
+
+  function _ico(name, size = 15, cls = '') {
+    if (typeof window !== 'undefined' && typeof window.stormIcon === 'function') {
+      return window.stormIcon(name, size, cls);
+    }
+    const c = cls ? `storm-ico ${cls}` : 'storm-ico';
+    const w = Number(size) || 15;
+    const base = `class="${c}" width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"`;
+    const map = {
+      smartphone: `<svg ${base} stroke="var(--ico-cyan, #22d3ee)"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18" stroke="var(--ico-indigo, #818cf8)"/></svg>`,
+      play: `<svg ${base} stroke="var(--ico-emerald, #34d399)"><polygon points="6 4 20 12 6 20 6 4" fill="var(--ico-cyan, #22d3ee)" fill-opacity="0.24"/></svg>`,
+      close: `<svg ${base} stroke="var(--ico-rose, #fb7185)"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-amber, #fbbf24)"/></svg>`,
+      shield: `<svg ${base} stroke="var(--ico-emerald, #34d399)"><path d="M12 3l7.5 3v6c0 4.5-3.2 7.8-7.5 9-4.3-1.2-7.5-4.5-7.5-9V6L12 3z"/><path d="M9 12.2l2 2 4-4.2" stroke="var(--ico-cyan, #22d3ee)"/></svg>`,
+      lock: `<svg ${base} stroke="var(--ico-amber, #fbbf24)"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4" stroke="var(--ico-sky, #38bdf8)"/></svg>`,
+      ban: `<svg ${base} stroke="var(--ico-rose, #fb7185)"><circle cx="12" cy="12" r="9"/><line x1="5.6" y1="5.6" x2="18.4" y2="18.4"/></svg>`,
+      'check-circle': `<svg ${base} stroke="var(--ico-emerald, #34d399)"><circle cx="12" cy="12" r="9"/><polyline points="8.5 12.5 11 15 16 9.5" stroke="var(--ico-cyan, #22d3ee)"/></svg>`,
+      folder: `<svg ${base} stroke="var(--ico-amber, #fbbf24)"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`,
+      subtitles: `<svg ${base} stroke="var(--ico-sky, #38bdf8)"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="6" y1="13" x2="12" y2="13" stroke="var(--ico-cyan, #22d3ee)"/><line x1="15" y1="13" x2="18" y2="13" stroke="var(--ico-cyan, #22d3ee)"/><line x1="6" y1="16" x2="10" y2="16"/><line x1="13" y1="16" x2="18" y2="16"/></svg>`,
+      mic: `<svg ${base} stroke="var(--ico-violet, #c084fc)"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2" stroke="var(--ico-cyan, #22d3ee)"/><line x1="12" y1="19" x2="12" y2="22"/></svg>`
+    };
+    return map[name] || '';
+  }
+
+  function setHydratedKey(key, value) {
+    const k = String(key);
+    const v = String(value);
+    ramStore.set(k, v);
+    if (nativeLSRef && (!localStorageIntercepted || AUTH_PERSIST_KEYS.includes(k))) {
+      try { nativeLSRef.setItem(k, v); } catch (_) {}
+    }
+  }
   const GUEST_VAULT_KEY = 'storm_guest_local_vault_v1';
   const AUTH_PERSIST_KEYS = ['storm_token', 'storm_user', 'storm_active_user_id', 'storm_vault_tokens', 'storm_explicit_guest_mode'];
 
@@ -88,6 +120,7 @@
     if (nativeLSRef && nativeLSRef.length > 0) {
       for (const preserveKey of [
         ...AUTH_PERSIST_KEYS,
+        'storm_purge_rev',
         'storm_toasted_achievements_v1', 'storm_local_achievements',
         'storm_view_mode', 'storm_theme', 'storm_accent', 'storm_font', 'storm_ui_scale', 'storm_lang',
         'storm_hyp_theme', 'storm_hyp_view', 'storm_hyp_struct', 'storm_hyp_icon_pack',
@@ -159,6 +192,7 @@
       key.startsWith('storm_catalog_') ||
       key.startsWith('storm_search_') ||
       key === 'storm_local_bookmarks' ||
+      key === 'storm_purge_rev' ||
       key === 'storm_token' ||
       key === 'storm_user' ||
       key === GUEST_VAULT_KEY
@@ -211,7 +245,7 @@
         const v = String(value);
         ramStore.set(k, v);
         try {
-          if (nativeLSRef && (AUTH_PERSIST_KEYS.includes(k) || k === 'storm_view_mode' || k === 'storm_theme' || k === 'storm_accent' || k === 'storm_font' || k === 'storm_ui_scale' || k === 'storm_lang' || k.startsWith('storm_hyp_'))) {
+          if (nativeLSRef && (AUTH_PERSIST_KEYS.includes(k) || k === 'storm_purge_rev' || k === 'storm_view_mode' || k === 'storm_theme' || k === 'storm_accent' || k === 'storm_font' || k === 'storm_ui_scale' || k === 'storm_lang' || k.startsWith('storm_hyp_'))) {
             nativeLSRef.setItem(k, v);
           }
         } catch (_) {}
@@ -261,7 +295,10 @@
       configurable: true,
       writable: false
     });
-  } catch (_) {}
+    localStorageIntercepted = (window.localStorage === ephemStorage);
+  } catch (_) {
+    localStorageIntercepted = false;
+  }
 
   // Определение имени текущего устройства для кросс-девайс Handoff (Пункт 4.5)
   function detectClientDeviceName() {
@@ -358,58 +395,69 @@
       if (!data || !data.authenticated || !data.user) return null;
 
       window.__STORM_BOOTSTRAP_DATA__ = data;
-      if (data.token) ramStore.set('storm_token', String(data.token));
-      if (data.user) {
-        ramStore.set('storm_user', JSON.stringify(data.user));
-        if (data.user.id) ramStore.set('storm_active_user_id', String(data.user.id));
-      }
-      if (data.kv && typeof data.kv === 'object') {
-        for (const [k, v] of Object.entries(data.kv)) {
-          if (v !== null && v !== undefined) {
-            ramStore.set(k, String(v));
-          }
+      window.__STORM_BOOKMARKS_DIRTY__ = false;
+      window.__STORM_CW_DIRTY__ = false;
+      const prevSuppressSync = window.__STORM_SUPPRESS_DB_SYNC__;
+      window.__STORM_SUPPRESS_DB_SYNC__ = true;
+      try {
+        if (data.token) setHydratedKey('storm_token', String(data.token));
+        if (data.user) {
+          setHydratedKey('storm_user', JSON.stringify(data.user));
+          if (data.user.id) setHydratedKey('storm_active_user_id', String(data.user.id));
         }
-      }
-
-      if (Array.isArray(data.bookmarks)) {
-        window.__STORM_MEMORY_BOOKMARKS__ = data.bookmarks;
-        if (typeof window.setMemoryBookmarksCache === 'function') {
-          window.setMemoryBookmarksCache(data.bookmarks);
-        }
-        for (const b of data.bookmarks) {
-          if (!b) continue;
-          const bId = String(b.media_id || b.id || '').trim();
-          const bStatus = String(b.status || b.user_status || '').trim().toLowerCase();
-          if (bId && bStatus && bStatus !== 'none') {
-            ramStore.set(`storm_status_${bId}`, bStatus);
-            const stripped = bId.replace(/^[a-z]+_(?:up_|movie_|tv_|series_)?/i, '');
-            if (stripped && stripped !== bId) {
-              ramStore.set(`storm_status_${stripped}`, bStatus);
+        if (data.kv && typeof data.kv === 'object') {
+          for (const [k, v] of Object.entries(data.kv)) {
+            if (v !== null && v !== undefined) {
+              setHydratedKey(k, String(v));
             }
           }
-          const normT = String(b.title || '').trim().toLowerCase().replace(/ё/g, 'е');
-          if (normT && bStatus && bStatus !== 'none') {
-            ramStore.set(`storm_status_title_${normT}`, bStatus);
-            const canonT = normT.replace(/[^\p{L}\p{N}]+/gu, '');
-            if (canonT) ramStore.set(`storm_status_canon_${canonT}`, bStatus);
+        }
+        if (Array.isArray(data.customLists)) {
+          setHydratedKey('storm_custom_lists', JSON.stringify(data.customLists));
+        }
+
+        if (Array.isArray(data.bookmarks)) {
+          window.__STORM_MEMORY_BOOKMARKS__ = data.bookmarks;
+          if (typeof window.setMemoryBookmarksCache === 'function') {
+            window.setMemoryBookmarksCache(data.bookmarks);
+          }
+          for (const b of data.bookmarks) {
+            if (!b) continue;
+            const bId = String(b.media_id || b.id || '').trim();
+            const bStatus = String(b.status || b.user_status || '').trim().toLowerCase();
+            if (bId && bStatus && bStatus !== 'none') {
+              setHydratedKey(`storm_status_${bId}`, bStatus);
+              const stripped = bId.replace(/^[a-z]+_(?:up_|movie_|tv_|series_)?/i, '');
+              if (stripped && stripped !== bId) {
+                setHydratedKey(`storm_status_${stripped}`, bStatus);
+              }
+            }
+            const normT = String(b.title || '').trim().toLowerCase().replace(/ё/g, 'е');
+            if (normT && bStatus && bStatus !== 'none') {
+              setHydratedKey(`storm_status_title_${normT}`, bStatus);
+              const canonT = normT.replace(/[^\p{L}\p{N}]+/gu, '');
+              if (canonT) setHydratedKey(`storm_status_canon_${canonT}`, bStatus);
+            }
           }
         }
-      }
 
-      if (Array.isArray(data.achievements)) {
-        try {
-          const localAch = JSON.parse(ramStore.get('storm_local_achievements') || '{}');
-          const toastedList = JSON.parse(ramStore.get('storm_toasted_achievements_v1') || '[]');
-          const toastedSet = new Set(Array.isArray(toastedList) ? toastedList.map(String) : []);
-          for (const a of data.achievements) {
-            if (!a || !a.id) continue;
-            const isUnl = Boolean(a.unlocked || (a.target > 0 && a.progress >= a.target));
-            localAch[a.id] = { progress: isUnl ? (a.target || 1) : (a.progress || 0), target: a.target || 1, unlocked: isUnl, unlocked_at: a.unlocked_at || (isUnl ? Date.now() : null) };
-            if (isUnl) toastedSet.add(String(a.id));
-          }
-          ramStore.set('storm_local_achievements', JSON.stringify(localAch));
-          ramStore.set('storm_toasted_achievements_v1', JSON.stringify(Array.from(toastedSet)));
-        } catch (_) {}
+        if (Array.isArray(data.achievements)) {
+          try {
+            const localAch = JSON.parse(ramStore.get('storm_local_achievements') || '{}');
+            const toastedList = JSON.parse(ramStore.get('storm_toasted_achievements_v1') || '[]');
+            const toastedSet = new Set(Array.isArray(toastedList) ? toastedList.map(String) : []);
+            for (const a of data.achievements) {
+              if (!a || !a.id) continue;
+              const isUnl = Boolean(a.unlocked || (a.target > 0 && a.progress >= a.target));
+              localAch[a.id] = { progress: isUnl ? (a.target || 1) : (a.progress || 0), target: a.target || 1, unlocked: isUnl, unlocked_at: a.unlocked_at || (isUnl ? Date.now() : null) };
+              if (isUnl) toastedSet.add(String(a.id));
+            }
+            setHydratedKey('storm_local_achievements', JSON.stringify(localAch));
+            setHydratedKey('storm_toasted_achievements_v1', JSON.stringify(Array.from(toastedSet)));
+          } catch (_) {}
+        }
+      } finally {
+        window.__STORM_SUPPRESS_DB_SYNC__ = prevSuppressSync;
       }
       const s = data.settings || {};
       const theme = ramStore.get('storm_theme') || s.theme;
@@ -454,14 +502,14 @@
     banner.id = 'storm-handoff-banner';
     banner.style.cssText = 'position:fixed;bottom:24px;right:24px;z-index:9990;background:var(--hyp-surf, var(--bg-secondary));color:var(--hyp-fg, var(--text-primary));border:1px solid var(--hyp-border, var(--border-subtle));border-radius:8px;padding:14px 16px;box-shadow:var(--hyp-shadow, 0 16px 40px rgba(0,0,0,0.45));backdrop-filter:blur(16px);display:flex;align-items:center;gap:14px;max-width:420px;animation:stormFadeInUp 0.35s cubic-bezier(0.22,1,0.36,1);';
     banner.innerHTML = `
-      <div style="font-size:26px;">📲</div>
+      <div style="display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:6px;background:var(--hyp-surf-2, var(--bg-tertiary));border:1px solid var(--hyp-border, var(--border-subtle));flex-shrink:0;">${_ico('smartphone', 20)}</div>
       <div style="flex:1;min-width:0;">
         <div style="font-size:11px;font-weight:800;color:var(--accent);text-transform:uppercase;letter-spacing:0.8px;">Эстафета просмотра - ${handoff.device_name || 'Другое устройство'}</div>
         <div style="font-size:13px;font-weight:700;color:var(--hyp-fg, var(--text-primary));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px;">${handoff.title || 'Продолжить просмотр'}</div>
         <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Остановлено на ${mins}:${secs}${handoff.season_number ? ` - С${handoff.season_number}:Э${handoff.episode_number || 1}` : ''}</div>
       </div>
-      <button type="button" id="storm-handoff-resume-btn" class="storm-btn storm-btn-primary storm-btn-sm" style="border-radius:6px;padding:8px 14px;font-size:12px;font-weight:800;cursor:pointer;">▶ Смотреть</button>
-      <button type="button" id="storm-handoff-close-btn" style="background:transparent;color:var(--text-muted);border:none;font-size:16px;cursor:pointer;padding:4px;">✕</button>
+      <button type="button" id="storm-handoff-resume-btn" class="storm-btn storm-btn-primary storm-btn-sm" style="border-radius:6px;padding:8px 14px;font-size:12px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">${_ico('play', 12)}<span>Смотреть</span></button>
+      <button type="button" id="storm-handoff-close-btn" aria-label="Закрыть" style="background:transparent;color:var(--text-muted);border:none;cursor:pointer;padding:4px;display:inline-flex;align-items:center;justify-content:center;">${_ico('close', 16)}</button>
     `;
     document.body.appendChild(banner);
     banner.querySelector('#storm-handoff-close-btn')?.addEventListener('click', () => banner.remove());
@@ -541,18 +589,53 @@
     secBlock.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
         <div>
-          <div style="font-size:14px;font-weight:800;color:var(--hyp-fg, var(--text-primary));">🛡️ Центр безопасности: Активные устройства и 2FA TOTP</div>
+          <div style="font-size:14px;font-weight:800;color:var(--hyp-fg, var(--text-primary));display:flex;align-items:center;gap:7px;">${_ico('shield', 16)}<span>Центр безопасности: Активные устройства и 2FA TOTP</span></div>
           <div style="font-size:12px;color:var(--text-muted);">Контроль активных сессий в реальном времени и двухфакторная защита аккаунта</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button type="button" id="storm-setup-2fa-btn" class="storm-btn storm-btn-secondary" style="font-size:12px;padding:6px 12px;border-radius:6px;cursor:pointer;">🔐 Настроить 2FA TOTP</button>
-          <button type="button" id="storm-revoke-other-sessions-btn" class="storm-btn storm-btn-secondary" style="font-size:12px;padding:6px 12px;border-radius:6px;cursor:pointer;color:#ef4444;">🚫 Завершить остальные сессии</button>
+          <button type="button" id="storm-setup-2fa-btn" class="storm-btn storm-btn-secondary" style="font-size:12px;padding:6px 12px;border-radius:6px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">${_ico('lock', 14)}<span>Настроить 2FA TOTP</span></button>
+          <button type="button" id="storm-revoke-other-sessions-btn" class="storm-btn storm-btn-secondary" style="font-size:12px;padding:6px 12px;border-radius:6px;cursor:pointer;color:var(--hyp-fg, var(--text-primary));border-color:color-mix(in srgb, var(--ico-rose, #fb7185) 55%, var(--hyp-border, var(--border-subtle)));display:inline-flex;align-items:center;gap:6px;">${_ico('ban', 14)}<span>Завершить остальные сессии</span></button>
         </div>
       </div>
       <div id="storm-2fa-Interactive-box" style="display:none;margin-bottom:12px;padding:12px;border-radius:8px;background:var(--hyp-surf-2, var(--bg-tertiary));border:1px solid var(--hyp-border, var(--border-subtle));color:var(--hyp-fg, var(--text-primary));"></div>
       <div id="storm-active-sessions-list" style="display:flex;flex-direction:column;gap:8px;font-size:12px;color:var(--text-muted);">Загрузка списка устройств...</div>
     `;
     profileModalBody.appendChild(secBlock);
+
+    function escapeSessionHtml(val) {
+      return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatSessionDateTime(ts) {
+      if (ts === null || ts === undefined || ts === '') return 'сейчас';
+      let ms = NaN;
+      if (typeof ts === 'number' && Number.isFinite(ts)) {
+        ms = ts < 1e12 ? ts * 1000 : ts;
+      } else {
+        const str = String(ts).trim();
+        if (/^\d{10,16}$/.test(str)) {
+          const num = Number(str);
+          ms = num < 1e12 ? num * 1000 : num;
+        } else {
+          const parsed = Date.parse(str);
+          if (!Number.isNaN(parsed)) ms = parsed;
+        }
+      }
+      if (!Number.isFinite(ms) || ms <= 0) return 'сейчас';
+      const d = new Date(ms);
+      if (Number.isNaN(d.getTime())) return 'сейчас';
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const yyyy = String(d.getFullYear());
+      const hh = String(d.getHours()).padStart(2, '0');
+      const min = String(d.getMinutes()).padStart(2, '0');
+      return `${dd}.${mm}.${yyyy} ${hh}:${min}`;
+    }
 
     async function refreshSessionsList() {
       const listEl = secBlock.querySelector('#storm-active-sessions-list');
@@ -575,16 +658,25 @@
           listEl.innerHTML = '<div style="color:var(--text-muted);">Активные сессии не найдены (войдите в аккаунт).</div>';
           return;
         }
-        listEl.innerHTML = sessions.map(s => `
-          <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-radius:8px;background:var(--hyp-surf-2, var(--bg-tertiary));border:1px solid var(--hyp-border, var(--border-subtle));">
-            <div>
-              <span style="font-weight:700;color:var(--hyp-fg, var(--text-primary));">${s.device_name || 'Устройство'}</span>
+        listEl.innerHTML = sessions.map(s => {
+          const rawDeviceName = String(s.device_name || 'Устройство').replace(/\s*[\u2022\u00B7\u2012-\u2015]\s*/g, ' - ').trim();
+          const cleanIp = String(s.ip_address || 'LAN').replace(/^::ffff:/i, '').trim() || 'LAN';
+          const formattedTime = formatSessionDateTime(s.last_active_at || s.created_at);
+          const safeDevice = escapeSessionHtml(rawDeviceName);
+          const safeIp = escapeSessionHtml(cleanIp);
+          const safeTime = escapeSessionHtml(formattedTime);
+          const safePrefix = escapeSessionHtml(s.token_prefix || '');
+          return `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;border-radius:8px;background:var(--hyp-surf-2, var(--bg-tertiary));border:1px solid var(--hyp-border, var(--border-subtle));">
+            <div style="min-width:0;">
+              <span style="font-weight:700;color:var(--hyp-fg, var(--text-primary));">${safeDevice}</span>
               ${s.isCurrent ? '<span style="margin-left:8px;padding:2px 6px;border-radius:4px;background:color-mix(in srgb, #10b981 18%, var(--hyp-surf));color:#10b981;border:1px solid #10b981;font-size:10px;font-weight:800;">ТЕКУЩИЙ СЕАНС</span>' : ''}
-              <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">IP: ${s.ip_address || 'LAN'} - Активность: ${s.last_active_at || s.created_at || 'сейчас'}</div>
+              <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">IP: ${safeIp} - Активность: ${safeTime}</div>
             </div>
-            ${!s.isCurrent ? `<button type="button" data-revoke-prefix="${s.token_prefix}" style="background:color-mix(in srgb, #ef4444 16%, var(--hyp-surf));color:#ef4444;border:1px solid rgba(239,68,68,0.45);border-radius:6px;padding:5px 10px;font-size:11px;cursor:pointer;">Отключить</button>` : ''}
+            ${!s.isCurrent ? `<button type="button" class="storm-btn storm-btn-danger storm-btn-xs" data-revoke-prefix="${safePrefix}">Отключить</button>` : ''}
           </div>
-        `).join('');
+        `;
+        }).join('');
 
         listEl.querySelectorAll('[data-revoke-prefix]').forEach(btn => {
           btn.addEventListener('click', async () => {
@@ -650,7 +742,7 @@
           });
           const vData = await vRes.json();
           if (vData.success) {
-            box.innerHTML = `<div style="color:#34d399;font-weight:700;">✅ ${vData.message}</div>`;
+            box.innerHTML = `<div style="color:var(--ico-emerald, #34d399);font-weight:700;display:flex;align-items:center;gap:6px;">${_ico('check-circle', 15)}<span>${vData.message}</span></div>`;
           } else {
             alert(vData.error || 'Неверный код 2FA');
           }
@@ -681,12 +773,12 @@
       modal.innerHTML = `
         <div style="background:var(--hyp-surf, var(--bg-secondary));border:1px solid var(--hyp-border, var(--border-subtle));border-radius:8px;max-width:520px;width:100%;padding:20px;color:var(--hyp-fg, var(--text-primary));box-shadow:var(--hyp-shadow, 0 24px 60px rgba(0,0,0,0.65));">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
-            <div style="font-size:16px;font-weight:800;color:var(--hyp-fg, var(--text-primary));">📂 Внешние субтитры, аудиодорожки и 4K TorrServer</div>
-            <button type="button" id="storm-ext-tracks-close" style="background:none;border:none;color:var(--text-muted);font-size:18px;cursor:pointer;">✕</button>
+            <div style="font-size:16px;font-weight:800;color:var(--hyp-fg, var(--text-primary));display:flex;align-items:center;gap:8px;">${_ico('folder', 16)}<span>Внешние субтитры, аудиодорожки и 4K TorrServer</span></div>
+            <button type="button" id="storm-ext-tracks-close" aria-label="Закрыть" style="background:none;border:none;color:var(--text-muted);cursor:pointer;padding:4px;display:inline-flex;align-items:center;justify-content:center;">${_ico('close', 16)}</button>
           </div>
           <div style="display:flex;flex-direction:column;gap:12px;font-size:13px;">
             <div style="padding:12px;border-radius:8px;background:var(--hyp-surf-2, var(--bg-tertiary));border:1px solid var(--hyp-border, var(--border-subtle));">
-              <div style="font-weight:700;margin-bottom:6px;color:var(--hyp-fg, var(--text-primary));">💬 Подключить файл субтитров (.vtt, .srt)</div>
+              <div style="font-weight:700;margin-bottom:6px;color:var(--hyp-fg, var(--text-primary));display:flex;align-items:center;gap:6px;">${_ico('subtitles', 15)}<span>Подключить файл субтитров (.vtt, .srt)</span></div>
               <input type="file" id="storm-ext-sub-file" accept=".vtt,.srt,.ass" style="font-size:12px;color:var(--hyp-fg, var(--text-primary));width:100%;">
               <div style="margin-top:10px;display:flex;align-items:center;justify-content:space-between;color:var(--text-muted);">
                 <span>Сдвиг тайминга субтитров: <b id="storm-sub-offset-val" style="color:var(--hyp-fg, var(--text-primary));">0 мс</b></span>
@@ -694,7 +786,7 @@
               </div>
             </div>
             <div style="padding:12px;border-radius:8px;background:var(--hyp-surf-2, var(--bg-tertiary));border:1px solid var(--hyp-border, var(--border-subtle));">
-              <div style="font-weight:700;margin-bottom:6px;color:var(--hyp-fg, var(--text-primary));">🎙️ Подключить внешнюю аудиодорожку (.mp3, .m4a, .aac)</div>
+              <div style="font-weight:700;margin-bottom:6px;color:var(--hyp-fg, var(--text-primary));display:flex;align-items:center;gap:6px;">${_ico('mic', 15)}<span>Подключить внешнюю аудиодорожку (.mp3, .m4a, .aac)</span></div>
               <input type="file" id="storm-ext-audio-file" accept=".mp3,.m4a,.aac,.ogg,.wav" style="font-size:12px;color:var(--hyp-fg, var(--text-primary));width:100%;">
             </div>
           </div>

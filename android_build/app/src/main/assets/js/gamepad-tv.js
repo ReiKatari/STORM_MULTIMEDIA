@@ -4,11 +4,12 @@
    Leanback HUD 2.0 с динамическим авто-затуханием и полной навигацией во всех меню
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.5';
+import { showToast } from './auth.js?v=1.9.6';
+import { stormIcon } from './storm-icons.js?v=1.9.6';
 
 let _achModPromise = null;
 function trackClientActionLazy(action, meta) {
-  (_achModPromise ||= import('./achievements.js?v=1.9.5'))
+  (_achModPromise ||= import('./achievements.js?v=1.9.6'))
     .then(m => m.trackClientAction?.(action, meta))
     .catch(() => {});
 }
@@ -201,16 +202,16 @@ export function initGamepadAndTvMode() {
     const padName = (e.gamepad?.id || 'Геймпад').split('(')[0].trim();
     trackClientActionLazy('use_gamepad');
     if (isTvModeActive) {
-      showToast(`🎮 Подключен контроллер: ${padName}`, 'success');
+      showToast(`Подключен контроллер: ${padName}`, 'success');
       startGamepadPolling();
     } else {
-      showToast(`🎮 Подключен контроллер: ${padName}. Управление активируется при включении ТВ-режима`, 'info');
+      showToast(`Подключен контроллер: ${padName}. Управление активируется при включении ТВ-режима`, 'info');
     }
   });
 
   window.addEventListener('gamepaddisconnected', (e) => {
     const padName = (e.gamepad?.id || 'Геймпад').split('(')[0].trim();
-    showToast(`🎮 Контроллер отключен: ${padName}`, 'info');
+    showToast(`Контроллер отключен: ${padName}`, 'info');
     if (!hasConnectedGamepad()) {
       stopGamepadPolling();
     }
@@ -250,7 +251,9 @@ export function toggleTvMode(forceState = null, silent = false) {
   const tvBtn = document.getElementById('toggle-tv-mode-btn');
   if (tvBtn) {
     tvBtn.classList.toggle('active', isTvModeActive);
-    tvBtn.innerHTML = isTvModeActive ? '<span>📺</span> ТВ-режим: Вкл' : '<span>📺</span> ТВ-режим';
+    tvBtn.innerHTML = isTvModeActive
+      ? `${stormIcon('tv', 15)} <span>ТВ-режим: Вкл</span>`
+      : `${stormIcon('tv', 15)} <span>ТВ-режим</span>`;
   }
 
   const drawerTvBtn = document.getElementById('drawer-tv-mode-btn');
@@ -268,7 +271,7 @@ export function toggleTvMode(forceState = null, silent = false) {
 
   if (isTvModeActive) {
     if (!silent && stateChanged) {
-      showToast('📺 Активирован режим Smart TV (удобная сетка для пульта)', 'info');
+      showToast('Активирован режим Smart TV (удобная сетка для пульта)', 'info');
       playTvSelectSound();
     }
     renderTvHudBar();
@@ -292,7 +295,7 @@ export function toggleFullscreen() {
   try {
     if (!document.fullscreenElement) {
       document.documentElement.requestFullscreen().catch(() => {});
-      showToast('🖥️ Полноэкранный режим включен', 'info');
+      showToast('Полноэкранный режим включен', 'info');
     } else {
       document.exitFullscreen().catch(() => {});
       showToast('Полноэкранный режим выключен', 'info');
@@ -743,7 +746,7 @@ function handlePlayerTvSeek(deltaSeconds) {
   const video = document.querySelector('.cinema-player-wrapper video') || document.getElementById('storm-video-player');
   if (video) {
     video.currentTime = Math.max(0, Math.min(video.duration || 999999, video.currentTime + deltaSeconds));
-    showToast(deltaSeconds > 0 ? `⏩ +${deltaSeconds} сек` : `⏪ ${deltaSeconds} сек`, 'info');
+    showToast(deltaSeconds > 0 ? `+${deltaSeconds} сек` : `${deltaSeconds} сек`, 'info');
     playTvFocusSound();
     return;
   }
@@ -758,7 +761,7 @@ function handlePlayerTvSeek(deltaSeconds) {
     } catch (_) {}
   });
   if (sent) {
-    showToast(deltaSeconds > 0 ? `⏩ +${deltaSeconds} сек` : `⏪ ${deltaSeconds} сек`, 'info');
+    showToast(deltaSeconds > 0 ? `+${deltaSeconds} сек` : `${deltaSeconds} сек`, 'info');
     playTvFocusSound();
   }
 }
@@ -806,7 +809,7 @@ function handlePlayerTvVolume(deltaVolume) {
 
   if (newVolume !== null) {
     const percent = Math.round(newVolume * 100);
-    showToast(`🔊 Громкость: ${percent}%`, 'info');
+    showToast(`Громкость: ${percent}%`, 'info');
     playTvFocusSound();
   }
 }
@@ -817,10 +820,10 @@ function handlePlayerTvPlayPause() {
   if (video) {
     if (video.paused) {
       video.play().catch(() => {});
-      showToast('▶ Воспроизведение', 'info');
+      showToast('Воспроизведение', 'info');
     } else {
       video.pause();
-      showToast('⏸ Пауза', 'info');
+      showToast('Пауза', 'info');
     }
     playTvSelectSound();
     return;

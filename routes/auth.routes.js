@@ -299,12 +299,15 @@ export function createAuthRouter({ requireAuth }) {
         created_at: user.created_at,
         isCurrent: Number(user.id) === targetUserId
       }));
+      const cleanUserSettings = sanitizePublicUserSettings(match.user.settings || {});
+      delete cleanUserSettings.kv_store;
+      delete cleanUserSettings.recovery_codes;
       res.json({
         success: true,
         token: match.token,
         user: {
           ...match.user,
-          settings: sanitizePublicUserSettings(match.user.settings || {})
+          settings: cleanUserSettings
         },
         stats,
         savedAccounts: accounts,
@@ -500,12 +503,81 @@ export function createAuthRouter({ requireAuth }) {
       return res.json({ authenticated: false, settings: {}, kv: {} });
     }
     const settings = sanitizePublicUserSettings(req.user.settings || {});
+    const kvFiltered = { ...(settings.kv_store || {}) };
+    delete kvFiltered.storm_local_bookmarks;
     res.json({
       authenticated: true,
       settings,
-      kv: settings.kv_store || {}
+      kv: kvFiltered
     });
   });
+
+  function serializeSafeKvValue(rawVal, maxLen = 131072) {
+    if (typeof rawVal === 'string') {
+      const trimmed = rawVal.trim();
+      const looksJson = (trimmed.startsWith('{') && trimmed.endsWith('}')) || (trimmed.startsWith('[') && trimmed.endsWith(']'));
+      if (looksJson) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (rawVal.length <= maxLen) return rawVal;
+          if (Array.isArray(parsed)) {
+            const copy = parsed.slice();
+            while (copy.length > 0) {
+              const s = JSON.stringify(copy);
+              if (s.length <= maxLen) return s;
+              copy.pop();
+            }
+            return '[]';
+          }
+          if (parsed && typeof parsed === 'object') {
+            const out = {};
+            for (const [pk, pv] of Object.entries(parsed)) {
+              const cand = { ...out, [pk]: pv };
+              if (JSON.stringify(cand).length <= maxLen) {
+                out[pk] = pv;
+              } else {
+                break;
+              }
+            }
+            return JSON.stringify(out);
+          }
+        } catch (_) {
+          // Невалидный JSON, храним только если укладывается в безопасный предел без обрезки посередине
+          return rawVal.length <= maxLen ? rawVal : null;
+        }
+      }
+      return rawVal.slice(0, 65536);
+    }
+    try {
+      const serialized = JSON.stringify(rawVal);
+      if (typeof serialized !== 'string') return null;
+      if (serialized.length <= maxLen) return serialized;
+      if (Array.isArray(rawVal)) {
+        const copy = rawVal.slice();
+        while (copy.length > 0) {
+          const s = JSON.stringify(copy);
+          if (s.length <= maxLen) return s;
+          copy.pop();
+        }
+        return '[]';
+      }
+      if (rawVal && typeof rawVal === 'object') {
+        const out = {};
+        for (const [pk, pv] of Object.entries(rawVal)) {
+          const cand = { ...out, [pk]: pv };
+          if (JSON.stringify(cand).length <= maxLen) {
+            out[pk] = pv;
+          } else {
+            break;
+          }
+        }
+        return JSON.stringify(out);
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
 
   router.post('/api/user/settings', requireAuth, (req, res) => {
     try {
@@ -517,11 +589,14 @@ export function createAuthRouter({ requireAuth }) {
         for (const [k, v] of Object.entries(sanitizedIncoming)) {
           // Блокируем перезапись критических ключей безопасности через /api/user/settings (P0-1008)
           if (PROTECTED_SECURITY_SETTINGS_KEYS.has(k)) continue;
+          if (k === 'kv_store') continue;
           currentSettings[k] = v;
         }
       }
       if (body.kv && typeof body.kv === 'object') {
         const kvStore = { ...(currentSettings.kv_store || {}) };
+        // Закладки хранятся в реляционной таблице bookmarks - никогда не сохраняем их в kv_store
+        delete kvStore.storm_local_bookmarks;
         const serverAchs = getUserAchievements(req.user.id);
         const serverUnlockedIds = new Set(serverAchs.filter(a => a && a.unlocked).map(a => String(a.id)));
 
@@ -571,10 +646,15 @@ export function createAuthRouter({ requireAuth }) {
             }
             kvStore.storm_local_achievements = JSON.stringify(mergedMap);
           } else {
-            kvStore[safeKey] = typeof v === 'string' ? v.slice(0, 65536) : JSON.stringify(v).slice(0, 65536);
+            const safeVal = serializeSafeKvValue(v, 131072);
+            if (safeVal !== null) {
+              kvStore[safeKey] = safeVal;
+            }
           }
         }
         currentSettings.kv_store = kvStore;
+      } else if (currentSettings.kv_store && typeof currentSettings.kv_store === 'object') {
+        delete currentSettings.kv_store.storm_local_bookmarks;
       }
       if (Array.isArray(body.homeRailsOrder)) {
         currentSettings.home_rails_order = body.homeRailsOrder.map(x => String(x).slice(0, 64)).slice(0, 30);

@@ -2,13 +2,13 @@
    STORM MULTIMEDIA - МОДУЛЬ ЗАКЛАДОК, СТАТУСОВ И ПОЛЬЗОВАТЕЛЬСКИХ СПИСКОВ
    ========================================================================== */
 
-import { getToken, showToast } from './auth.js?v=1.9.5';
-import { t } from './i18n.js?v=1.9.5';
-import { normalizeStatus } from './status-icons.js?v=1.9.5';
+import { getToken, showToast } from './auth.js?v=1.9.6';
+import { t } from './i18n.js?v=1.9.6';
+import { normalizeStatus } from './status-icons.js?v=1.9.6';
 
 let _achModPromise = null;
 function trackClientActionLazy(action, meta) {
-  (_achModPromise ||= import('./achievements.js?v=1.9.5'))
+  (_achModPromise ||= import('./achievements.js?v=1.9.6'))
     .then(m => m.trackClientAction?.(action, meta))
     .catch(() => {});
 }
@@ -643,25 +643,86 @@ export function syncLocalBookmarkItem(mediaData, status) {
   saveLocalBookmarksList(filtered);
 }
 
+function syncMemoryAndBootstrapBookmarks(mediaData, status) {
+  if (!mediaData) return;
+  const mediaId = String(mediaData.id || mediaData.media_id || '').trim();
+  const normTitle = String(mediaData.title || '').trim().toLowerCase();
+  const canonTitle = normalizeCanonicalTitleMatch(mediaData.title || '');
+  const mType = (typeof detectClientMediaType === 'function' ? detectClientMediaType(mediaData) : null) || mediaData.media_type || 'movie';
+  const mYear = mediaData.year || (typeof detectClientYear === 'function' ? detectClientYear(mediaData) : '') || '';
+
+  const applyMutation = (arr) => {
+    const base = Array.isArray(arr) ? arr : [];
+    const filtered = base.filter(it => {
+      if (!it) return false;
+      const itId = String(it.id || it.media_id || '').trim();
+      const itTitle = String(it.title || '').trim().toLowerCase();
+      const itCanon = normalizeCanonicalTitleMatch(it.title || '');
+      if (mediaId && itId === mediaId) return false;
+      if (canonTitle && itCanon && itCanon === canonTitle) return false;
+      if (normTitle && itTitle === normTitle) return false;
+      return true;
+    });
+    if (status && status !== 'none' && status !== 'not_started') {
+      filtered.unshift({
+        id: mediaId,
+        media_id: mediaId,
+        source: mediaData.source || 'all',
+        title: mediaData.title || '',
+        original_title: mediaData.original_title || '',
+        poster: mediaData.poster || mediaData.poster_url || '',
+        poster_url: mediaData.poster || mediaData.poster_url || '',
+        media_type: mType,
+        year: mYear,
+        status,
+        user_status: status,
+        is_favorite: (status === 'favorite' || mediaData.is_favorite === 1 || mediaData.is_favorite === true) ? 1 : (mediaData.is_favorite ? 1 : 0),
+        progress_percent: mediaData.progress_percent || 0,
+        episodes_watched: mediaData.episodes_watched || 0,
+        total_episodes: mediaData.total_episodes || 0,
+        updated_at: Date.now()
+      });
+    }
+    return filtered;
+  };
+
+  setMemoryBookmarksCache(applyMutation(memoryBookmarksCache));
+  if (typeof window !== 'undefined') {
+    window.__STORM_BOOKMARKS_DIRTY__ = true;
+    if (window.__STORM_BOOTSTRAP_DATA__ && Array.isArray(window.__STORM_BOOTSTRAP_DATA__.bookmarks)) {
+      window.__STORM_BOOTSTRAP_DATA__.bookmarks = applyMutation(window.__STORM_BOOTSTRAP_DATA__.bookmarks);
+    }
+  }
+}
+
 const DB_CLEAN_REVISION = '2026-10-25-security-isolation-v3';
 export function checkAndApplyClientPurge() {
+  const prevSuppress = typeof window !== 'undefined' ? window.__STORM_SUPPRESS_DB_SYNC__ : false;
+  if (typeof window !== 'undefined') window.__STORM_SUPPRESS_DB_SYNC__ = true;
   try {
     if (localStorage.getItem('storm_purge_rev') !== DB_CLEAN_REVISION) {
       localStorage.setItem('storm_purge_rev', DB_CLEAN_REVISION);
-      localStorage.removeItem('storm_local_bookmarks');
-      localStorage.removeItem('storm_continue_watching');
-      const toRemove = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && (k.startsWith('storm_status_') || k.startsWith('storm_watched_') || k.startsWith('storm_season_status_'))) {
-          toRemove.push(k);
+      const activeTok = String(getToken() || localStorage.getItem('storm_token') || '').trim();
+      const isRealAuth = Boolean(activeTok && !activeTok.startsWith('guest_') && !activeTok.startsWith('offline_'));
+      if (!isRealAuth) {
+        localStorage.removeItem('storm_local_bookmarks');
+        localStorage.removeItem('storm_continue_watching');
+        const toRemove = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && (k.startsWith('storm_status_') || k.startsWith('storm_watched_') || k.startsWith('storm_season_status_'))) {
+            toRemove.push(k);
+          }
         }
+        toRemove.forEach(k => localStorage.removeItem(k));
+        saveLocalBookmarksList([]);
+        setMemoryBookmarksCache([]);
       }
-      toRemove.forEach(k => localStorage.removeItem(k));
-      saveLocalBookmarksList([]);
-      setMemoryBookmarksCache([]);
     }
-  } catch (_) {}
+  } catch (_) {
+  } finally {
+    if (typeof window !== 'undefined') window.__STORM_SUPPRESS_DB_SYNC__ = prevSuppress;
+  }
 }
 checkAndApplyClientPurge();
 
@@ -676,6 +737,7 @@ function buildAuthHeaders(json = false) {
 export async function fetchUserBookmarks(status = null, type = null) {
   let serverBookmarks = [];
   let serverAnswered = false;
+  let fetchedLiveFromServer = false;
   const activeToken = getToken();
 
   // 1. Запрос к серверу (только для авторизованного пользователя)
@@ -701,6 +763,7 @@ export async function fetchUserBookmarks(status = null, type = null) {
       if (Array.isArray(data)) {
         serverBookmarks = data;
         serverAnswered = true;
+        fetchedLiveFromServer = true;
       }
     }
   } catch (err) {
@@ -747,6 +810,12 @@ export async function fetchUserBookmarks(status = null, type = null) {
   const allCombined = Array.from(mergedMap.values());
   if (!status && !type && serverAnswered) {
     saveLocalBookmarksList(allCombined);
+    if (fetchedLiveFromServer && typeof window !== 'undefined') {
+      if (window.__STORM_BOOTSTRAP_DATA__) {
+        window.__STORM_BOOTSTRAP_DATA__.bookmarks = allCombined;
+      }
+      window.__STORM_BOOKMARKS_DIRTY__ = false;
+    }
   }
 
   // Кэш памяти ВСЕГДА хранит ВСЕ закладки, а не отфильтрованный срез!
@@ -861,6 +930,21 @@ export function removeFromLocalContinueWatching(mediaId, title = '', source = ''
     const cleanId = String(mediaId || '').trim();
 
     setDismissedFromContinueWatching(cleanId, title, true);
+    if (typeof window !== 'undefined') {
+      window.__STORM_CW_DIRTY__ = true;
+      if (window.__STORM_BOOTSTRAP_DATA__ && Array.isArray(window.__STORM_BOOTSTRAP_DATA__.continueWatching)) {
+        window.__STORM_BOOTSTRAP_DATA__.continueWatching = window.__STORM_BOOTSTRAP_DATA__.continueWatching.filter(it => {
+          if (!it) return false;
+          const itId = String(it.media_id || it.id || '').trim();
+          const itTitle = String(it.title || '').trim().toLowerCase();
+          const itKey = normalizeContinueTitleKey(it.title || '');
+          if (cleanId && itId === cleanId) return false;
+          if (tKey && itKey && itKey === tKey) return false;
+          if (cleanTitle && (itTitle === cleanTitle || itTitle.includes(cleanTitle) || cleanTitle.includes(itTitle))) return false;
+          return true;
+        });
+      }
+    }
     if (typeof window !== 'undefined' && typeof window.cancelStormWatchProgressQueue === 'function') {
       try { window.cancelStormWatchProgressQueue(cleanId, title); } catch {}
     }
@@ -1025,6 +1109,7 @@ export async function saveBookmarkStatus(mediaData, status) {
     if (canonT) localStorage.setItem(`storm_status_canon_${canonT}`, normStatus);
     if (canonO) localStorage.setItem(`storm_status_canon_${canonO}`, normStatus);
     syncLocalBookmarkItem(mediaData, normStatus);
+    syncMemoryAndBootstrapBookmarks(mediaData, normStatus);
     if (normStatus && normStatus !== 'none' && normStatus !== 'not_started') {
       const bList = getLocalBookmarksList();
       trackClientActionLazy('add_bookmark', { total_bookmarks: bList.length });
@@ -1032,9 +1117,9 @@ export async function saveBookmarkStatus(mediaData, status) {
     }
   } catch {}
 
-  // Если статус завершён/брошен/не буду - немедленно удаляем из Продолжить просмотр
+  // Если статус завершен/брошен/не буду - немедленно удаляем из Продолжить просмотр
   if (normStatus === 'completed' || normStatus === 'dropped' || normStatus === 'wont_watch') {
-    removeFromLocalContinueWatching(mediaId, mediaData.title);
+    removeFromLocalContinueWatching(mediaId, mediaData.title, mediaData.source || '');
   }
 
   // Если это сериал и статус «Просмотрено», каскадно помечаем все сезоны и серии
@@ -1078,8 +1163,11 @@ export async function saveBookmarkStatus(mediaData, status) {
       return { status: normStatus, localOnly: true };
     }
     const updated = await res.json();
+    if (updated && (updated.media_id || updated.id)) {
+      syncMemoryAndBootstrapBookmarks({ ...mediaData, ...updated }, normStatus);
+    }
     showToast(t('msg_bookmark_saved'), 'success');
-    window.dispatchEvent(new CustomEvent('storm:bookmarks-updated', { detail: { mediaData, status } }));
+    window.dispatchEvent(new CustomEvent('storm:bookmarks-updated', { detail: { mediaData, status: normStatus } }));
     return updated;
   } catch (err) {
     showToast(t('msg_bookmark_saved'), 'success');
@@ -1096,6 +1184,7 @@ export async function deleteBookmark(mediaId, source, title = '') {
     if (normTitle) localStorage.removeItem(`storm_status_title_${normTitle}`);
     if (canonT) localStorage.removeItem(`storm_status_canon_${canonT}`);
     syncLocalBookmarkItem({ id: mediaId, title }, 'none');
+    syncMemoryAndBootstrapBookmarks({ id: mediaId, source, title }, 'none');
   } catch {}
 
   try {
@@ -1596,6 +1685,66 @@ export function detectClientYear(item) {
   return '';
 }
 
+const FULL_WATCH_HISTORY_STORAGE_KEY = 'storm_full_watch_history_v1';
+
+export function qualifiesForContinueWatching(item) {
+  if (!item || (!item.media_id && !item.id) || !item.title) return false;
+  if (isDismissedFromContinueWatching(item.media_id || item.id, item.title)) return false;
+
+  const t = String(item.title || '').trim().toLowerCase();
+  if (!t || t.includes('fanfilm4k') || t.includes('фан4к -') || t.includes('4к uhd бесплатно')) return false;
+  if (t.includes('старик из деревни') || t.includes('святым мечом') || t.includes('katainaka')) return false;
+
+  const excludedStatuses = ['completed', 'dropped', 'wont_watch'];
+  const idStr = String(item.media_id || item.id || '').trim();
+  let localStatus = '';
+  try {
+    localStatus = String(
+      (idStr ? localStorage.getItem(`storm_status_${idStr}`) : '') ||
+      localStorage.getItem(`storm_status_title_${t}`) ||
+      ''
+    ).toLowerCase().trim();
+  } catch (_) {}
+  if (excludedStatuses.includes(localStatus)) return false;
+
+  const itemStatuses = [item.bookmark_status, item.user_status, item.status]
+    .map(s => String(s || '').toLowerCase().trim());
+  if (itemStatuses.some(s => excludedStatuses.includes(s))) return false;
+
+  const cleanType = detectClientMediaType(item) || String(item.media_type || 'movie').toLowerCase().trim();
+  const isMovie = cleanType === 'movie' || cleanType === 'cartoon' || cleanType === 'anime-movie';
+  const isSeries = !isMovie && (
+    cleanType === 'series' ||
+    cleanType === 'anime-series' ||
+    cleanType === 'cartoon-series' ||
+    cleanType === 'tv' ||
+    Boolean(item.is_series) ||
+    Boolean(item.is_next_episode) ||
+    (parseInt(item.season, 10) || 1) > 1 ||
+    (parseInt(item.episode, 10) || 1) > 1
+  );
+
+  const pct = typeof item.progress_percent === 'number' ? item.progress_percent : Number(item.progress_percent || 0);
+  const sec = Number(item.time_seconds ?? item.last_time_seconds ?? 0);
+  const realSec = Number(item.real_watched_seconds ?? sec);
+
+  if (isMovie) {
+    return realSec >= 600 && sec >= 600 && pct < 90;
+  }
+
+  if (isSeries) {
+    const isNextEp = Boolean(item.is_next_episode || item.is_synthesized);
+    const isWatching = itemStatuses.includes('watching') || localStatus === 'watching';
+    return (isNextEp && (realSec >= 600 || isWatching)) || (realSec >= 600 && sec >= 600);
+  }
+
+  return realSec >= 600 && sec >= 600 && pct < 90;
+}
+
+if (typeof window !== 'undefined') {
+  window.qualifiesForContinueWatching = qualifiesForContinueWatching;
+}
+
 export function getLocalContinueWatching() {
   try {
     const raw = localStorage.getItem('storm_continue_watching');
@@ -1604,11 +1753,9 @@ export function getLocalContinueWatching() {
     if (!Array.isArray(list)) return [];
 
     let hasChanges = false;
-
     const seenTitleKeys = new Set();
     const sanitized = list.filter(item => {
-      if (!item || !item.media_id || !item.title) return false;
-      if (isDismissedFromContinueWatching(item.media_id || item.id, item.title)) {
+      if (!qualifiesForContinueWatching(item)) {
         hasChanges = true;
         return false;
       }
@@ -1620,40 +1767,6 @@ export function getLocalContinueWatching() {
         }
         seenTitleKeys.add(tKey);
       }
-      const t = String(item.title || '').trim().toLowerCase();
-      if (t.includes('fanfilm4k') || t.includes('фан4к -') || t.includes('4к uhd бесплатно')) return false;
-
-      // 1. Исключаем не запускавшиеся пользователем видео с фиктивным прогрессом и нежелательные фантомы
-      if (t.includes('старик из деревни') || t.includes('святым мечом') || t.includes('katainaka') ||
-          ((t.includes('персонажи в клетке') || t.includes('кафе из другого мира')) && (!item.time_seconds || item.time_seconds < 120 || item.progress_percent <= 10))) {
-        hasChanges = true;
-        return false;
-      }
-
-      // 2. Исключаем уже полностью просмотренные произведения
-      const localStatus = localStorage.getItem(`storm_status_${item.media_id}`) || localStorage.getItem(`storm_status_title_${t}`);
-      if (localStatus === 'completed' || localStatus === 'dropped' || localStatus === 'wont_watch') {
-        hasChanges = true;
-        return false;
-      }
-      if (item.user_status === 'completed' || item.status === 'completed' || item.user_status === 'dropped' || item.status === 'dropped') {
-        hasChanges = true;
-        return false;
-      }
-
-      // 3. Если прогресс 90% или более и это фильм, считается просмотренным
-      const pct = typeof item.progress_percent === 'number' ? item.progress_percent : 0;
-      if (pct >= 90) {
-        hasChanges = true;
-        return false;
-      }
-
-      const sec = typeof item.time_seconds === 'number' ? item.time_seconds : 0;
-      const realSec = typeof item.real_watched_seconds === 'number' ? item.real_watched_seconds : sec;
-      if (sec < 600 || realSec < 600) {
-        hasChanges = true;
-        return false;
-      }
       return true;
     }).map(item => {
       const cleanType = detectClientMediaType(item);
@@ -1661,15 +1774,19 @@ export function getLocalContinueWatching() {
       const s = parseInt(item.season, 10) || 1;
       const ep = parseInt(item.episode, 10) || 1;
       const isMovie = cleanType === 'movie' || cleanType === 'cartoon' || cleanType === 'anime-movie';
-      const isSeries = !isMovie && (cleanType === 'series' || cleanType === 'anime-series' || cleanType === 'cartoon-series' || cleanType === 'tv' || s > 1 || ep > 1);
-      const nextUpText = isSeries ? `С${s} - Э${ep}` : '';
+      const isSeries = !isMovie && (Boolean(item.is_series) || cleanType === 'series' || cleanType === 'anime-series' || cleanType === 'cartoon-series' || cleanType === 'tv' || s > 1 || ep > 1);
+      const isNext = !isMovie && Boolean(item.is_next_episode || item.time_seconds === 0 || item.progress_percent === 0);
+      const nextUpText = isSeries ? (item.next_up_badge || item.next_up || (isNext ? `След.: С${s} - Э${ep}` : `С${s} - Э${ep}`)) : '';
       return {
         ...item,
         media_type: cleanType,
         year: cleanYr || item.year,
         season: isMovie ? 1 : s,
         episode: isMovie ? 1 : ep,
-        next_up: nextUpText
+        is_series: isSeries,
+        is_next_episode: isNext,
+        next_up: nextUpText,
+        next_up_badge: nextUpText
       };
     });
 
@@ -1698,7 +1815,7 @@ export function saveLocalWatchProgress(data) {
     pct = Math.min(100, Math.round((sec / dur) * 100));
   }
   let ep = parseInt(data.episode, 10) || 1;
-  const s = parseInt(data.season, 10) || 1;
+  let s = parseInt(data.season, 10) || 1;
   const totalEp = parseInt(data.total_episodes, 10) || 0;
 
   const cleanMediaType = detectClientMediaType(data);
@@ -1732,7 +1849,32 @@ export function saveLocalWatchProgress(data) {
   if (pct >= 90) {
     if (isSeries) {
       try {
-        localStorage.setItem(`storm_ep_watched_${data.media_id}_s${s}_e${ep}`, '1');
+        const wId = String(data.media_id || data.id || '').trim();
+        const tKey = normalizeSeriesTitleStorageKey(cleanTitle);
+        const sKey = `storm_watched_eps_${wId}_s${s}`;
+        const existingRaw = (wId ? (localStorage.getItem(sKey) || (s === 1 ? localStorage.getItem(`storm_watched_eps_${wId}`) : null)) : null) ||
+                            (tKey ? localStorage.getItem(`storm_watched_eps_title_${tKey}_s${s}`) : null);
+        let watchedArr = [];
+        if (existingRaw) {
+          try {
+            const parsedArr = JSON.parse(existingRaw);
+            if (Array.isArray(parsedArr)) {
+              watchedArr = parsedArr.map(Number).filter(n => Number.isFinite(n) && n > 0);
+            }
+          } catch (_) {}
+        }
+        if (!watchedArr.includes(ep)) {
+          watchedArr.push(ep);
+          watchedArr.sort((a, b) => a - b);
+        }
+        const epsJson = JSON.stringify(watchedArr);
+        if (wId) {
+          localStorage.setItem(sKey, epsJson);
+          if (s === 1) localStorage.setItem(`storm_watched_eps_${wId}`, epsJson);
+        }
+        if (tKey) {
+          localStorage.setItem(`storm_watched_eps_title_${tKey}_s${s}`, epsJson);
+        }
       } catch (_) {}
 
       const totalSeasons = Number(data.total_seasons || 1);
@@ -1758,6 +1900,7 @@ export function saveLocalWatchProgress(data) {
           localStorage.setItem(`storm_status_title_${cleanTitle.toLowerCase()}`, 'completed');
           const list = getLocalContinueWatching().filter(it => it.media_id !== String(data.media_id) && it.title?.toLowerCase() !== cleanTitle.toLowerCase());
           localStorage.setItem('storm_continue_watching', JSON.stringify(list));
+          if (typeof window !== 'undefined') window.__STORM_CW_DIRTY__ = true;
           window.dispatchEvent(new CustomEvent('storm:continue-watching-updated', { detail: { media_id: data.media_id, completed: true } }));
         } catch (_) {}
         return;
@@ -1769,26 +1912,30 @@ export function saveLocalWatchProgress(data) {
         localStorage.setItem(`storm_status_title_${cleanTitle.toLowerCase()}`, 'completed');
         const list = getLocalContinueWatching().filter(it => it.media_id !== String(data.media_id) && it.title?.toLowerCase() !== cleanTitle.toLowerCase());
         localStorage.setItem('storm_continue_watching', JSON.stringify(list));
+        if (typeof window !== 'undefined') window.__STORM_CW_DIRTY__ = true;
         window.dispatchEvent(new CustomEvent('storm:continue-watching-updated', { detail: { media_id: data.media_id, completed: true } }));
       } catch (_) {}
       return;
     }
   }
 
-  const realSec = typeof data.real_watched_seconds === 'number' ? data.real_watched_seconds : (data.time_seconds || 0);
+  const rawRealSec = typeof data.real_watched_seconds === 'number' ? data.real_watched_seconds : (data.time_seconds || 0);
+  const realSec = isNextEpTransition ? Math.max(rawRealSec, 600) : rawRealSec;
   if (!isSeries && (realSec < 600 || sec < 600)) return;
-  if (isSeries && !isNextEpTransition && !data.is_next_episode && !data.is_synthesized && (data.user_status !== 'watching') && realSec < 600 && sec < 600) return;
+  if (isSeries && !isNextEpTransition && !data.is_next_episode && !data.is_synthesized && (data.user_status !== 'watching') && (realSec < 600 || sec < 600)) return;
 
   try {
     setDismissedFromContinueWatching(data.media_id, cleanTitle, false);
     const list = getLocalContinueWatching();
     const now = Date.now();
-    const nextUpText = isSeries ? `С${s} - Э${ep}` : '';
+    const isNextFlag = Boolean(isNextEpTransition || data.is_next_episode);
+    const nextUpText = isSeries ? (isNextFlag ? `След.: С${s} - Э${ep}` : `С${s} - Э${ep}`) : '';
 
     const newEntry = {
       media_id: String(data.media_id),
       source: data.source || 'tmdb',
       title: cleanTitle,
+      original_title: data.original_title || '',
       poster_url: data.poster_url || data.poster || '',
       poster: data.poster_url || data.poster || '',
       media_type: cleanMediaType,
@@ -1804,7 +1951,10 @@ export function saveLocalWatchProgress(data) {
       series_progress_percent: seriesOverallPercent,
       status: data.status || data.user_status || null,
       user_status: data.user_status || data.status || null,
+      is_series: isSeries,
+      is_next_episode: isNextFlag,
       next_up: nextUpText,
+      next_up_badge: nextUpText,
       updated_at: now
     };
 
@@ -1821,6 +1971,7 @@ export function saveLocalWatchProgress(data) {
 
     const trimmed = list.slice(0, 30);
     localStorage.setItem('storm_continue_watching', JSON.stringify(trimmed));
+    if (typeof window !== 'undefined') window.__STORM_CW_DIRTY__ = true;
     window.dispatchEvent(new CustomEvent('storm:continue-watching-updated', { detail: newEntry }));
   } catch (e) {
     console.error('Ошибка сохранения локального прогресса:', e);
@@ -1836,6 +1987,7 @@ export async function syncWatchProgress(data) {
   const isSeries = Boolean(data.is_series || (data.season && data.season > 1) || (data.episode && data.episode > 1) || data.is_next_episode || data.has_next_episode);
   if (!isSeries && (realSec < 600 || timeSec < 600) && pct < 90) return;
   if (isSeries && !data.is_next_episode && !data.has_next_episode && (realSec < 600 && timeSec < 600) && pct < 90) return;
+  if (typeof window !== 'undefined') window.__STORM_CW_DIRTY__ = true;
   // Всегда сохраняем локально, гарантируя фиксацию для гостей и локального режима
   saveLocalWatchProgress(data);
 
@@ -1864,6 +2016,7 @@ export async function fetchContinueWatching() {
 
   let serverItems = [];
   let serverAnswered = false;
+  let fetchedCwLive = false;
   if (window.__STORM_BOOTSTRAP_DATA__ && Array.isArray(window.__STORM_BOOTSTRAP_DATA__.continueWatching) && !window.__STORM_CW_DIRTY__) {
     serverItems = window.__STORM_BOOTSTRAP_DATA__.continueWatching;
     serverAnswered = true;
@@ -1879,6 +2032,7 @@ export async function fetchContinueWatching() {
       if (Array.isArray(parsed)) {
         serverItems = parsed;
         serverAnswered = true;
+        fetchedCwLive = true;
       }
     } else if (res.status === 401 || res.status === 403) {
       try { localStorage.removeItem('storm_continue_watching'); } catch (_) {}
@@ -1909,43 +2063,16 @@ export async function fetchContinueWatching() {
     }
   }
 
-  const result = Array.from(mergedMap.values()).filter(item => {
-    if (!item) return false;
-    if (isDismissedFromContinueWatching(item.media_id || item.id, item.title)) return false;
-    const t = String(item.title || '').trim().toLowerCase();
-    const localStatus = localStorage.getItem(`storm_status_${item.media_id || item.id}`) || localStorage.getItem(`storm_status_title_${t}`);
-    if (localStatus === 'completed' || localStatus === 'dropped' || localStatus === 'wont_watch') return false;
-    if (item.bookmark_status === 'completed' || item.user_status === 'completed' || item.status === 'completed' ||
-        item.bookmark_status === 'dropped' || item.user_status === 'dropped' || item.status === 'dropped' ||
-        item.bookmark_status === 'wont_watch' || item.user_status === 'wont_watch' || item.status === 'wont_watch') return false;
-
-    const cleanType = detectClientMediaType(item);
-    const isMovie = cleanType === 'movie' || cleanType === 'cartoon' || cleanType === 'anime-movie';
-    const isSeries = !isMovie && (item.is_series || cleanType === 'series' || cleanType === 'anime-series' || cleanType === 'cartoon-series' || cleanType === 'tv' || (item.season && item.season > 1) || (item.episode && item.episode > 1));
-
-    if (isMovie && item.progress_percent && item.progress_percent >= 90) return false;
-
-    const sec = Number(item.time_seconds || 0);
-    const realSec = Number(item.real_watched_seconds ?? item.time_seconds ?? 0);
-
-    // Если это фильм: строго проверяем 10 минут реального непрерывного воспроизведения
-    if (isMovie) {
-      if (sec < 600 || realSec < 600) return false;
-    } else {
-      // Для сериалов: проверяем кумулятивное время >= 600 сек, статус watching или флаг следующей серии
-      const isWatching = item.user_status === 'watching' || item.bookmark_status === 'watching';
-      const isNextEp = item.is_next_episode || item.is_synthesized;
-      if (!isWatching && !isNextEp && realSec < 600 && sec < 600) return false;
-    }
-    return true;
-  }).map(item => {
+  const result = Array.from(mergedMap.values()).filter(item => qualifiesForContinueWatching(item)).map(item => {
     const s = parseInt(item.season, 10) || 1;
     const ep = parseInt(item.episode, 10) || 1;
     const cleanType = detectClientMediaType(item);
     const isMovie = cleanType === 'movie' || cleanType === 'cartoon' || cleanType === 'anime-movie';
     const isSeries = !isMovie && (item.is_series || cleanType === 'series' || cleanType === 'anime-series' || cleanType === 'cartoon-series' || cleanType === 'tv' || s > 1 || ep > 1);
-    const isNext = !isMovie && (item.is_next_episode || item.time_seconds === 0 || item.progress_percent === 0);
-    const nextUpText = isMovie ? '' : (item.next_up_badge || (isNext ? `След.: С${s} - Э${ep}` : `С${s} - Э${ep}`));
+    const isNext = !isMovie && (Boolean(item.is_next_episode) || item.time_seconds === 0 || item.progress_percent === 0);
+    const nextUpText = isMovie ? '' : (item.next_up_badge || item.next_up || (isNext ? `След.: С${s} - Э${ep}` : `С${s} - Э${ep}`));
+    const timeSec = Number(item.time_seconds ?? item.last_time_seconds ?? 0);
+    const realSec = Number(item.real_watched_seconds ?? timeSec);
     return {
       ...item,
       id: item.media_id || item.id,
@@ -1954,6 +2081,9 @@ export async function fetchContinueWatching() {
       poster_url: item.poster_url || item.poster || '',
       media_type: cleanType,
       year: detectClientYear(item) || item.year || '',
+      time_seconds: timeSec,
+      real_watched_seconds: realSec,
+      duration_seconds: Number(item.duration_seconds || 0),
       progress_percent: typeof item.progress_percent === 'number' ? Math.round(item.progress_percent) : 0,
       user_status: item.bookmark_status || item.user_status || (item.status && item.status !== 'watching' ? item.status : item.bookmark_status) || null,
       season: isMovie ? 1 : s,
@@ -1969,130 +2099,399 @@ export async function fetchContinueWatching() {
     try {
       localStorage.setItem('storm_continue_watching', JSON.stringify(result.slice(0, 30)));
     } catch (_) {}
+    if (fetchedCwLive && typeof window !== 'undefined') {
+      if (window.__STORM_BOOTSTRAP_DATA__) {
+        window.__STORM_BOOTSTRAP_DATA__.continueWatching = result.slice(0, 30);
+      }
+      window.__STORM_CW_DIRTY__ = false;
+    }
   }
   return result;
+}
+
+// -------------------------------------------------------------
+// ПОЛНАЯ ИСТОРИЯ ПРОСМОТРОВ (БД + ЛОКАЛЬНЫЙ ЖУРНАЛ)
+// -------------------------------------------------------------
+
+function parseHistoryTimestamp(item) {
+  const candidates = [item?.viewed_at, item?.updated_at, item?.watched_at, item?.created_at];
+  for (const val of candidates) {
+    if (val === null || val === undefined || val === '') continue;
+    if (typeof val === 'number' && Number.isFinite(val)) return val < 1e12 ? val * 1000 : val;
+    const str = String(val).trim();
+    if (/^\d{10,16}$/.test(str)) {
+      const n = Number(str);
+      return n < 1e12 ? n * 1000 : n;
+    }
+    const parsed = Date.parse(str);
+    if (!Number.isNaN(parsed)) return parsed;
+  }
+  return 0;
+}
+
+export async function fetchWatchHistory() {
+  let localItems = [];
+  try {
+    const raw = localStorage.getItem(FULL_WATCH_HISTORY_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(parsed)) localItems = parsed;
+  } catch (_) {}
+
+  let serverItems = [];
+  const activeToken = getToken();
+  if (activeToken && !activeToken.startsWith('offline_') && !activeToken.startsWith('guest_')) {
+    try {
+      const res = await fetch('/api/media/history', {
+        headers: buildAuthHeaders(false),
+        credentials: 'same-origin',
+        signal: typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(5000) : undefined
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data)) serverItems = data;
+        else if (Array.isArray(data?.items)) serverItems = data.items;
+        else if (Array.isArray(data?.history)) serverItems = data.history;
+      }
+    } catch (_) {}
+  }
+
+  const combined = [...serverItems, ...localItems]
+    .filter(h => h && (h.media_id || h.id) && h.title)
+    .map(h => {
+      const tStr = String(h.title || '').trim();
+      const idStr = String(h.media_id || h.id).trim();
+      return {
+        ...h,
+        id: idStr,
+        media_id: idStr,
+        source: h.source || 'tmdb',
+        title: tStr,
+        original_title: h.original_title || '',
+        poster: h.poster_url || h.poster || '',
+        poster_url: h.poster_url || h.poster || '',
+        media_type: detectClientMediaType(h) || h.media_type || 'movie',
+        year: detectClientYear(h) || h.year || '',
+        season: parseInt(h.season, 10) || 1,
+        episode: parseInt(h.episode, 10) || 1,
+        progress_percent: typeof h.progress_percent === 'number' ? Math.round(h.progress_percent) : 0,
+        user_status: h.user_status || h.bookmark_status || null,
+        viewed_at: parseHistoryTimestamp(h)
+      };
+    })
+    .filter(h => {
+      const tLow = h.title.toLowerCase();
+      return Boolean(h.title) && !tLow.includes('fanfilm4k') && !tLow.includes('фан4к -') && !tLow.includes('4к uhd бесплатно');
+    });
+
+  combined.sort((a, b) => (b.viewed_at || 0) - (a.viewed_at || 0));
+
+  const deduped = [];
+  const seenIds = new Set();
+  const seenTitles = new Set();
+  for (const h of combined) {
+    const idKey = String(h.media_id || h.id).trim();
+    const titleKey = normalizeContinueTitleKey(h.title);
+    if ((idKey && seenIds.has(idKey)) || (titleKey && seenTitles.has(titleKey))) continue;
+    if (idKey) seenIds.add(idKey);
+    if (titleKey) seenTitles.add(titleKey);
+    deduped.push(h);
+  }
+  return deduped;
+}
+
+export async function clearAllWatchHistory() {
+  try {
+    localStorage.removeItem(FULL_WATCH_HISTORY_STORAGE_KEY);
+  } catch (_) {}
+  const activeToken = getToken();
+  if (activeToken && !activeToken.startsWith('offline_') && !activeToken.startsWith('guest_')) {
+    try {
+      await fetch('/api/media/history', {
+        method: 'DELETE',
+        headers: buildAuthHeaders(false),
+        credentials: 'same-origin'
+      });
+    } catch (_) {}
+  }
+  try {
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('storm:watch-history-cleared'));
+    }
+  } catch (_) {}
+  return true;
+}
+
+if (typeof window !== 'undefined') {
+  window.fetchWatchHistory = fetchWatchHistory;
+  window.clearAllWatchHistory = clearAllWatchHistory;
 }
 
 // -------------------------------------------------------------
 // ПОЛЬЗОВАТЕЛЬСКИЕ КОЛЛЕКЦИИ И СПИСКИ
 // -------------------------------------------------------------
 
+function isLocalCustomListId(listId) {
+  return typeof listId === 'string' && listId.startsWith('local_');
+}
+
+function readLocalCustomLists() {
+  try {
+    const raw = localStorage.getItem('storm_custom_lists');
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (_) {
+    return [];
+  }
+}
+
+function writeLocalCustomLists(lists) {
+  try {
+    localStorage.setItem('storm_custom_lists', JSON.stringify(Array.isArray(lists) ? lists : []));
+  } catch (_) {}
+}
+
+function normalizeCustomListRecord(list) {
+  if (!list || typeof list !== 'object') return list;
+  const items = Array.isArray(list.items) ? list.items : [];
+  const previews = Array.isArray(list.previews) && list.previews.length > 0
+    ? list.previews
+    : items.slice(0, 4).map(it => ({
+      poster_url: it.poster_url || it.poster || '',
+      title: it.title || ''
+    }));
+  const count = typeof list.items_count === 'number'
+    ? Math.max(list.items_count, items.length)
+    : items.length;
+  return {
+    ...list,
+    items,
+    items_count: count,
+    previews
+  };
+}
+
 export async function fetchCustomLists() {
+  const localLists = readLocalCustomLists().map(normalizeCustomListRecord);
+  const activeToken = getToken();
+  if (!activeToken || activeToken.startsWith('offline_') || activeToken.startsWith('guest_')) {
+    return localLists;
+  }
+
   try {
     const res = await fetch('/api/custom-lists', {
       headers: buildAuthHeaders(false),
       credentials: 'same-origin'
     });
-    if (!res.ok) return [];
-    return await res.json();
+    if (!res.ok) return localLists;
+    const serverLists = await res.json();
+    const listArr = Array.isArray(serverLists) ? serverLists.map(normalizeCustomListRecord) : [];
+    const seenIds = new Set(listArr.map(l => String(l.id)));
+    const localOnly = localLists.filter(l => isLocalCustomListId(l.id) && !seenIds.has(String(l.id)));
+    return [...listArr, ...localOnly];
   } catch (err) {
-    return [];
+    return localLists;
   }
 }
 
 export async function createCustomCollection(title, description = '', color = '#00d2ff') {
-  try {
-    const res = await fetch('/api/custom-lists/create', {
-      method: 'POST',
-      headers: buildAuthHeaders(true),
-      credentials: 'same-origin',
-      body: JSON.stringify({ title, description, color })
-    });
+  const activeToken = getToken();
+  const canUseServer = Boolean(activeToken && !activeToken.startsWith('offline_') && !activeToken.startsWith('guest_'));
 
-    if (!res.ok) {
-      const errJson = await res.json().catch(() => ({}));
-      throw new Error(errJson.error || 'Ошибка создания списка');
-    }
-    const newList = await res.json();
+  if (canUseServer) {
     try {
-      const localLists = JSON.parse(localStorage.getItem('storm_custom_lists') || '[]');
-      if (Array.isArray(localLists)) {
-        localLists.unshift(newList);
-        localStorage.setItem('storm_custom_lists', JSON.stringify(localLists));
-        trackClientActionLazy('create_list', { total_lists: localLists.length });
+      const res = await fetch('/api/custom-lists/create', {
+        method: 'POST',
+        headers: buildAuthHeaders(true),
+        credentials: 'same-origin',
+        body: JSON.stringify({ title, description, color })
+      });
+
+      if (!res.ok) {
+        const errJson = await res.json().catch(() => ({}));
+        throw new Error(errJson.error || 'Ошибка создания списка');
       }
-    } catch (_) {}
-    showToast(t('msg_list_created'), 'success');
-    return newList;
-  } catch (err) {
-    try {
-      const localLists = JSON.parse(localStorage.getItem('storm_custom_lists') || '[]');
-      const fallbackList = {
-        id: 'local_' + Date.now(),
-        title: String(title || 'Моя коллекция').trim(),
-        description,
-        color,
-        items_count: 0,
-        created_at: Date.now()
-      };
-      const nextLists = Array.isArray(localLists) ? [fallbackList, ...localLists] : [fallbackList];
-      localStorage.setItem('storm_custom_lists', JSON.stringify(nextLists));
-      trackClientActionLazy('create_list', { total_lists: nextLists.length });
+      const newList = normalizeCustomListRecord(await res.json());
+      try {
+        const localLists = readLocalCustomLists();
+        localLists.unshift(newList);
+        writeLocalCustomLists(localLists);
+        trackClientActionLazy('create_list', { total_lists: localLists.length });
+      } catch (_) {}
       showToast(t('msg_list_created'), 'success');
-      return fallbackList;
-    } catch (_) {}
-    showToast(err.message, 'warning');
+      return newList;
+    } catch (err) {
+      // Фолбэк на локальную коллекцию ниже
+    }
+  }
+
+  try {
+    const localLists = readLocalCustomLists();
+    const fallbackList = normalizeCustomListRecord({
+      id: 'local_' + Date.now(),
+      title: String(title || 'Моя коллекция').trim(),
+      description: String(description || '').trim(),
+      color,
+      items: [],
+      items_count: 0,
+      previews: [],
+      created_at: Date.now()
+    });
+    const nextLists = [fallbackList, ...localLists];
+    writeLocalCustomLists(nextLists);
+    trackClientActionLazy('create_list', { total_lists: nextLists.length });
+    showToast(t('msg_list_created'), 'success');
+    return fallbackList;
+  } catch (_) {
+    showToast('Ошибка создания списка', 'warning');
     return null;
   }
 }
 
 export async function addItemToCollection(listId, item) {
+  if (!listId || !item) return false;
+  const mediaId = String(item.id || item.media_id || '').trim();
+  const normalizedItem = {
+    media_id: mediaId,
+    id: mediaId,
+    source: item.source || 'tmdb',
+    title: item.title || '',
+    original_title: item.original_title || '',
+    poster_url: item.poster_url || item.poster || '',
+    poster: item.poster || item.poster_url || '',
+    media_type: item.media_type || 'movie',
+    year: item.year || '',
+    rating: item.rating || ''
+  };
+
+  if (isLocalCustomListId(listId)) {
+    const localLists = readLocalCustomLists();
+    const idx = localLists.findIndex(l => String(l.id) === String(listId));
+    if (idx < 0) {
+      showToast('Коллекция не найдена', 'warning');
+      return false;
+    }
+    const target = normalizeCustomListRecord(localLists[idx]);
+    const exists = target.items.some(x => String(x.media_id || x.id) === mediaId);
+    if (!exists) {
+      target.items.unshift(normalizedItem);
+    }
+    target.items_count = target.items.length;
+    target.previews = target.items.slice(0, 4).map(it => ({
+      poster_url: it.poster_url || it.poster || '',
+      title: it.title || ''
+    }));
+    localLists[idx] = target;
+    writeLocalCustomLists(localLists);
+    showToast(t('msg_added_to_list'), 'success');
+    return true;
+  }
+
   try {
-    const res = await fetch(`/api/custom-lists/${listId}/items`, {
+    const res = await fetch(`/api/custom-lists/${encodeURIComponent(listId)}/items`, {
       method: 'POST',
       headers: buildAuthHeaders(true),
       credentials: 'same-origin',
       body: JSON.stringify({
-        media_id: item.id,
-        source: item.source,
-        title: item.title,
-        poster_url: item.poster,
-        media_type: item.media_type,
-        year: item.year,
-        rating: item.rating
+        media_id: normalizedItem.media_id,
+        source: normalizedItem.source,
+        title: normalizedItem.title,
+        poster_url: normalizedItem.poster_url,
+        media_type: normalizedItem.media_type,
+        year: normalizedItem.year,
+        rating: normalizedItem.rating
       })
     });
 
     if (res.ok) {
       showToast(t('msg_added_to_list'), 'success');
+      return true;
     } else {
       const errJson = await res.json().catch(() => ({}));
       showToast(errJson.error || 'Ошибка добавления в список', 'warning');
+      return false;
     }
   } catch (err) {
     showToast(err.message || 'Ошибка добавления в список', 'error');
+    return false;
   }
 }
 
-export async function removeItemFromCollection(listId, mediaId, source) {
+export async function removeItemFromCollection(listId, mediaId, source = '') {
+  if (!listId || !mediaId) return false;
+  const targetMediaId = String(mediaId).trim();
+
+  if (isLocalCustomListId(listId)) {
+    const localLists = readLocalCustomLists();
+    const idx = localLists.findIndex(l => String(l.id) === String(listId));
+    if (idx >= 0) {
+      const target = normalizeCustomListRecord(localLists[idx]);
+      target.items = target.items.filter(x => String(x.media_id || x.id) !== targetMediaId);
+      target.items_count = target.items.length;
+      target.previews = target.items.slice(0, 4).map(it => ({
+        poster_url: it.poster_url || it.poster || '',
+        title: it.title || ''
+      }));
+      localLists[idx] = target;
+      writeLocalCustomLists(localLists);
+    }
+    showToast('Удалено из коллекции', 'info');
+    return true;
+  }
+
   try {
-    await fetch(`/api/custom-lists/${listId}/items/${mediaId}?source=${source}`, {
+    const srcQuery = source ? `?source=${encodeURIComponent(source)}` : '';
+    const res = await fetch(`/api/custom-lists/${encodeURIComponent(listId)}/items/${encodeURIComponent(targetMediaId)}${srcQuery}`, {
       method: 'DELETE',
       headers: buildAuthHeaders(false),
       credentials: 'same-origin'
     });
-    showToast('Удалено из коллекции', 'info');
+    if (res.ok) {
+      showToast('Удалено из коллекции', 'info');
+      return true;
+    }
+    showToast('Ошибка при удалении', 'error');
+    return false;
   } catch (err) {
     showToast('Ошибка при удалении', 'error');
+    return false;
   }
 }
 
 export async function fetchCustomListDetails(listId) {
+  if (!listId) return null;
+  if (isLocalCustomListId(listId)) {
+    const found = readLocalCustomLists().find(l => String(l.id) === String(listId));
+    return found ? normalizeCustomListRecord(found) : null;
+  }
   try {
-    const res = await fetch(`/api/custom-lists/${listId}`, {
+    const res = await fetch(`/api/custom-lists/${encodeURIComponent(listId)}`, {
       headers: buildAuthHeaders(false),
       credentials: 'same-origin'
     });
-    if (!res.ok) return null;
-    return await res.json();
+    if (!res.ok) {
+      const fallback = readLocalCustomLists().find(l => String(l.id) === String(listId));
+      return fallback ? normalizeCustomListRecord(fallback) : null;
+    }
+    return normalizeCustomListRecord(await res.json());
   } catch (err) {
-    return null;
+    const fallback = readLocalCustomLists().find(l => String(l.id) === String(listId));
+    return fallback ? normalizeCustomListRecord(fallback) : null;
   }
 }
 
 export async function deleteCustomListApi(listId) {
+  if (!listId) return false;
+  const localLists = readLocalCustomLists();
+  const nextLocal = localLists.filter(l => String(l.id) !== String(listId));
+  if (nextLocal.length !== localLists.length) {
+    writeLocalCustomLists(nextLocal);
+  }
+  if (isLocalCustomListId(listId)) {
+    showToast('Коллекция удалена', 'info');
+    return true;
+  }
   try {
-    const res = await fetch(`/api/custom-lists/${listId}`, {
+    const res = await fetch(`/api/custom-lists/${encodeURIComponent(listId)}`, {
       method: 'DELETE',
       headers: buildAuthHeaders(false),
       credentials: 'same-origin'

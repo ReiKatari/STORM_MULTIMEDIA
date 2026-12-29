@@ -52,8 +52,10 @@ function liftCustomLookup(hostname, options, callback) {
 }
 
 const liftHttpsAgent = new https.Agent({
-  keepAlive: false,
+  keepAlive: true,
+  keepAliveMsecs: 30000,
   maxSockets: 64,
+  maxFreeSockets: 16,
   rejectUnauthorized: false
 });
 
@@ -111,7 +113,7 @@ export function liftRequestRaw(urlStr, options = {}) {
       'Accept-Language': 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7',
       'Origin': options.origin || 'https://liftw.ws',
       'Referer': options.referer || 'https://liftw.ws/',
-      'Connection': 'close',
+      'Connection': 'keep-alive',
       ...(options.headers || {})
     };
 

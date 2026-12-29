@@ -3,8 +3,8 @@
    Генерация QR-кода (с автоопределением LAN IP) и управление ТВ/плеером
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.5';
-import { t } from './i18n.js?v=1.9.5';
+import { showToast } from './auth.js?v=1.9.6';
+import { t } from './i18n.js?v=1.9.6';
 
 let remoteSessionId = localStorage.getItem('storm_remote_session') || ('storm_' + Math.random().toString(36).substring(2, 8));
 localStorage.setItem('storm_remote_session', remoteSessionId);
@@ -112,11 +112,11 @@ export function initRemoteHost() {
         if (data.type === 'remote_connected') {
           isRemotePhoneConnected = true;
           updateRemoteModalStatus(true);
-          showToast(`📱 ${t('remote_connected_toast')}`, 'success');
+          showToast(t('remote_connected_toast'), 'success');
         } else if (data.type === 'remote_disconnected') {
           isRemotePhoneConnected = false;
           updateRemoteModalStatus(false);
-          showToast(`📱 ${t('remote_disconnected')}`, 'info');
+          showToast(t('remote_disconnected'), 'info');
         } else if (data.type === 'storm_remote_action') {
           isRemotePhoneConnected = true;
           updateRemoteModalStatus(true);
@@ -487,7 +487,7 @@ export function handleIncomingRemoteAction(data) {
     if (typeof window.toggleTvMode === 'function') {
       window.toggleTvMode(true);
     } else {
-      import('./gamepad-tv.js?v=1.9.5').then(m => {
+      import('./gamepad-tv.js?v=1.9.6').then(m => {
         if (typeof m.toggleTvMode === 'function') m.toggleTvMode(true);
       }).catch(() => {});
     }
@@ -526,7 +526,7 @@ export function handleIncomingRemoteAction(data) {
       if (typeof window.closePlayerModal === 'function') {
         window.closePlayerModal();
       } else {
-        import('./player.js?v=1.9.5').then(m => {
+        import('./player.js?v=1.9.6').then(m => {
           if (typeof m.closePlayerModal === 'function') m.closePlayerModal();
           else document.getElementById('cinema-modal')?.classList.remove('is-open');
         }).catch(() => {
@@ -534,12 +534,12 @@ export function handleIncomingRemoteAction(data) {
         });
       }
       document.querySelector('.storm-tab-btn[data-tab="home"]')?.click();
-      showToast(`🏠 ${t('remote_toast_home')}`, 'info');
+      showToast(t('remote_toast_home'), 'info');
       break;
     case 'play_pause':
       if (video) {
         if (video.paused) video.play().catch(() => {}); else video.pause();
-        showToast(video.paused ? `⏸️ ${t('remote_toast_pause')}` : `▶ ${t('remote_toast_play')}`, 'info');
+        showToast(video.paused ? t('remote_toast_pause') : t('remote_toast_play'), 'info');
       } else if (iframe && iframe.contentWindow) {
         try {
           const isLiftIframe = String(iframe.getAttribute('src') || '').includes('/api/player/lift-embed');
@@ -548,7 +548,7 @@ export function handleIncomingRemoteAction(data) {
             iframe.contentWindow.postMessage({ key: 'kodik_player_api', value: { method: 'play_pause' } }, '*');
           }
         } catch (_) {}
-        showToast(`⏯ ${t('remote_toast_toggle_play')}`, 'info');
+        showToast(t('remote_toast_toggle_play'), 'info');
       }
       break;
     case 'seek_back': {
@@ -565,7 +565,7 @@ export function handleIncomingRemoteAction(data) {
       } else if (jogBack) {
         jogBack.click();
       }
-      showToast('⏪ -10s', 'info');
+      showToast('-10s', 'info');
       break;
     }
     case 'seek_forward': {
@@ -582,16 +582,16 @@ export function handleIncomingRemoteAction(data) {
       } else if (jogFwd) {
         jogFwd.click();
       }
-      showToast('⏩ +10s', 'info');
+      showToast('+10s', 'info');
       break;
     }
     case 'next_ep':
-      import('./player.js?v=1.9.5').then(m => {
+      import('./player.js?v=1.9.6').then(m => {
         if (m.playInPlayerNextEpisode) m.playInPlayerNextEpisode();
       }).catch(() => {});
       break;
     case 'prev_ep':
-      import('./player.js?v=1.9.5').then(m => {
+      import('./player.js?v=1.9.6').then(m => {
         if (m.playInPlayerPrevEpisode) m.playInPlayerPrevEpisode();
       }).catch(() => {});
       break;
@@ -607,14 +607,14 @@ export function handleIncomingRemoteAction(data) {
       break;
     }
     case 'toggle_tv_mode':
-      import('./gamepad-tv.js?v=1.9.5').then(m => {
+      import('./gamepad-tv.js?v=1.9.6').then(m => {
         if (m.toggleTvMode) m.toggleTvMode();
       }).catch(() => {});
       break;
     case 'mute':
       if (video) {
         video.muted = !video.muted;
-        showToast(video.muted ? `🔇 ${t('remote_toast_mute_on')}` : `🔊 ${t('remote_toast_mute_off')}`, 'info');
+        showToast(video.muted ? t('remote_toast_mute_on') : t('remote_toast_mute_off'), 'info');
       } else if (iframe && iframe.contentWindow) {
         const nextMuted = !Boolean(window._stormRemoteMuted);
         window._stormRemoteMuted = nextMuted;
@@ -625,7 +625,7 @@ export function handleIncomingRemoteAction(data) {
             iframe.contentWindow.postMessage({ key: 'kodik_player_api', value: { method: 'mute' } }, '*');
           }
         } catch (_) {}
-        showToast(`🔇 ${t('remote_toast_toggle_mute')}`, 'info');
+        showToast(t('remote_toast_toggle_mute'), 'info');
       }
       break;
     case 'volume_up':
@@ -647,7 +647,7 @@ export function handleIncomingRemoteAction(data) {
           } catch (_) {}
         }
       }
-      showToast(`🔊 ${t('remote_toast_volume')}: ${Math.round(vol * 100)}%`, 'info');
+      showToast(`${t('remote_toast_volume')}: ${Math.round(vol * 100)}%`, 'info');
       break;
     }
     case 'volume':
@@ -663,7 +663,7 @@ export function handleIncomingRemoteAction(data) {
             iframe.contentWindow.postMessage({ key: 'kodik_player_api', value: { method: 'volume', volume: vol } }, '*');
           } catch (_) {}
         }
-        showToast(`🔊 ${t('remote_toast_volume')}: ${data.level}%`, 'info');
+        showToast(`${t('remote_toast_volume')}: ${data.level}%`, 'info');
       }
       break;
     case 'toggle_ambilight':
@@ -686,7 +686,7 @@ export function handleIncomingRemoteAction(data) {
         if (typeof window.executeSearch === 'function') {
           window.executeSearch(data.query);
         }
-        showToast(`🔍 ${t('remote_toast_search')}: ${data.query}`, 'info');
+        showToast(`${t('remote_toast_search')}: ${data.query}`, 'info');
       }
       break;
   }

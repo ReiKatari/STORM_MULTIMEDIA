@@ -6,6 +6,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { resolveCanonicalMediaType, resolveCanonicalYear, resolveCanonicalGenres } from './services/canonical-media-intel.js';
+import { normalizeCanonicalMediaType } from './services/quality-intel.js';
 import { l1Cache } from './services/lru-cache.js';
 import { parseDeviceNameFromUserAgent } from './middlewares/security.middleware.js';
 import {
@@ -18,6 +19,7 @@ import {
   normalizeIdentity,
   syncFromMariaDbToSqlite,
   mariaSaveUser,
+  mariaUpdateUserSettings,
   mariaSaveSession,
   mariaDeleteSession,
   mariaDeleteUserSessions,
@@ -25,6 +27,7 @@ import {
   mariaDeleteBookmark,
   mariaSaveWatchHistory,
   mariaDeleteWatchHistory,
+  mariaClearUserWatchHistory,
   mariaPurgeUserData,
   mariaDeleteUserAccount,
   mariaSaveCustomList,
@@ -38,6 +41,7 @@ import {
   mariaSaveAchievement,
   mariaSaveWatchRoom,
   mariaDeleteWatchRoom,
+  mariaDeleteExpiredWatchRooms,
   mariaSaveCache,
   mariaDeleteCache,
   registerSqliteQueuePersister,
@@ -46,6 +50,7 @@ import {
   mariaSaveWatchHistoryBatch,
   mariaSaveReleaseSubscription,
   mariaDeleteReleaseSubscription,
+  mariaUpsertCatalogItems,
   closeMariaDbPool,
   mariaTouchSessionActivity
 } from './mariadb.js';
@@ -188,6 +193,12 @@ function openHealthySqliteDatabase(targetPath) {
 
 export const db = openHealthySqliteDatabase(dbPath);
 
+if (typeof db.function === 'function') {
+  try {
+    db.function('unicode_lower', (val) => String(val ?? '').toLowerCase().replace(/ё/g, 'е'));
+  } catch (_) {}
+}
+
 let sqliteClosed = false;
 export function flushSqliteWalAndClose() {
   if (sqliteClosed) return;
@@ -213,6 +224,7 @@ if (!isTestRunner) {
       await initMariaDb();
       if (isMariaDbActive()) {
         await syncFromMariaDbToSqlite(db);
+        try { await cleanupDuplicateDatabaseRecords(); } catch (cleanErr) { console.warn('[STORM DB] Ошибка пост-синхр. очистки дубликатов:', cleanErr?.message || cleanErr); }
       }
     } catch (err) {
       console.warn('[MariaDB 10] Инициализация:', err.message);
@@ -229,8 +241,11 @@ if (!isTestRunner) {
       }
       if (isMariaDbActive()) {
         await syncFromMariaDbToSqlite(db);
+        try { await cleanupDuplicateDatabaseRecords(); } catch (cleanErr) { console.warn('[STORM DB] Ошибка периодической очистки дубликатов:', cleanErr?.message || cleanErr); }
       }
-    } catch (_) {}
+    } catch (syncErr) {
+      console.warn('[MariaDB 10] Ошибка фоновой синхронизации:', syncErr?.message || syncErr);
+    }
   }, 300000).unref();
 }
 
@@ -429,6 +444,9 @@ db.exec(`
     current_media_json TEXT,
     is_playing INTEGER DEFAULT 0,
     current_time REAL DEFAULT 0.0,
+    is_private INTEGER DEFAULT 0,
+    is_locked INTEGER DEFAULT 0,
+    control_mode TEXT DEFAULT 'host_only',
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
   );
@@ -459,6 +477,9 @@ try { db.exec('ALTER TABLE custom_lists ADD COLUMN cover_url TEXT;'); } catch {}
 try { db.exec('ALTER TABLE custom_lists ADD COLUMN sort_order INTEGER DEFAULT 0;'); } catch {}
 try { db.exec('ALTER TABLE custom_list_items ADD COLUMN sort_order INTEGER DEFAULT 0;'); } catch {}
 try { db.exec('ALTER TABLE media_cache ADD COLUMN updated_at INTEGER;'); } catch {}
+try { db.exec('ALTER TABLE watch_rooms ADD COLUMN is_private INTEGER DEFAULT 0;'); } catch {}
+try { db.exec('ALTER TABLE watch_rooms ADD COLUMN is_locked INTEGER DEFAULT 0;'); } catch {}
+try { db.exec("ALTER TABLE watch_rooms ADD COLUMN control_mode TEXT DEFAULT 'host_only';"); } catch {}
 
 // Backfill Unicode NFC lowercase колонок username_norm и email_norm в SQLite
 try {
@@ -541,6 +562,64 @@ try {
     );
 
     CREATE INDEX IF NOT EXISTS idx_release_subs_user_state ON release_subscriptions(user_id, last_notified_state);
+
+    CREATE TABLE IF NOT EXISTS media_catalog_items (
+      canonical_key TEXT NOT NULL,
+      media_type TEXT NOT NULL,
+      primary_id TEXT NOT NULL,
+      primary_source TEXT NOT NULL,
+      title TEXT NOT NULL,
+      title_norm TEXT NOT NULL,
+      original_title TEXT DEFAULT '',
+      original_title_norm TEXT DEFAULT '',
+      premiere_year INTEGER DEFAULT 0,
+      latest_season_year INTEGER DEFAULT 0,
+      release_date TEXT DEFAULT '',
+      poster_url TEXT DEFAULT '',
+      backdrop_url TEXT DEFAULT '',
+      poster_verified INTEGER DEFAULT 0,
+      rating REAL DEFAULT 0.0,
+      rating_kp REAL DEFAULT 0.0,
+      rating_imdb REAL DEFAULT 0.0,
+      popularity REAL DEFAULT 0.0,
+      vote_count INTEGER DEFAULT 0,
+      genres_json TEXT DEFAULT '[]',
+      countries_json TEXT DEFAULT '[]',
+      source_ids_json TEXT DEFAULT '{}',
+      tmdb_id TEXT DEFAULT '',
+      kp_id TEXT DEFAULT '',
+      lift_id TEXT DEFAULT '',
+      fanfilm_url TEXT DEFAULT '',
+      anilibria_id TEXT DEFAULT '',
+      anixart_id TEXT DEFAULT '',
+      quality_tier TEXT DEFAULT 'unknown',
+      quality_badge TEXT DEFAULT '',
+      is_verified_4k INTEGER DEFAULT 0,
+      is_cam_or_ts INTEGER DEFAULT 0,
+      is_upcoming INTEGER DEFAULT 0,
+      seasons_count INTEGER DEFAULT 0,
+      description TEXT DEFAULT '',
+      category_flags INTEGER DEFAULT 0,
+      payload_json TEXT DEFAULT '{}',
+      synced_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (canonical_key, media_type)
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_mci_type_year_pop ON media_catalog_items(media_type, is_upcoming, premiere_year DESC, popularity DESC);
+    CREATE INDEX IF NOT EXISTS idx_mci_new ON media_catalog_items(is_upcoming, premiere_year DESC, release_date DESC, popularity DESC);
+    CREATE INDEX IF NOT EXISTS idx_mci_title_norm ON media_catalog_items(title_norm);
+    CREATE INDEX IF NOT EXISTS idx_mci_synced ON media_catalog_items(synced_at);
+
+    CREATE TABLE IF NOT EXISTS media_catalog_sync_state (
+      sync_key TEXT PRIMARY KEY,
+      last_page_synced INTEGER DEFAULT 0,
+      remote_total_pages INTEGER DEFAULT 0,
+      last_success_at INTEGER DEFAULT 0,
+      last_error TEXT DEFAULT '',
+      consecutive_errors INTEGER DEFAULT 0,
+      next_run_at INTEGER DEFAULT 0
+    );
   `);
 } catch {}
 
@@ -609,10 +688,15 @@ checkpointWal();
 export function saveWatchRoomDb(room) {
   try {
     const now = Date.now();
+    const createdAt = Number(room.createdAt ?? room.created_at) || now;
+    const updatedAt = Number(room.lastActivityAt ?? room.updatedAt ?? room.updated_at) || now;
+    const isPrivate = Boolean(room.isPrivate ?? room.is_private);
+    const isLocked = Boolean(room.isLocked ?? room.is_locked);
+    const controlMode = (room.controlMode ?? room.control_mode) === 'everyone' ? 'everyone' : 'host_only';
     const currentMediaJson = room.currentMedia ? JSON.stringify(room.currentMedia) : null;
     const stmt = db.prepare(`
-      INSERT INTO watch_rooms (room_id, name, host_id, host_name, current_media_json, is_playing, current_time, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO watch_rooms (room_id, name, host_id, host_name, current_media_json, is_playing, current_time, is_private, is_locked, control_mode, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(room_id) DO UPDATE SET
         name = excluded.name,
         host_id = excluded.host_id,
@@ -620,6 +704,9 @@ export function saveWatchRoomDb(room) {
         current_media_json = excluded.current_media_json,
         is_playing = excluded.is_playing,
         current_time = excluded.current_time,
+        is_private = excluded.is_private,
+        is_locked = excluded.is_locked,
+        control_mode = excluded.control_mode,
         updated_at = excluded.updated_at
     `);
     stmt.run(
@@ -629,11 +716,22 @@ export function saveWatchRoomDb(room) {
       room.hostName || 'Гость',
       currentMediaJson,
       room.isPlaying ? 1 : 0,
-      room.currentTime || 0,
-      room.createdAt || now,
-      now
+      Number(room.currentTime) || 0,
+      isPrivate ? 1 : 0,
+      isLocked ? 1 : 0,
+      controlMode,
+      createdAt,
+      updatedAt
     );
-    mariaSaveWatchRoom(room);
+    mariaSaveWatchRoom({
+      ...room,
+      isPrivate,
+      isLocked,
+      controlMode,
+      createdAt,
+      updatedAt,
+      lastActivityAt: updatedAt
+    });
   } catch (e) {
     console.error('Ошибка сохранения watch_room в SQLite:', e.message);
   }
@@ -650,9 +748,13 @@ export function getWatchRoomDb(roomId) {
       hostName: row.host_name,
       currentMedia: row.current_media_json ? JSON.parse(row.current_media_json) : null,
       isPlaying: Boolean(row.is_playing),
-      currentTime: row.current_time,
-      createdAt: row.created_at,
-      updated_at: row.updated_at
+      currentTime: Number(row.current_time) || 0,
+      isPrivate: Boolean(row.is_private),
+      isLocked: Boolean(row.is_locked),
+      controlMode: row.control_mode === 'everyone' ? 'everyone' : 'host_only',
+      createdAt: Number(row.created_at) || 0,
+      updated_at: Number(row.updated_at) || 0,
+      lastActivityAt: Number(row.updated_at) || 0
     };
   } catch (e) {
     return null;
@@ -669,9 +771,13 @@ export function getAllWatchRoomsDb() {
       hostName: row.host_name,
       currentMedia: row.current_media_json ? JSON.parse(row.current_media_json) : null,
       isPlaying: Boolean(row.is_playing),
-      currentTime: row.current_time,
-      createdAt: row.created_at,
-      updated_at: row.updated_at
+      currentTime: Number(row.current_time) || 0,
+      isPrivate: Boolean(row.is_private),
+      isLocked: Boolean(row.is_locked),
+      controlMode: row.control_mode === 'everyone' ? 'everyone' : 'host_only',
+      createdAt: Number(row.created_at) || 0,
+      updated_at: Number(row.updated_at) || 0,
+      lastActivityAt: Number(row.updated_at) || 0
     }));
   } catch (e) {
     return [];
@@ -683,6 +789,18 @@ export function deleteWatchRoomDb(roomId) {
     db.prepare('DELETE FROM watch_rooms WHERE room_id = ?').run(roomId);
     mariaDeleteWatchRoom(roomId);
   } catch (e) {}
+}
+
+export function deleteExpiredWatchRoomsDb(cutoffMs) {
+  try {
+    const cutoff = Number(cutoffMs);
+    if (!Number.isFinite(cutoff) || cutoff <= 0) return 0;
+    const res = db.prepare('DELETE FROM watch_rooms WHERE updated_at < ?').run(cutoff);
+    mariaDeleteExpiredWatchRooms(cutoff);
+    return Number(res?.changes) || 0;
+  } catch (e) {
+    return 0;
+  }
 }
 
 // Криптографически стойкое хеширование пароля (scrypt + PBKDF2-HMAC-SHA512 fallback + защита от timing-атак)
@@ -1029,12 +1147,20 @@ function upsertLocalUserFromMariaRow(mUser) {
 
 function writeUserSettingsInternal(userId, settingsObj) {
   const payload = { ...(settingsObj && typeof settingsObj === 'object' ? settingsObj : {}), _updated_at: Date.now() };
+  if (payload.kv_store && typeof payload.kv_store === 'object') {
+    payload.kv_store = { ...payload.kv_store };
+    delete payload.kv_store.storm_local_bookmarks;
+  }
   const settingsJson = JSON.stringify(payload);
   db.prepare('UPDATE users SET settings_json = ? WHERE id = ?').run(settingsJson, userId);
   const u = db.prepare(
     'SELECT id, username, username_norm, email, email_norm, password_hash, password_updated_at, avatar, role, created_at, settings_json FROM users WHERE id = ?'
   ).get(userId);
-  if (u) mariaSaveUser(u);
+  if (u) {
+    mariaSaveUser(u);
+  } else {
+    mariaUpdateUserSettings(userId, settingsJson);
+  }
   return payload;
 }
 
@@ -1591,6 +1717,94 @@ export function ensureUserInitialData(userId) {
   return;
 }
 
+function parseWatchtimeKvSeconds(rawVal) {
+  if (rawVal === null || rawVal === undefined) return 0;
+  const direct = Number(rawVal);
+  if (Number.isFinite(direct) && direct > 0) return direct;
+  if (typeof rawVal === 'string') {
+    try {
+      const parsed = JSON.parse(rawVal);
+      if (typeof parsed === 'number' && Number.isFinite(parsed) && parsed > 0) return parsed;
+      if (parsed && typeof parsed === 'object') {
+        const cand = Number(parsed.seconds ?? parsed.real_watched_seconds ?? parsed.time_seconds ?? parsed.total ?? 0);
+        if (Number.isFinite(cand) && cand > 0) return cand;
+      }
+    } catch (_) {}
+  } else if (typeof rawVal === 'object') {
+    const cand = Number(rawVal.seconds ?? rawVal.real_watched_seconds ?? rawVal.time_seconds ?? rawVal.total ?? 0);
+    if (Number.isFinite(cand) && cand > 0) return cand;
+  }
+  return 0;
+}
+
+export function accumulateUserWatchedSeconds(userId, secondsToAdd) {
+  const uid = Number(userId);
+  const secs = Number(secondsToAdd);
+  if (!Number.isFinite(uid) || uid <= 0 || !Number.isFinite(secs) || secs <= 0) return 0;
+  try {
+    const uRow = db.prepare('SELECT settings_json FROM users WHERE id = ?').get(uid);
+    if (!uRow) return 0;
+    const sObj = JSON.parse(uRow.settings_json || '{}');
+    if (!sObj.kv_store || typeof sObj.kv_store !== 'object') sObj.kv_store = {};
+    const prevHours = Math.max(
+      Number(sObj.watchedHours) || 0,
+      Number(sObj.kv_store.storm_watched_hours) || 0
+    );
+    const nextHours = Math.round((prevHours + secs / 3600) * 100) / 100;
+    sObj.watchedHours = nextHours;
+    sObj.kv_store.storm_watched_hours = String(nextHours);
+    updateUserSettings(uid, sObj);
+    return nextHours;
+  } catch (_) {
+    return 0;
+  }
+}
+
+function collectWatchSecondsForCompletion(userId, mediaId, title, data = {}) {
+  const cleanId = String(mediaId || '').trim();
+  const strippedId = cleanId.replace(/^[a-z]+_/, '');
+  const normTitle = String(title || '').trim().toLowerCase().replace(/ё/g, 'е');
+  const canonTitleKey = normalizeMediaKey(title || '');
+  let histSec = 0;
+  let histDur = 0;
+  try {
+    const userRows = db.prepare(
+      'SELECT media_id, title, time_seconds, real_watched_seconds, duration_seconds FROM watch_history WHERE user_id = ?'
+    ).all(userId);
+    for (const r of userRows) {
+      const rId = String(r.media_id || '').trim();
+      const rStripped = rId.replace(/^[a-z]+_/, '');
+      const rTitle = String(r.title || '').trim().toLowerCase().replace(/ё/g, 'е');
+      const rCanon = normalizeMediaKey(r.title || '');
+      const matched = (cleanId && (rId === cleanId || rStripped === strippedId || rId === strippedId)) ||
+        (normTitle && rTitle === normTitle) ||
+        (canonTitleKey && rCanon && rCanon === canonTitleKey);
+      if (!matched) continue;
+      histSec += Math.max(Number(r.time_seconds) || 0, Number(r.real_watched_seconds) || 0);
+      histDur += Number(r.duration_seconds) || 0;
+    }
+  } catch (_) {}
+
+  let kvSec = 0;
+  try {
+    const uRow = db.prepare('SELECT settings_json FROM users WHERE id = ?').get(userId);
+    if (uRow && uRow.settings_json) {
+      const kv = JSON.parse(uRow.settings_json || '{}').kv_store || {};
+      const candidates = [cleanId, strippedId].filter(Boolean);
+      for (const cid of candidates) {
+        const parsed = parseWatchtimeKvSeconds(kv[`storm_real_watchtime_${cid}`]);
+        if (parsed > kvSec) kvSec = parsed;
+      }
+    }
+  } catch (_) {}
+
+  const realArg = Number(data.real_watched_seconds) || 0;
+  const timeArg = Number(data.last_time_seconds ?? data.time_seconds) || 0;
+  const durArg = Number(data.duration_seconds) || 0;
+  const watchedBest = Math.max(histSec, kvSec, realArg, timeArg);
+  return watchedBest > 0 ? watchedBest : Math.max(histDur, durArg);
+}
+
 // Статистика пользователя
 export function getUserStats(userId) {
   const bookmarksCount = db.prepare('SELECT count(*) as count FROM bookmarks WHERE user_id = ?').get(userId)?.count || 0;
@@ -1601,11 +1815,14 @@ export function getUserStats(userId) {
   const onHoldCount = db.prepare("SELECT count(*) as count FROM bookmarks WHERE user_id = ? AND (status = 'on_hold' OR status = 'hold')").get(userId)?.count || 0;
   const droppedCount = db.prepare("SELECT count(*) as count FROM bookmarks WHERE user_id = ? AND status = 'dropped'").get(userId)?.count || 0;
   const wontWatchCount = db.prepare("SELECT count(*) as count FROM bookmarks WHERE user_id = ? AND (status = 'wont_watch' OR status = 'abandoned')").get(userId)?.count || 0;
-  const totalWatchedSeconds = db.prepare('SELECT COALESCE(SUM(time_seconds), 0) as total FROM watch_history WHERE user_id = ?').get(userId)?.total || 0;
+  const historySeconds = db.prepare(
+    'SELECT COALESCE(SUM(MAX(COALESCE(time_seconds, 0), COALESCE(real_watched_seconds, 0))), 0) as total FROM watch_history WHERE user_id = ?'
+  ).get(userId)?.total || 0;
   const customListsCount = db.prepare('SELECT count(*) as count FROM custom_lists WHERE user_id = ?').get(userId)?.count || 0;
   const unlockedAchievementsCount = db.prepare('SELECT count(*) as count FROM user_achievements WHERE user_id = ? AND unlocked = 1').get(userId)?.count || 0;
 
-  let savedWatchedHours = 0;
+  let savedHours = 0;
+  let kvRealWatchSeconds = 0;
   let savedXp = 0;
   let savedLevel = 1;
   try {
@@ -1613,13 +1830,87 @@ export function getUserStats(userId) {
     if (uRow && uRow.settings_json) {
       const s = JSON.parse(uRow.settings_json || '{}');
       const kv = s.kv_store || {};
-      savedWatchedHours = Math.max(parseFloat(s.watchedHours || 0) || 0, parseFloat(kv.storm_watched_hours || 0) || 0);
+      savedHours = Math.max(Number(s.watchedHours) || 0, Number(kv.storm_watched_hours) || 0);
+      for (const [k, v] of Object.entries(kv)) {
+        if (k.startsWith('storm_real_watchtime_')) {
+          kvRealWatchSeconds += parseWatchtimeKvSeconds(v);
+        }
+      }
       savedXp = Math.max(parseInt(s.profileXp || 0, 10) || 0, parseInt(kv.storm_user_xp || 0, 10) || 0);
       savedLevel = Math.max(parseInt(s.profileLevel || 1, 10) || 1, parseInt(kv.storm_user_level || 1, 10) || 1);
     }
   } catch (_) {}
 
-  const historyHours = Math.round((totalWatchedSeconds / 3600) * 10) / 10;
+  // Учитываем завершённые тайтлы и просмотренные серии из bookmarks (т.к. Правило #9 удаляет watch_history после завершения)
+  let bookmarkDerivedHours = 0;
+  try {
+    const bmRows = db.prepare(
+      'SELECT id, media_id, source, title, original_title, media_type, status, episodes_watched FROM bookmarks WHERE user_id = ?'
+    ).all(userId);
+    const dedupMap = new Map();
+    for (const b of bmRows) {
+      const canonKey = normalizeMediaKey(b.title, b.original_title) ||
+        `${String(b.media_id || '').replace(/^[a-z]+_/, '')}_${b.source || ''}` ||
+        String(b.id);
+      const st = String(b.status || '').toLowerCase().trim();
+      const isCompleted = st === 'completed' || st === 'watched';
+      const mt = normalizeMediaType(b.media_type);
+      const isAnime = mt.includes('anime') || b.source === 'shikimori' || b.source === 'anixart' || b.source === 'anilibria';
+      const eps = Math.max(0, Number(b.episodes_watched) || 0);
+      const isMovieType = (mt === 'movie' || mt === 'anime-movie' || mt === 'cartoon') && eps <= 1;
+
+      const prev = dedupMap.get(canonKey);
+      if (!prev) {
+        dedupMap.set(canonKey, { isCompleted, isMovieType, isAnime, episodesWatched: eps });
+      } else {
+        prev.isCompleted = prev.isCompleted || isCompleted;
+        prev.isAnime = prev.isAnime || isAnime;
+        prev.episodesWatched = Math.max(prev.episodesWatched, eps);
+        if (!isMovieType || prev.episodesWatched > 1) prev.isMovieType = false;
+      }
+    }
+
+    let completedMovies = 0;
+    let completedSeriesOrOther = 0;
+    let totalWatchedSeriesEpisodes = 0;
+    let bookmarkDerivedSeconds = 0;
+
+    for (const entry of dedupMap.values()) {
+      if (entry.isMovieType) {
+        if (entry.isCompleted) {
+          completedMovies++;
+          bookmarkDerivedSeconds += 5400;
+        }
+      } else {
+        const eps = entry.episodesWatched > 0 ? entry.episodesWatched : 0;
+        if (eps > 0) {
+          totalWatchedSeriesEpisodes += eps;
+          const secPerEp = entry.isAnime ? 1440 : 2400;
+          const epSec = eps * secPerEp;
+          if (entry.isCompleted) {
+            completedSeriesOrOther++;
+            bookmarkDerivedSeconds += Math.max(3600, epSec);
+          } else {
+            bookmarkDerivedSeconds += epSec;
+          }
+        } else if (entry.isCompleted) {
+          completedSeriesOrOther++;
+          bookmarkDerivedSeconds += 3600;
+        }
+      }
+    }
+
+    const completedBookmarksTotal = completedMovies + completedSeriesOrOther;
+    const completedFloorSec = totalWatchedSeriesEpisodes === 0
+      ? completedBookmarksTotal * 5400
+      : (completedMovies * 5400 + completedSeriesOrOther * 3600);
+    bookmarkDerivedSeconds = Math.max(bookmarkDerivedSeconds, completedFloorSec);
+    bookmarkDerivedHours = bookmarkDerivedSeconds / 3600;
+  } catch (_) {}
+
+  const totalWatchedHours = Math.round(
+    Math.max(historySeconds / 3600, savedHours, kvRealWatchSeconds / 3600, bookmarkDerivedHours) * 10
+  ) / 10;
 
   return {
     bookmarksCount,
@@ -1630,7 +1921,7 @@ export function getUserStats(userId) {
     onHoldCount,
     droppedCount,
     wontWatchCount,
-    totalWatchedHours: Math.max(historyHours, savedWatchedHours),
+    totalWatchedHours,
     customListsCount,
     unlockedAchievementsCount,
     savedXp,
@@ -1722,7 +2013,7 @@ export function mergeGuestDataIntoUser(userId, guestData) {
           for (const item of lst.items) {
             if (!item) continue;
             try {
-              addCustomListItem(listId, {
+              addCustomListItem(listId, userId, {
                 media_id: String(item.media_id || item.id || ''),
                 source: item.source || 'catalog',
                 title: item.title || '',
@@ -1754,7 +2045,7 @@ export function mergeGuestDataIntoUser(userId, guestData) {
     const kvStore = { ...(currentSettings.kv_store || {}) };
     if (guestData.kv && typeof guestData.kv === 'object') {
       for (const [k, v] of Object.entries(guestData.kv)) {
-        if (v !== null && v !== undefined && k !== 'storm_token' && k !== 'storm_user' && k !== 'storm_family_profiles') {
+        if (v !== null && v !== undefined && k !== 'storm_token' && k !== 'storm_user' && k !== 'storm_family_profiles' && k !== 'storm_local_bookmarks') {
           kvStore[k] = String(v);
         }
       }
@@ -2023,6 +2314,7 @@ export function setBookmark(userId, data) {
 
   if (duplicateRows.length > 0) {
     const primary = duplicateRows[0];
+    const prevStatus = normalizeBookmarkStatus(primary.status);
     const isFav = status === 'favorite' || data.is_favorite === 1 || data.is_favorite === true ? 1 : (primary.is_favorite || 0);
     const mergedWatchedJson = incomingWatchedJson !== null
       ? incomingWatchedJson
@@ -2115,6 +2407,13 @@ export function setBookmark(userId, data) {
       }
     } catch (_) {}
 
+    if (status === 'completed' && prevStatus !== 'completed') {
+      const completedSec = collectWatchSecondsForCompletion(userId, media_id, title, data);
+      if (completedSec > 0) {
+        accumulateUserWatchedSeconds(userId, completedSec);
+      }
+    }
+
     if (['completed', 'dropped', 'wont_watch'].includes(status)) {
       removeContinueWatchingItem(userId, String(media_id), source, title);
     }
@@ -2152,6 +2451,13 @@ export function setBookmark(userId, data) {
     initialWatchedJson,
     now
   );
+
+  if (status === 'completed') {
+    const completedSec = collectWatchSecondsForCompletion(userId, media_id, title, data);
+    if (completedSec > 0) {
+      accumulateUserWatchedSeconds(userId, completedSec);
+    }
+  }
 
   if (['completed', 'dropped', 'wont_watch'].includes(status)) {
     removeContinueWatchingItem(userId, String(media_id), source, title);
@@ -2360,7 +2666,9 @@ export function logWatchProgress(userId, data, opts = {}) {
       episodes_watched: 1,
       total_episodes: 1,
       progress_percent: 100.0,
-      last_time_seconds: time_seconds
+      last_time_seconds: time_seconds,
+      real_watched_seconds: cumulativeReal,
+      duration_seconds
     });
     removeContinueWatchingItem(userId, media_id, source, title);
     return {
@@ -2376,8 +2684,8 @@ export function logWatchProgress(userId, data, opts = {}) {
 
   // 2. Сериалы и аниме-сериалы: завершение серии переключает на следующую серию
   const isFinalEpisode = isSeries && (
-    Boolean(data.is_final_episode) ||
-    (safeTotalEpisodes > 1 && safeEpisode >= safeTotalEpisodes && (data.has_next_season === false || (!data.next_season && safeSeason >= (data.total_seasons || 1))))
+    data.is_final_episode === true ||
+    (data.has_next_season === false && safeTotalEpisodes > 1 && safeEpisode >= safeTotalEpisodes)
   );
 
   if (isSeries && isFinalEpisode && progressPercent >= 90.0) {
@@ -2391,7 +2699,9 @@ export function logWatchProgress(userId, data, opts = {}) {
       episodes_watched: safeTotalEpisodes,
       total_episodes: safeTotalEpisodes,
       progress_percent: 100.0,
-      last_time_seconds: time_seconds
+      last_time_seconds: time_seconds,
+      real_watched_seconds: cumulativeReal,
+      duration_seconds
     });
     removeContinueWatchingItem(userId, media_id, source, title);
     return {
@@ -2409,6 +2719,7 @@ export function logWatchProgress(userId, data, opts = {}) {
   let targetEpisode = safeEpisode;
   let targetTime = time_seconds;
   let targetProgress = progressPercent;
+  let advancedToNextEpisode = false;
 
   if (isSeries) {
     const canMarkWatching = cumulativeReal >= 600 || (existingBookmark && normalizeBookmarkStatus(existingBookmark.status) === 'watching');
@@ -2430,10 +2741,11 @@ export function logWatchProgress(userId, data, opts = {}) {
 
     if (progressPercent >= 90.0 || data.completed_episode) {
       // Серия досмотрена! Переключаем «Продолжить просмотр» на следующую серию с 0:00
-      targetEpisode = (data.next_episode !== undefined) ? Number(data.next_episode) : (safeEpisode + 1);
-      targetSeason = (data.next_season !== undefined) ? Number(data.next_season) : safeSeason;
+      targetEpisode = (data.next_episode !== undefined && data.next_episode !== null) ? Number(data.next_episode) : (safeEpisode + 1);
+      targetSeason = (data.next_season !== undefined && data.next_season !== null) ? Number(data.next_season) : safeSeason;
       targetTime = 0;
       targetProgress = 0;
+      advancedToNextEpisode = (targetSeason !== safeSeason || targetEpisode !== safeEpisode);
     }
   }
 
@@ -2457,6 +2769,47 @@ export function logWatchProgress(userId, data, opts = {}) {
       updated_at = excluded.updated_at
   `);
 
+  if (advancedToNextEpisode) {
+    const completedEpTime = duration_seconds > 0 ? Math.max(time_seconds, duration_seconds) : time_seconds;
+    upsertHistory.run(
+      userId,
+      String(media_id),
+      source,
+      cleanT,
+      poster_url,
+      cleanMediaType,
+      cleanYear,
+      safeSeason,
+      safeEpisode,
+      completedEpTime,
+      cumulativeReal,
+      duration_seconds,
+      100.0,
+      cleanDevice,
+      now
+    );
+
+    mariaSaveWatchHistory({
+      user_id: userId,
+      media_id: String(media_id),
+      source,
+      title: cleanT,
+      poster_url,
+      media_type: cleanMediaType,
+      year: cleanYear,
+      season: safeSeason,
+      episode: safeEpisode,
+      time_seconds: completedEpTime,
+      real_watched_seconds: cumulativeReal,
+      duration_seconds,
+      progress_percent: 100.0,
+      device_name: cleanDevice,
+      updated_at: now
+    });
+  }
+
+  const nextUpdatedAt = advancedToNextEpisode ? (now + 1) : now;
+
   upsertHistory.run(
     userId,
     String(media_id),
@@ -2472,7 +2825,7 @@ export function logWatchProgress(userId, data, opts = {}) {
     duration_seconds,
     targetProgress,
     cleanDevice,
-    now
+    nextUpdatedAt
   );
 
   mariaSaveWatchHistory({
@@ -2489,7 +2842,8 @@ export function logWatchProgress(userId, data, opts = {}) {
     real_watched_seconds: cumulativeReal,
     duration_seconds,
     progress_percent: targetProgress,
-    updated_at: now
+    device_name: cleanDevice,
+    updated_at: nextUpdatedAt
   });
 
     return {
@@ -2500,7 +2854,7 @@ export function logWatchProgress(userId, data, opts = {}) {
       real_watched_seconds: cumulativeReal,
       progress_percent: targetProgress,
       status: 'watching',
-      next_up_badge: isSeries ? (targetTime === 0 ? `След.: С${targetSeason} • Э${targetEpisode}` : `С${targetSeason} • Э${targetEpisode}`) : null
+      next_up_badge: isSeries ? (targetTime === 0 ? `След.: С${targetSeason} - Э${targetEpisode}` : `С${targetSeason} - Э${targetEpisode}`) : null
     };
   } finally {
     activeProgressUsers.delete(uidNum);
@@ -2669,15 +3023,39 @@ export function getWatchedHistoryEpisodesForMedia(userId, mediaId, source = '', 
   }
 }
 
+export function qualifiesForContinueWatching(entry) {
+  if (!entry) return false;
+  const rawStatus = entry.bookmark_status || entry.user_status || entry.status || '';
+  const status = rawStatus ? normalizeBookmarkStatus(rawStatus) : '';
+  if (['completed', 'dropped', 'wont_watch'].includes(status)) return false;
+
+  const cleanType = normalizeCanonicalMediaType(entry.media_type || entry.type || 'movie');
+  const isMovie = cleanType === 'movie' || cleanType === 'cartoon' || cleanType === 'anime-movie';
+  const timeSec = Number(entry.time_seconds ?? entry.progress_seconds ?? 0) || 0;
+  const realSec = Number(entry.real_watched_seconds ?? 0) || 0;
+  const pct = Number(entry.progress_percent ?? 0) || 0;
+
+  if (isMovie) {
+    return realSec >= 600 && timeSec >= 600 && pct < 90;
+  }
+
+  if (pct >= 90) return false;
+  const isNextEpisode = Boolean(entry.is_next_episode || entry.is_synthesized) || (
+    timeSec === 0 && pct === 0 && (
+      realSec >= 600 ||
+      status === 'watching' ||
+      Number(entry.episode || 1) > 1 ||
+      Number(entry.season || 1) > 1
+    )
+  );
+  if (isNextEpisode || status === 'watching') return true;
+  return realSec >= 600 && timeSec >= 600;
+}
+
 export function getContinueWatching(userId, limit = 16) {
   const query = `
     SELECT w.* FROM watch_history w
     WHERE w.user_id = ?
-      AND (
-        (LOWER(TRIM(COALESCE(w.media_type, 'movie'))) IN ('movie', 'movies', 'cartoon', 'cartoons', 'anime-movie', 'anime-movies') AND w.time_seconds >= 600 AND COALESCE(w.real_watched_seconds, 0) >= 600 AND w.progress_percent < 90)
-        OR
-        (LOWER(TRIM(COALESCE(w.media_type, 'movie'))) NOT IN ('movie', 'movies', 'cartoon', 'cartoons', 'anime-movie', 'anime-movies') AND COALESCE(w.real_watched_seconds, 0) >= 600)
-      )
       AND (w.title NOT LIKE '%FANFILM4K%' AND w.title NOT LIKE '%ФАН4К%')
       AND (w.title NOT LIKE '%старик из деревни%' AND w.title NOT LIKE '%святым мечом%')
     ORDER BY w.updated_at DESC
@@ -2763,10 +3141,17 @@ export function getContinueWatching(userId, limit = 16) {
     if (bStatus && ['completed', 'dropped', 'wont_watch'].includes(bStatus)) {
       continue;
     }
-    row.bookmark_status = bStatus;
+    const candidate = {
+      ...row,
+      bookmark_status: bStatus,
+      user_status: bStatus
+    };
+    if (!qualifiesForContinueWatching(candidate)) {
+      continue;
+    }
 
     if (!canonicalMap.has(key)) {
-      canonicalMap.set(key, row);
+      canonicalMap.set(key, candidate);
     }
   }
 
@@ -2796,7 +3181,7 @@ export function getContinueWatching(userId, limit = 16) {
         }
       } catch (_) {}
 
-      canonicalMap.set(key, {
+      const synthRow = {
         id: b.id,
         user_id: userId,
         media_id: b.media_id,
@@ -2814,8 +3199,13 @@ export function getContinueWatching(userId, limit = 16) {
         progress_percent: 0,
         updated_at: b.updated_at,
         bookmark_status: 'watching',
+        user_status: 'watching',
+        is_next_episode: true,
         is_synthesized: true
-      });
+      };
+      if (qualifiesForContinueWatching(synthRow)) {
+        canonicalMap.set(key, synthRow);
+      }
     }
   }
 
@@ -2824,10 +3214,10 @@ export function getContinueWatching(userId, limit = 16) {
     const canonicalYr = resolveCanonicalYear(row.title, '', row.poster_url, '', row.year);
     const canonicalGenres = resolveCanonicalGenres(row.title, canonicalType, '', null);
     const isMovie = canonicalType === 'movie' || canonicalType === 'anime-movie' || canonicalType === 'cartoon';
-    const isNext = !isMovie && (row.time_seconds === 0 || row.progress_percent === 0);
+    const isNext = !isMovie && (Boolean(row.is_next_episode) || row.time_seconds === 0 || row.progress_percent === 0);
     const badge = isMovie
       ? null
-      : (isNext ? `След.: С${row.season || 1} • Э${row.episode || 1}` : `С${row.season || 1} • Э${row.episode || 1}`);
+      : (isNext ? `След.: С${row.season || 1} - Э${row.episode || 1}` : `С${row.season || 1} - Э${row.episode || 1}`);
 
     // Гарантируем реальный постер:
     let safePoster = row.poster_url;
@@ -2849,9 +3239,210 @@ export function getContinueWatching(userId, limit = 16) {
       episode: isMovie ? 1 : (row.episode || 1),
       is_series: !isMovie,
       is_next_episode: isNext,
+      user_status: row.bookmark_status || row.user_status || null,
       next_up_badge: badge
     };
   });
+}
+
+export function getUserWatchHistory(userId, limit = 100) {
+  if (!userId) return [];
+  const safeLimit = Math.min(500, Math.max(1, parseInt(limit, 10) || 100));
+
+  let historyClearedAt = 0;
+  try {
+    const uRow = db.prepare('SELECT settings_json FROM users WHERE id = ?').get(userId);
+    if (uRow && uRow.settings_json) {
+      const sObj = JSON.parse(uRow.settings_json || '{}');
+      historyClearedAt = Number(sObj.historyClearedAt) || 0;
+    }
+  } catch (_) {}
+
+  const historyRows = db.prepare(`
+    SELECT * FROM watch_history
+    WHERE user_id = ?
+      AND (title NOT LIKE '%FANFILM4K%' AND title NOT LIKE '%ФАН4К%')
+    ORDER BY updated_at DESC
+  `).all(userId);
+
+  const bookmarkRows = db.prepare(`
+    SELECT * FROM bookmarks
+    WHERE user_id = ?
+      AND LOWER(TRIM(status)) IN ('completed', 'watched', 'watching')
+    ORDER BY updated_at DESC
+  `).all(userId);
+
+  const bookmarkByKey = new Map();
+  for (const b of bookmarkRows) {
+    const key = normalizeMediaKey(b.title, b.original_title) || `${b.source}_${String(b.media_id || '').replace(/^[a-z]+_/, '')}`;
+    if (key && !bookmarkByKey.has(key)) bookmarkByKey.set(key, b);
+    if (b.media_id && !bookmarkByKey.has(`id:${String(b.media_id).trim()}`)) {
+      bookmarkByKey.set(`id:${String(b.media_id).trim()}`, b);
+    }
+  }
+
+  const combinedMap = new Map();
+
+  for (const h of historyRows) {
+    const upd = Number(h.updated_at) || 0;
+    if (historyClearedAt > 0 && upd <= historyClearedAt) continue;
+    const key = normalizeMediaKey(h.title) || `${h.source}_${String(h.media_id || '').replace(/^[a-z]+_/, '')}`;
+    if (!key || combinedMap.has(key)) continue;
+
+    const bm = bookmarkByKey.get(key) || bookmarkByKey.get(`id:${String(h.media_id || '').trim()}`) || null;
+    const canonicalType = normalizeCanonicalMediaType(
+      resolveCanonicalMediaType(h.title, bm?.original_title || '', '', '', h)
+    );
+    const isMovie = canonicalType === 'movie' || canonicalType === 'cartoon' || canonicalType === 'anime-movie';
+    const canonicalYr = resolveCanonicalYear(h.title, bm?.original_title || '', h.poster_url || bm?.poster_url || '', '', h.year || bm?.year || '');
+    const poster = (!isPlaceholderImage(h.poster_url) ? h.poster_url : (bm && !isPlaceholderImage(bm.poster_url) ? bm.poster_url : '')) || '';
+    const bmStatus = bm ? normalizeBookmarkStatus(bm.status) : null;
+    const bmUpd = Number(bm?.updated_at) || 0;
+    const effectiveStatus = bmStatus === 'completed' && bmUpd >= upd
+      ? 'completed'
+      : (bmStatus || (Number(h.progress_percent) >= 90 ? 'completed' : 'watching'));
+
+    combinedMap.set(key, {
+      id: String(h.media_id),
+      media_id: String(h.media_id),
+      source: h.source || bm?.source || 'tmdb',
+      title: h.title,
+      original_title: bm?.original_title || '',
+      poster,
+      poster_url: poster,
+      media_type: canonicalType,
+      is_series: !isMovie,
+      year: canonicalYr,
+      season: isMovie ? 1 : (Number(h.season) || 1),
+      episode: isMovie ? 1 : (Number(h.episode) || 1),
+      time_seconds: Number(h.time_seconds) || 0,
+      real_watched_seconds: Number(h.real_watched_seconds ?? h.time_seconds) || 0,
+      duration_seconds: Number(h.duration_seconds) || 0,
+      progress_percent: effectiveStatus === 'completed' && isMovie ? 100 : (Number(h.progress_percent) || 0),
+      episodes_watched: Number(bm?.episodes_watched) || 0,
+      total_episodes: Number(bm?.total_episodes) || 0,
+      status: effectiveStatus,
+      bookmark_status: bmStatus,
+      device_name: h.device_name || null,
+      updated_at: Math.max(upd, bmUpd > historyClearedAt ? bmUpd : upd),
+      history_source: 'watch_history'
+    });
+  }
+
+  for (const b of bookmarkRows) {
+    const upd = Number(b.updated_at) || 0;
+    if (historyClearedAt > 0 && upd <= historyClearedAt) continue;
+    const key = normalizeMediaKey(b.title, b.original_title) || `${b.source}_${String(b.media_id || '').replace(/^[a-z]+_/, '')}`;
+    if (!key || combinedMap.has(key)) continue;
+
+    const canonicalType = normalizeCanonicalMediaType(
+      resolveCanonicalMediaType(b.title, b.original_title || '', '', '', b)
+    );
+    const isMovie = canonicalType === 'movie' || canonicalType === 'cartoon' || canonicalType === 'anime-movie';
+    const canonicalYr = resolveCanonicalYear(b.title, b.original_title || '', b.poster_url || '', '', b.year || '');
+    const poster = !isPlaceholderImage(b.poster_url) ? b.poster_url : '';
+    const bmStatus = normalizeBookmarkStatus(b.status);
+
+    combinedMap.set(key, {
+      id: String(b.media_id),
+      media_id: String(b.media_id),
+      source: b.source || 'tmdb',
+      title: b.title,
+      original_title: b.original_title || '',
+      poster,
+      poster_url: poster,
+      media_type: canonicalType,
+      is_series: !isMovie,
+      year: canonicalYr,
+      season: 1,
+      episode: isMovie ? 1 : Math.max(1, Number(b.episodes_watched) || 1),
+      time_seconds: Number(b.last_time_seconds) || 0,
+      real_watched_seconds: Number(b.last_time_seconds) || 0,
+      duration_seconds: 0,
+      progress_percent: bmStatus === 'completed' ? 100 : (Number(b.progress_percent) || 0),
+      episodes_watched: Number(b.episodes_watched) || 0,
+      total_episodes: Number(b.total_episodes) || 0,
+      status: bmStatus,
+      bookmark_status: bmStatus,
+      device_name: null,
+      updated_at: upd,
+      history_source: 'bookmarks'
+    });
+  }
+
+  return Array.from(combinedMap.values())
+    .sort((a, b) => (Number(b.updated_at) || 0) - (Number(a.updated_at) || 0))
+    .slice(0, safeLimit);
+}
+
+export function clearUserWatchHistory(userId) {
+  if (!userId) return { cleared: 0, historyClearedAt: 0 };
+  const uid = Number(userId);
+
+  try {
+    for (const [k, v] of watchProgressBatchBuffer.entries()) {
+      if (Number(v.user_id) === uid) {
+        watchProgressBatchBuffer.delete(k);
+      }
+    }
+  } catch (_) {}
+
+  const res = db.prepare('DELETE FROM watch_history WHERE user_id = ?').run(uid);
+  mariaClearUserWatchHistory(uid);
+
+  const clearedAt = Date.now();
+  try {
+    const uRow = db.prepare('SELECT settings_json FROM users WHERE id = ?').get(uid);
+    const sObj = JSON.parse(uRow?.settings_json || '{}');
+    sObj.historyClearedAt = clearedAt;
+    updateUserSettings(uid, sObj);
+  } catch (_) {}
+
+  return {
+    cleared: Number(res?.changes || 0),
+    historyClearedAt: clearedAt
+  };
+}
+
+export function clearCompletedContinueWatchingMovies(userId) {
+  if (!userId) return { clearedCount: 0, continueWatching: [] };
+  const uid = Number(userId);
+  const toClear = db.prepare(`
+    SELECT id, media_id, source, title, time_seconds, real_watched_seconds, duration_seconds
+    FROM watch_history
+    WHERE user_id = ?
+      AND LOWER(TRIM(COALESCE(media_type, 'movie'))) IN ('movie', 'movies', 'cartoon', 'cartoons', 'anime-movie', 'anime-movies')
+      AND (
+        (duration_seconds > 0 AND (time_seconds * 1.0 / duration_seconds) >= 0.90)
+        OR progress_percent >= 90.0
+      )
+  `).all(uid);
+
+  let clearedSeconds = 0;
+  for (const row of toClear) {
+    const bestSec = Math.max(Number(row.time_seconds) || 0, Number(row.real_watched_seconds) || 0) || (Number(row.duration_seconds) || 0);
+    if (bestSec > 0) clearedSeconds += bestSec;
+  }
+  if (clearedSeconds > 0) {
+    accumulateUserWatchedSeconds(uid, clearedSeconds);
+  }
+
+  let clearedCount = 0;
+  if (toClear.length > 0) {
+    const ids = toClear.map(r => Number(r.id)).filter(n => Number.isFinite(n) && n > 0);
+    if (ids.length > 0) {
+      const delRes = db.prepare(`DELETE FROM watch_history WHERE user_id = ? AND id IN (${ids.join(',')})`).run(uid);
+      clearedCount = Number(delRes?.changes || 0);
+    }
+    for (const row of toClear) {
+      mariaDeleteWatchHistory(uid, String(row.media_id || ''), String(row.title || ''));
+    }
+  }
+
+  return {
+    clearedCount,
+    continueWatching: getContinueWatching(uid, 16)
+  };
 }
 
 // Кастомные списки и коллекции
@@ -2874,7 +3465,7 @@ export function getCustomListDetails(listId, userId) {
   const list = db.prepare('SELECT * FROM custom_lists WHERE id = ? AND (user_id = ? OR is_public = 1)').get(listId, userId);
   if (!list) return null;
 
-  const items = db.prepare('SELECT * FROM custom_list_items WHERE list_id = ? ORDER BY added_at DESC').all(listId);
+  const items = db.prepare('SELECT * FROM custom_list_items WHERE list_id = ? ORDER BY sort_order ASC, added_at DESC').all(listId);
   return {
     ...list,
     items
@@ -3831,25 +4422,51 @@ export function importUserData(userId, data) {
   return { success: true, imported_count: importedCount };
 }
 
-// Автоматическая фоновая очистка дубликатов в базе данных SQLite
+// Автоматическая фоновая очистка дубликатов в базе данных SQLite (с зеркалированием в MariaDB)
 export function cleanupDuplicateDatabaseRecords() {
   try {
-    // 1. Очистка дубликатов в таблице bookmarks
-    const allBookmarks = db.prepare('SELECT id, user_id, title, original_title, updated_at, progress_percent FROM bookmarks ORDER BY updated_at DESC').all();
+    // 1. Очистка дубликатов в таблице bookmarks (сохраняем строгий паритет SQLite <-> MariaDB)
+    const allBookmarks = db.prepare(
+      'SELECT id, user_id, media_id, source, title, original_title, updated_at, progress_percent FROM bookmarks ORDER BY updated_at DESC'
+    ).all();
     const seenUserBookmarks = new Map();
-    const bookmarksToDelete = [];
+    const duplicateBookmarkRows = [];
+    const survivingIdsToResync = new Set();
 
     for (const b of allBookmarks) {
-      const key = `${b.user_id}:::${normalizeMediaKey(b.title, b.original_title)}`;
+      const normKey = normalizeMediaKey(b.title, b.original_title);
+      if (!normKey) continue;
+      const key = `${b.user_id}:::${normKey}`;
       if (seenUserBookmarks.has(key)) {
-        bookmarksToDelete.push(b.id);
+        const kept = seenUserBookmarks.get(key);
+        duplicateBookmarkRows.push(b);
+        const keptClean = String(kept.media_id || '').replace(/^[a-z]+_/, '');
+        const dupClean = String(b.media_id || '').replace(/^[a-z]+_/, '');
+        if (keptClean && dupClean && keptClean === dupClean) {
+          survivingIdsToResync.add(kept.id);
+        }
       } else {
-        seenUserBookmarks.set(key, b.id);
+        seenUserBookmarks.set(key, b);
       }
     }
 
-    if (bookmarksToDelete.length > 0) {
-      db.prepare(`DELETE FROM bookmarks WHERE id IN (${bookmarksToDelete.join(',')})`).run();
+    const mariaSyncPromises = [];
+    if (duplicateBookmarkRows.length > 0) {
+      const dupIds = duplicateBookmarkRows.map(r => Number(r.id)).filter(n => Number.isFinite(n) && n > 0);
+      if (dupIds.length > 0) {
+        db.prepare(`DELETE FROM bookmarks WHERE id IN (${dupIds.join(',')})`).run();
+      }
+      for (const row of duplicateBookmarkRows) {
+        const p = mariaDeleteBookmark(row.user_id, row.media_id, row.source);
+        if (p && typeof p.then === 'function') mariaSyncPromises.push(p);
+      }
+      for (const keptId of survivingIdsToResync) {
+        const fullKept = db.prepare('SELECT * FROM bookmarks WHERE id = ?').get(keptId);
+        if (fullKept) {
+          const p = mariaSaveBookmark(fullKept);
+          if (p && typeof p.then === 'function') mariaSyncPromises.push(p);
+        }
+      }
     }
 
     // 2. Очистка дубликатов в таблице watch_history (с сохранением разных сезонов и серий)
@@ -3871,8 +4488,10 @@ export function cleanupDuplicateDatabaseRecords() {
     if (historyToDelete.length > 0) {
       db.prepare(`DELETE FROM watch_history WHERE id IN (${historyToDelete.join(',')})`).run();
     }
+    return mariaSyncPromises.length > 0 ? Promise.allSettled(mariaSyncPromises) : Promise.resolve([]);
   } catch (err) {
     console.warn('[STORM DB] Примечание очистки дубликатов:', err.message);
+    return Promise.resolve([]);
   }
 }
 
@@ -4127,16 +4746,18 @@ export function getAdminUsersOverview() {
     }
 
     // Подсчет времени в эфире: суммируем текущую историю просмотров + завершенные релизы (для которых запись в watch_history удалена согласно правилу 9)
-    const historySeconds = history.reduce((sum, h) => sum + (h.time_seconds || 0), 0);
+    const historySeconds = history.reduce((sum, h) => sum + Math.max(Number(h.time_seconds) || 0, Number(h.real_watched_seconds) || 0), 0);
     const completedBookmarks = bookmarks.filter(b => {
       const st = String(b.status || '').toLowerCase().trim();
-      return st === 'completed';
+      return st === 'completed' || st === 'watched';
     });
     const historyMediaKeys = new Set(history.map(h => `${h.media_id}_${h.source}`));
     const prunedCompleted = completedBookmarks.filter(b => !historyMediaKeys.has(`${b.media_id}_${b.source}`));
     const estimatedCompletedSeconds = prunedCompleted.length * 5400; // в среднем 1.5 часа на завершенный фильм/тайтл
+    const kvObjAdmin = settingsObj.kv_store || {};
+    const savedHoursAdmin = Math.max(Number(settingsObj.watchedHours) || 0, Number(kvObjAdmin.storm_watched_hours) || 0);
 
-    const userTotalSeconds = historySeconds + estimatedCompletedSeconds;
+    const userTotalSeconds = Math.max(historySeconds + estimatedCompletedSeconds, Math.round(savedHoursAdmin * 3600));
     totalSecondsAllUsers += userTotalSeconds;
     const totalHours = Math.round((userTotalSeconds / 3600) * 10) / 10;
     const totalMinutes = Math.round(userTotalSeconds / 60);
@@ -4591,7 +5212,7 @@ export function getLatestHandoffState(userId, excludeDeviceName = '') {
 // 6. Публичные ссылки пользовательских коллекций (/list/:uuid) и Drag-and-Drop сортировка
 export function ensureCustomListShareUuid(listId, userId) {
   const list = db.prepare('SELECT * FROM custom_lists WHERE id = ? AND user_id = ?').get(listId, userId);
-  if (!list) throw new Error('Коллекция не найдена');
+  if (!list) return null;
   let uuid = list.share_uuid;
   if (!uuid) {
     uuid = crypto.randomUUID();
@@ -4599,6 +5220,8 @@ export function ensureCustomListShareUuid(listId, userId) {
   } else if (!list.is_public) {
     db.prepare('UPDATE custom_lists SET is_public = 1 WHERE id = ? AND user_id = ?').run(listId, userId);
   }
+  const updated = db.prepare('SELECT * FROM custom_lists WHERE id = ? AND user_id = ?').get(listId, userId);
+  if (updated) mariaSaveCustomList(updated);
   return uuid;
 }
 
@@ -4612,12 +5235,42 @@ export function getCustomListByShareUuid(shareUuid) {
 
 export function reorderCustomListItems(listId, userId, orderedMediaIds = []) {
   const list = db.prepare('SELECT id FROM custom_lists WHERE id = ? AND user_id = ?').get(listId, userId);
-  if (!list) throw new Error('Коллекция не найдена или нет прав доступа');
+  if (!list) return false;
   if (!Array.isArray(orderedMediaIds)) return false;
-  const stmt = db.prepare('UPDATE custom_list_items SET sort_order = ? WHERE list_id = ? AND media_id = ?');
-  orderedMediaIds.forEach((mId, index) => {
-    stmt.run(index + 1, listId, String(mId));
+  const stmtById = db.prepare('UPDATE custom_list_items SET sort_order = ? WHERE list_id = ? AND media_id = ?');
+  const stmtByIdSrc = db.prepare('UPDATE custom_list_items SET sort_order = ? WHERE list_id = ? AND media_id = ? AND source = ?');
+  orderedMediaIds.forEach((entry, index) => {
+    const order = index + 1;
+    if (entry && typeof entry === 'object') {
+      const mId = String(entry.media_id || entry.id || '').trim();
+      const src = String(entry.source || '').trim();
+      if (!mId) return;
+      if (src) {
+        stmtByIdSrc.run(order, listId, mId, src);
+      } else {
+        stmtById.run(order, listId, mId);
+      }
+      return;
+    }
+    const raw = String(entry || '').trim();
+    if (!raw) return;
+    const res = stmtById.run(order, listId, raw);
+    if (!res || !res.changes) {
+      const sepIdx = raw.indexOf('::');
+      if (sepIdx > 0) {
+        const partA = raw.slice(0, sepIdx);
+        const partB = raw.slice(sepIdx + 2);
+        const r1 = stmtByIdSrc.run(order, listId, partA, partB);
+        if (!r1 || !r1.changes) stmtByIdSrc.run(order, listId, partB, partA);
+      }
+    }
   });
+  try {
+    const updatedItems = db.prepare('SELECT * FROM custom_list_items WHERE list_id = ? ORDER BY sort_order ASC, added_at DESC').all(listId);
+    for (const item of updatedItems) {
+      mariaSaveCustomListItem(item);
+    }
+  } catch (_) {}
   return true;
 }
 
@@ -5057,4 +5710,1003 @@ export function resetUserPasswordWithCode(loginOrEmail, rawCode, newPassword, ve
   }
 
   return { session, methodUsed };
+}
+
+// =========================================================================
+// 5. ВСТРОЕННЫЙ ПЕРСИСТЕНТНЫЙ КАТАЛОГ МЕДИА (P0-1301)
+// =========================================================================
+
+const CATALOG_SAFE_PAYLOAD_KEYS = [
+  'url',
+  'category',
+  'season',
+  'episodes_count',
+  'episodes_released',
+  'original_language',
+  'status',
+  'slug',
+  'imdb_id',
+  'shikimori_id',
+  'kinopoisk_id',
+  'age_rating',
+  'runtime',
+  'duration',
+  'studio',
+  'voiceovers',
+  'tagline',
+  'trailers',
+  'stream_verified',
+  'quality_verified',
+  'release_window'
+];
+
+function escapeSqlLike(val) {
+  return String(val || '').replace(/[\\%_]/g, '\\$&');
+}
+
+function normalizeCatalogSearchText(str) {
+  return String(str || '')
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 191);
+}
+
+function normalizeCatalogMediaType(item, fallbackType = 'movie') {
+  const raw = item?.media_type ?? item?.type ?? item?.category ?? '';
+  const rawLower = String(raw || '').trim().toLowerCase();
+  if (rawLower === 'anime' || rawLower === 'аниме') {
+    return item?.is_series === false ? 'anime-movie' : 'anime-series';
+  }
+  const normalized = normalizeCanonicalMediaType(raw, fallbackType);
+  if (normalized === 'cartoon' && (item?.is_series === true || Number(item?.seasons_count) > 1)) {
+    return 'cartoon-series';
+  }
+  if (
+    normalized === 'movie' &&
+    item?.is_series === true &&
+    !rawLower.includes('movie') &&
+    !rawLower.includes('фильм')
+  ) {
+    return 'series';
+  }
+  return normalized;
+}
+
+function buildCatalogCanonicalKey(title, originalTitle = '', mediaType = 'movie', fallbackId = '') {
+  const isSeriesType =
+    mediaType === 'series' ||
+    mediaType === 'cartoon-series' ||
+    mediaType === 'anime-series' ||
+    mediaType === 'show';
+
+  const clean = (t) => {
+    if (!t) return '';
+    let s = String(t)
+      .normalize('NFKC')
+      .toLowerCase()
+      .replace(/ё/g, 'е')
+      .replace(/\s*[\(\[]?\s*(?:19\d\d|20\d\d)\s*[\)\]]?/g, ' ')
+      .replace(/\s*[\(\[]?\s*(?:постер|постер\s*4[kк]|4[kк]\s*uhd|4[kк]|uhd|fhd|1080p|720p|сериал|фильм|мультфильм)\s*[\)\]]?/gi, ' ');
+    if (isSeriesType) {
+      s = s.replace(/\s*[\(\[]?\s*(?:сезон\s*\d+|\d+\s*сезон|season\s*\d+|\d+\s*season|часть\s*\d+|\d+\s*часть|part\s*\d+|\d+\s*part)\s*[\)\]]?/gi, ' ');
+    }
+    return s.replace(/[^\p{L}\p{N}]+/gu, '').trim();
+  };
+
+  const primary = clean(title) || clean(originalTitle) || String(fallbackId || '').toLowerCase().replace(/[^a-z0-9_-]+/g, '');
+  return (primary || 'unknown').slice(0, 191);
+}
+
+function parseCatalogYear(val, maxYear = new Date().getFullYear() + 6) {
+  if (val === null || val === undefined || val === '') return 0;
+  if (typeof val === 'number') {
+    const n = Math.trunc(val);
+    return (n >= 1900 && n <= maxYear) ? n : 0;
+  }
+  const m = String(val).match(/\b(19\d\d|20\d\d)\b/);
+  if (!m) return 0;
+  const n = parseInt(m[1], 10);
+  return (n >= 1900 && n <= maxYear) ? n : 0;
+}
+
+function mergeCatalogPremiereYear(existingYear, incomingYear) {
+  const e = parseCatalogYear(existingYear);
+  const i = parseCatalogYear(incomingYear);
+  if (e >= 1900 && i >= 1900) return Math.min(e, i);
+  return e >= 1900 ? e : i;
+}
+
+function normalizeCatalogStringArray(raw) {
+  let list = [];
+  if (Array.isArray(raw)) {
+    list = raw;
+  } else if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) list = parsed;
+      } catch (_) {
+        list = trimmed.split(',');
+      }
+    } else if (trimmed) {
+      list = trimmed.split(',');
+    }
+  }
+  const seen = new Set();
+  const out = [];
+  for (const el of list) {
+    const s = typeof el === 'object' && el !== null
+      ? String(el.name || el.title || el.country || '').trim()
+      : String(el || '').trim();
+    if (!s) continue;
+    const low = s.toLowerCase();
+    if (seen.has(low)) continue;
+    seen.add(low);
+    out.push(s);
+  }
+  return out;
+}
+
+function mergeCatalogStringArrays(existingJson, incomingArr) {
+  const existingArr = normalizeCatalogStringArray(existingJson);
+  const seen = new Set(existingArr.map(s => s.toLowerCase()));
+  const merged = [...existingArr];
+  for (const s of incomingArr) {
+    const low = s.toLowerCase();
+    if (!seen.has(low)) {
+      seen.add(low);
+      merged.push(s);
+    }
+  }
+  return merged;
+}
+
+function parseSafeJsonObject(raw) {
+  if (!raw) return {};
+  if (typeof raw === 'object' && !Array.isArray(raw)) return { ...raw };
+  if (typeof raw === 'string') {
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    } catch (_) {}
+  }
+  return {};
+}
+
+function extractIncomingCatalogRecord(item, now) {
+  if (!item || typeof item !== 'object') return null;
+  const title = String(item.title || item.name || item.original_title || '').trim();
+  const originalTitle = String(item.original_title || item.original_name || '').trim();
+  if (!title && !originalTitle) return null;
+
+  const finalTitle = title || originalTitle;
+  const mediaType = normalizeCatalogMediaType(item);
+  const primarySource = String(item.primary_source || item.source || 'tmdb').trim().toLowerCase().slice(0, 64) || 'tmdb';
+  const rawId = item.primary_id ?? item.id ?? item.media_id ?? '';
+  const primaryId = String(rawId || `${primarySource}_${buildCatalogCanonicalKey(finalTitle, originalTitle, mediaType)}`).trim().slice(0, 191);
+
+  const canonicalKey = item.canonical_key
+    ? String(item.canonical_key).trim().toLowerCase().slice(0, 191)
+    : buildCatalogCanonicalKey(finalTitle, originalTitle, mediaType, primaryId);
+
+  const titleNorm = normalizeCatalogSearchText(finalTitle);
+  const originalTitleNorm = normalizeCatalogSearchText(originalTitle);
+
+  const releaseDate = String(item.release_date || item.first_air_date || '').trim().slice(0, 32);
+  const premiereYear = parseCatalogYear(item.premiere_year ?? item.year) || parseCatalogYear(releaseDate);
+  const latestSeasonYear = Math.max(
+    parseCatalogYear(item.latest_season_year),
+    premiereYear
+  );
+
+  const rawPoster = String(item.poster_url || item.poster || '').trim();
+  const posterUrl = isPlaceholderImage(rawPoster) ? '' : rawPoster;
+  const rawBackdrop = String(item.backdrop_url || item.backdrop || '').trim();
+  const backdropUrl = isPlaceholderImage(rawBackdrop) ? '' : rawBackdrop;
+  const posterVerified = (posterUrl && (item.poster_verified === 1 || item.poster_verified === true)) ? 1 : 0;
+
+  const ratingKp = Math.max(0, Number(item.rating_kp ?? item.kp_rating ?? 0) || 0);
+  const ratingImdb = Math.max(0, Number(item.rating_imdb ?? item.imdb_rating ?? 0) || 0);
+  const rawRating = Math.max(0, Number(item.rating ?? item.vote_average ?? 0) || 0);
+  const rating = rawRating > 0 ? rawRating : Math.max(ratingKp, ratingImdb);
+  const popularity = Math.max(0, Number(item.popularity ?? 0) || 0);
+  const voteCount = Math.max(0, parseInt(item.vote_count ?? 0, 10) || 0);
+
+  const genres = normalizeCatalogStringArray(item.genres ?? item.genres_json);
+  const countries = normalizeCatalogStringArray(item.countries ?? item.country ?? item.countries_json);
+
+  const sourceIds = parseSafeJsonObject(item.source_ids ?? item.source_ids_json);
+  if (primarySource && primaryId) {
+    sourceIds[primarySource] = primaryId;
+  }
+
+  let tmdbId = String(item.tmdb_id || '').trim();
+  if (!tmdbId && (primarySource === 'tmdb' || primaryId.startsWith('tmdb_'))) {
+    tmdbId = primaryId.replace(/^tmdb_/, '');
+  }
+  let kpId = String(item.kp_id || item.kinopoisk_id || '').trim();
+  if (!kpId && (primarySource === 'kinopoisk' || primaryId.startsWith('kp_'))) {
+    kpId = primaryId.replace(/^kp_/, '');
+  }
+  let liftId = String(item.lift_id || '').trim();
+  if (!liftId && (primarySource === 'lift' || primaryId.startsWith('lift_'))) {
+    liftId = primaryId.replace(/^lift_/, '');
+  }
+  let fanfilmUrl = String(item.fanfilm_url || '').trim();
+  if (!fanfilmUrl && primarySource === 'fanfilm4k' && typeof item.url === 'string') {
+    fanfilmUrl = item.url.trim();
+  }
+  let anilibriaId = String(item.anilibria_id || '').trim();
+  if (!anilibriaId && (primarySource === 'anilibria' || primaryId.startsWith('anilibria_'))) {
+    anilibriaId = primaryId.replace(/^anilibria_/, '');
+  }
+  let anixartId = String(item.anixart_id || '').trim();
+  if (!anixartId && (primarySource === 'anixart' || primaryId.startsWith('anixart_') || primaryId.startsWith('anix_'))) {
+    anixartId = primaryId.replace(/^anix(?:art)?_/, '');
+  }
+
+  if (tmdbId) sourceIds.tmdb = tmdbId;
+  if (kpId) sourceIds.kinopoisk = kpId;
+  if (liftId) sourceIds.lift = liftId;
+  if (fanfilmUrl) sourceIds.fanfilm4k = fanfilmUrl;
+  if (anilibriaId) sourceIds.anilibria = anilibriaId;
+  if (anixartId) sourceIds.anixart = anixartId;
+
+  const isCamOrTs = (item.is_cam_or_ts === true || item.is_cam_or_ts === 1) ? 1 : 0;
+  const isUpcoming = (item.is_upcoming === true || item.is_upcoming === 1) ? 1 : 0;
+  const isVerified4k = (!isCamOrTs && !isUpcoming && (item.is_verified_4k === true || item.is_verified_4k === 1)) ? 1 : 0;
+  const qualityBadge = String(item.quality_badge ?? item.quality ?? '').trim().slice(0, 64);
+  const qualityTier = String(
+    item.quality_tier || (isVerified4k ? '4k' : (isCamOrTs ? 'cam' : (qualityBadge ? 'hd' : 'unknown')))
+  ).trim().toLowerCase().slice(0, 32);
+
+  const seasonsCount = Math.max(0, parseInt(item.seasons_count ?? item.season ?? 0, 10) || 0);
+  const description = String(item.description || item.overview || '').trim();
+  const categoryFlags = Math.max(0, parseInt(item.category_flags ?? 0, 10) || 0);
+
+  const payload = parseSafeJsonObject(item.payload_json);
+  for (const k of CATALOG_SAFE_PAYLOAD_KEYS) {
+    if (item[k] !== undefined && item[k] !== null && item[k] !== '') {
+      payload[k] = item[k];
+    }
+  }
+
+  return {
+    canonical_key: canonicalKey,
+    media_type: mediaType,
+    primary_id: primaryId,
+    primary_source: primarySource,
+    title: finalTitle.slice(0, 500),
+    title_norm: titleNorm,
+    original_title: originalTitle.slice(0, 500),
+    original_title_norm: originalTitleNorm,
+    premiere_year: premiereYear,
+    latest_season_year: latestSeasonYear,
+    release_date: releaseDate,
+    poster_url: posterUrl,
+    backdrop_url: backdropUrl,
+    poster_verified: posterVerified,
+    rating,
+    rating_kp: ratingKp,
+    rating_imdb: ratingImdb,
+    popularity,
+    vote_count: voteCount,
+    genres,
+    countries,
+    source_ids: sourceIds,
+    tmdb_id: tmdbId.slice(0, 64),
+    kp_id: kpId.slice(0, 64),
+    lift_id: liftId.slice(0, 64),
+    fanfilm_url: fanfilmUrl,
+    anilibria_id: anilibriaId.slice(0, 64),
+    anixart_id: anixartId.slice(0, 64),
+    quality_tier: qualityTier,
+    quality_badge: qualityBadge,
+    is_verified_4k: isVerified4k,
+    is_cam_or_ts: isCamOrTs,
+    is_upcoming: isUpcoming,
+    has_explicit_upcoming: item.is_upcoming !== undefined,
+    force_poster_update: item.force_poster_update === true,
+    seasons_count: seasonsCount,
+    description,
+    category_flags: categoryFlags,
+    payload,
+    synced_at: Number(item.synced_at) || now,
+    updated_at: Number(item.updated_at) || now
+  };
+}
+
+function buildCatalogCategoryWhere(category, currentYear, where, params) {
+  const cat = String(category || 'all').trim().toLowerCase();
+  const safeYear = parseInt(currentYear, 10) || new Date().getFullYear();
+
+  switch (cat) {
+    case 'movies':
+    case 'movie':
+      where.push("media_type = 'movie'");
+      break;
+    case 'series':
+      where.push("media_type = 'series'");
+      break;
+    case 'cartoons':
+    case 'cartoon':
+      where.push("media_type = 'cartoon'");
+      break;
+    case 'cartoon-series':
+      where.push("media_type = 'cartoon-series'");
+      break;
+    case 'anime-movies':
+    case 'anime-movie':
+      where.push("media_type = 'anime-movie'");
+      break;
+    case 'anime-series':
+      where.push("media_type = 'anime-series'");
+      break;
+    case 'anime':
+      where.push("media_type IN ('anime-series', 'anime-movie')");
+      break;
+    case 'shows':
+    case 'show':
+      where.push("media_type = 'show'");
+      break;
+    case 'new':
+      where.push('is_upcoming = 0 AND premiere_year >= ?');
+      params.push(safeYear - 1);
+      break;
+    case 'upcoming':
+    case 'soon':
+    case 'expected':
+      where.push('is_upcoming = 1');
+      break;
+    case 'popular':
+    case 'home':
+    case 'all':
+    default:
+      where.push('is_upcoming = 0');
+      break;
+  }
+}
+
+function mapCatalogRowToFrontendItem(row) {
+  const payload = parseSafeJsonObject(row.payload_json);
+  const genres = normalizeCatalogStringArray(row.genres_json);
+  const countries = normalizeCatalogStringArray(row.countries_json);
+  const sourceIds = parseSafeJsonObject(row.source_ids_json);
+  const mediaType = row.media_type || 'movie';
+  const isSeries =
+    mediaType === 'series' ||
+    mediaType === 'cartoon-series' ||
+    mediaType === 'anime-series' ||
+    mediaType === 'show';
+  const isVerified4k = Boolean(row.is_verified_4k) && !Boolean(row.is_cam_or_ts) && !Boolean(row.is_upcoming);
+
+  const safePayload = {};
+  for (const [k, v] of Object.entries(payload)) {
+    if (v !== undefined && k !== '__proto__' && k !== 'constructor' && k !== 'prototype') {
+      safePayload[k] = v;
+    }
+  }
+
+  return {
+    ...safePayload,
+    canonical_key: row.canonical_key,
+    id: row.primary_id,
+    source: row.primary_source,
+    title: row.title,
+    original_title: row.original_title || '',
+    year: String(row.premiere_year || ''),
+    premiere_year: Number(row.premiere_year) || 0,
+    latest_season_year: Number(row.latest_season_year) || 0,
+    release_date: row.release_date || '',
+    poster: row.poster_url || '',
+    poster_url: row.poster_url || '',
+    backdrop: row.backdrop_url || '',
+    backdrop_url: row.backdrop_url || '',
+    poster_verified: Boolean(row.poster_verified),
+    rating: Number(row.rating) || 0,
+    kp_rating: Number(row.rating_kp) || 0,
+    imdb_rating: Number(row.rating_imdb) || 0,
+    popularity: Number(row.popularity) || 0,
+    vote_count: Number(row.vote_count) || 0,
+    media_type: mediaType,
+    is_series: isSeries,
+    genres,
+    countries,
+    source_ids: sourceIds,
+    description: row.description || '',
+    quality: row.quality_badge || '',
+    quality_tier: row.quality_tier || 'unknown',
+    quality_badge: row.quality_badge || '',
+    is_4k: isVerified4k,
+    is4K: isVerified4k,
+    is_verified_4k: isVerified4k,
+    is_cam_or_ts: Boolean(row.is_cam_or_ts),
+    is_upcoming: Boolean(row.is_upcoming),
+    seasons_count: Number(row.seasons_count) || 0,
+    tmdb_id: row.tmdb_id || '',
+    kp_id: row.kp_id || '',
+    lift_id: row.lift_id || '',
+    fanfilm_url: row.fanfilm_url || '',
+    anilibria_id: row.anilibria_id || '',
+    anixart_id: row.anixart_id || '',
+    synced_at: Number(row.synced_at) || 0,
+    updated_at: Number(row.updated_at) || 0
+  };
+}
+
+export function upsertCatalogItems(items = []) {
+  if (!Array.isArray(items) || items.length === 0) return 0;
+
+  const now = Date.now();
+  const selectExisting = db.prepare(
+    'SELECT * FROM media_catalog_items WHERE canonical_key = ? AND media_type = ?'
+  );
+  const upsertStmt = db.prepare(`
+    INSERT INTO media_catalog_items (
+      canonical_key, media_type, primary_id, primary_source, title, title_norm,
+      original_title, original_title_norm, premiere_year, latest_season_year, release_date,
+      poster_url, backdrop_url, poster_verified, rating, rating_kp, rating_imdb,
+      popularity, vote_count, genres_json, countries_json, source_ids_json,
+      tmdb_id, kp_id, lift_id, fanfilm_url, anilibria_id, anixart_id,
+      quality_tier, quality_badge, is_verified_4k, is_cam_or_ts, is_upcoming,
+      seasons_count, description, category_flags, payload_json, synced_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(canonical_key, media_type) DO UPDATE SET
+      primary_id = excluded.primary_id,
+      primary_source = excluded.primary_source,
+      title = excluded.title,
+      title_norm = excluded.title_norm,
+      original_title = excluded.original_title,
+      original_title_norm = excluded.original_title_norm,
+      premiere_year = excluded.premiere_year,
+      latest_season_year = excluded.latest_season_year,
+      release_date = excluded.release_date,
+      poster_url = excluded.poster_url,
+      backdrop_url = excluded.backdrop_url,
+      poster_verified = excluded.poster_verified,
+      rating = excluded.rating,
+      rating_kp = excluded.rating_kp,
+      rating_imdb = excluded.rating_imdb,
+      popularity = excluded.popularity,
+      vote_count = excluded.vote_count,
+      genres_json = excluded.genres_json,
+      countries_json = excluded.countries_json,
+      source_ids_json = excluded.source_ids_json,
+      tmdb_id = excluded.tmdb_id,
+      kp_id = excluded.kp_id,
+      lift_id = excluded.lift_id,
+      fanfilm_url = excluded.fanfilm_url,
+      anilibria_id = excluded.anilibria_id,
+      anixart_id = excluded.anixart_id,
+      quality_tier = excluded.quality_tier,
+      quality_badge = excluded.quality_badge,
+      is_verified_4k = excluded.is_verified_4k,
+      is_cam_or_ts = excluded.is_cam_or_ts,
+      is_upcoming = excluded.is_upcoming,
+      seasons_count = excluded.seasons_count,
+      description = excluded.description,
+      category_flags = excluded.category_flags,
+      payload_json = excluded.payload_json,
+      synced_at = excluded.synced_at,
+      updated_at = excluded.updated_at
+  `);
+
+  const mergedBatchMap = new Map();
+  let upsertedCount = 0;
+  let startedTx = false;
+
+  try {
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      startedTx = true;
+    } catch (_) {
+      startedTx = false;
+    }
+
+    for (const rawItem of items) {
+      const inc = extractIncomingCatalogRecord(rawItem, now);
+      if (!inc) continue;
+
+      const existing = selectExisting.get(inc.canonical_key, inc.media_type);
+      let finalRow;
+
+      if (existing) {
+        const existingPosterValid = Boolean(existing.poster_url && !isPlaceholderImage(existing.poster_url));
+        const existingPosterVerified = Boolean(existing.poster_verified && existingPosterValid);
+
+        let mergedPosterUrl = existing.poster_url || '';
+        let mergedPosterVerified = existingPosterVerified ? 1 : 0;
+
+        if (existingPosterVerified) {
+          if (inc.poster_verified && inc.poster_url && inc.force_poster_update) {
+            mergedPosterUrl = inc.poster_url;
+            mergedPosterVerified = 1;
+          }
+        } else if (inc.poster_url) {
+          mergedPosterUrl = inc.poster_url;
+          mergedPosterVerified = inc.poster_verified ? 1 : 0;
+        }
+
+        const mergedBackdropUrl = inc.backdrop_url || existing.backdrop_url || '';
+        const mergedSourceIds = {
+          ...parseSafeJsonObject(existing.source_ids_json)
+        };
+        for (const [k, v] of Object.entries(inc.source_ids)) {
+          if (v !== undefined && v !== null && String(v).trim() !== '') {
+            mergedSourceIds[k] = v;
+          }
+        }
+
+        const mergedGenres = mergeCatalogStringArrays(existing.genres_json, inc.genres);
+        const mergedCountries = mergeCatalogStringArrays(existing.countries_json, inc.countries);
+        const mergedPayload = {
+          ...parseSafeJsonObject(existing.payload_json),
+          ...inc.payload
+        };
+
+        const mergedPremiereYear = mergeCatalogPremiereYear(existing.premiere_year, inc.premiere_year);
+        const mergedLatestSeasonYear = Math.max(
+          parseCatalogYear(existing.latest_season_year),
+          inc.latest_season_year,
+          mergedPremiereYear
+        );
+
+        const mergedIsCam = inc.is_cam_or_ts ? 1 : (inc.is_verified_4k ? 0 : (Number(existing.is_cam_or_ts) ? 1 : 0));
+        const mergedIsUpcoming = inc.has_explicit_upcoming
+          ? inc.is_upcoming
+          : (Number(existing.is_upcoming) ? 1 : 0);
+        const mergedIs4k = (mergedIsCam || mergedIsUpcoming)
+          ? 0
+          : ((Number(existing.is_verified_4k) || inc.is_verified_4k) ? 1 : 0);
+
+        let mergedQualityTier = existing.quality_tier || 'unknown';
+        let mergedQualityBadge = existing.quality_badge || '';
+        if (mergedIsCam) {
+          mergedQualityTier = inc.quality_tier || 'cam';
+          mergedQualityBadge = inc.quality_badge || existing.quality_badge || 'CAM';
+        } else if (mergedIs4k) {
+          mergedQualityTier = '4k';
+          mergedQualityBadge = inc.quality_badge || existing.quality_badge || '4K UHD';
+        } else if (inc.quality_badge && (!mergedQualityBadge || mergedQualityTier === 'unknown')) {
+          mergedQualityTier = inc.quality_tier || mergedQualityTier;
+          mergedQualityBadge = inc.quality_badge;
+        }
+
+        const existingDesc = String(existing.description || '');
+        const mergedDesc = inc.description.length > existingDesc.length ? inc.description : existingDesc;
+
+        const existingTitleHasCyr = /[а-яё]/i.test(String(existing.title || ''));
+        const incTitleHasCyr = /[а-яё]/i.test(inc.title);
+        const mergedTitle = (incTitleHasCyr && !existingTitleHasCyr)
+          ? inc.title
+          : (existing.title || inc.title);
+        const mergedOriginalTitle = existing.original_title || inc.original_title || '';
+
+        finalRow = {
+          canonical_key: inc.canonical_key,
+          media_type: inc.media_type,
+          primary_id: existing.primary_id || inc.primary_id,
+          primary_source: existing.primary_source || inc.primary_source,
+          title: mergedTitle,
+          title_norm: normalizeCatalogSearchText(mergedTitle),
+          original_title: mergedOriginalTitle,
+          original_title_norm: normalizeCatalogSearchText(mergedOriginalTitle),
+          premiere_year: mergedPremiereYear,
+          latest_season_year: mergedLatestSeasonYear,
+          release_date: existing.release_date || inc.release_date || '',
+          poster_url: mergedPosterUrl,
+          backdrop_url: mergedBackdropUrl,
+          poster_verified: mergedPosterVerified,
+          rating: Math.max(Number(existing.rating) || 0, inc.rating),
+          rating_kp: Math.max(Number(existing.rating_kp) || 0, inc.rating_kp),
+          rating_imdb: Math.max(Number(existing.rating_imdb) || 0, inc.rating_imdb),
+          popularity: Math.max(Number(existing.popularity) || 0, inc.popularity),
+          vote_count: Math.max(Number(existing.vote_count) || 0, inc.vote_count),
+          genres_json: JSON.stringify(mergedGenres),
+          countries_json: JSON.stringify(mergedCountries),
+          source_ids_json: JSON.stringify(mergedSourceIds),
+          tmdb_id: inc.tmdb_id || existing.tmdb_id || '',
+          kp_id: inc.kp_id || existing.kp_id || '',
+          lift_id: inc.lift_id || existing.lift_id || '',
+          fanfilm_url: inc.fanfilm_url || existing.fanfilm_url || '',
+          anilibria_id: inc.anilibria_id || existing.anilibria_id || '',
+          anixart_id: inc.anixart_id || existing.anixart_id || '',
+          quality_tier: mergedQualityTier,
+          quality_badge: mergedQualityBadge,
+          is_verified_4k: mergedIs4k,
+          is_cam_or_ts: mergedIsCam,
+          is_upcoming: mergedIsUpcoming,
+          seasons_count: Math.max(Number(existing.seasons_count) || 0, inc.seasons_count),
+          description: mergedDesc,
+          category_flags: ((Number(existing.category_flags) || 0) | inc.category_flags) >>> 0,
+          payload_json: JSON.stringify(mergedPayload),
+          synced_at: Math.max(Number(existing.synced_at) || 0, inc.synced_at),
+          updated_at: Math.max(Number(existing.updated_at) || 0, inc.updated_at)
+        };
+      } else {
+        finalRow = {
+          canonical_key: inc.canonical_key,
+          media_type: inc.media_type,
+          primary_id: inc.primary_id,
+          primary_source: inc.primary_source,
+          title: inc.title,
+          title_norm: inc.title_norm,
+          original_title: inc.original_title,
+          original_title_norm: inc.original_title_norm,
+          premiere_year: inc.premiere_year,
+          latest_season_year: inc.latest_season_year,
+          release_date: inc.release_date,
+          poster_url: inc.poster_url,
+          backdrop_url: inc.backdrop_url,
+          poster_verified: inc.poster_verified,
+          rating: inc.rating,
+          rating_kp: inc.rating_kp,
+          rating_imdb: inc.rating_imdb,
+          popularity: inc.popularity,
+          vote_count: inc.vote_count,
+          genres_json: JSON.stringify(inc.genres),
+          countries_json: JSON.stringify(inc.countries),
+          source_ids_json: JSON.stringify(inc.source_ids),
+          tmdb_id: inc.tmdb_id,
+          kp_id: inc.kp_id,
+          lift_id: inc.lift_id,
+          fanfilm_url: inc.fanfilm_url,
+          anilibria_id: inc.anilibria_id,
+          anixart_id: inc.anixart_id,
+          quality_tier: inc.quality_tier,
+          quality_badge: inc.quality_badge,
+          is_verified_4k: inc.is_verified_4k,
+          is_cam_or_ts: inc.is_cam_or_ts,
+          is_upcoming: inc.is_upcoming,
+          seasons_count: inc.seasons_count,
+          description: inc.description,
+          category_flags: inc.category_flags >>> 0,
+          payload_json: JSON.stringify(inc.payload),
+          synced_at: inc.synced_at,
+          updated_at: inc.updated_at
+        };
+      }
+
+      upsertStmt.run(
+        finalRow.canonical_key,
+        finalRow.media_type,
+        finalRow.primary_id,
+        finalRow.primary_source,
+        finalRow.title,
+        finalRow.title_norm,
+        finalRow.original_title,
+        finalRow.original_title_norm,
+        finalRow.premiere_year,
+        finalRow.latest_season_year,
+        finalRow.release_date,
+        finalRow.poster_url,
+        finalRow.backdrop_url,
+        finalRow.poster_verified,
+        finalRow.rating,
+        finalRow.rating_kp,
+        finalRow.rating_imdb,
+        finalRow.popularity,
+        finalRow.vote_count,
+        finalRow.genres_json,
+        finalRow.countries_json,
+        finalRow.source_ids_json,
+        finalRow.tmdb_id,
+        finalRow.kp_id,
+        finalRow.lift_id,
+        finalRow.fanfilm_url,
+        finalRow.anilibria_id,
+        finalRow.anixart_id,
+        finalRow.quality_tier,
+        finalRow.quality_badge,
+        finalRow.is_verified_4k,
+        finalRow.is_cam_or_ts,
+        finalRow.is_upcoming,
+        finalRow.seasons_count,
+        finalRow.description,
+        finalRow.category_flags,
+        finalRow.payload_json,
+        finalRow.synced_at,
+        finalRow.updated_at
+      );
+
+      mergedBatchMap.set(`${finalRow.canonical_key}::${finalRow.media_type}`, finalRow);
+      upsertedCount++;
+    }
+
+    if (startedTx) {
+      db.exec('COMMIT');
+      startedTx = false;
+    }
+  } catch (err) {
+    if (startedTx) {
+      try { db.exec('ROLLBACK'); } catch (_) {}
+    }
+    throw err;
+  }
+
+  if (!isTestRunner && mergedBatchMap.size > 0) {
+    try {
+      mariaUpsertCatalogItems(Array.from(mergedBatchMap.values()));
+    } catch (_) {}
+  }
+
+  return upsertedCount;
+}
+
+export function queryCatalogItems(opts = {}) {
+  const {
+    category = 'all',
+    source = '',
+    genre = '',
+    country = '',
+    exceptCountry = '',
+    year = '',
+    yearFrom = '',
+    yearTo = '',
+    rating = '',
+    quality = '',
+    q = '',
+    sort = 'popular',
+    page = 1,
+    limit = 24,
+    currentYear = new Date().getFullYear()
+  } = opts || {};
+
+  const safePage = Math.max(1, parseInt(page, 10) || 1);
+  const safeLimit = Math.min(200, Math.max(1, parseInt(limit, 10) || 24));
+  const offset = (safePage - 1) * safeLimit;
+  const where = [];
+  const params = [];
+
+  buildCatalogCategoryWhere(category, currentYear, where, params);
+
+  const srcLow = String(source || '').trim().toLowerCase();
+  if (srcLow && srcLow !== 'all' && srcLow !== 'any') {
+    const likeSrc = `%"${escapeSqlLike(srcLow)}"%`;
+    where.push("(LOWER(primary_source) = ? OR LOWER(source_ids_json) LIKE ? ESCAPE '\\')");
+    params.push(srcLow, likeSrc);
+  }
+
+  const useUnicodeLower = typeof db.function === 'function';
+  const lowerFn = useUnicodeLower ? 'unicode_lower' : 'LOWER';
+
+  const genresFilter = normalizeCatalogStringArray(genre);
+  if (genresFilter.length > 0) {
+    const gClauses = [];
+    for (const g of genresFilter) {
+      const gNorm = g.toLowerCase().replace(/ё/g, 'е');
+      gClauses.push(`${lowerFn}(COALESCE(genres_json, '[]')) LIKE ? ESCAPE '\\'`);
+      params.push(`%${escapeSqlLike(gNorm)}%`);
+    }
+    where.push(`(${gClauses.join(' AND ')})`);
+  }
+
+  const countriesFilter = normalizeCatalogStringArray(country);
+  if (countriesFilter.length > 0) {
+    const cClauses = [];
+    for (const c of countriesFilter) {
+      const cNorm = c.toLowerCase().replace(/ё/g, 'е');
+      cClauses.push(`${lowerFn}(COALESCE(countries_json, '[]')) LIKE ? ESCAPE '\\'`);
+      params.push(`%${escapeSqlLike(cNorm)}%`);
+    }
+    where.push(`(${cClauses.join(' OR ')})`);
+  }
+
+  const exceptCountriesFilter = normalizeCatalogStringArray(exceptCountry);
+  if (exceptCountriesFilter.length > 0) {
+    for (const ec of exceptCountriesFilter) {
+      const ecNorm = ec.toLowerCase().replace(/ё/g, 'е');
+      where.push(`NOT (${lowerFn}(COALESCE(countries_json, '[]')) LIKE ? ESCAPE '\\')`);
+      params.push(`%${escapeSqlLike(ecNorm)}%`);
+    }
+  }
+
+  const yearStr = String(year || '').trim();
+  if (yearStr) {
+    const rangeMatch = yearStr.match(/^(\d{4})\s*-\s*(\d{4})$/);
+    if (rangeMatch) {
+      const yA = parseInt(rangeMatch[1], 10);
+      const yB = parseInt(rangeMatch[2], 10);
+      where.push('premiere_year >= ? AND premiere_year <= ?');
+      params.push(Math.min(yA, yB), Math.max(yA, yB));
+    } else {
+      const exactYr = parseCatalogYear(yearStr);
+      if (exactYr > 0) {
+        where.push('premiere_year = ?');
+        params.push(exactYr);
+      }
+    }
+  }
+
+  const yf = parseCatalogYear(yearFrom);
+  if (yf > 0) {
+    where.push('premiere_year >= ?');
+    params.push(yf);
+  }
+  const yt = parseCatalogYear(yearTo);
+  if (yt > 0) {
+    where.push('premiere_year > 0 AND premiere_year <= ?');
+    params.push(yt);
+  }
+
+  const minRating = parseFloat(rating);
+  if (Number.isFinite(minRating) && minRating > 0) {
+    where.push('rating >= ?');
+    params.push(minRating);
+  }
+
+  const qualLow = String(quality || '').trim().toLowerCase();
+  if (qualLow === '4k' || qualLow === 'uhd' || qualLow === '4k_uhd' || qualLow === '2160p') {
+    where.push('is_verified_4k = 1 AND is_cam_or_ts = 0');
+  } else if (qualLow === 'hd' || qualLow === 'fhd' || qualLow === '1080p') {
+    where.push('is_cam_or_ts = 0 AND is_upcoming = 0');
+  }
+
+  const qNorm = normalizeCatalogSearchText(q);
+  if (qNorm) {
+    const likeQ = `%${escapeSqlLike(qNorm)}%`;
+    where.push("(title_norm LIKE ? ESCAPE '\\' OR original_title_norm LIKE ? ESCAPE '\\')");
+    params.push(likeQ, likeQ);
+  }
+
+  const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+  const sortLow = String(sort || '').trim().toLowerCase();
+  const catLow = String(category || 'all').trim().toLowerCase();
+
+  let orderSql;
+  if (sortLow === 'year' || sortLow === 'newest' || sortLow === 'new' || sortLow === 'release_date') {
+    orderSql = 'ORDER BY is_upcoming ASC, premiere_year DESC, release_date DESC, popularity DESC, rating DESC';
+  } else if (sortLow === 'year_asc' || sortLow === 'oldest') {
+    orderSql = 'ORDER BY CASE WHEN premiere_year > 0 THEN 0 ELSE 1 END ASC, premiere_year ASC, popularity DESC';
+  } else if (sortLow === 'rating' || sortLow === 'top' || sortLow === 'top_rated') {
+    orderSql = 'ORDER BY rating DESC, vote_count DESC, popularity DESC, premiere_year DESC';
+  } else if (sortLow === 'title' || sortLow === 'alpha' || sortLow === 'az') {
+    orderSql = 'ORDER BY title_norm ASC, premiere_year DESC';
+  } else if (sortLow === 'updated' || sortLow === 'synced') {
+    orderSql = 'ORDER BY updated_at DESC, popularity DESC';
+  } else if (catLow === 'new') {
+    orderSql = 'ORDER BY is_upcoming ASC, premiere_year DESC, release_date DESC, popularity DESC, rating DESC';
+  } else {
+    orderSql = 'ORDER BY popularity DESC, rating DESC, premiere_year DESC, updated_at DESC';
+  }
+
+  const totalRow = db.prepare(`SELECT COUNT(*) AS total FROM media_catalog_items ${whereSql}`).get(...params);
+  const totalItems = Number(totalRow?.total || 0);
+  const rows = db.prepare(
+    `SELECT * FROM media_catalog_items ${whereSql} ${orderSql} LIMIT ? OFFSET ?`
+  ).all(...params, safeLimit, offset);
+
+  return {
+    items: rows.map(mapCatalogRowToFrontendItem),
+    totalItems,
+    totalPages: Math.max(1, Math.ceil(totalItems / safeLimit)),
+    page: safePage,
+    limit: safeLimit
+  };
+}
+
+export function countCatalogItems(category = 'all') {
+  const catLow = String(category || 'all').trim().toLowerCase();
+  if (!catLow || catLow === 'all') {
+    const row = db.prepare('SELECT COUNT(*) AS total FROM media_catalog_items').get();
+    return Number(row?.total || 0);
+  }
+  const where = [];
+  const params = [];
+  buildCatalogCategoryWhere(catLow, new Date().getFullYear(), where, params);
+  const whereSql = where.length > 0 ? `WHERE ${where.join(' AND ')}` : '';
+  const row = db.prepare(`SELECT COUNT(*) AS total FROM media_catalog_items ${whereSql}`).get(...params);
+  return Number(row?.total || 0);
+}
+
+export function seedCatalogFromFallbackIfEmpty(fallbackMap) {
+  if (!fallbackMap || typeof fallbackMap !== 'object') return 0;
+  if (countCatalogItems('all') >= 50) return 0;
+
+  const seedCategories = [
+    { key: 'movies', defaultType: 'movie', flag: 16 },
+    { key: 'series', defaultType: 'series', flag: 16 },
+    { key: 'cartoons', defaultType: 'cartoon', flag: 16 },
+    { key: 'cartoon-series', defaultType: 'cartoon-series', flag: 16 },
+    { key: 'anime-movies', defaultType: 'anime-movie', flag: 16 },
+    { key: 'anime-series', defaultType: 'anime-series', flag: 16 },
+    { key: 'shows', defaultType: 'show', flag: 16 },
+    { key: 'new', defaultType: 'movie', flag: 18 },
+    { key: 'popular', defaultType: 'movie', flag: 17 }
+  ];
+
+  const batch = [];
+  for (const { key, defaultType, flag } of seedCategories) {
+    const list = fallbackMap[key];
+    if (!Array.isArray(list)) continue;
+    const len = list.length;
+    for (let i = 0; i < len; i++) {
+      const raw = list[i];
+      if (!raw || typeof raw !== 'object') continue;
+      const resolvedType = raw.media_type
+        ? normalizeCatalogMediaType(raw, defaultType)
+        : defaultType;
+      const ratingNum = Number(raw.rating) || 0;
+      const basePopularity = Number(raw.popularity) || Math.max(10, (len - i) * 2 + ratingNum * 10);
+      const rawPoster = String(raw.poster_url || raw.poster || '').trim();
+      batch.push({
+        ...raw,
+        media_type: resolvedType,
+        poster_verified: rawPoster && !isPlaceholderImage(rawPoster) ? 1 : 0,
+        popularity: basePopularity,
+        category_flags: (Number(raw.category_flags) || 0) | flag
+      });
+    }
+  }
+
+  if (batch.length === 0) return 0;
+  return upsertCatalogItems(batch);
+}
+
+export function getCatalogSyncState(syncKey) {
+  const key = String(syncKey || '').trim();
+  if (!key) return null;
+  const row = db.prepare('SELECT * FROM media_catalog_sync_state WHERE sync_key = ?').get(key);
+  if (!row) return null;
+  return {
+    sync_key: row.sync_key,
+    last_page_synced: Number(row.last_page_synced) || 0,
+    remote_total_pages: Number(row.remote_total_pages) || 0,
+    last_success_at: Number(row.last_success_at) || 0,
+    last_error: row.last_error || '',
+    consecutive_errors: Number(row.consecutive_errors) || 0,
+    next_run_at: Number(row.next_run_at) || 0
+  };
+}
+
+export function updateCatalogSyncState(syncKey, patch = {}) {
+  const key = String(syncKey || '').trim().slice(0, 191);
+  if (!key) return null;
+  const existing = getCatalogSyncState(key) || {
+    sync_key: key,
+    last_page_synced: 0,
+    remote_total_pages: 0,
+    last_success_at: 0,
+    last_error: '',
+    consecutive_errors: 0,
+    next_run_at: 0
+  };
+  const next = {
+    sync_key: key,
+    last_page_synced: patch.last_page_synced !== undefined ? (parseInt(patch.last_page_synced, 10) || 0) : existing.last_page_synced,
+    remote_total_pages: patch.remote_total_pages !== undefined ? (parseInt(patch.remote_total_pages, 10) || 0) : existing.remote_total_pages,
+    last_success_at: patch.last_success_at !== undefined ? (Number(patch.last_success_at) || 0) : existing.last_success_at,
+    last_error: patch.last_error !== undefined ? String(patch.last_error || '') : existing.last_error,
+    consecutive_errors: patch.consecutive_errors !== undefined ? (parseInt(patch.consecutive_errors, 10) || 0) : existing.consecutive_errors,
+    next_run_at: patch.next_run_at !== undefined ? (Number(patch.next_run_at) || 0) : existing.next_run_at
+  };
+
+  db.prepare(`
+    INSERT INTO media_catalog_sync_state (
+      sync_key, last_page_synced, remote_total_pages, last_success_at,
+      last_error, consecutive_errors, next_run_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(sync_key) DO UPDATE SET
+      last_page_synced = excluded.last_page_synced,
+      remote_total_pages = excluded.remote_total_pages,
+      last_success_at = excluded.last_success_at,
+      last_error = excluded.last_error,
+      consecutive_errors = excluded.consecutive_errors,
+      next_run_at = excluded.next_run_at
+  `).run(
+    next.sync_key,
+    next.last_page_synced,
+    next.remote_total_pages,
+    next.last_success_at,
+    next.last_error,
+    next.consecutive_errors,
+    next.next_run_at
+  );
+
+  return next;
 }

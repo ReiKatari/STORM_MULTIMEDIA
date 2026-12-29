@@ -3,11 +3,12 @@
    Локальное и алгоритмическое распознавание интро/аутро + таймкоды
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.5';
+import { showToast } from './auth.js?v=1.9.6';
+import { stormIcon } from './storm-icons.js?v=1.9.6';
 
 let _achModPromise = null;
 function trackClientActionLazy(action, meta) {
-  (_achModPromise ||= import('./achievements.js?v=1.9.5'))
+  (_achModPromise ||= import('./achievements.js?v=1.9.6'))
     .then(m => m.trackClientAction?.(action, meta))
     .catch(() => {});
 }
@@ -144,7 +145,7 @@ function checkSkipIntervals() {
       lastAutoSkippedSegment = segKey;
       activeVideo.currentTime = currentSkipIntervals.intro.end;
       trackClientActionLazy('use_skip');
-      showToast(`⏩ ${currentSkipIntervals.intro.label} автоматически пропущено`, 'info');
+      showToast(`${currentSkipIntervals.intro.label} автоматически пропущено`, 'info');
       removeSkipBanner();
       return;
     }
@@ -159,7 +160,7 @@ function checkSkipIntervals() {
       lastAutoSkippedSegment = segKey;
       activeVideo.currentTime = currentSkipIntervals.outro.end;
       trackClientActionLazy('use_skip');
-      showToast(`⏩ ${currentSkipIntervals.outro.label} автоматически пропущено`, 'info');
+      showToast(`${currentSkipIntervals.outro.label} автоматически пропущено`, 'info');
       removeSkipBanner();
       return;
     }
@@ -181,10 +182,10 @@ function showSkipBanner(label, targetTime) {
   banner.id = 'smart-skip-floating-banner';
   banner.innerHTML = `
     <div class="smart-skip-content">
-      <span class="smart-skip-icon">⏩</span>
+      <span class="smart-skip-icon" style="display:inline-flex;align-items:center;">${stormIcon('forward', 15)}</span>
       <span class="smart-skip-text">Пропустить: <b>${label}</b></span>
       <button type="button" class="storm-btn storm-btn-primary storm-btn-sm smart-skip-action-btn">Пропустить</button>
-      <button type="button" class="smart-skip-close-btn" title="Скрыть">✕</button>
+      <button type="button" class="smart-skip-close-btn" title="Скрыть" aria-label="Скрыть" style="display:inline-flex;align-items:center;justify-content:center;">${stormIcon('close', 13)}</button>
     </div>
   `;
 
@@ -195,7 +196,7 @@ function showSkipBanner(label, targetTime) {
       if (activeVideo) {
         activeVideo.currentTime = targetTime;
         trackClientActionLazy('use_skip');
-        showToast(`⏩ ${label} пропущено`, 'info');
+        showToast(`${label} пропущено`, 'info');
       }
       removeSkipBanner();
     };

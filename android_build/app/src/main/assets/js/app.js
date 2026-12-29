@@ -52,9 +52,9 @@
   });
 })();
 
-import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=1.9.5';
-import { setLanguage, applyTranslations, t } from './i18n.js?v=1.9.5';
-import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, bindAndSyncPlayerSettingsControls, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=1.9.5';
+import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=1.9.6';
+import { setLanguage, applyTranslations, t } from './i18n.js?v=1.9.6';
+import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, bindAndSyncPlayerSettingsControls, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=1.9.6';
 
 // Centralized LIFO Escape Stack (Law 76 - ported from STORM MINERVA)
 const stormEscapeStack = (typeof window !== 'undefined'
@@ -79,12 +79,12 @@ if (typeof window !== 'undefined') {
   window.registerEscapeHandler = registerEscapeHandler;
   window.unregisterEscapeHandler = unregisterEscapeHandler;
 }
-import { fetchUserBookmarks, fetchContinueWatching, getLocalContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=1.9.5';
+import { fetchUserBookmarks, getMemoryBookmarksCache, fetchContinueWatching, getLocalContinueWatching, qualifiesForContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchWatchHistory, clearAllWatchHistory, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=1.9.6';
 let _baselineMod = null;
 let _baselineModPromise = null;
 function loadBaselineCatalogMod() {
   if (_baselineMod) return Promise.resolve(_baselineMod);
-  return (_baselineModPromise ||= import('./catalog-baseline.js?v=1.9.5').then(m => (_baselineMod = m)).catch(() => null));
+  return (_baselineModPromise ||= import('./catalog-baseline.js?v=1.9.6').then(m => (_baselineMod = m)).catch(() => null));
 }
 function getBaselineCatalog(category) {
   if (_baselineMod && typeof _baselineMod.getBaselineCatalog === 'function') {
@@ -104,11 +104,40 @@ function searchBaselineCatalog(q) {
   }
   return [];
 }
-import { getStatusIconSvg } from './status-icons.js?v=1.9.5';
-import { initFormFactorEngine } from './form-factor.js?v=1.9.5';
+import { getStatusIconSvg } from './status-icons.js?v=1.9.6';
+import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=1.9.6';
+import { initFormFactorEngine } from './form-factor.js?v=1.9.6';
+
+const _ico = (name, size = 15, cls = '') => {
+  const fn = typeof stormIcon === 'function'
+    ? stormIcon
+    : (typeof window !== 'undefined' ? (window.stormIcon || window.StormIcons?.stormIcon) : null);
+  return typeof fn === 'function' ? fn(name, size, cls) : '';
+};
+
+const _genreIco = (name, size = 14) => {
+  const fn = typeof getGenreIconSvg === 'function'
+    ? getGenreIconSvg
+    : (typeof window !== 'undefined' ? window.StormIcons?.getGenreIconSvg : null);
+  return typeof fn === 'function' ? fn(name, size) : _ico('film', size);
+};
+
+const _countryIco = (idOrName, size = 14) => {
+  const fn = typeof getCountryIconSvg === 'function'
+    ? getCountryIconSvg
+    : (typeof window !== 'undefined' ? window.StormIcons?.getCountryIconSvg : null);
+  return typeof fn === 'function' ? fn(idOrName, size) : _ico('globe', size);
+};
+
+const _sourceIco = (id, size = 14) => {
+  const fn = typeof getSourceIconSvg === 'function'
+    ? getSourceIconSvg
+    : (typeof window !== 'undefined' ? window.StormIcons?.getSourceIconSvg : null);
+  return typeof fn === 'function' ? fn(id, size) : _ico('globe', size);
+};
 
 // Ленивая подгрузка тяжёлых подсистем по требованию (Code-Splitting: -75% стартового JS)
-const STORM_ASSET_VER = '1.9.5';
+const STORM_ASSET_VER = '1.9.6';
 
 let _playerModLoaded = null;
 let _playerModPromise = null;
@@ -202,6 +231,7 @@ const renderSyncModalContent = (...args) => (_syncModPromise ||= import(`./sync-
 
 let _roomsModPromise = null;
 const loadWatchTogetherModule = () => (_roomsModPromise ||= import(`./watch-together.js?v=${STORM_ASSET_VER}`));
+const ensureWatchTogetherModule = () => loadWatchTogetherModule();
 const joinWatchRoom = (...args) => loadWatchTogetherModule().then(m => m.joinWatchRoom(...args));
 const createWatchRoom = (...args) => loadWatchTogetherModule().then(m => m.createWatchRoom(...args));
 const fetchPublicWatchRooms = (...args) => loadWatchTogetherModule().then(m => m.fetchPublicWatchRooms(...args)).catch(() => []);
@@ -724,7 +754,7 @@ setInterval(sendUserPresencePing, 60 * 1000);
     ]).then(() => {
       lastRenderedHomeKey = '';
       syncAllRenderedCardsDynamicState();
-      if (rawCatalogItems.length > 0) {
+      if (rawCatalogItems.length > 0 && rawCatalogItemsTab === currentTab) {
         renderFilteredCatalog();
       }
     }).catch(() => {});
@@ -735,7 +765,7 @@ setInterval(sendUserPresencePing, 60 * 1000);
       invalidateWatchedCardKeysCache();
       const hydratedLayout = getResolvedCatalogLayout();
       applyUnifiedCatalogLayout(hydratedLayout, {
-        skipRender: rawCatalogItems.length === 0,
+        skipRender: rawCatalogItems.length === 0 || rawCatalogItemsTab !== currentTab,
         preserveHomeRails: currentTab === 'home' && !isCleanMobileMode() && !['compact-grid', 'compact-list', 'detailed-list', 'table'].includes(hydratedLayout)
       });
     });
@@ -751,9 +781,9 @@ setInterval(sendUserPresencePing, 60 * 1000);
         invalidateWatchedCardKeysCache();
         lastRenderedHomeKey = '';
         syncAllRenderedCardsDynamicState();
-        if (currentTab === 'bookmarks' || currentTab === 'continue') {
+        if (currentTab === 'bookmarks' || currentTab === 'continue' || currentTab === 'history') {
           loadCurrentTab();
-        } else {
+        } else if (rawCatalogItemsTab === currentTab) {
           renderFilteredCatalog();
         }
       }).catch(() => {});
@@ -804,7 +834,7 @@ setInterval(sendUserPresencePing, 60 * 1000);
 
       if (!isSearching && (currentTab === 'bookmarks' || currentTab === 'continue')) {
         loadCurrentTab();
-      } else {
+      } else if (rawCatalogItemsTab === currentTab) {
         renderFilteredCatalog();
       }
     });
@@ -824,7 +854,7 @@ setInterval(sendUserPresencePing, 60 * 1000);
 
       if (!isSearching && (currentTab === 'bookmarks' || currentTab === 'continue')) {
         loadCurrentTab();
-      } else {
+      } else if (rawCatalogItemsTab === currentTab) {
         renderFilteredCatalog();
       }
     });
@@ -834,47 +864,21 @@ setInterval(sendUserPresencePing, 60 * 1000);
       const isSearching = Boolean(searchQuery && searchQuery.trim().length >= 2);
       if (!isSearching) {
         if (currentTab === 'history') {
-    renderSkeletonGrid();
-    const serverHistory = await fetchContinueWatching().catch(() => []);
-    const localHistory = getFullWatchHistoryList();
-    const combinedHistory = [];
-    const seenHistKeys = new Set();
-    const pushHistItem = (h) => {
-      if (!h || (!h.media_id && !h.id) || !h.title) return;
-      const tStr = String(h.title || '').trim();
-      if (!tStr || tStr.includes('FANFILM4K') || tStr.includes('ФАН4К -')) return;
-      const nKey = normalizeMediaTitle(tStr, h.original_title || '');
-      const idKey = String(h.media_id || h.id);
-      if ((nKey && seenHistKeys.has(nKey)) || seenHistKeys.has(idKey)) return;
-      if (nKey) seenHistKeys.add(nKey);
-      seenHistKeys.add(idKey);
-      combinedHistory.push({
-        id: idKey,
-        source: h.source || 'tmdb',
-        title: tStr,
-        original_title: h.original_title || '',
-        poster: getSafePosterUrl(h.poster_url || h.poster, tStr),
-        media_type: h.media_type || 'movie',
-        year: h.year || '',
-        progress_percent: Math.round(h.progress_percent || 0),
-        user_status: h.user_status || h.bookmark_status || null,
-        season: h.season || 1,
-        episode: h.episode || 1,
-        viewed_at: h.viewed_at || (h.updated_at ? new Date(h.updated_at).getTime() : 0)
-      });
-    };
-    localHistory.forEach(pushHistItem);
-    (serverHistory || []).forEach(pushHistItem);
-    rawCatalogItems = combinedHistory;
-    renderFilteredCatalog();
-    return;
-  }
-
-  if (currentTab === 'continue') {
+          await loadWatchHistoryTab();
+          return;
+        }
+        if (currentTab === 'continue') {
           loadCurrentTab();
-        } else if (currentTab === 'home' && rawCatalogItems.length > 0) {
+        } else if (currentTab === 'home' && rawCatalogItems.length > 0 && rawCatalogItemsTab === currentTab) {
           renderFilteredCatalog();
         }
+      }
+    });
+
+    window.addEventListener('storm:offline-updated', () => {
+      if (currentTab === 'offline') {
+        const container = document.getElementById('media-render-container');
+        if (container) renderOfflineLibrary(container);
       }
     });
   } catch (_) {}
@@ -1175,18 +1179,6 @@ function initTabs() {
   });
 }
 
-const CATEGORY_DEFAULT_PAGES = {
-  'movies': 718,
-  'series': 162,
-  'cartoons': 35,
-  'cartoon-series': 20,
-  'anime-movies': 50,
-  'anime-series': 50,
-  'new': 50,
-  'popular': 500,
-  'home': 500
-};
-
 export function closeAllActiveModals() {
   document.querySelectorAll('.storm-modal-backdrop.is-open, .modal-backdrop.is-open').forEach(m => {
     m.classList.remove('is-open');
@@ -1249,7 +1241,7 @@ export function showExitConfirmModal() {
     modal.className = 'storm-exit-modal-backdrop';
     modal.innerHTML = `
       <div class="storm-exit-modal-card" role="dialog" aria-modal="true">
-        <div class="storm-exit-modal-icon">⚡</div>
+        <div class="storm-exit-modal-icon">${_ico('bolt', 28)}</div>
         <div class="storm-exit-modal-title" id="storm-exit-modal-title">${t.title}</div>
         <div class="storm-exit-modal-text" id="storm-exit-modal-text">${t.text}</div>
         <div class="storm-exit-modal-actions">
@@ -1455,6 +1447,7 @@ if (typeof window !== 'undefined') {
 }
 
 export function switchTab(tab, options = {}) {
+  resetActiveTabAbortController();
   closePlayerModal();
   closeAllActiveModals();
   closeMobileDrawer();
@@ -1462,9 +1455,8 @@ export function switchTab(tab, options = {}) {
   document.body.dataset.activeTab = tab;
   currentPage = 1;
   inPageQuickQuery = '';
-  const defPages = CATEGORY_DEFAULT_PAGES[tab] || 100;
-  totalCatalogPages = defPages;
-  totalCatalogItems = defPages * 20;
+  totalCatalogPages = 1;
+  totalCatalogItems = 0;
 
   if (tab !== 'home') {
     hideHeroShowcase();
@@ -1477,7 +1469,7 @@ export function switchTab(tab, options = {}) {
   }
 
   if (tab === 'bookmarks') {
-    resetAllFilters();
+    resetAllFilters({ skipReload: true });
     currentBookmarkSubTab = options.subTab || 'all';
     activeViewingCustomList = null;
   } else {
@@ -1527,29 +1519,52 @@ export function switchTab(tab, options = {}) {
     b.classList.toggle('active', isActive);
   });
 
-  // Мгновенный переключатель вкладок: 0ms отдача из памяти без мерцания скелетона
+  // Для библиотечных вкладок пропускаем предрендер каталожного кэша/baseline, чтобы исключить вспышку чужой категории
+  if (LIBRARY_TABS.has(tab)) {
+    rawCatalogItems = [];
+    rawCatalogItemsTab = '';
+    renderCatalogPagination(0);
+    loadCurrentTab();
+    return;
+  }
+
+  // Мгновенный переключатель вкладок каталога: единый ключ getTabCacheKey() без мерцания скелетона
   const targetCategory = tab === 'home' ? 'popular' : tab;
-  const targetKey = `${targetCategory}_1_${currentSource}`;
+  const targetKey = getTabCacheKey(targetCategory, 1, currentSource);
   if (clientTabCache.has(targetKey)) {
     const cached = clientTabCache.get(targetKey);
     const items = Array.isArray(cached) ? cached : (cached?.items || []);
     if (items.length > 0) {
       rawCatalogItems = items;
+      rawCatalogItemsTab = tab;
+      totalCatalogPages = cached?.totalPages || 1;
+      totalCatalogItems = cached?.totalItems || items.length;
       renderFilteredCatalog();
+    } else {
+      rawCatalogItems = [];
+      rawCatalogItemsTab = tab;
+      renderSkeletonGrid();
     }
   } else {
     const persistent = getPersistentTabCache(targetKey);
     if (persistent && Array.isArray(persistent.items) && persistent.items.length > 0) {
       setLruMapEntry(clientTabCache, targetKey, persistent);
       rawCatalogItems = persistent.items;
+      rawCatalogItemsTab = tab;
+      totalCatalogPages = persistent.totalPages || 1;
+      totalCatalogItems = persistent.totalItems || persistent.items.length;
       renderFilteredCatalog();
     } else {
       const baseline = getBaselineCatalog(targetCategory);
       if (baseline && baseline.length > 0) {
         rawCatalogItems = baseline;
+        rawCatalogItemsTab = tab;
+        totalCatalogPages = 1;
+        totalCatalogItems = baseline.length;
         renderFilteredCatalog();
       } else {
         rawCatalogItems = [];
+        rawCatalogItemsTab = tab;
         renderSkeletonGrid();
       }
     }
@@ -1679,56 +1694,56 @@ function initBottomNav() {
 // ВСЕ ЖАНРЫ КАТАЛОГА МЕДИА (ALL CATALOG GENRES)
 // -------------------------------------------------------------
 export const ALL_CATALOG_GENRES = [
-  { id: 'all', name: 'Все жанры', label: 'Все жанры', icon: '🎭' },
-  { id: 'боевик', name: 'Боевик', label: 'Боевик', icon: '💥' },
-  { id: 'комедия', name: 'Комедия', label: 'Комедия', icon: '😄' },
-  { id: 'драма', name: 'Драма', label: 'Драма', icon: '🎭' },
-  { id: 'фантастика', name: 'Фантастика', label: 'Фантастика', icon: '🚀' },
-  { id: 'триллер', name: 'Триллер', label: 'Триллер', icon: '🔪' },
-  { id: 'ужасы', name: 'Ужасы', label: 'Ужасы', icon: '👻' },
-  { id: 'приключения', name: 'Приключения', label: 'Приключения', icon: '🧭' },
-  { id: 'фэнтези', name: 'Фэнтези', label: 'Фэнтези', icon: '🧙' },
-  { id: 'аниме', name: 'Аниме', label: 'Аниме', icon: '🌸' },
-  { id: 'детектив', name: 'Детектив', label: 'Детектив', icon: '🕵️' },
-  { id: 'мультфильм', name: 'Мультфильм', label: 'Мультфильм', icon: '🎨' },
-  { id: 'семейный', name: 'Семейный', label: 'Семейный', icon: '👨‍👩‍👧' },
-  { id: 'криминал', name: 'Криминал', label: 'Криминал', icon: '🔫' },
-  { id: 'мелодрама', name: 'Мелодрама', label: 'Мелодрама', icon: '❤️' },
-  { id: 'военный', name: 'Военный', label: 'Военный', icon: '🎖️' },
-  { id: 'документальный', name: 'Документальный', label: 'Документальный', icon: '📽️' },
-  { id: 'мистика', name: 'Мистика', label: 'Мистика', icon: '🔮' },
-  { id: 'биография', name: 'Биография', label: 'Биография', icon: '📜' },
-  { id: 'история', name: 'История', label: 'История', icon: '🏛️' },
-  { id: 'спорт', name: 'Спорт', label: 'Спорт', icon: '🏆' },
-  { id: 'мюзикл', name: 'Мюзикл', label: 'Мюзикл', icon: '🎵' },
-  { id: 'музыка', name: 'Музыка', label: 'Музыка', icon: '🎶' },
-  { id: 'вестерн', name: 'Вестерн', label: 'Вестерн', icon: '🤠' },
-  { id: 'короткометражка', name: 'Короткометражка', label: 'Короткометражка', icon: '⏱️' },
-  { id: 'фильм-нуар', name: 'Фильм-нуар', label: 'Фильм-нуар', icon: '🕶️' },
-  { id: 'сказка', name: 'Сказка', label: 'Сказка', icon: '🦄' },
-  { id: 'детский', name: 'Детский', label: 'Детский', icon: '🧸' },
-  { id: 'реальное тв', name: 'Реальное ТВ', label: 'Реальное ТВ', icon: '📺' },
-  { id: 'ток-шоу', name: 'Ток-шоу', label: 'Ток-шоу', icon: '🎙️' },
-  { id: 'игра', name: 'Игра', label: 'Игра', icon: '🎮' }
-];
+  { id: 'all', name: 'Все жанры', label: 'Все жанры' },
+  { id: 'боевик', name: 'Боевик', label: 'Боевик' },
+  { id: 'комедия', name: 'Комедия', label: 'Комедия' },
+  { id: 'драма', name: 'Драма', label: 'Драма' },
+  { id: 'фантастика', name: 'Фантастика', label: 'Фантастика' },
+  { id: 'триллер', name: 'Триллер', label: 'Триллер' },
+  { id: 'ужасы', name: 'Ужасы', label: 'Ужасы' },
+  { id: 'приключения', name: 'Приключения', label: 'Приключения' },
+  { id: 'фэнтези', name: 'Фэнтези', label: 'Фэнтези' },
+  { id: 'аниме', name: 'Аниме', label: 'Аниме' },
+  { id: 'детектив', name: 'Детектив', label: 'Детектив' },
+  { id: 'мультфильм', name: 'Мультфильм', label: 'Мультфильм' },
+  { id: 'семейный', name: 'Семейный', label: 'Семейный' },
+  { id: 'криминал', name: 'Криминал', label: 'Криминал' },
+  { id: 'мелодрама', name: 'Мелодрама', label: 'Мелодрама' },
+  { id: 'военный', name: 'Военный', label: 'Военный' },
+  { id: 'документальный', name: 'Документальный', label: 'Документальный' },
+  { id: 'мистика', name: 'Мистика', label: 'Мистика' },
+  { id: 'биография', name: 'Биография', label: 'Биография' },
+  { id: 'история', name: 'История', label: 'История' },
+  { id: 'спорт', name: 'Спорт', label: 'Спорт' },
+  { id: 'мюзикл', name: 'Мюзикл', label: 'Мюзикл' },
+  { id: 'музыка', name: 'Музыка', label: 'Музыка' },
+  { id: 'вестерн', name: 'Вестерн', label: 'Вестерн' },
+  { id: 'короткометражка', name: 'Короткометражка', label: 'Короткометражка' },
+  { id: 'фильм-нуар', name: 'Фильм-нуар', label: 'Фильм-нуар' },
+  { id: 'сказка', name: 'Сказка', label: 'Сказка' },
+  { id: 'детский', name: 'Детский', label: 'Детский' },
+  { id: 'реальное тв', name: 'Реальное ТВ', label: 'Реальное ТВ' },
+  { id: 'ток-шоу', name: 'Ток-шоу', label: 'Ток-шоу' },
+  { id: 'игра', name: 'Игра', label: 'Игра' }
+].map(g => ({ ...g, icon: _genreIco(g.id === 'all' ? 'all' : g.name, 14) }));
 
 export const ALL_CATALOG_COUNTRIES = [
-  { id: 'all', name: 'Все страны', label: 'Все страны', icon: '🌍' },
-  { id: 'foreign', name: 'Только зарубежные', label: 'Зарубежные', icon: '🌎' },
-  { id: 'Россия', name: 'Россия / СССР', label: 'Россия', icon: '🇷🇺' },
-  { id: 'США', name: 'США', label: 'США', icon: '🇺🇸' },
-  { id: 'Великобритания', name: 'Великобритания', label: 'Великобритания', icon: '🇬🇧' },
-  { id: 'Франция', name: 'Франция', label: 'Франция', icon: '🇫🇷' },
-  { id: 'Южная Корея', name: 'Южная Корея', label: 'Южная Корея', icon: '🇰🇷' },
-  { id: 'Япония', name: 'Япония', label: 'Япония', icon: '🇯🇵' },
-  { id: 'Турция', name: 'Турция', label: 'Турция', icon: '🇹🇷' },
-  { id: 'Германия', name: 'Германия', label: 'Германия', icon: '🇩🇪' },
-  { id: 'Италия', name: 'Италия', label: 'Италия', icon: '🇮🇹' },
-  { id: 'Испания', name: 'Испания', label: 'Испания', icon: '🇪🇸' },
-  { id: 'Китай', name: 'Китай', label: 'Китай', icon: '🇨🇳' },
-  { id: 'Канада', name: 'Канада', label: 'Канада', icon: '🇨🇦' },
-  { id: 'Индия', name: 'Индия', label: 'Индия', icon: '🇮🇳' }
-];
+  { id: 'all', name: 'Все страны', label: 'Все страны' },
+  { id: 'foreign', name: 'Только зарубежные', label: 'Зарубежные' },
+  { id: 'Россия', name: 'Россия / СССР', label: 'Россия' },
+  { id: 'США', name: 'США', label: 'США' },
+  { id: 'Великобритания', name: 'Великобритания', label: 'Великобритания' },
+  { id: 'Франция', name: 'Франция', label: 'Франция' },
+  { id: 'Южная Корея', name: 'Южная Корея', label: 'Южная Корея' },
+  { id: 'Япония', name: 'Япония', label: 'Япония' },
+  { id: 'Турция', name: 'Турция', label: 'Турция' },
+  { id: 'Германия', name: 'Германия', label: 'Германия' },
+  { id: 'Италия', name: 'Италия', label: 'Италия' },
+  { id: 'Испания', name: 'Испания', label: 'Испания' },
+  { id: 'Китай', name: 'Китай', label: 'Китай' },
+  { id: 'Канада', name: 'Канада', label: 'Канада' },
+  { id: 'Индия', name: 'Индия', label: 'Индия' }
+].map(c => ({ ...c, icon: _countryIco(c.id || c.name, 14) }));
 
 // -------------------------------------------------------------
 // МОБИЛЬНАЯ ШТОРКА ФИЛЬТРОВ И СОРТИРОВКИ (FILTER BOTTOM SHEET)
@@ -1913,34 +1928,34 @@ function populateFilterSheet() {
   const sourcesContainer = document.getElementById('filter-sheet-sources');
   if (sourcesContainer) {
     const sources = [
-      { id: 'all', label: '🌐 Все источники' },
-      { id: 'lift', label: '🚀 Lift 4K (Без рекламы)' },
-      { id: 'rutube', label: '🔴 RuTube' },
-      { id: 'vkvideo', label: '🔵 VK Видео' },
-      { id: 'fanfilm4k', label: '🎬 FanFilm4K' },
-      { id: 'tmdb', label: '⭐ TMDB' },
-      { id: 'anixart', label: '🌸 AniXart' },
-      { id: 'anilibria', label: '⚡ AniLibria' },
-      { id: 'shikimori', label: '🎌 Shikimori' },
-      { id: 'kodik', label: '🎥 Kodik' },
-      { id: 'hdrezka', label: '🍿 HDRezka' },
-      { id: 'collaps', label: '🎞️ Collaps' },
-      { id: 'alloha', label: '📺 Alloha' },
-      { id: 'videocdn', label: '📽️ VideoCDN' },
-      { id: 'ashdi', label: '💎 Ashdi' },
-      { id: 'vidsrc', label: '🌍 VidSrc' },
-      { id: 'kinobaza', label: '🔥 Kinobaza' },
-      { id: 'kinogo', label: '🎪 Kinogo' },
-      { id: 'lostfilm', label: '🎬 LostFilm' },
-      { id: 'redheadsound', label: '🎙️ RHS' },
-      { id: 'animevost', label: '🌸 AnimeVost' },
-      { id: 'webtorrent', label: '🧲 WebTorrent' },
-      { id: 'rutracker', label: '🏴‍☠️ RuTracker' },
-      { id: 'nnmclub', label: '⚡ NNM-Club' },
-      { id: 'rutor', label: '🧲 Rutor' }
+      { id: 'all', label: 'Все источники' },
+      { id: 'lift', label: 'Lift 4K (Без рекламы)' },
+      { id: 'rutube', label: 'RuTube' },
+      { id: 'vkvideo', label: 'VK Видео' },
+      { id: 'fanfilm4k', label: 'FanFilm4K' },
+      { id: 'tmdb', label: 'TMDB' },
+      { id: 'anixart', label: 'AniXart' },
+      { id: 'anilibria', label: 'AniLibria' },
+      { id: 'shikimori', label: 'Shikimori' },
+      { id: 'kodik', label: 'Kodik' },
+      { id: 'hdrezka', label: 'HDRezka' },
+      { id: 'collaps', label: 'Collaps' },
+      { id: 'alloha', label: 'Alloha' },
+      { id: 'videocdn', label: 'VideoCDN' },
+      { id: 'ashdi', label: 'Ashdi' },
+      { id: 'vidsrc', label: 'VidSrc' },
+      { id: 'kinobaza', label: 'Kinobaza' },
+      { id: 'kinogo', label: 'Kinogo' },
+      { id: 'lostfilm', label: 'LostFilm' },
+      { id: 'redheadsound', label: 'RHS' },
+      { id: 'animevost', label: 'AnimeVost' },
+      { id: 'webtorrent', label: 'WebTorrent' },
+      { id: 'rutracker', label: 'RuTracker' },
+      { id: 'nnmclub', label: 'NNM-Club' },
+      { id: 'rutor', label: 'Rutor' }
     ];
     sourcesContainer.innerHTML = sources.map(s => `
-      <button type="button" class="filter-chip ${currentFilterSheetSource === s.id ? 'is-active' : ''}" data-source="${s.id}">${s.label}</button>
+      <button type="button" class="filter-chip ${currentFilterSheetSource === s.id ? 'is-active' : ''}" data-source="${s.id}"><span class="filter-chip-icon">${_sourceIco(s.id, 14)}</span> ${s.label}</button>
     `).join('');
     sourcesContainer.querySelectorAll('.filter-chip').forEach(chip => {
       chip.addEventListener('click', () => {
@@ -1958,7 +1973,7 @@ function populateFilterSheet() {
       genreMap.set(g.id.toLowerCase(), {
         id: g.id,
         label: g.label || g.name,
-        icon: g.icon || '🎬'
+        icon: g.icon || _genreIco(g.label || g.name || g.id, 14)
       });
     });
 
@@ -1973,7 +1988,7 @@ function populateFilterSheet() {
               genreMap.set(id, {
                 id,
                 label: clean.charAt(0).toUpperCase() + clean.slice(1),
-                icon: '🎬'
+                icon: _genreIco(clean, 14)
               });
             }
           }
@@ -2131,12 +2146,13 @@ function initCardActionSheet() {
       if (!currentActionItem) return;
       const itemToSave = { ...currentActionItem };
       closeCardActionSheet();
-      showActionSheetToast('Сохранение в офлайн-медиатеку...');
       try {
-        await saveMediaForOffline(itemToSave);
-        showActionSheetToast(`«${itemToSave.title || 'Релиз'}» сохранён для офлайн-просмотра`);
+        const ok = await saveMediaForOffline(itemToSave);
+        if (!ok) {
+          showActionSheetToast('Не удалось сохранить в офлайн-кэш');
+        }
       } catch (_) {
-        showActionSheetToast('Не удалось сохранить в офлайн-кеш');
+        showActionSheetToast('Не удалось сохранить в офлайн-кэш');
       }
     });
   }
@@ -2249,7 +2265,7 @@ function openCardActionSheet(item) {
     chipsContainer.innerHTML = statuses.map(s => {
       const isActive = s.id === 'none' ? !item.user_status : (item.user_status === s.id || (s.id === 'planned' && item.user_status === 'plan') || (s.id === 'on_hold' && item.user_status === 'hold'));
       const iconContent = s.id === 'none'
-        ? '<span style="font-size: 13px;">🗑️</span>'
+        ? _ico('trash', 14)
         : getStatusIconSvg(s.id, { size: 14, animated: isActive });
       return `<button type="button" class="action-sheet-status-chip ${isActive ? 'active' : ''}" data-status="${s.id}"><span style="display:inline-flex;align-items:center;">${iconContent}</span> <span>${s.label}</span></button>`;
     }).join('');
@@ -2304,7 +2320,7 @@ let catalogResizeTimer = null;
 window.addEventListener('resize', () => {
   clearTimeout(catalogResizeTimer);
   catalogResizeTimer = setTimeout(() => {
-    if (currentTab !== 'home' && currentTab !== 'offline') {
+    if (currentTab !== 'home' && currentTab !== 'offline' && rawCatalogItemsTab === currentTab) {
       renderFilteredCatalog();
     }
   }, 200);
@@ -2371,23 +2387,23 @@ export function openRadialActionRing(event, item) {
     </div>
     <div class="radial-actions-wheel">
       <button type="button" class="radial-action-item action-watch" data-action="watch" title="Смотреть фильм или серию">
-        <span class="radial-action-icon">🎬</span>
+        <span class="radial-action-icon">${_ico('film', 18)}</span>
         <span class="radial-action-label">Смотреть</span>
       </button>
       <button type="button" class="radial-action-item action-remove-continue" data-action="remove-continue" title="Убрать из «Продолжить просмотр»">
-        <span class="radial-action-icon">✕</span>
+        <span class="radial-action-icon">${_ico('close', 18)}</span>
         <span class="radial-action-label">Убрать</span>
       </button>
       <button type="button" class="radial-action-item action-bookmark" data-action="bookmark" title="Добавить в закладки">
-        <span class="radial-action-icon">🔖</span>
+        <span class="radial-action-icon">${_ico('bookmark', 18)}</span>
         <span class="radial-action-label">Закладки</span>
       </button>
       <button type="button" class="radial-action-item action-download" data-action="download" title="Сохранить в офлайн-память">
-        <span class="radial-action-icon">💾</span>
+        <span class="radial-action-icon">${_ico('save', 18)}</span>
         <span class="radial-action-label">Скачать</span>
       </button>
       <button type="button" class="radial-action-item action-share" data-action="share" title="Поделиться релизом">
-        <span class="radial-action-icon">🔗</span>
+        <span class="radial-action-icon">${_ico('link', 18)}</span>
         <span class="radial-action-label">Ссылка</span>
       </button>
     </div>
@@ -2433,7 +2449,7 @@ export function openRadialActionRing(event, item) {
           const shareUrl = `${window.location.origin}/#${encodeURIComponent(item.id || '')}`;
           if (navigator.clipboard?.writeText) {
             navigator.clipboard.writeText(shareUrl).then(() => {
-              showToast('🔗 Ссылка скопирована в буфер обмена', 'info');
+              showToast('Ссылка скопирована в буфер обмена', 'info');
             }).catch(() => {
               showToast('Не удалось скопировать ссылку', 'warning');
             });
@@ -2490,8 +2506,8 @@ export function initDynamicMediaIsland() {
         <div class="island-time" id="island-media-time">00:00</div>
       </div>
       <div class="island-controls">
-        <button type="button" class="island-ctrl-btn" id="island-play-btn" title="Пауза и воспроизведение">⏯</button>
-        <button type="button" class="island-ctrl-btn" id="island-expand-btn" title="Развернуть кинотеатр">⤢</button>
+        <button type="button" class="island-ctrl-btn" id="island-play-btn" title="Пауза и воспроизведение">${_ico('play-pause', 14)}</button>
+        <button type="button" class="island-ctrl-btn" id="island-expand-btn" title="Развернуть кинотеатр">${_ico('expand', 14)}</button>
       </div>
     </div>
   `;
@@ -2606,7 +2622,44 @@ function hideDynamicMediaIsland() {
 }
 
 let activeTabLoadSeq = 0;
+let activeTabAbortController = null;
+let rawCatalogItemsTab = '';
 let prefetchTimer = null;
+const LIBRARY_TABS = new Set(['continue', 'history', 'bookmarks', 'offline']);
+
+function resetActiveTabAbortController() {
+  if (activeTabAbortController) {
+    try { activeTabAbortController.abort(); } catch (_) {}
+  }
+  activeTabAbortController = new AbortController();
+  return activeTabAbortController;
+}
+
+function createTabFetchSignal(timeoutMs = 12000) {
+  const controllerSignal = activeTabAbortController ? activeTabAbortController.signal : null;
+  const timeoutSignal = (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function')
+    ? AbortSignal.timeout(timeoutMs)
+    : null;
+  if (controllerSignal && timeoutSignal && typeof AbortSignal.any === 'function') {
+    return AbortSignal.any([controllerSignal, timeoutSignal]);
+  }
+  if (controllerSignal && timeoutSignal) {
+    const merged = new AbortController();
+    const onAbort = () => merged.abort();
+    if (controllerSignal.aborted || timeoutSignal.aborted) {
+      merged.abort();
+    } else {
+      controllerSignal.addEventListener('abort', onAbort, { once: true });
+      timeoutSignal.addEventListener('abort', onAbort, { once: true });
+    }
+    return merged.signal;
+  }
+  return controllerSignal || timeoutSignal || undefined;
+}
+
+function isAbortError(err) {
+  return Boolean(err && (err.name === 'AbortError' || err.code === 20 || String(err.message || '').includes('aborted')));
+}
 
 export function areMediaListsEquivalent(a, b) {
   if (!a || !b) return false;
@@ -2724,6 +2777,13 @@ function scheduleNextPagePrefetch(cat, page, src) {
 }
 
 function renderSkeletonGrid() {
+  totalCatalogPages = 1;
+  totalCatalogItems = 0;
+  const pagHost = document.getElementById('storm-pagination-host');
+  if (pagHost) {
+    pagHost.innerHTML = '';
+    pagHost.style.display = 'none';
+  }
   const container = document.getElementById('media-render-container');
   if (!container) return;
   if (currentTab !== 'home') {
@@ -2904,8 +2964,21 @@ export function generateSvgPosterDataUri(title = '') {
 
 export function handleGlobalImageError(imgEl) {
   if (!imgEl || imgEl.dataset.stormFallbackDone === '1') return;
-  const rawUrl = imgEl.dataset.rawUrl || unwrapRawImageUrl(imgEl.getAttribute('src') || '');
+  const currentSrc = imgEl.getAttribute('src') || '';
+  const rawUrl = imgEl.dataset.rawUrl || unwrapRawImageUrl(currentSrc);
   const title = imgEl.dataset.title || imgEl.getAttribute('alt') || '';
+  const extractParam = (name) => {
+    const m = currentSrc.match(new RegExp(`[?&]${name}=([^&]+)`));
+    if (!m) return '';
+    try { return decodeURIComponent(m[1]).trim(); } catch (_) { return m[1].trim(); }
+  };
+  const origMeta = imgEl.dataset.orig || extractParam('orig');
+  const typeMeta = imgEl.dataset.type || extractParam('type');
+  const yearMeta = imgEl.dataset.year || extractParam('year');
+  const extraMetaQuery =
+    (origMeta ? `&orig=${encodeURIComponent(origMeta)}` : '') +
+    (typeMeta ? `&type=${encodeURIComponent(typeMeta)}` : '') +
+    (yearMeta ? `&year=${encodeURIComponent(yearMeta)}` : '');
   const isAnilibriaImg = rawUrl && (rawUrl.includes('anilibria.top') || rawUrl.includes('aniliberty.top'));
   const proxyPrefix = (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:')
     ? 'https://stormmultimedia.ru'
@@ -2916,18 +2989,18 @@ export function handleGlobalImageError(imgEl) {
     const altUrl = rawUrl.includes('anilibria.top')
       ? rawUrl.replace('anilibria.top', 'aniliberty.top')
       : rawUrl.replace('aniliberty.top', 'anilibria.top');
-    imgEl.src = `${proxyPrefix}/api/media/image-proxy?url=${encodeURIComponent(altUrl)}${title ? `&title=${encodeURIComponent(title.trim())}` : ''}&v=5`;
+    imgEl.src = `${proxyPrefix}/api/media/image-proxy?url=${encodeURIComponent(altUrl)}${title ? `&title=${encodeURIComponent(title.trim())}` : ''}${extraMetaQuery}&v=5`;
     return;
   }
   if (rawUrl && rawUrl.includes('image.tmdb.org') && !imgEl.dataset.triedTmdbMirror) {
     imgEl.dataset.triedTmdbMirror = '1';
     const mirrorUrl = rawUrl.replace('image.tmdb.org', 'imagetmdb.com');
-    imgEl.src = `${proxyPrefix}/api/media/image-proxy?url=${encodeURIComponent(mirrorUrl)}${title ? `&title=${encodeURIComponent(title.trim())}` : ''}&v=5`;
+    imgEl.src = `${proxyPrefix}/api/media/image-proxy?url=${encodeURIComponent(mirrorUrl)}${title ? `&title=${encodeURIComponent(title.trim())}` : ''}${extraMetaQuery}&v=5`;
     return;
   }
   if (title && title.trim().length >= 2 && !imgEl.dataset.triedTitleProxy && window.__STORM_BACKEND_ONLINE__ !== false) {
     imgEl.dataset.triedTitleProxy = '1';
-    imgEl.src = `${proxyPrefix}/api/media/image-proxy?title=${encodeURIComponent(title.trim())}&v=5`;
+    imgEl.src = `${proxyPrefix}/api/media/image-proxy?title=${encodeURIComponent(title.trim())}${extraMetaQuery}&v=5`;
     return;
   }
   if (rawUrl && rawUrl.startsWith('http') && !rawUrl.includes('img.liftw.ws') && !rawUrl.includes('image.tmdb.org') && !imgEl.dataset.triedDirectRaw) {
@@ -2978,6 +3051,11 @@ export function getSafePosterUrl(rawUrl, title = '', originalTitle = '', options
   const targetFmt = opts.fmt || 'webp';
   const resizeParams = `&w=${targetW}&fmt=${targetFmt}`;
   const origParam = cleanOrig ? `&orig=${encodeURIComponent(cleanOrig)}` : '';
+  const rawType = String(opts.type || opts.media_type || '').trim();
+  const typeParam = rawType ? `&type=${encodeURIComponent(rawType)}` : '';
+  const rawYear = String(opts.year || '').trim();
+  const yearParam = rawYear ? `&year=${encodeURIComponent(rawYear)}` : '';
+  const metaParams = `${origParam}${typeParam}${yearParam}`;
 
   const proxyPrefix = (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:')
     ? 'https://stormmultimedia.ru'
@@ -2987,7 +3065,7 @@ export function getSafePosterUrl(rawUrl, title = '', originalTitle = '', options
       if (window.__STORM_BACKEND_ONLINE__ === false && !proxyPrefix) {
         return generateSvgPosterDataUri(cleanTitle);
       }
-      return `${proxyPrefix}/api/media/image-proxy?title=${encodeURIComponent(cleanTitle)}${origParam}${resizeParams}&v=5`;
+      return `${proxyPrefix}/api/media/image-proxy?title=${encodeURIComponent(cleanTitle)}${metaParams}${resizeParams}&v=5`;
     }
     return 'assets/favicon.svg';
   }
@@ -3006,6 +3084,12 @@ export function getSafePosterUrl(rawUrl, title = '', originalTitle = '', options
     }
     if (cleanOrig && !proxyUrl.includes('orig=')) {
       proxyUrl += (proxyUrl.includes('?') ? '&' : '?') + `orig=${encodeURIComponent(cleanOrig)}`;
+    }
+    if (rawType && !/[?&]type=/.test(proxyUrl)) {
+      proxyUrl += (proxyUrl.includes('?') ? '&' : '?') + `type=${encodeURIComponent(rawType)}`;
+    }
+    if (rawYear && !/[?&]year=/.test(proxyUrl)) {
+      proxyUrl += (proxyUrl.includes('?') ? '&' : '?') + `year=${encodeURIComponent(rawYear)}`;
     }
     if (!/[?&]w=/.test(proxyUrl)) {
       proxyUrl += (proxyUrl.includes('?') ? '&' : '?') + `w=${targetW}`;
@@ -3026,7 +3110,7 @@ export function getSafePosterUrl(rawUrl, title = '', originalTitle = '', options
   }
   if (clean.startsWith('http://') || clean.startsWith('https://')) {
     const titleParam = cleanTitle ? `&title=${encodeURIComponent(cleanTitle)}` : '';
-    return `${proxyPrefix}/api/media/image-proxy?url=${encodeURIComponent(clean)}${titleParam}${origParam}${resizeParams}&v=5`;
+    return `${proxyPrefix}/api/media/image-proxy?url=${encodeURIComponent(clean)}${titleParam}${metaParams}${resizeParams}&v=5`;
   }
   return clean;
 }
@@ -3562,9 +3646,64 @@ export function isAnimeItemClient(item) {
   return false;
 }
 
+async function loadWatchHistoryTab(existingLoadSeq = null) {
+  const loadSeq = existingLoadSeq !== null ? existingLoadSeq : ++activeTabLoadSeq;
+  if (currentTab !== 'history') return;
+  renderSkeletonGrid();
+
+  const [historyList, continueList] = await Promise.all([
+    fetchWatchHistory().catch(() => []),
+    fetchContinueWatching().catch(() => [])
+  ]);
+  if (loadSeq !== activeTabLoadSeq || currentTab !== 'history') return;
+
+  const combinedHistory = [];
+  const seenHistKeys = new Set();
+  const pushHistItem = (h) => {
+    if (!h || (!h.media_id && !h.id) || !h.title) return;
+    const tStr = String(h.title || '').trim();
+    if (!tStr || tStr.includes('FANFILM4K') || tStr.includes('ФАН4К -') || tStr.includes('4К UHD бесплатно')) return;
+    const nKey = normalizeMediaTitle(tStr, h.original_title || '');
+    const idKey = String(h.media_id || h.id);
+    if ((nKey && seenHistKeys.has(nKey)) || seenHistKeys.has(idKey)) return;
+    if (nKey) seenHistKeys.add(nKey);
+    seenHistKeys.add(idKey);
+    const mType = h.media_type || detectClientMediaType(h) || 'movie';
+    const yr = h.year || getMediaYear(h) || '';
+    combinedHistory.push({
+      id: idKey,
+      media_id: idKey,
+      source: h.source || 'tmdb',
+      title: tStr,
+      original_title: h.original_title || '',
+      poster: getSafePosterUrl(h.poster_url || h.poster, tStr, h.original_title || '', { type: mType, year: yr }),
+      media_type: mType,
+      year: yr,
+      progress_percent: Math.round(h.progress_percent || 0),
+      user_status: h.user_status || h.bookmark_status || null,
+      season: h.season || 1,
+      episode: h.episode || 1,
+      viewed_at: h.viewed_at || (h.updated_at ? new Date(h.updated_at).getTime() : 0)
+    });
+  };
+  (historyList || []).forEach(pushHistItem);
+  (continueList || []).forEach(pushHistItem);
+  combinedHistory.sort((a, b) => (b.viewed_at || 0) - (a.viewed_at || 0));
+
+  rawCatalogItems = deduplicateMediaList(combinedHistory);
+  rawCatalogItemsTab = 'history';
+  totalCatalogPages = 1;
+  totalCatalogItems = rawCatalogItems.length;
+  renderFilteredCatalog();
+}
+
 async function loadCurrentTab() {
   const container = document.getElementById('media-render-container');
   if (!container) return;
+
+  resetActiveTabAbortController();
+  const loadSeq = ++activeTabLoadSeq;
+  const tabAtStart = currentTab;
 
   if (searchQuery && searchQuery.trim().length >= 2 && Array.isArray(allSearchResults) && allSearchResults.length > 0) {
     const pageSize = 36;
@@ -3573,6 +3712,7 @@ async function loadCurrentTab() {
     if (currentPage > totalCatalogPages) currentPage = 1;
     const sliceStart = (currentPage - 1) * pageSize;
     rawCatalogItems = allSearchResults.slice(sliceStart, sliceStart + pageSize);
+    rawCatalogItemsTab = currentTab;
     renderFilteredCatalog();
     return;
   }
@@ -3582,53 +3722,83 @@ async function loadCurrentTab() {
   }
 
   if (currentTab === 'offline') {
+    const qBar = document.getElementById('storm-quick-catalog-bar');
+    if (qBar) {
+      qBar.style.display = 'none';
+      qBar.innerHTML = '';
+    }
+    const bSubnav = document.getElementById('bookmarks-subnav-container');
+    if (bSubnav) {
+      bSubnav.style.display = 'none';
+      bSubnav.innerHTML = '';
+    }
+    rawCatalogItems = [];
+    rawCatalogItemsTab = 'offline';
+    totalCatalogPages = 1;
+    totalCatalogItems = 0;
+    renderCatalogPagination(0);
     renderOfflineLibrary(container);
+    return;
+  }
+
+  if (currentTab === 'history') {
+    await loadWatchHistoryTab(loadSeq);
     return;
   }
 
   if (currentTab === 'continue') {
     renderSkeletonGrid();
     const history = await fetchContinueWatching();
+    if (loadSeq !== activeTabLoadSeq || currentTab !== 'continue') return;
     cachedContinueHistory = history;
-    const excludedStatuses = ['completed', 'dropped', 'wont_watch'];
     const seenContinueTabTitles = new Set();
     const rawItems = (history || [])
       .filter(h => {
-        if (!h || (!h.media_id && !h.id) || !h.title) return false;
-        if (isDismissedFromContinueWatching(h.media_id || h.id, h.title)) return false;
-        const normK = normalizeMediaTitle(h.title || '');
+        if (!qualifiesForContinueWatching(h)) return false;
+        const normK = normalizeMediaTitle(h.title || '', h.original_title || '');
         if (normK) {
           if (seenContinueTabTitles.has(normK)) return false;
           seenContinueTabTitles.add(normK);
         }
-        const titleStr = String(h.title || '');
-        if (titleStr.includes('FANFILM4K') || titleStr.includes('ФАН4К -') || titleStr.includes('4К UHD бесплатно')) return false;
-
-        const status = h.bookmark_status || h.user_status || h.status || '';
-        if (excludedStatuses.includes(status)) return false;
-
-        const pct = typeof h.progress_percent === 'number' ? h.progress_percent : 0;
-        if (pct >= 95) return false;
-
-        // Строгая фильтрация: только РЕАЛЬНЫЙ просмотр (прогресс от 2% и время от 60 секунд, либо 2+ серия)
-        if (pct >= 90) return false;
-        const sec = typeof h.time_seconds === 'number' ? h.time_seconds : (h.last_time_seconds || 0);
-        const realSec = typeof h.real_watched_seconds === 'number' ? h.real_watched_seconds : sec;
-        return sec >= 600 && realSec >= 600;
+        return true;
       })
-      .map(h => ({
-        id: h.media_id || h.id,
-        source: h.source || 'tmdb',
-        title: h.title,
-        poster: h.poster_url || h.poster,
-        media_type: h.media_type || 'movie',
-        year: h.year || '',
-        progress_percent: Math.round(h.progress_percent || 0),
-        user_status: (h.user_status === 'watching' || h.bookmark_status === 'watching') ? 'watching' : (h.user_status || h.bookmark_status || null),
-        season: h.season || 1,
-        episode: h.episode || 1
-      }));
+      .map(h => {
+        const mType = detectClientMediaType(h) || h.media_type || 'movie';
+        const isMovie = mType === 'movie' || mType === 'cartoon' || mType === 'anime-movie';
+        const isSeries = !isMovie && (Boolean(h.is_series) || mType === 'series' || mType === 'anime-series' || mType === 'cartoon-series' || (parseInt(h.season, 10) || 1) > 1 || (parseInt(h.episode, 10) || 1) > 1);
+        const s = parseInt(h.season, 10) || 1;
+        const ep = parseInt(h.episode, 10) || 1;
+        const yr = getMediaYear(h) || h.year || '';
+        const isNextEp = !isMovie && Boolean(h.is_next_episode || h.time_seconds === 0 || h.progress_percent === 0);
+        const nextBadge = isSeries ? (h.next_up_badge || h.next_up || (isNextEp ? `След.: С${s} - Э${ep}` : `С${s} - Э${ep}`)) : '';
+        return {
+          id: h.media_id || h.id,
+          media_id: h.media_id || h.id,
+          source: h.source || 'tmdb',
+          title: h.title,
+          original_title: h.original_title || '',
+          poster: getSafePosterUrl(h.poster_url || h.poster, h.title, h.original_title || '', { type: mType, year: yr }),
+          media_type: mType,
+          year: yr,
+          progress_percent: Math.round(h.progress_percent || 0),
+          series_progress_percent: h.series_progress_percent,
+          time_seconds: Number(h.time_seconds ?? h.last_time_seconds ?? 0),
+          real_watched_seconds: Number(h.real_watched_seconds ?? h.time_seconds ?? 0),
+          duration_seconds: Number(h.duration_seconds || 0),
+          user_status: (h.user_status === 'watching' || h.bookmark_status === 'watching') ? 'watching' : (h.user_status || h.bookmark_status || null),
+          season: isSeries ? s : 1,
+          episode: isSeries ? ep : 1,
+          total_episodes: isSeries ? (parseInt(h.total_episodes, 10) || 1) : 1,
+          is_series: isSeries,
+          is_next_episode: isNextEp,
+          next_up: nextBadge,
+          next_up_badge: nextBadge
+        };
+      });
     rawCatalogItems = deduplicateMediaList(rawItems);
+    rawCatalogItemsTab = 'continue';
+    totalCatalogPages = 1;
+    totalCatalogItems = rawCatalogItems.length;
     renderFilteredCatalog();
     return;
   }
@@ -3641,8 +3811,8 @@ async function loadCurrentTab() {
         id: b.media_id || b.id,
         source: b.source,
         title: b.title,
-        original_title: b.original_title,
-        poster: getSafePosterUrl(b.poster_url || b.poster, b.title),
+        original_title: b.original_title || '',
+        poster: getSafePosterUrl(b.poster_url || b.poster, b.title, b.original_title || '', { type: b.media_type, year: b.year }),
         media_type: b.media_type,
         year: b.year || '',
         user_status: b.status,
@@ -3653,6 +3823,9 @@ async function loadCurrentTab() {
         updated_at: b.updated_at
       }));
       rawCatalogItems = deduplicateMediaList(rawItems);
+      rawCatalogItemsTab = 'bookmarks';
+      totalCatalogPages = 1;
+      totalCatalogItems = rawCatalogItems.length;
       renderFilteredCatalog();
     } else {
       renderSkeletonGrid();
@@ -3662,13 +3835,14 @@ async function loadCurrentTab() {
         fetchUserBookmarks().catch(() => []),
         fetchCustomLists().catch(() => [])
       ]);
+      if (loadSeq !== activeTabLoadSeq || currentTab !== 'bookmarks') return;
       cachedCustomLists = Array.isArray(customLists) ? customLists : [];
       const rawItems = (bookmarks || []).map(b => ({
-        id: b.media_id,
+        id: b.media_id || b.id,
         source: b.source,
         title: b.title,
-        original_title: b.original_title,
-        poster: getSafePosterUrl(b.poster_url, b.title),
+        original_title: b.original_title || '',
+        poster: getSafePosterUrl(b.poster_url || b.poster, b.title, b.original_title || '', { type: b.media_type, year: b.year }),
         media_type: b.media_type,
         year: b.year || '',
         user_status: b.status,
@@ -3679,10 +3853,17 @@ async function loadCurrentTab() {
         updated_at: b.updated_at
       }));
       rawCatalogItems = deduplicateMediaList(rawItems);
+      rawCatalogItemsTab = 'bookmarks';
+      totalCatalogPages = 1;
+      totalCatalogItems = rawCatalogItems.length;
     } catch (err) {
+      if (loadSeq !== activeTabLoadSeq || currentTab !== 'bookmarks') return;
       console.warn('Error loading bookmarks:', err);
       rawCatalogItems = [];
+      rawCatalogItemsTab = 'bookmarks';
       cachedCustomLists = [];
+      totalCatalogPages = 1;
+      totalCatalogItems = 0;
     }
     renderFilteredCatalog();
     return;
@@ -3733,8 +3914,8 @@ async function loadCurrentTab() {
       id: b.media_id || b.id,
       source: b.source,
       title: b.title,
-      original_title: b.original_title,
-      poster: getSafePosterUrl(b.poster_url || b.poster, b.title),
+      original_title: b.original_title || '',
+      poster: getSafePosterUrl(b.poster_url || b.poster, b.title, b.original_title || '', { type: b.media_type, year: b.year }),
       media_type: b.media_type,
       year: b.year || '',
       user_status: b.status,
@@ -3744,6 +3925,7 @@ async function loadCurrentTab() {
       total_episodes: b.total_episodes,
       updated_at: b.updated_at
     }));
+    rawCatalogItemsTab = currentTab;
     renderFilteredCatalog();
     return;
   }
@@ -3751,9 +3933,7 @@ async function loadCurrentTab() {
   // Каталог медиа - мгновенная отдача из кэша + фоновое обновление
   let category = currentTab;
   if (currentTab === 'home') category = 'popular';
-  const defPages = CATEGORY_DEFAULT_PAGES[category] || 100;
   const cacheKey = getTabCacheKey(category, currentPage, currentSource);
-  const loadSeq = ++activeTabLoadSeq;
 
   const hasFilterActive = Boolean(
     (currentGenre && currentGenre !== 'all') ||
@@ -3772,8 +3952,9 @@ async function loadCurrentTab() {
       items = filterPageDuplicates(items, category, currentPage);
     }
     rawCatalogItems = items;
+    rawCatalogItemsTab = tabAtStart;
     totalCatalogPages = cached?.totalPages || 1;
-    totalCatalogItems = cached?.totalItems || (totalCatalogPages * 20);
+    totalCatalogItems = cached?.totalItems || items.length;
     renderFilteredCatalog();
     scheduleNextPagePrefetch(category, currentPage, currentSource);
   } else {
@@ -3781,17 +3962,22 @@ async function loadCurrentTab() {
     if (persistent && Array.isArray(persistent.items) && persistent.items.length > 0) {
       setLruMapEntry(clientTabCache, cacheKey, persistent);
       rawCatalogItems = persistent.items;
-      totalCatalogPages = persistent.totalPages || defPages;
-      totalCatalogItems = persistent.totalItems || (totalCatalogPages * 20);
+      rawCatalogItemsTab = tabAtStart;
+      totalCatalogPages = persistent.totalPages || 1;
+      totalCatalogItems = persistent.totalItems || persistent.items.length;
       renderFilteredCatalog();
       scheduleNextPagePrefetch(category, currentPage, currentSource);
     } else {
       const baseline = (!hasFilterActive && currentCountry === 'all' && _baselineMod) ? getBaselineCatalog(category) : null;
       if (baseline && baseline.length > 0) {
         rawCatalogItems = baseline;
+        rawCatalogItemsTab = tabAtStart;
+        totalCatalogPages = 1;
+        totalCatalogItems = baseline.length;
         renderFilteredCatalog();
       } else {
         rawCatalogItems = [];
+        rawCatalogItemsTab = tabAtStart;
         renderSkeletonGrid();
       }
     }
@@ -3805,28 +3991,38 @@ async function loadCurrentTab() {
     const params = buildCatalogQueryParams(category, currentPage, currentSource);
     const res = await fetch(`/api/media/catalog?${params.toString()}`, {
       headers,
-      signal: AbortSignal.timeout(12000)
+      signal: createTabFetchSignal(12000)
     });
     const data = await res.json();
-    if (loadSeq !== activeTabLoadSeq) return; // Устаревший запрос отменён
+    if (loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return; // Устаревший запрос отменен
 
     const fetchedItems = data.items || [];
-    totalCatalogPages = data.total_pages || 1;
-    totalCatalogItems = data.total_items || (totalCatalogPages * (fetchedItems.length || 20));
+    const prevLength = rawCatalogItems.length;
+    const prevTotalPages = totalCatalogPages;
+    const prevTotalItems = totalCatalogItems;
+    const prevTab = rawCatalogItemsTab;
+
+    const nextTotalPages = Math.max(1, Number(data.total_pages) || 1);
+    const nextTotalItems = Number(data.total_items) || (nextTotalPages === 1 ? fetchedItems.length : (nextTotalPages * (fetchedItems.length || 20)));
+    totalCatalogPages = nextTotalPages;
+    totalCatalogItems = nextTotalItems;
 
     if (fetchedItems.length > 0) {
       let cleanList = deduplicateMediaList(fetchedItems);
       if (currentPage > 1 && !hasFilterActive) {
         cleanList = filterPageDuplicates(cleanList, category, currentPage);
       }
-      const wasEquivalent = areMediaListsEquivalent(rawCatalogItems, cleanList);
+      const wasEquivalent = prevTab === tabAtStart && areMediaListsEquivalent(rawCatalogItems, cleanList);
       rawCatalogItems = cleanList;
+      rawCatalogItemsTab = tabAtStart;
       setLruMapEntry(clientTabCache, cacheKey, { items: rawCatalogItems, totalItems: totalCatalogItems, totalPages: totalCatalogPages });
       if (currentPage === 1 && !hasFilterActive) {
         setPersistentTabCache(cacheKey, { items: rawCatalogItems, totalItems: totalCatalogItems, totalPages: totalCatalogPages });
       }
-      if (!wasEquivalent || rawCatalogItems.length !== cleanList.length) {
+      if (!wasEquivalent || prevLength !== cleanList.length) {
         renderFilteredCatalog();
+      } else if (prevTotalPages !== totalCatalogPages || prevTotalItems !== totalCatalogItems) {
+        renderCatalogPagination(cleanList.length);
       }
       scheduleNextPagePrefetch(category, currentPage, currentSource);
     } else {
@@ -3836,22 +4032,24 @@ async function loadCurrentTab() {
           const retryParams = buildCatalogQueryParams(category, currentPage, 'all');
           const retryRes = await fetch(`/api/media/catalog?${retryParams.toString()}`, {
             headers,
-            signal: AbortSignal.timeout(8000)
+            signal: createTabFetchSignal(8000)
           });
           const retryData = await retryRes.json();
-          if (loadSeq !== activeTabLoadSeq) return;
+          if (loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return;
 
           if (retryData.items && retryData.items.length > 0) {
             const retryList = deduplicateMediaList(retryData.items);
-            totalCatalogPages = retryData.total_pages || 1;
-            totalCatalogItems = retryData.total_items || (totalCatalogPages * 20);
+            totalCatalogPages = Math.max(1, Number(retryData.total_pages) || 1);
+            totalCatalogItems = Number(retryData.total_items) || (totalCatalogPages === 1 ? retryList.length : (totalCatalogPages * 20));
             rawCatalogItems = retryList;
+            rawCatalogItemsTab = tabAtStart;
             renderFilteredCatalog();
             setLruMapEntry(clientTabCache, cacheKey, { items: rawCatalogItems, totalItems: totalCatalogItems, totalPages: totalCatalogPages });
             scheduleNextPagePrefetch(category, currentPage, currentSource);
             return;
           }
         } catch (retryErr) {
+          if (isAbortError(retryErr)) return;
           console.warn('Fallback catalog error:', retryErr);
         }
       }
@@ -3859,9 +4057,10 @@ async function loadCurrentTab() {
       if (!hasFilterActive && currentCountry === 'all' && currentPage === 1) {
         const mod = await loadBaselineCatalogMod();
         const baselineEmpty = mod?.getBaselineCatalog?.(category) || [];
-        if (loadSeq !== activeTabLoadSeq) return;
+        if (loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return;
         if (baselineEmpty.length > 0) {
           rawCatalogItems = baselineEmpty;
+          rawCatalogItemsTab = tabAtStart;
           totalCatalogPages = 1;
           totalCatalogItems = baselineEmpty.length;
           renderFilteredCatalog();
@@ -3870,20 +4069,24 @@ async function loadCurrentTab() {
       }
 
       rawCatalogItems = [];
+      rawCatalogItemsTab = tabAtStart;
       totalCatalogPages = 1;
       totalCatalogItems = 0;
       renderFilteredCatalog();
     }
   } catch (err) {
-    if (loadSeq !== activeTabLoadSeq) return;
+    if (isAbortError(err) || loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return;
     console.warn('Network catalog error:', err);
     if (!rawCatalogItems || rawCatalogItems.length === 0) {
       if (!hasFilterActive && currentCountry === 'all') {
         const mod = await loadBaselineCatalogMod();
-        if (loadSeq !== activeTabLoadSeq) return;
+        if (loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return;
         const baseline = mod?.getBaselineCatalog?.(category) || null;
         if (baseline && baseline.length > 0) {
           rawCatalogItems = baseline;
+          rawCatalogItemsTab = tabAtStart;
+          totalCatalogPages = 1;
+          totalCatalogItems = baseline.length;
           renderFilteredCatalog();
         }
       }
@@ -4211,10 +4414,11 @@ function deduplicateMediaList(items) {
     }
 
     if (!itemMap.has(key)) {
+      const canonicalType = normalizeCanonicalMediaType(item.media_type || itemType);
       itemMap.set(key, {
         ...item,
-        media_type: normalizeCanonicalMediaType(item.media_type || itemType),
-        poster: getSafePosterUrl(item.poster || item.poster_url, itemTitle)
+        media_type: canonicalType,
+        poster: getSafePosterUrl(item.poster || item.poster_url, itemTitle, origTitle, { type: canonicalType, year: itemYr })
       });
     } else {
       const existing = itemMap.get(key);
@@ -4374,7 +4578,9 @@ export function filterPageDuplicates(items, category, page) {
   });
 
   // 2. Исключаем дубли тайтлов, которые уже были показаны на 1-й странице этой же категории
-  const page1Cache = clientTabCache.get(`${category}_1_${currentSource}`) || clientTabCache.get(`${category}_1_all`);
+  const page1Cache =
+    clientTabCache.get(getTabCacheKey(category, 1, currentSource)) ||
+    clientTabCache.get(getTabCacheKey(category, 1, 'all'));
   if (page1Cache) {
     const p1Items = Array.isArray(page1Cache) ? page1Cache : (page1Cache.items || []);
     if (p1Items.length > 0) {
@@ -4474,7 +4680,7 @@ function renderHeroShowcase(items) {
       item.backdrop || item.backdrop_path || item.poster || 'assets/favicon.svg',
       item.title,
       item.original_title || '',
-      { role: 'hero', width: 960, fmt: 'webp' }
+      { role: 'hero', width: 960, fmt: 'webp', type: item.media_type, year: getMediaYear(item) || item.year || '' }
     );
 
     let genres = [];
@@ -4516,15 +4722,15 @@ function renderHeroShowcase(items) {
           <p class="hero-desc">${item.description || 'Смотрите онлайн в удобном качестве и без лишних преград на STORM MULTIMEDIA.'}</p>
           <div class="hero-actions">
             <button type="button" class="storm-btn storm-btn-primary hero-btn-play" id="hero-watch-btn">
-              <span>▶</span>
+              <span>${_ico('play', 14)}</span>
               <span data-i18n="hero_watch_now">${t('hero_watch_now')}</span>
             </button>
             <button type="button" class="hero-btn-bookmark" id="hero-bookmark-btn">
-              <span>🔖</span>
+              <span>${_ico('bookmark', 15)}</span>
               <span data-i18n="hero_add_bookmark">${t('hero_add_bookmark')}</span>
             </button>
             <button type="button" class="hero-btn-trailer" id="hero-trailer-btn">
-              <span>👥</span>
+              <span>${_ico('users', 15)}</span>
               <span data-i18n="card_menu_watch_together">${t('card_menu_watch_together')}</span>
             </button>
           </div>
@@ -4793,11 +4999,11 @@ export function removeMediaFromContinueWatching(item, cardEl = null) {
 
   lastRenderedHomeKey = '';
   removeFromLocalContinueWatching(mediaId, title, source);
-  showToast(`🗑️ «${title || 'Релиз'}» убран из «Продолжить просмотр»`, 'info');
+  showToast(`«${title || 'Релиз'}» убран из «Продолжить просмотр»`, 'info');
 }
 
 function createRailCardHtml(item, idx, isWide = false, railId = '') {
-  const poster = getSafePosterUrl(item.poster || 'assets/favicon.svg', item.title);
+  const poster = getSafePosterUrl(item.poster || 'assets/favicon.svg', item.title, item.original_title || '', { type: item.media_type, year: getMediaYear(item) || item.year || '' });
   const formattedTitle = formatMediaTitle(item);
   const isUpcoming = isUpcomingMediaItem(item);
   const hasDub = !isUpcoming && Boolean(item.voiceover || (item.translations && item.translations.length > 0));
@@ -4848,13 +5054,17 @@ function createRailCardHtml(item, idx, isWide = false, railId = '') {
   const primaryQualityBadge = renderQualityBadgeHtml(item, { isUpcoming });
   const nextBadgeText = item.next_up_badge || item.next_up;
   const secondaryContextBadge = (!isExplicitMovie && nextBadgeText)
-    ? `<span class="storm-badge storm-badge-next-up" style="background:rgba(0, 210, 255, 0.18); border-color:var(--accent); color:var(--accent); font-weight:700;">▶ ${nextBadgeText}</span>`
+    ? `<span class="storm-badge storm-badge-next-up" style="background:rgba(0, 210, 255, 0.18); border-color:var(--accent); color:var(--accent); font-weight:700;">${_ico('play', 11)} ${nextBadgeText}</span>`
     : ((!isExplicitMovie && (item.media_type === 'series' || catLabel === 'Сериал') && !String(metaText || '').includes('Сериал'))
       ? '<span class="storm-badge storm-badge-series" style="background:rgba(168,85,247,0.22); border-color:#a855f7; color:#c084fc; font-weight:700;">Сериал</span>'
       : (hasDub ? '<span class="storm-badge storm-badge-dub">Дубляж</span>' : ''));
   const showWatchedTick = isWatched && item.user_status !== 'completed';
 
-  const bmIcon = item.user_status === 'favorite' ? '❤️' : (item.user_status === 'completed' ? '✅' : (item.user_status ? '🔖' : '＋'));
+  const bmIcon = item.user_status === 'favorite'
+    ? getStatusIconSvg('favorite', { size: 14, animated: false })
+    : (item.user_status === 'completed'
+      ? getStatusIconSvg('completed', { size: 14, animated: false })
+      : (item.user_status ? _ico('bookmark', 14) : _ico('plus', 14)));
   const bmTitle = item.user_status ? `В закладках (${getStatusLabel(item.user_status)}) - Нажмите для смены` : 'Быстро добавить в «В планах»';
   const countryStr = Array.isArray(item.countries) ? item.countries[0] : (item.country ? String(item.country).split(',')[0].trim() : '');
   const genreStr = Array.isArray(item.genres) ? item.genres[0] : (item.genres ? String(item.genres).split(',')[0].trim() : '');
@@ -4864,7 +5074,7 @@ function createRailCardHtml(item, idx, isWide = false, railId = '') {
     mobileStripText = yr ? `Ожидается - ${yr}` : 'Ожидается';
     mobileStripTone = 'is-upcoming';
   } else if (!isExplicitMovie && nextBadgeText) {
-    mobileStripText = String(nextBadgeText).replace(/^▶\s*/, '').trim();
+    mobileStripText = String(nextBadgeText).replace(/^[\u25B6\u25B8]\s*/, '').trim();
     if (/заверш|все\s+серии/i.test(mobileStripText)) mobileStripTone = 'is-completed-series';
   } else if (!isExplicitMovie && (parseInt(item.season, 10) > 0 && parseInt(item.episode, 10) > 0) && (parseInt(item.season, 10) > 1 || parseInt(item.episode, 10) > 1)) {
     mobileStripText = `${parseInt(item.season, 10)}s${parseInt(item.episode, 10)}e`;
@@ -4892,7 +5102,7 @@ function createRailCardHtml(item, idx, isWide = false, railId = '') {
           ${item.user_status ? `<div class="media-card-status-badge">${getStatusBadge(item.user_status)}</div>` : ''}
           <button type="button" class="media-card-menu-btn" title="Все действия и коллекции">⋮</button>
           <div class="media-card-overlay">
-            <div class="media-play-icon">▶</div>
+            <div class="media-play-icon">${_ico('play', 20)}</div>
           </div>
           ${displayPercent > 0 ? (
             isSeries ? renderSegmentedEpisodeBar(displayPercent, parseInt(item.total_episodes, 10) || 8) : `
@@ -4918,17 +5128,17 @@ async function handleQuickCardBookmark(item, btnEl) {
   if (!item) return;
   const current = resolveMediaUserStatus(item) || item.user_status || null;
   let nextStatus = 'plan';
-  let toastMsg = `📌 «${item.title}» добавлено в список «В планах»`;
+  let toastMsg = `«${item.title}» добавлено в список «В планах»`;
 
   if (!current) {
     nextStatus = 'plan';
-    toastMsg = `📌 «${item.title}» добавлено в «В планах»`;
+    toastMsg = `«${item.title}» добавлено в «В планах»`;
   } else if (current === 'plan' || current === 'planned') {
     nextStatus = 'favorite';
-    toastMsg = `❤️ «${item.title}» отмечено как «Любимое»`;
+    toastMsg = `«${item.title}» отмечено как «Любимое»`;
   } else if (current === 'favorite') {
     nextStatus = 'watching';
-    toastMsg = `▶️ «${item.title}» перенесено в «Смотрю»`;
+    toastMsg = `«${item.title}» перенесено в «Смотрю»`;
   } else {
     openCardActionSheet(item);
     return;
@@ -4937,7 +5147,9 @@ async function handleQuickCardBookmark(item, btnEl) {
   item.user_status = nextStatus;
   if (btnEl) {
     btnEl.classList.add('is-bookmarked');
-    btnEl.textContent = nextStatus === 'favorite' ? '❤️' : '🔖';
+    btnEl.innerHTML = nextStatus === 'favorite'
+      ? getStatusIconSvg('favorite', { size: 14, animated: false })
+      : (nextStatus === 'watching' ? getStatusIconSvg('watching', { size: 14, animated: false }) : _ico('bookmark', 14));
     btnEl.title = `В закладках (${getStatusLabel(nextStatus)}) - Нажмите для смены`;
   }
 
@@ -5049,10 +5261,10 @@ export function openHomeSectionsModal() {
       <div class="storm-modal" style="max-width: 480px; width: 92%;">
         <div class="storm-modal-header">
           <div style="display: flex; align-items: center; gap: 8px;">
-            <span style="font-size: 18px;">⚙️</span>
+            <span style="display: inline-flex; align-items: center;">${_ico('gear', 18)}</span>
             <h4 class="storm-modal-title" style="margin: 0;">Настройка витрины</h4>
           </div>
-          <button type="button" class="storm-modal-close" id="close-home-sections-btn">✕</button>
+          <button type="button" class="storm-modal-close" id="close-home-sections-btn" aria-label="Закрыть">${_ico('close', 16)}</button>
         </div>
         <div class="storm-modal-body">
           <p style="font-size: 12.5px; color: var(--text-muted); margin: 0 0 16px 0;">
@@ -5221,7 +5433,11 @@ export function updateCardsInDOM(mediaId, title = '', status = null, isWatched =
     if (bmBtn) {
       const hasSt = Boolean(status && status !== 'none');
       bmBtn.classList.toggle('is-bookmarked', hasSt);
-      bmBtn.textContent = status === 'favorite' ? '❤️' : (status === 'completed' ? '✅' : (hasSt ? '🔖' : '＋'));
+      bmBtn.innerHTML = status === 'favorite'
+        ? getStatusIconSvg('favorite', { size: 14, animated: false })
+        : (status === 'completed'
+          ? getStatusIconSvg('completed', { size: 14, animated: false })
+          : (hasSt ? _ico('bookmark', 14) : _ico('plus', 14)));
       bmBtn.title = hasSt ? `В закладках (${getStatusLabel(status)}) - Нажмите для смены` : 'Быстро добавить в «В планах»';
     }
   });
@@ -5439,70 +5655,49 @@ function renderHomeView(items) {
   const seenContinueTitles = new Set();
   const continueItems = realHistory
     .filter(i => {
-      if (!i || (!i.media_id && !i.id) || !i.title) return false;
-      if (isDismissedFromContinueWatching(i.media_id || i.id, i.title)) return false;
+      if (!qualifiesForContinueWatching(i)) return false;
       const normKey = normalizeMediaTitle(i.title, i.original_title || '');
       if (normKey) {
         if (seenContinueTitles.has(normKey)) return false;
         seenContinueTitles.add(normKey);
       }
-      const titleStr = String(i.title || '').trim().toLowerCase();
-      if (titleStr.includes('fanfilm4k') || titleStr.includes('фан4к -') || titleStr.includes('4к uhd бесплатно')) return false;
-
-      // 1. Исключаем не запускавшиеся пользователем видео с фиктивным прогрессом и нежелательные фантомы
-      if (titleStr.includes('старик из деревни') || titleStr.includes('святым мечом') || titleStr.includes('katainaka') ||
-          ((titleStr.includes('персонажи в клетке') || titleStr.includes('кафе из другого мира')) && (!i.time_seconds || i.time_seconds < 120 || i.progress_percent <= 10))) {
-        return false;
-      }
-
-      // 2. Исключаем уже полностью просмотренные произведения
-      if (titleStr.includes('обитель зла: мутация') || titleStr.includes('стюарт блум')) {
-        const titleStatus = localStorage.getItem(`storm_status_title_${titleStr}`);
-        const idStatus = localStorage.getItem(`storm_status_${i.media_id || i.id}`);
-        if (titleStatus === 'completed' || idStatus === 'completed' || i.user_status === 'completed' || i.status === 'completed' || (i.progress_percent && i.progress_percent >= 90)) {
-          return false;
-        }
-      }
-
-      const localStatus = localStorage.getItem(`storm_status_${i.media_id || i.id}`) || localStorage.getItem(`storm_status_title_${titleStr}`);
-      if (localStatus === 'completed' || localStatus === 'dropped' || localStatus === 'wont_watch') return false;
-
-      const status = i.bookmark_status || i.user_status || i.status || '';
-      if (excludedFromContinue.includes(status)) return false;
-
-      const mType = detectClientMediaType(i) || i.media_type || 'movie';
-      const isMovie = mType === 'movie' || mType === 'anime-movie' || mType === 'cartoon';
-      const pct = typeof i.progress_percent === 'number' ? i.progress_percent : 0;
-      if (pct >= 95 && isMovie) return false;
-
-      // Строгая фильтрация: только РЕАЛЬНЫЙ просмотр (прогресс от 2% и время от 60 секунд, либо 2+ серия)
-      if (pct >= 90) return false;
-      const sec = typeof i.time_seconds === 'number' ? i.time_seconds : (i.last_time_seconds || 0);
-      const realSec = typeof i.real_watched_seconds === 'number' ? i.real_watched_seconds : sec;
-      return sec >= 600 && realSec >= 600;
+      return true;
     })
     .map(i => {
+      const s = parseInt(i.season, 10) || 1;
       const ep = parseInt(i.episode, 10) || 1;
       const mType = detectClientMediaType(i) || i.media_type || 'movie';
-      const isSeries = mType === 'series' || mType === 'anime-series' || mType === 'cartoon-series';
+      const isMovie = mType === 'movie' || mType === 'anime-movie' || mType === 'cartoon';
+      const isSeries = !isMovie && (Boolean(i.is_series) || mType === 'series' || mType === 'anime-series' || mType === 'cartoon-series' || s > 1 || ep > 1);
       const totalEp = isSeries ? (parseInt(i.total_episodes, 10) || 12) : 1;
       let pct = Math.round(i.progress_percent || 0);
-      if (pct <= 0 && isSeries && ep >= 1) {
+      if (pct <= 0 && isSeries && ep >= 1 && !i.is_next_episode) {
         pct = Math.min(100, Math.max(1, Math.round((ep / totalEp) * 100)));
       }
+      const isNextEp = isSeries && Boolean(i.is_next_episode || i.time_seconds === 0 || i.progress_percent === 0);
+      const nextBadge = isSeries ? (i.next_up_badge || i.next_up || (isNextEp ? `След.: С${s} - Э${ep}` : `С${s} - Э${ep}`)) : '';
+      const yr = getMediaYear(i) || i.year || '';
       return {
         id: i.media_id || i.id,
+        media_id: i.media_id || i.id,
         source: i.source || 'tmdb',
         title: i.title,
-        poster: getSafePosterUrl(i.poster_url || i.poster, i.title),
+        original_title: i.original_title || '',
+        poster: getSafePosterUrl(i.poster_url || i.poster, i.title, i.original_title || '', { type: mType, year: yr }),
         media_type: mType,
-        year: getMediaYear(i) || i.year || '',
+        year: yr,
         genres: i.genres || '',
         progress_percent: pct,
         series_progress_percent: i.series_progress_percent,
-        next_up: isSeries ? i.next_up : '',
+        time_seconds: Number(i.time_seconds ?? i.last_time_seconds ?? 0),
+        real_watched_seconds: Number(i.real_watched_seconds ?? i.time_seconds ?? 0),
+        duration_seconds: Number(i.duration_seconds || 0),
+        is_series: isSeries,
+        is_next_episode: isNextEp,
+        next_up: nextBadge,
+        next_up_badge: nextBadge,
         user_status: (i.user_status === 'watching' || i.bookmark_status === 'watching') ? 'watching' : (i.user_status || i.bookmark_status || null),
-        season: isSeries ? (i.season || 1) : 1,
+        season: isSeries ? s : 1,
         episode: isSeries ? ep : 1,
         total_episodes: totalEp
       };
@@ -6185,7 +6380,7 @@ function renderHomeView(items) {
   if (continueItems.length > 0) {
     rails.push({
       id: 'rail-continue',
-      icon: '⏱️',
+      icon: _ico('clock', 18),
       title: t('rail_continue_watching'),
       category: 'continue',
       isWide: true,
@@ -6196,7 +6391,7 @@ function renderHomeView(items) {
   if (trendingItems.length > 0) {
     rails.push({
       id: 'rail-trending',
-      icon: '🔥',
+      icon: _ico('flame', 18),
       title: t('rail_trending'),
       category: 'new',
       isWide: false,
@@ -6223,7 +6418,7 @@ function renderHomeView(items) {
       if (canonicalForeignFilms.length > 0) {
         rails.push({
           id: 'rail-lift-foreign-films',
-          icon: '🌎',
+          icon: _countryIco('foreign', 18),
           title: 'Популярные зарубежные фильмы',
           category: 'movies',
           country: 'foreign',
@@ -6246,7 +6441,7 @@ function renderHomeView(items) {
       if (canonicalForeignSeries.length > 0) {
         rails.push({
           id: 'rail-lift-foreign-series',
-          icon: '📺',
+          icon: _ico('tv', 18),
           title: 'Популярные зарубежные сериалы',
           category: 'series',
           country: 'foreign',
@@ -6269,7 +6464,7 @@ function renderHomeView(items) {
       if (canonicalRuFilms.length > 0) {
         rails.push({
           id: 'rail-lift-ru-films',
-          icon: '🇷🇺',
+          icon: _countryIco('Россия', 18),
           title: 'Популярные российские фильмы',
           category: 'movies',
           country: 'Россия',
@@ -6292,7 +6487,7 @@ function renderHomeView(items) {
       if (canonicalRuSeries.length > 0) {
         rails.push({
           id: 'rail-lift-ru-series',
-          icon: '🎬',
+          icon: _ico('film', 18),
           title: 'Популярные российские сериалы',
           category: 'series',
           country: 'Россия',
@@ -6306,7 +6501,7 @@ function renderHomeView(items) {
   if (movieItems.length > 0) {
     rails.push({
       id: 'rail-movies',
-      icon: '🎬',
+      icon: _ico('film', 18),
       title: t('rail_movies'),
       category: 'movies',
       isWide: false,
@@ -6317,7 +6512,7 @@ function renderHomeView(items) {
   if (seriesItems.length > 0) {
     rails.push({
       id: 'rail-series',
-      icon: '📺',
+      icon: _ico('tv', 18),
       title: t('rail_series'),
       category: 'series',
       isWide: false,
@@ -6328,7 +6523,7 @@ function renderHomeView(items) {
   if (animeItems.length > 0) {
     rails.push({
       id: 'rail-anime',
-      icon: '⛩️',
+      icon: _ico('anime', 18),
       title: t('rail_anime'),
       category: 'anime-series',
       isWide: false,
@@ -6339,7 +6534,7 @@ function renderHomeView(items) {
   if (topRatedItems.length > 0) {
     rails.push({
       id: 'rail-top-rated',
-      icon: '⭐',
+      icon: _ico('star', 18),
       title: 'Шедевры мирового кино',
       category: 'movies',
       isWide: false,
@@ -6426,7 +6621,7 @@ function renderHomeView(items) {
               <span class="rail-count-pill">${rail.items.length}</span>
               ${rIdx === 0 && isKidModeActive() ? `
                 <span class="kids-mode-active-indicator">
-                  <span>👶</span>
+                  <span>${_ico('kid', 14)}</span>
                   <span>Детский режим</span>
                 </span>
               ` : ''}
@@ -6434,7 +6629,7 @@ function renderHomeView(items) {
             <div class="rail-header-actions">
               ${rIdx === 0 ? `
                 <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm home-customize-btn" id="btn-edit-home-sections" title="Изменить порядок и видимость подборок главной страницы">
-                  <span>⚙️</span>
+                  <span>${_ico('gear', 14)}</span>
                   <span>Настроить витрину</span>
                 </button>
               ` : ''}
@@ -6694,15 +6889,26 @@ function renderMediaItems(items) {
     renderCatalogPagination(0);
     const isSearching = Boolean(searchQuery && searchQuery.trim().length >= 2);
     const isFiltered = !isSearching && (currentGenre !== 'all' || currentCountry !== 'all' || currentYear !== 'all' || currentRating > 0 || currentSort !== 'newest' || Boolean(inPageQuickQuery) || only4KQuickFilter);
+    const emptyIcon = (currentTab === 'continue' || currentTab === 'history') ? _ico('clock', 40) : _ico('folder-open', 40);
+    const emptyTitle = currentTab === 'continue'
+      ? 'Список «Продолжить просмотр» пуст'
+      : (currentTab === 'history' ? 'История просмотров пуста' : 'Ничего не найдено');
+    const emptySubtitle = currentTab === 'continue'
+      ? 'Список «Продолжить просмотр» пуст. Фильмы и серии появляются здесь после 10 минут реального просмотра.'
+      : (currentTab === 'history'
+        ? 'Фильмы, сериалы и аниме, которые вы открывали в плеере, будут отображаться здесь.'
+        : (isSearching
+          ? `По запросу «${escapeHtml(searchQuery)}» ничего не найдено в выбранном источнике.`
+          : (isFiltered ? 'Попробуйте изменить параметры фильтрации или сбросить активные фильтры' : 'Попробуйте изменить категорию или поисковый запрос')));
     container.innerHTML = `
       <div style="grid-column: 1 / -1; text-align: center; padding: 60px 20px; color: var(--text-muted);">
-        <div style="font-size: 42px; margin-bottom: 12px;">${currentTab === 'continue' ? '⏱️' : '📂'}</div>
-        <h3>${currentTab === 'continue' ? 'История просмотров пуста' : 'Ничего не найдено'}</h3>
-        <p>${currentTab === 'continue' ? 'Откройте любой фильм в каталоге, и он автоматически появится здесь для быстрого продолжения просмотра.' : (isSearching ? `По запросу «${searchQuery}» ничего не найдено в выбранном источнике.` : (isFiltered ? 'Попробуйте изменить параметры фильтрации или сбросить активные фильтры' : 'Попробуйте изменить категорию или поисковый запрос'))}</p>
+        <div style="display: inline-flex; align-items: center; justify-content: center; margin-bottom: 12px;">${emptyIcon}</div>
+        <h3>${emptyTitle}</h3>
+        <p>${emptySubtitle}</p>
         <div style="display: flex; gap: 10px; justify-content: center; margin-top: 14px; flex-wrap: wrap;">
-          ${isSearching && currentSource !== 'all' ? '<button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="empty-all-sources-btn">🌐 Искать во всех источниках</button>' : ''}
-          ${isFiltered ? '<button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="empty-reset-filters-btn">✕ Сбросить фильтры</button>' : ''}
-          <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="empty-retry-btn">🔄 Обновить каталог</button>
+          ${isSearching && currentSource !== 'all' ? `<button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="empty-all-sources-btn">${_ico('globe', 14)} Искать во всех источниках</button>` : ''}
+          ${isFiltered ? `<button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="empty-reset-filters-btn">${_ico('close', 14)} Сбросить фильтры</button>` : ''}
+          <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="empty-retry-btn">${_ico('refresh', 14)} Обновить каталог</button>
         </div>
       </div>
     `;
@@ -6712,7 +6918,7 @@ function renderMediaItems(items) {
         currentSource = 'all';
         const triggerBadge = document.getElementById('catalog-source-badge');
         const triggerLabel = document.getElementById('catalog-source-label');
-        if (triggerBadge) triggerBadge.textContent = '🌐';
+        if (triggerBadge) triggerBadge.innerHTML = _sourceIco('all', 14);
         if (triggerLabel) triggerLabel.textContent = 'Все источники';
         executeSearch(searchQuery);
       };
@@ -6743,12 +6949,12 @@ function renderMediaItems(items) {
   // 1 и 2. Сетка и компактная сетка
   if (currentViewMode === 'grid' || currentViewMode === 'compact-grid') {
     container.innerHTML = items.map((item, idx) => {
-      const poster = getSafePosterUrl(item.poster || 'assets/favicon.svg', item.title);
+      const yr = getMediaYear(item);
+      const poster = getSafePosterUrl(item.poster || 'assets/favicon.svg', item.title, item.original_title || '', { type: item.media_type, year: yr || item.year || '' });
       const formattedTitle = formatMediaTitle(item);
       const isUpcoming = isUpcomingMediaItem(item);
       const hasDub = !isUpcoming && Boolean(item.voiceover || (item.translations && item.translations.length > 0));
       const isWatched = isMediaCardWatched(item);
-      const yr = getMediaYear(item);
       const catLabel = getMediaCategoryLabel(item, currentTab);
       const metaText = yr ? `${yr} - ${catLabel}` : catLabel;
 
@@ -6756,13 +6962,17 @@ function renderMediaItems(items) {
       const isCardMovie = item.media_type === 'movie' || item.category === 'Фильм' || catLabel === 'Фильм';
       const cardNextBadge = item.next_up_badge || item.next_up;
       const secondaryContextBadge = (!isCardMovie && cardNextBadge)
-        ? `<span class="storm-badge storm-badge-next-up" style="background:rgba(0, 210, 255, 0.18); border-color:var(--accent); color:var(--accent); font-weight:700;">▶ ${cardNextBadge}</span>`
+        ? `<span class="storm-badge storm-badge-next-up" style="background:rgba(0, 210, 255, 0.18); border-color:var(--accent); color:var(--accent); font-weight:700;">${_ico('play', 11)} ${cardNextBadge}</span>`
         : ((!isCardMovie && (item.media_type === 'series' || catLabel === 'Сериал') && !String(metaText || '').includes('Сериал'))
           ? '<span class="storm-badge storm-badge-series" style="background:rgba(168,85,247,0.22); border-color:#a855f7; color:#c084fc; font-weight:700;">Сериал</span>'
           : (hasDub ? '<span class="storm-badge storm-badge-dub">Дубляж</span>' : ''));
       const showWatchedTick = isWatched && item.user_status !== 'completed';
 
-      const bmIcon = item.user_status === 'favorite' ? '❤️' : (item.user_status === 'completed' ? '✅' : (item.user_status ? '🔖' : '＋'));
+      const bmIcon = item.user_status === 'favorite'
+        ? getStatusIconSvg('favorite', { size: 14, animated: false })
+        : (item.user_status === 'completed'
+          ? getStatusIconSvg('completed', { size: 14, animated: false })
+          : (item.user_status ? _ico('bookmark', 14) : _ico('plus', 14)));
       const bmTitle = item.user_status ? `В закладках (${getStatusLabel(item.user_status)}) - Нажмите для смены` : 'Быстро добавить в «В планах»';
 
       const countryStr = Array.isArray(item.countries) ? item.countries[0] : (item.country ? String(item.country).split(',')[0].trim() : '');
@@ -6773,7 +6983,7 @@ function renderMediaItems(items) {
         mobileStripText = yr ? `Ожидается - ${yr}` : 'Ожидается';
         mobileStripTone = 'is-upcoming';
       } else if (!isCardMovie && cardNextBadge) {
-        mobileStripText = String(cardNextBadge).replace(/^▶\s*/, '').trim();
+        mobileStripText = String(cardNextBadge).replace(/^[\u25B6\u25B8]\s*/, '').trim();
         if (/заверш|все\s+серии/i.test(mobileStripText)) mobileStripTone = 'is-completed-series';
       } else if (!isCardMovie && (parseInt(item.season, 10) > 0 && parseInt(item.episode, 10) > 0) && (parseInt(item.season, 10) > 1 || parseInt(item.episode, 10) > 1)) {
         mobileStripText = `${parseInt(item.season, 10)}s${parseInt(item.episode, 10)}e`;
@@ -6800,7 +7010,7 @@ function renderMediaItems(items) {
           ${item.user_status ? `<div class="media-card-status-badge">${getStatusBadge(item.user_status)}</div>` : ''}
           <button type="button" class="media-card-menu-btn" title="Все действия и коллекции" data-idx="${idx}">⋮</button>
           <div class="media-card-overlay">
-            <div class="media-play-icon">▶</div>
+            <div class="media-play-icon">${_ico('play', 20)}</div>
           </div>
           ${item.progress_percent > 0 ? (
             ((typeof checkIfMediaIsSeries === 'function' ? checkIfMediaIsSeries(item) : (item.media_type === 'series' || item.media_type === 'cartoon-series' || item.media_type === 'anime-series' || (parseInt(item.season, 10) > 1 || parseInt(item.episode, 10) > 1))) && typeof renderSegmentedEpisodeBar === 'function') ? renderSegmentedEpisodeBar(item.progress_percent, parseInt(item.total_episodes, 10) || 8) : `
@@ -6889,7 +7099,7 @@ function renderMediaItems(items) {
   // 2.5. КОМПАКТНЫЙ СПИСОК
   if (currentViewMode === 'compact-list') {
     container.innerHTML = items.map((item, idx) => {
-      const poster = getSafePosterUrl(item.poster || 'assets/favicon.svg', item.title);
+      const poster = getSafePosterUrl(item.poster || 'assets/favicon.svg', item.title, item.original_title || '', { type: item.media_type, year: getMediaYear(item) || item.year || '' });
       const sourceName = getSourceName(item);
       const formattedTitle = formatMediaTitle(item);
       const typeLabel = getMediaCategoryLabel(item, currentTab);
@@ -6936,7 +7146,7 @@ function renderMediaItems(items) {
   // 3. ДЕТАЛЬНЫЙ СПИСОК
   if (currentViewMode === 'detailed-list') {
     container.innerHTML = items.map((item, idx) => {
-      const poster = getSafePosterUrl(item.poster || 'assets/favicon.svg', item.title);
+      const poster = getSafePosterUrl(item.poster || 'assets/favicon.svg', item.title, item.original_title || '', { type: item.media_type, year: getMediaYear(item) || item.year || '' });
       const sourceName = getSourceName(item);
       const formattedTitle = formatMediaTitle(item);
       const isUpcoming = isUpcomingMediaItem(item);
@@ -6957,7 +7167,7 @@ function renderMediaItems(items) {
             ${hasAtmos ? '<span class="storm-badge storm-badge-atmos">Dolby Atmos</span>' : ''}
             ${has60Fps ? '<span class="storm-badge storm-badge-fps">60 FPS</span>' : ''}
             ${hasDub ? '<span class="storm-badge storm-badge-dub">Дубляж</span>' : ''}
-            ${item.next_up ? `<span class="storm-badge storm-badge-next-up" style="background:rgba(0, 210, 255, 0.18); border-color:var(--accent); color:var(--accent); font-weight:700;">▶ ${item.next_up}</span>` : ''}
+            ${item.next_up ? `<span class="storm-badge storm-badge-next-up" style="background:rgba(0, 210, 255, 0.18); border-color:var(--accent); color:var(--accent); font-weight:700;">${_ico('play', 11)} ${item.next_up}</span>` : ''}
           </div>
           ${isWatched ? '<div class="media-card-watched-tag" title="Просмотрено" style="position: absolute; top: 6px; right: 6px;">✓</div>' : ''}
         </div>
@@ -6987,7 +7197,7 @@ function renderMediaItems(items) {
           <div class="media-detailed-footer">
             <span style="font-size:12px;color:var(--text-muted);">${getMediaYear(item) ? `${getMediaYear(item)} - ` : ''}${getMediaCategoryLabel(item, currentTab)} - ${sourceName}</span>
             <div style="display:flex;gap:8px;align-items:center;">
-              <button type="button" class="storm-btn storm-btn-primary storm-btn-sm play-btn">▶ Смотреть</button>
+              <button type="button" class="storm-btn storm-btn-primary storm-btn-sm play-btn">${_ico('play', 13)} Смотреть</button>
               <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm card-options-btn" title="Опции">⋮</button>
             </div>
           </div>
@@ -7058,12 +7268,12 @@ function renderMediaItems(items) {
         </thead>
         <tbody>
           ${items.map((item, idx) => {
-            const poster = getSafePosterUrl(item.poster || 'assets/favicon.svg', item.title);
+            const poster = getSafePosterUrl(item.poster || 'assets/favicon.svg', item.title, item.original_title || '', { type: item.media_type, year: getMediaYear(item) || item.year || '' });
             const formattedTitle = formatMediaTitle(item);
             return `
             <tr data-idx="${idx}" class="storm-focusable" tabindex="0" role="button" style="cursor:pointer;">
               <td class="td-center">${getMediaCardImgHtml(poster, item.title, 'media-table-thumb')}</td>
-              <td><strong>${formattedTitle}</strong>${(item.next_up_badge || item.next_up) ? ` <span class="storm-badge storm-badge-next-up" style="background:rgba(0, 210, 255, 0.18); border-color:var(--accent); color:var(--accent); font-weight:700; margin-left:6px;">▶ ${item.next_up_badge || item.next_up}</span>` : ''}</td>
+              <td><strong>${formattedTitle}</strong>${(item.next_up_badge || item.next_up) ? ` <span class="storm-badge storm-badge-next-up" style="background:rgba(0, 210, 255, 0.18); border-color:var(--accent); color:var(--accent); font-weight:700; margin-left:6px;">${_ico('play', 11)} ${item.next_up_badge || item.next_up}</span>` : ''}</td>
               <td class="td-center">${getSourceBadge(item) || `<span class="storm-badge storm-badge-quality">${item.media_type || 'movie'}</span>`}</td>
               <td class="td-center">${getMediaYear(item) || '-'}</td>
               <td class="td-center" style="font-weight: 700; color: var(--color-amber);">${item.rating ? `★ ${item.rating}` : '-'}</td>
@@ -7078,7 +7288,7 @@ function renderMediaItems(items) {
               </td>
               <td class="td-center">
                 <div class="media-table-actions">
-                  <button type="button" class="storm-btn storm-btn-primary storm-btn-sm table-play-btn">▶ Плеер</button>
+                  <button type="button" class="storm-btn storm-btn-primary storm-btn-sm table-play-btn">${_ico('play', 13)} Плеер</button>
                   <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm table-opt-btn" title="Опции">⋮</button>
                 </div>
               </td>
@@ -7116,6 +7326,11 @@ function renderMediaItems(items) {
 function renderCatalogPagination(shownCount) {
   const host = document.getElementById('storm-pagination-host');
   if (!host) return;
+
+  if (currentPage === 1 && shownCount < getDesiredCatalogPageLimit() && totalCatalogItems <= shownCount) {
+    totalCatalogPages = 1;
+    totalCatalogItems = shownCount;
+  }
 
   let totalPages = Math.max(1, totalCatalogPages);
   let totalCount = Math.max(shownCount, totalCatalogItems);
@@ -7325,6 +7540,10 @@ export async function executeSearch(query = null) {
   }
 
   if (q.length >= 2) {
+    resetActiveTabAbortController();
+    const loadSeq = ++activeTabLoadSeq;
+    const tabAtStart = currentTab;
+
     // Мгновенный показ совпадений из локального кэша (0 мс задержки) до ответа сервера с поддержкой опечаток и падежей
     const stemRu = (w) => {
       const s = String(w || '').toLowerCase().replace(/ё/g, 'е').trim();
@@ -7345,23 +7564,35 @@ export async function executeSearch(query = null) {
     }
     if (instantMatches.length > 0) {
       rawCatalogItems = deduplicateMediaList(instantMatches);
+      rawCatalogItemsTab = tabAtStart;
+      totalCatalogPages = 1;
+      totalCatalogItems = rawCatalogItems.length;
       renderFilteredCatalog();
     } else {
+      rawCatalogItems = [];
+      rawCatalogItemsTab = tabAtStart;
       renderSkeletonGrid();
     }
     try {
       let items = [];
       try {
-        const res = await fetch(`/api/media/search?q=${encodeURIComponent(q)}&source=${currentSource}`);
+        const res = await fetch(`/api/media/search?q=${encodeURIComponent(q)}&source=${currentSource}`, {
+          signal: createTabFetchSignal(12000)
+        });
+        if (loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return;
         if (res.ok) {
           const data = await res.json();
+          if (loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return;
           items = Array.isArray(data.items) ? data.items : [];
         }
-      } catch (_) {}
+      } catch (fetchErr) {
+        if (isAbortError(fetchErr) || loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return;
+      }
 
       // 1. Поиск по локальному проверенному базовому каталогу только при пустом/офлайн ответе (без фоновой загрузки при онлайн-старте)
       if (items.length === 0 || window.__STORM_BACKEND_ONLINE__ === false) {
         if (!_baselineMod) await loadBaselineCatalogMod();
+        if (loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return;
         const baselineMatches = typeof searchBaselineCatalog === 'function' ? searchBaselineCatalog(q) : [];
         if (baselineMatches.length > 0) {
           for (const bm of baselineMatches) {
@@ -7375,11 +7606,16 @@ export async function executeSearch(query = null) {
       // 2. Семантический фолбэк поиск только по реальным кинобазам (TMDB / FanFilm4K)
       if (items.length === 0 && q.length >= 3) {
         try {
-          const semRes = await fetch(`/api/search/semantic?q=${encodeURIComponent(q)}`).then(r => r.ok ? r.json() : { items: [] }).catch(() => ({ items: [] }));
+          const semRes = await fetch(`/api/search/semantic?q=${encodeURIComponent(q)}`, {
+            signal: createTabFetchSignal(8000)
+          }).then(r => r.ok ? r.json() : { items: [] }).catch(() => ({ items: [] }));
+          if (loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return;
           if (Array.isArray(semRes?.items) && semRes.items.length > 0) {
             items.push(...semRes.items);
           }
-        } catch (_) {}
+        } catch (semErr) {
+          if (isAbortError(semErr) || loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return;
+        }
       }
 
       // 3. Гарантированный фолбэк для известных отечественных сериалов (Ландыши и др.)
@@ -7413,20 +7649,23 @@ export async function executeSearch(query = null) {
         }
       }
 
+      if (loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return;
       allSearchResults = deduplicateMediaList(items);
       totalCatalogItems = allSearchResults.length;
       const searchPageSize = 36;
       totalCatalogPages = Math.max(1, Math.ceil(totalCatalogItems / searchPageSize));
       currentPage = 1;
       rawCatalogItems = allSearchResults.slice(0, searchPageSize);
+      rawCatalogItemsTab = tabAtStart;
       renderFilteredCatalog();
       if (document.body.classList.contains('tv-mode') && typeof window.stormFocusFirstCatalogCard === 'function') {
         setTimeout(() => window.stormFocusFirstCatalogCard(), 60);
       }
     } catch (err) {
+      if (isAbortError(err) || loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return;
       const container = document.getElementById('media-render-container');
       if (container) {
-        container.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 40px; color: var(--color-red);">Ошибка поиска: ${err.message}</div>`;
+        container.innerHTML = `<div style="grid-column: 1 / -1; text-align: center; padding: 40px; color: var(--color-red);">Ошибка поиска: ${escapeHtml(err.message || '')}</div>`;
       }
     }
   } else if (q.length === 0) {
@@ -7472,7 +7711,7 @@ function initSearch() {
       if (pasted.includes('.m3u8') || pasted.includes('.mp4') || pasted.includes('stravers.live') || pasted.includes('fanfilm')) {
         e.preventDefault();
         input.value = pasted;
-        showToast('🚀 Обнаружена ссылка на видеопоток! Запуск в кинотеатре...', 'success');
+        showToast('Обнаружена ссылка на видеопоток! Запуск в кинотеатре...', 'success');
         openPlayerModal({ streamUrl: pasted, title: 'Прямой видеопоток' });
       }
     }
@@ -7493,7 +7732,7 @@ function initSearch() {
       searchBox.classList.remove('search-drag-over');
       const files = e.dataTransfer?.files;
       if (files && files.length > 0 && files[0].type.startsWith('image/')) {
-        showToast('🔍 Визуальный поиск по постеру...', 'info');
+        showToast('Визуальный поиск по постеру...', 'info');
         const formData = new FormData();
         formData.append('image', files[0]);
         try {
@@ -7705,31 +7944,31 @@ function initSourceFilterDropdown() {
   const hiddenSelect = document.getElementById('source-filter-select');
 
   const sources = [
-    { id: 'all', badge: '🌐', name: 'Все источники', desc: 'Объединенная база релизов' },
-    { id: 'lift', badge: '🚀', name: 'Lift 4K (Без рекламы - Все озвучки)', desc: 'Прямой поток до 4K UHD без рекламы, все студии дубляжа и Smart Skip' },
-    { id: 'rutube', badge: '🔴', name: 'RuTube (Официальный каталог)', desc: 'Лицензионные фильмы, сериалы и шоу в Full HD' },
-    { id: 'vkvideo', badge: '🔵', name: 'VK Видео (Фильмы и дубляж)', desc: 'Студийные переводы, новинки и сериалы' },
-    { id: 'fanfilm4k', badge: '🎬', name: 'FanFilm4K (4K Ultra HD)', desc: 'Фильмы и сериалы в 4K UHD' },
-    { id: 'tmdb', badge: '⭐', name: 'TMDB (Мировое кино)', desc: 'Мировая база кинопроката' },
-    { id: 'anixart', badge: '🌸', name: 'AniXart (Аниме и озвучки)', desc: 'Тысячи тайтлов с сотнями озвучек' },
-    { id: 'anilibria', badge: '⚡', name: 'AniLibria (Аниме Full HD)', desc: 'Официальные студийные потоки' },
-    { id: 'shikimori', badge: '🎌', name: 'Shikimori (База аниме)', desc: 'Каталог и просмотр' },
-    { id: 'kodik', badge: '🎥', name: 'Kodik (Аниме и сериалы)', desc: 'Популярная база с озвучками' },
-    { id: 'hdrezka', badge: '🍿', name: 'HDRezka (Кино и дубляж)', desc: 'Студийные дубляжи' },
-    { id: 'collaps', badge: '🎞️', name: 'Collaps (Онлайн-плеер)', desc: 'Мировые премьеры в Full HD' },
-    { id: 'alloha', badge: '📺', name: 'Alloha TV (Кинотеатр)', desc: 'Стабильные серверные потоки' },
-    { id: 'videocdn', badge: '📽️', name: 'VideoCDN (Премьеры)', desc: 'Новинки кинопроката' },
-    { id: 'ashdi', badge: '💎', name: 'Ashdi (Мультистриминг)', desc: 'Быстрые потоки и переводы' },
-    { id: 'vidsrc', badge: '🌍', name: 'Vidsrc Cinema (Original)', desc: 'Оригинальный звук и субтитры' },
-    { id: 'kinobaza', badge: '🔥', name: 'Kinobaza (HD)', desc: 'Фильмы и сериалы в HD' },
-    { id: 'kinogo', badge: '🎪', name: 'Kinogo HD (Классика)', desc: 'Большая база популярного кино' },
-    { id: 'webtorrent', badge: '🧲', name: 'P2P WebTorrent (Торренты)', desc: 'Прямой стриминг раздач' },
-    { id: 'rutracker', badge: '🏴‍☠️', name: 'RuTracker (BDRip и 4K)', desc: 'Качественные P2P раздачи и Remux' },
-    { id: 'nnmclub', badge: '⚡', name: 'NNM-Club (Торрент-клуб)', desc: 'Премьеры фильмов и сериалов' },
-    { id: 'rutor', badge: '🧲', name: 'Rutor (Свободный P2P)', desc: 'Быстрый торрент-стриминг' },
-    { id: 'lostfilm', badge: '🎬', name: 'LostFilm (Студийный дубляж)', desc: 'Культовые зарубежные сериалы' },
-    { id: 'redheadsound', badge: '🎙️', name: 'Red Head Sound (RHS)', desc: 'Профессиональный дубляж новинок' },
-    { id: 'animevost', badge: '🌸', name: 'Animevost (Аниме-релизы)', desc: 'Быстрый русский дубляж аниме' }
+    { id: 'all', name: 'Все источники', desc: 'Объединенная база релизов' },
+    { id: 'lift', name: 'Lift 4K (Без рекламы - Все озвучки)', desc: 'Прямой поток до 4K UHD без рекламы, все студии дубляжа и Smart Skip' },
+    { id: 'rutube', name: 'RuTube (Официальный каталог)', desc: 'Лицензионные фильмы, сериалы и шоу в Full HD' },
+    { id: 'vkvideo', name: 'VK Видео (Фильмы и дубляж)', desc: 'Студийные переводы, новинки и сериалы' },
+    { id: 'fanfilm4k', name: 'FanFilm4K (4K Ultra HD)', desc: 'Фильмы и сериалы в 4K UHD' },
+    { id: 'tmdb', name: 'TMDB (Мировое кино)', desc: 'Мировая база кинопроката' },
+    { id: 'anixart', name: 'AniXart (Аниме и озвучки)', desc: 'Тысячи тайтлов с сотнями озвучек' },
+    { id: 'anilibria', name: 'AniLibria (Аниме Full HD)', desc: 'Официальные студийные потоки' },
+    { id: 'shikimori', name: 'Shikimori (База аниме)', desc: 'Каталог и просмотр' },
+    { id: 'kodik', name: 'Kodik (Аниме и сериалы)', desc: 'Популярная база с озвучками' },
+    { id: 'hdrezka', name: 'HDRezka (Кино и дубляж)', desc: 'Студийные дубляжи' },
+    { id: 'collaps', name: 'Collaps (Онлайн-плеер)', desc: 'Мировые премьеры в Full HD' },
+    { id: 'alloha', name: 'Alloha TV (Кинотеатр)', desc: 'Стабильные серверные потоки' },
+    { id: 'videocdn', name: 'VideoCDN (Премьеры)', desc: 'Новинки кинопроката' },
+    { id: 'ashdi', name: 'Ashdi (Мультистриминг)', desc: 'Быстрые потоки и переводы' },
+    { id: 'vidsrc', name: 'Vidsrc Cinema (Original)', desc: 'Оригинальный звук и субтитры' },
+    { id: 'kinobaza', name: 'Kinobaza (HD)', desc: 'Фильмы и сериалы в HD' },
+    { id: 'kinogo', name: 'Kinogo HD (Классика)', desc: 'Большая база популярного кино' },
+    { id: 'webtorrent', name: 'P2P WebTorrent (Торренты)', desc: 'Прямой стриминг раздач' },
+    { id: 'rutracker', name: 'RuTracker (BDRip и 4K)', desc: 'Качественные P2P раздачи и Remux' },
+    { id: 'nnmclub', name: 'NNM-Club (Торрент-клуб)', desc: 'Премьеры фильмов и сериалов' },
+    { id: 'rutor', name: 'Rutor (Свободный P2P)', desc: 'Быстрый торрент-стриминг' },
+    { id: 'lostfilm', name: 'LostFilm (Студийный дубляж)', desc: 'Культовые зарубежные сериалы' },
+    { id: 'redheadsound', name: 'Red Head Sound (RHS)', desc: 'Профессиональный дубляж новинок' },
+    { id: 'animevost', name: 'Animevost (Аниме-релизы)', desc: 'Быстрый русский дубляж аниме' }
   ];
 
   const renderOptions = (query = '') => {
@@ -7747,7 +7986,7 @@ function initSourceFilterDropdown() {
       item.className = `storm-dropdown-item ${currentSource === s.id ? 'is-active' : ''}`;
       item.innerHTML = `
         <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-          <span style="font-size:14px;">${s.badge}</span>
+          <span style="display:inline-flex;align-items:center;flex-shrink:0;">${_sourceIco(s.id, 14)}</span>
           <div style="min-width:0;">
             <div style="font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.name}</div>
             <div style="font-size:10px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${s.desc}</div>
@@ -7756,8 +7995,8 @@ function initSourceFilterDropdown() {
       `;
       item.onclick = () => {
         currentSource = s.id;
-        triggerBadge.textContent = s.badge;
-        triggerLabel.textContent = s.name;
+        if (triggerBadge) triggerBadge.innerHTML = _sourceIco(s.id, 14);
+        if (triggerLabel) triggerLabel.textContent = s.name;
         if (hiddenSelect) hiddenSelect.value = s.id;
         dropdown.classList.remove('is-open');
         menu.style.display = 'none';
@@ -7842,7 +8081,7 @@ function setupFilterDropdown({ dropdownId, triggerId, labelId, menuId, searchId,
       el.dataset.value = it.id;
       el.innerHTML = `
         <div style="display:flex;align-items:center;gap:8px;width:100%;">
-          ${it.icon ? `<span style="font-size:13px;">${it.icon}</span>` : ''}
+          ${it.icon ? `<span style="display:inline-flex;align-items:center;flex-shrink:0;">${it.icon}</span>` : ''}
           <span style="font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${it.name}</span>
         </div>
       `;
@@ -7944,20 +8183,20 @@ export function initFilterDropdowns() {
 
   // 2. Года
   const years = [
-    { id: 'all', name: 'Все года', icon: '📅' },
-    { id: '2026', name: '2026 год', icon: '✨' },
-    { id: '2025', name: '2025 год', icon: '✨' },
-    { id: '2024', name: '2024 год', icon: '✨' },
-    { id: '2023', name: '2023 год', icon: '🔹' },
-    { id: '2022', name: '2022 год', icon: '🔹' },
-    { id: '2021', name: '2021 год', icon: '🔹' },
-    { id: '2020', name: '2020 год', icon: '🔹' },
-    { id: '2015-2019', name: '2015 - 2019', icon: '⏳' },
-    { id: '2010-2014', name: '2010 - 2014', icon: '⏳' },
-    { id: '2000-2009', name: '2000 - 2009', icon: '⏳' },
-    { id: '1990-1999', name: '1990 - 1999', icon: '⏳' },
-    { id: '1980-1989', name: '1980 - 1989', icon: '⏳' },
-    { id: '1980_down', name: 'До 1980 года', icon: '🏛️' }
+    { id: 'all', name: 'Все года', icon: _ico('calendar', 14) },
+    { id: '2026', name: '2026 год', icon: _ico('sparkle', 14) },
+    { id: '2025', name: '2025 год', icon: _ico('sparkle', 14) },
+    { id: '2024', name: '2024 год', icon: _ico('sparkle', 14) },
+    { id: '2023', name: '2023 год', icon: _ico('calendar', 14) },
+    { id: '2022', name: '2022 год', icon: _ico('calendar', 14) },
+    { id: '2021', name: '2021 год', icon: _ico('calendar', 14) },
+    { id: '2020', name: '2020 год', icon: _ico('calendar', 14) },
+    { id: '2015-2019', name: '2015 - 2019', icon: _ico('clock', 14) },
+    { id: '2010-2014', name: '2010 - 2014', icon: _ico('clock', 14) },
+    { id: '2000-2009', name: '2000 - 2009', icon: _ico('clock', 14) },
+    { id: '1990-1999', name: '1990 - 1999', icon: _ico('clock', 14) },
+    { id: '1980-1989', name: '1980 - 1989', icon: _ico('clock', 14) },
+    { id: '1980_down', name: 'До 1980 года', icon: _ico('book', 14) }
   ];
 
   setupFilterDropdown({
@@ -7978,16 +8217,16 @@ export function initFilterDropdowns() {
 
   // 3. Рейтинг
   const ratings = [
-    { id: '0', name: 'Любой рейтинг', icon: '🌐' },
-    { id: '9.0', name: '★ 9.0+ Шедевры', icon: '🏆' },
-    { id: '8.5', name: '★ 8.5+ Выдающиеся', icon: '💎' },
-    { id: '8.0', name: '★ 8.0+ Отличные', icon: '⭐' },
-    { id: '7.5', name: '★ 7.5+ Очень хорошие', icon: '✨' },
-    { id: '7.0', name: '★ 7.0+ Хорошие', icon: '👍' },
-    { id: '6.5', name: '★ 6.5+ Достойные', icon: '👌' },
-    { id: '6.0', name: '★ 6.0+ Средние', icon: '🔹' },
-    { id: '5.5', name: '★ 5.5+ Приемлемые', icon: '🔸' },
-    { id: '5.0', name: '★ 5.0+ На любителя', icon: '▫️' }
+    { id: '0', name: 'Любой рейтинг', icon: _ico('globe', 14) },
+    { id: '9.0', name: '★ 9.0+ Шедевры', icon: _ico('trophy', 14) },
+    { id: '8.5', name: '★ 8.5+ Выдающиеся', icon: _ico('gem', 14) },
+    { id: '8.0', name: '★ 8.0+ Отличные', icon: _ico('star', 14) },
+    { id: '7.5', name: '★ 7.5+ Очень хорошие', icon: _ico('sparkle', 14) },
+    { id: '7.0', name: '★ 7.0+ Хорошие', icon: _ico('thumbs-up', 14) },
+    { id: '6.5', name: '★ 6.5+ Достойные', icon: _ico('thumbs-up', 14) },
+    { id: '6.0', name: '★ 6.0+ Средние', icon: _ico('star', 14) },
+    { id: '5.5', name: '★ 5.5+ Приемлемые', icon: _ico('star', 14) },
+    { id: '5.0', name: '★ 5.0+ На любителя', icon: _ico('star', 14) }
   ];
 
   setupFilterDropdown({
@@ -8008,7 +8247,7 @@ export function initFilterDropdowns() {
 
   // 3.5. Статус просмотра
   const statuses = [
-    { id: 'all', name: 'Все статусы', icon: '🏷️' },
+    { id: 'all', name: 'Все статусы', icon: _ico('tag', 14) },
     { id: 'watching', name: 'Смотрю', icon: getStatusIconSvg('watching', { size: 14 }) },
     { id: 'favorite', name: 'Любимое', icon: getStatusIconSvg('favorite', { size: 14 }) },
     { id: 'planned', name: 'В планах', icon: getStatusIconSvg('planned', { size: 14 }) },
@@ -8036,10 +8275,10 @@ export function initFilterDropdowns() {
 
   // 4. Сортировка
   const sortOptions = [
-    { id: 'newest', name: 'По дате', icon: '📅' },
-    { id: 'popular', name: 'По популярности', icon: '⚡' },
-    { id: 'rating', name: 'По рейтингу', icon: '⭐' },
-    { id: 'title', name: 'По названию (А-Я)', icon: '🔤' }
+    { id: 'newest', name: 'По дате', icon: _ico('calendar', 14) },
+    { id: 'popular', name: 'По популярности', icon: _ico('bolt', 14) },
+    { id: 'rating', name: 'По рейтингу', icon: _ico('star', 14) },
+    { id: 'title', name: 'По названию (А-Я)', icon: _ico('list-ordered', 14) }
   ];
 
   setupFilterDropdown({
@@ -8065,7 +8304,7 @@ export function initFilterDropdowns() {
   }
 }
 
-export function resetAllFilters() {
+export function resetAllFilters(options = {}) {
   const prevSource = currentSource;
   const prevCountry = currentCountry;
   currentGenre = 'all';
@@ -8100,6 +8339,11 @@ export function resetAllFilters() {
   const sortLabel = document.getElementById('filter-sort-label');
   if (sortLabel) sortLabel.textContent = 'По дате';
 
+  const sourceTriggerBadge = document.getElementById('catalog-source-badge');
+  const sourceTriggerLabel = document.getElementById('catalog-source-label');
+  if (sourceTriggerBadge) sourceTriggerBadge.innerHTML = _sourceIco('all', 14);
+  if (sourceTriggerLabel) sourceTriggerLabel.textContent = 'Все источники';
+
   const resetBtn = document.getElementById('reset-filters-btn');
   if (resetBtn) resetBtn.style.display = 'none';
 
@@ -8126,7 +8370,9 @@ export function resetAllFilters() {
   inPageQuickQuery = '';
   currentPage = 1;
   updateFilterBadge();
-  loadCurrentTab();
+  if (!options?.skipReload) {
+    loadCurrentTab();
+  }
 }
 
 export function escapeHtml(str) {
@@ -8152,20 +8398,20 @@ function renderBookmarksSubNav(counts) {
   container.style.display = 'flex';
 
   const subTabs = [
-    { id: 'all', icon: '⭐', label: t('bookmarks_subtab_all') || 'Все', count: counts.all || 0 },
-    { id: 'watching', icon: '▶', label: t('bookmarks_subtab_watching') || 'Смотрю', count: counts.watching || 0 },
-    { id: 'favorite', icon: '❤️', label: t('bookmarks_subtab_favorite') || 'Любимое', count: counts.favorite || 0 },
-    { id: 'plan', icon: '📅', label: t('bookmarks_subtab_plan') || 'В планах', count: counts.plan || 0 },
-    { id: 'completed', icon: '✓', label: t('bookmarks_subtab_completed') || 'Просмотрено', count: counts.completed || 0 },
-    { id: 'hold', icon: '⏸️', label: t('bookmarks_subtab_hold') || 'Отложено', count: counts.hold || 0 },
-    { id: 'dropped', icon: '❌', label: t('bookmarks_subtab_dropped') || 'Заброшено', count: counts.dropped || 0 },
-    { id: 'wont_watch', icon: '🚫', label: t('bookmarks_subtab_wont_watch') || 'Не буду смотреть', count: counts.wont_watch || 0 },
-    { id: 'lists', icon: '📁', label: t('bookmarks_subtab_lists') || 'Мои коллекции', count: counts.lists || 0 }
+    { id: 'all', icon: _ico('star', 14), label: t('bookmarks_subtab_all') || 'Все', count: counts.all || 0 },
+    { id: 'watching', icon: getStatusIconSvg('watching', { size: 14, animated: false }), label: t('bookmarks_subtab_watching') || 'Смотрю', count: counts.watching || 0 },
+    { id: 'favorite', icon: getStatusIconSvg('favorite', { size: 14, animated: false }), label: t('bookmarks_subtab_favorite') || 'Любимое', count: counts.favorite || 0 },
+    { id: 'plan', icon: getStatusIconSvg('planned', { size: 14, animated: false }), label: t('bookmarks_subtab_plan') || 'В планах', count: counts.plan || 0 },
+    { id: 'completed', icon: getStatusIconSvg('completed', { size: 14, animated: false }), label: t('bookmarks_subtab_completed') || 'Просмотрено', count: counts.completed || 0 },
+    { id: 'hold', icon: getStatusIconSvg('on_hold', { size: 14, animated: false }), label: t('bookmarks_subtab_hold') || 'Отложено', count: counts.hold || 0 },
+    { id: 'dropped', icon: getStatusIconSvg('dropped', { size: 14, animated: false }), label: t('bookmarks_subtab_dropped') || 'Заброшено', count: counts.dropped || 0 },
+    { id: 'wont_watch', icon: getStatusIconSvg('wont_watch', { size: 14, animated: false }), label: t('bookmarks_subtab_wont_watch') || 'Не буду смотреть', count: counts.wont_watch || 0 },
+    { id: 'lists', icon: _ico('folder', 14), label: t('bookmarks_subtab_lists') || 'Мои коллекции', count: counts.lists || 0 }
   ];
 
   container.innerHTML = subTabs.map(st => `
     <button type="button" class="bookmarks-subnav-chip storm-focusable ${currentBookmarkSubTab === st.id ? 'active' : ''}" data-subtab="${st.id}">
-      <span class="chip-label">${st.icon} ${st.label}</span>
+      <span class="chip-label" style="display:inline-flex;align-items:center;gap:6px;">${st.icon} <span>${st.label}</span></span>
       <span class="chip-count">${st.count}</span>
     </button>
   `).join('');
@@ -8208,7 +8454,7 @@ function renderCustomListsGrid(lists) {
             <img src="${getSafePosterUrl(p.poster_url, p.title)}" alt="${escapeHtml(p.title || '')}" loading="lazy" onerror="this.onerror=null; this.removeAttribute('srcset'); this.src='assets/favicon.svg';">
           `).join('')}
           ${Array(Math.max(0, 4 - previews.length)).fill(0).map(() => `
-            <div style="background: rgba(255,255,255,0.03); display: flex; align-items: center; justify-content: center; font-size: 20px; color: var(--text-muted);">🎬</div>
+            <div style="background: rgba(255,255,255,0.03); display: flex; align-items: center; justify-content: center; color: var(--text-muted);">${_ico('film', 22)}</div>
           `).join('')}
         </div>
       `;
@@ -8216,8 +8462,8 @@ function renderCustomListsGrid(lists) {
       collageHtml = `
         <div class="custom-list-collage empty-collage">
           <div style="text-align: center;">
-            <div style="font-size: 32px; margin-bottom: 4px;">📁</div>
-            <span style="font-size: 12px; color: var(--text-muted);">${t('custom_list_empty') || 'Коллекция пуста'}</span>
+            <div style="display: inline-flex; margin-bottom: 4px;">${_ico('folder', 32)}</div>
+            <span style="display: block; font-size: 12px; color: var(--text-muted);">${t('custom_list_empty') || 'Коллекция пуста'}</span>
           </div>
         </div>
       `;
@@ -8238,8 +8484,8 @@ function renderCustomListsGrid(lists) {
             <button type="button" class="storm-btn storm-btn-primary storm-btn-sm open-list-btn" data-list-id="${list.id}">
               Открыть
             </button>
-            <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm delete-list-btn" data-list-id="${list.id}" title="Удалить">
-              🗑️
+            <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm delete-list-btn" data-list-id="${list.id}" title="Удалить" aria-label="Удалить">
+              ${_ico('trash', 15)}
             </button>
           </div>
         </div>
@@ -8272,7 +8518,8 @@ function bindCustomListsEvents() {
   }
 
   document.querySelectorAll('.custom-list-card[data-list-id]').forEach(card => {
-    const listId = parseInt(card.dataset.listId, 10);
+    const rawId = card.dataset.listId;
+    const listId = /^\d+$/.test(String(rawId || '')) ? Number(rawId) : String(rawId || '');
     card.onclick = async (e) => {
       if (e.target.closest('.delete-list-btn')) return;
       const details = await fetchCustomListDetails(listId);
@@ -8287,11 +8534,11 @@ function bindCustomListsEvents() {
     if (delBtn) {
       delBtn.onclick = async (e) => {
         e.stopPropagation();
-        const list = cachedCustomLists.find(l => l.id === listId);
+        const list = cachedCustomLists.find(l => String(l.id) === String(listId));
         const title = list ? list.title : 'Коллекция';
         if (confirm(`Удалить коллекцию «${title}»?`)) {
           await deleteCustomListApi(listId);
-          cachedCustomLists = cachedCustomLists.filter(l => l.id !== listId);
+          cachedCustomLists = cachedCustomLists.filter(l => String(l.id) !== String(listId));
           renderFilteredCatalog();
         }
       };
@@ -8307,10 +8554,12 @@ function renderCustomListDetailView(listData) {
   hideCardHoverPreview();
 
   const items = (listData.items || []).map(it => ({
-    id: it.media_id,
+    id: it.media_id || it.id,
+    media_id: it.media_id || it.id,
     source: it.source || 'all',
     title: it.title,
-    poster: getSafePosterUrl(it.poster_url, it.title),
+    original_title: it.original_title || '',
+    poster: getSafePosterUrl(it.poster_url || it.poster, it.title, it.original_title || '', { type: it.media_type, year: it.year }),
     media_type: it.media_type || 'movie',
     year: it.year || '',
     rating: it.rating || ''
@@ -8326,7 +8575,7 @@ function renderCustomListDetailView(listData) {
           </button>
           <div>
             <h2 class="custom-list-header-title" style="margin: 0; display: flex; align-items: center; gap: 10px;">
-              <span>📁 ${escapeHtml(listData.title || '')}</span>
+              <span style="display:inline-flex;align-items:center;gap:8px;">${_ico('folder', 20)} <span>${escapeHtml(listData.title || '')}</span></span>
               <span class="storm-badge" style="font-size: 13px; font-weight: 700; background: rgba(0, 210, 255, 0.15); border-color: var(--accent); color: var(--accent);">
                 0 ${t('media_items') || 'фильмов'}
               </span>
@@ -8335,13 +8584,13 @@ function renderCustomListDetailView(listData) {
           </div>
         </div>
         <div style="display: flex; gap: 8px;">
-          <button type="button" class="storm-btn storm-btn-danger storm-btn-sm storm-focusable" id="delete-current-custom-list-btn" title="Удалить коллекцию">
-            🗑️
+          <button type="button" class="storm-btn storm-btn-danger storm-btn-sm storm-focusable" id="delete-current-custom-list-btn" title="Удалить коллекцию" aria-label="Удалить коллекцию">
+            ${_ico('trash', 15)}
           </button>
         </div>
       </div>
       <div style="grid-column: 1 / -1; text-align: center; padding: 60px 20px; color: var(--text-muted);">
-        <div style="font-size: 42px; margin-bottom: 12px;">📂</div>
+        <div style="display: inline-flex; margin-bottom: 12px;">${_ico('folder-open', 40)}</div>
         <h3>${t('custom_list_empty') || 'В этой коллекции пока нет фильмов'}</h3>
         <p>Добавляйте фильмы и сериалы в эту коллекцию через меню «⋮» на любой карточке.</p>
       </div>
@@ -8352,7 +8601,7 @@ function renderCustomListDetailView(listData) {
     if (delBtn) delBtn.onclick = async () => {
       if (confirm(`Удалить коллекцию «${listData.title}»?`)) {
         await deleteCustomListApi(listData.id);
-        cachedCustomLists = cachedCustomLists.filter(l => l.id !== listData.id);
+        cachedCustomLists = cachedCustomLists.filter(l => String(l.id) !== String(listData.id));
         activeViewingCustomList = null;
         renderFilteredCatalog();
       }
@@ -8361,6 +8610,58 @@ function renderCustomListDetailView(listData) {
   }
 
   renderMediaItems(items);
+
+  // Добавляем кнопку «Убрать из списка» на каждую карточку/строку внутри коллекции
+  const handleRemoveFromCurrentList = async (itemToRemove) => {
+    if (!itemToRemove) return;
+    await removeItemFromCollection(listData.id, itemToRemove.id, itemToRemove.source || '');
+    listData.items = (listData.items || []).filter(x => String(x.media_id || x.id) !== String(itemToRemove.id));
+    listData.items_count = listData.items.length;
+    cachedCustomLists = cachedCustomLists.map(l =>
+      String(l.id) === String(listData.id)
+        ? { ...l, items: listData.items, items_count: listData.items.length }
+        : l
+    );
+    activeViewingCustomList = listData;
+    renderCustomListDetailView(listData);
+  };
+
+  container.querySelectorAll('.media-card, .media-compact-row, .media-detailed-card, tbody tr').forEach((node) => {
+    const itemRef = node._mediaItem;
+    if (!itemRef) return;
+    const rmBtn = document.createElement('button');
+    rmBtn.type = 'button';
+    rmBtn.className = 'storm-btn storm-btn-danger storm-btn-xs custom-list-remove-item-btn';
+    rmBtn.innerHTML = `${_ico('trash', 12)} <span>Убрать из списка</span>`;
+    rmBtn.title = 'Убрать из списка';
+    rmBtn.setAttribute('aria-label', 'Убрать из списка');
+    rmBtn.style.marginTop = '6px';
+    rmBtn.style.width = node.classList.contains('media-card') ? '100%' : 'auto';
+    rmBtn.style.display = 'inline-flex';
+    rmBtn.style.alignItems = 'center';
+    rmBtn.style.justifyContent = 'center';
+    rmBtn.style.gap = '5px';
+    rmBtn.onclick = (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      handleRemoveFromCurrentList(itemRef);
+    };
+    if (node.classList.contains('media-card')) {
+      const content = node.querySelector('.media-card-content');
+      if (content) content.appendChild(rmBtn);
+    } else if (node.classList.contains('media-compact-row')) {
+      rmBtn.style.marginTop = '0';
+      node.appendChild(rmBtn);
+    } else if (node.classList.contains('media-detailed-card')) {
+      const footerActions = node.querySelector('.media-detailed-footer > div');
+      rmBtn.style.marginTop = '0';
+      if (footerActions) footerActions.appendChild(rmBtn);
+    } else if (node.tagName === 'TR') {
+      const actionsWrap = node.querySelector('.media-table-actions');
+      rmBtn.style.marginTop = '0';
+      if (actionsWrap) actionsWrap.appendChild(rmBtn);
+    }
+  });
 
   const banner = document.createElement('div');
   banner.className = 'custom-list-header-banner';
@@ -8372,7 +8673,7 @@ function renderCustomListDetailView(listData) {
       </button>
       <div>
         <h2 class="custom-list-header-title" style="margin: 0; display: flex; align-items: center; gap: 10px;">
-          <span>📁 ${escapeHtml(listData.title || '')}</span>
+          <span style="display:inline-flex;align-items:center;gap:8px;">${_ico('folder', 20)} <span>${escapeHtml(listData.title || '')}</span></span>
           <span class="storm-badge" style="font-size: 13px; font-weight: 700; background: rgba(0, 210, 255, 0.15); border-color: var(--accent); color: var(--accent);">
             ${items.length} ${t('media_items') || 'фильмов'}
           </span>
@@ -8381,8 +8682,8 @@ function renderCustomListDetailView(listData) {
       </div>
     </div>
     <div style="display: flex; gap: 8px;">
-      <button type="button" class="storm-btn storm-btn-danger storm-btn-sm storm-focusable" id="delete-current-custom-list-btn" title="Удалить коллекцию">
-        🗑️
+      <button type="button" class="storm-btn storm-btn-danger storm-btn-sm storm-focusable" id="delete-current-custom-list-btn" title="Удалить коллекцию" aria-label="Удалить коллекцию">
+        ${_ico('trash', 15)}
       </button>
     </div>
   `;
@@ -8394,7 +8695,7 @@ function renderCustomListDetailView(listData) {
   if (delBtn) delBtn.onclick = async () => {
     if (confirm(`Удалить коллекцию «${listData.title}»?`)) {
       await deleteCustomListApi(listData.id);
-      cachedCustomLists = cachedCustomLists.filter(l => l.id !== listData.id);
+      cachedCustomLists = cachedCustomLists.filter(l => String(l.id) !== String(listData.id));
       activeViewingCustomList = null;
       renderFilteredCatalog();
     }
@@ -8409,7 +8710,7 @@ export function openCreateCustomListModal() {
     modal.className = 'storm-modal-backdrop';
     modal.innerHTML = `
       <div class="storm-exit-modal-card" style="max-width: 440px;" role="dialog" aria-modal="true">
-        <div class="storm-exit-modal-icon">📁</div>
+        <div class="storm-exit-modal-icon">${_ico('folder', 28)}</div>
         <div class="storm-exit-modal-title">${t('custom_list_create_title') || 'Новая коллекция'}</div>
         <div style="display: flex; flex-direction: column; gap: 12px; margin: 16px 0; text-align: left;">
           <div>
@@ -8583,8 +8884,32 @@ export function renderFilteredCatalog() {
     items = filterPageDuplicates(items, currentTab === 'home' ? 'popular' : currentTab, currentPage);
   }
 
-  // Исключаем аниме из Мультфильмов и Мультсериалов
-  if (currentTab === 'cartoons' || currentTab === 'cartoon-series') {
+  // Строгий клиентский белый список типов медиа по вкладкам (исключает вспышку чужой категории)
+  const TAB_MEDIA_TYPE_WHITELIST = {
+    movies: ['movie', 'movies'],
+    series: ['series', 'tv', 'serial'],
+    cartoons: ['cartoon', 'cartoons'],
+    'cartoon-series': ['cartoon-series', 'cartoon_series'],
+    'anime-movies': ['anime-movie', 'anime-movies'],
+    'anime-series': ['anime-series', 'anime'],
+    shows: ['show', 'shows', 'tvshow']
+  };
+  if (!isSearching && TAB_MEDIA_TYPE_WHITELIST[currentTab]) {
+    const allowedTypes = TAB_MEDIA_TYPE_WHITELIST[currentTab];
+    items = items.filter(item => {
+      if (!item) return false;
+      const mType = String(
+        item.media_type ||
+        (typeof detectClientMediaType === 'function' ? detectClientMediaType(item) : '') ||
+        ''
+      ).toLowerCase().trim();
+      if (!allowedTypes.includes(mType)) return false;
+      if ((currentTab === 'cartoons' || currentTab === 'cartoon-series') && isAnimeItemClient(item)) {
+        return false;
+      }
+      return true;
+    });
+  } else if (currentTab === 'cartoons' || currentTab === 'cartoon-series') {
     items = items.filter(item => !isAnimeItemClient(item));
   }
 
@@ -8820,19 +9145,19 @@ export function renderQuickCatalogBar(shownCount = 0) {
 
   const tabTitles = {
     home: 'Результаты каталога',
-    new: '✨ Новинки кинопроката',
-    movies: '🎬 Фильмы',
-    series: '📺 Сериалы',
-    cartoons: '🎨 Мультфильмы',
-    'cartoon-series': '🎠 Мультсериалы',
-    'anime-movies': '🌸 Аниме-фильмы',
-    'anime-series': '⛩️ Аниме-сериалы',
-    continue: '⏯️ Продолжить просмотр',
-    history: '🕒 История просмотров',
-    bookmarks: '🔖 Мои списки и закладки'
+    new: `${_ico('sparkle', 16)} Новинки кинопроката`,
+    movies: `${_ico('film', 16)} Фильмы`,
+    series: `${_ico('tv', 16)} Сериалы`,
+    cartoons: `${_ico('kid', 16)} Мультфильмы`,
+    'cartoon-series': `${_ico('kid', 16)} Мультсериалы`,
+    'anime-movies': `${_ico('anime', 16)} Аниме-фильмы`,
+    'anime-series': `${_ico('anime', 16)} Аниме-сериалы`,
+    continue: `${_ico('play-pause', 16)} Продолжить просмотр`,
+    history: `${_ico('clock', 16)} История просмотров`,
+    bookmarks: `${_ico('bookmark', 16)} Мои списки и закладки`
   };
   const sectionLabel = (searchQuery && searchQuery.trim().length >= 2)
-    ? `🔍 Поиск: «${escapeHtml(searchQuery.trim())}»`
+    ? `${_ico('search', 16)} Поиск: «${escapeHtml(searchQuery.trim())}»`
     : (tabTitles[currentTab] || 'Каталог медиа');
 
   // Если панель уже отрендерена для текущей вкладки и пользователь печатает в быстром фильтре - обновляем только счётчик
@@ -8845,14 +9170,14 @@ export function renderQuickCatalogBar(shownCount = 0) {
 
   const quickGenres = [
     { id: 'all', label: 'Все' },
-    { id: 'фантастика', label: '🚀 Фантастика' },
-    { id: 'боевик', label: '💥 Боевик' },
-    { id: 'триллер', label: '🔪 Триллер' },
-    { id: 'комедия', label: '😄 Комедия' },
-    { id: 'драма', label: '🎭 Драма' },
-    { id: 'фэнтези', label: '🧙 Фэнтези' },
-    { id: 'детектив', label: '🕵️ Детектив' },
-    { id: 'приключения', label: '🧭 Приключения' }
+    { id: 'фантастика', label: 'Фантастика' },
+    { id: 'боевик', label: 'Боевик' },
+    { id: 'триллер', label: 'Триллер' },
+    { id: 'комедия', label: 'Комедия' },
+    { id: 'драма', label: 'Драма' },
+    { id: 'фэнтези', label: 'Фэнтези' },
+    { id: 'детектив', label: 'Детектив' },
+    { id: 'приключения', label: 'Приключения' }
   ];
 
   const genreDropdownEl = document.getElementById('filter-genre-dropdown');
@@ -8867,13 +9192,13 @@ export function renderQuickCatalogBar(shownCount = 0) {
   qBar.innerHTML = `
     <div class="quick-catalog-bar-top">
       <div class="quick-catalog-title-wrap">
-        <span class="quick-catalog-section-title">${sectionLabel}</span>
+        <span class="quick-catalog-section-title" style="display:inline-flex;align-items:center;gap:6px;">${sectionLabel}</span>
         <span class="quick-catalog-count-badge" id="quick-catalog-count-badge">${shownCount} шт.</span>
       </div>
       <div class="quick-catalog-controls">
-        ${currentTab === 'history' && shownCount > 0 ? `<button type="button" class="quick-catalog-pill-btn" id="quick-clear-history-btn" style="border-color:rgba(239,68,68,0.4);color:#fca5a5;" title="Очистить историю просмотров">🗑️ Очистить историю</button>` : ''}
+        ${currentTab === 'history' && shownCount > 0 ? `<button type="button" class="quick-catalog-pill-btn" id="quick-clear-history-btn" style="border-color:rgba(239,68,68,0.4);color:#fca5a5;" title="Очистить историю просмотров">${_ico('trash', 14)} Очистить историю</button>` : ''}
         <button type="button" class="quick-catalog-pill-btn ${only4KQuickFilter ? 'active' : ''}" id="quick-filter-4k-toggle" title="Показать только проверенные релизы в 4K UHD">
-          ✨ 4K UHD
+          ${_ico('gem', 14)} 4K UHD
         </button>
         <div class="quick-density-switcher" role="group" aria-label="${escapeHtml(t('density_switcher_aria') || 'Размер карточек')}" style="display:inline-grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:6px;">
           <button type="button" class="quick-density-btn ${currentCardDensity === 'large' && currentViewMode === 'grid' ? 'active' : ''}" data-density="large" aria-pressed="${currentCardDensity === 'large' && currentViewMode === 'grid' ? 'true' : 'false'}" title="${escapeHtml(t('density_large') || 'Крупно')}" data-i18n="density_large">${escapeHtml(t('density_large') || 'Крупно')}</button>
@@ -8886,7 +9211,7 @@ export function renderQuickCatalogBar(shownCount = 0) {
       <div class="quick-catalog-genre-strip" id="quick-catalog-genre-strip">
         ${quickGenres.map(g => `
           <button type="button" class="quick-genre-pill ${String(currentGenre).toLowerCase() === g.id ? 'active' : ''}" data-qgenre="${g.id}">
-            ${g.label}
+            ${g.id !== 'all' ? `${_genreIco(g.label, 14)} ` : ''}${g.label}
           </button>
         `).join('')}
       </div>
@@ -8895,9 +9220,11 @@ export function renderQuickCatalogBar(shownCount = 0) {
 
   const clearHistBtn = qBar.querySelector('#quick-clear-history-btn');
   if (clearHistBtn) {
-    clearHistBtn.onclick = () => {
+    clearHistBtn.onclick = async () => {
+      await clearAllWatchHistory();
       clearStormWatchHistoryList();
       rawCatalogItems = [];
+      rawCatalogItemsTab = 'history';
       renderFilteredCatalog();
       if (typeof showToast === 'function') showToast('История просмотров очищена', 'info');
     };
@@ -9015,27 +9342,27 @@ function initLiveSearchSuggestions() {
       box.innerHTML = `
         <div class="search-suggestions-section">
           <div class="search-suggestions-header">
-            <span>🔥 Быстрый выбор и популярные запросы</span>
+            <span style="display:inline-flex;align-items:center;gap:6px;">${_ico('flame', 14)} Быстрый выбор и популярные запросы</span>
             ${recentSearches.length > 0 ? `<button type="button" class="search-clear-history-btn" id="clear-recent-searches-btn">Очистить историю</button>` : ''}
           </div>
           <div class="search-quick-tags">
             ${(recentSearches.length > 0 ? recentSearches.slice(0, 5) : ['Дюна', 'Интерстеллар', 'Джек Ричер', 'Оппенгеймер', 'Дандадан', '4K UHD']).map(tag => `
-              <button type="button" class="search-quick-tag-chip" data-stag="${escapeHtml(tag)}">🔍 ${escapeHtml(tag)}</button>
+              <button type="button" class="search-quick-tag-chip" data-stag="${escapeHtml(tag)}">${_ico('search', 12)} ${escapeHtml(tag)}</button>
             `).join('')}
           </div>
         </div>
         ${topQuick.length > 0 ? `
           <div class="search-suggestions-section">
-            <div class="search-suggestions-header"><span>⚡ Рекомендуем посмотреть сейчас</span></div>
+            <div class="search-suggestions-header"><span style="display:inline-flex;align-items:center;gap:6px;">${_ico('bolt', 14)} Рекомендуем посмотреть сейчас</span></div>
             <div class="search-suggestions-list">
               ${topQuick.map((it, idx) => `
                 <div class="search-suggestion-item" data-sidx="${idx}">
-                  <img src="${getSafePosterUrl(it.poster, it.title)}" alt="" class="search-suggestion-poster">
+                  <img src="${getSafePosterUrl(it.poster, it.title, it.original_title || '', { type: it.media_type, year: getMediaYear(it) || it.year || '' })}" alt="" class="search-suggestion-poster">
                   <div class="search-suggestion-info">
                     <div class="search-suggestion-title">${escapeHtml(formatMediaTitle(it))}</div>
                     <div class="search-suggestion-meta">${escapeHtml(getMediaYear(it) || it.year || '2025')} - ${escapeHtml(getMediaCategoryLabel(it))}${it.rating ? ` - ★ ${it.rating}` : ''}</div>
                   </div>
-                  <span class="search-suggestion-play">▶ Смотреть</span>
+                  <span class="search-suggestion-play">${_ico('play', 12)} Смотреть</span>
                 </div>
               `).join('')}
             </div>
@@ -9084,16 +9411,16 @@ function initLiveSearchSuggestions() {
 
     box.innerHTML = `
       <div class="search-suggestions-section">
-        <div class="search-suggestions-header"><span>⚡ Мгновенные совпадения (${matched.length})</span></div>
+        <div class="search-suggestions-header"><span style="display:inline-flex;align-items:center;gap:6px;">${_ico('bolt', 14)} Мгновенные совпадения (${matched.length})</span></div>
         <div class="search-suggestions-list">
           ${matched.map((it, idx) => `
             <div class="search-suggestion-item" data-sidx="${idx}">
-              <img src="${getSafePosterUrl(it.poster, it.title)}" alt="" class="search-suggestion-poster">
+              <img src="${getSafePosterUrl(it.poster, it.title, it.original_title || '', { type: it.media_type, year: getMediaYear(it) || it.year || '' })}" alt="" class="search-suggestion-poster">
               <div class="search-suggestion-info">
                 <div class="search-suggestion-title">${escapeHtml(formatMediaTitle(it))}</div>
                 <div class="search-suggestion-meta">${escapeHtml(getMediaYear(it) || it.year || '')} - ${escapeHtml(getMediaCategoryLabel(it))}${it.rating ? ` - ★ ${it.rating}` : ''}</div>
               </div>
-              <span class="search-suggestion-play">▶ Открыть</span>
+              <span class="search-suggestion-play">${_ico('play', 12)} Открыть</span>
             </div>
           `).join('')}
         </div>
@@ -9137,8 +9464,15 @@ function initLiveSearchSuggestions() {
 }
 
 function initStormTooltips() {
-  if (typeof window === 'undefined' || window.matchMedia('(pointer: coarse)').matches) return;
-  if (document.body?.classList.contains('tv-mode') || isLowPowerDevice()) return;
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  if (window.__STORM_TOOLTIPS_READY__) return;
+  window.__STORM_TOOLTIPS_READY__ = true;
+
+  const COLD_DELAY_MS = 110;
+  const GLIDE_WINDOW_MS = 320;
+  const HIDE_GRACE_MS = 60;
+  const TARGET_SELECTOR = '[data-storm-tooltip], button[title], a[title], [role="button"][title], .profile-interactive-stat-card[title], .storm-modal-tool-btn[title]';
+
   let tooltipEl = document.getElementById('storm-floating-tooltip');
   if (!tooltipEl) {
     tooltipEl = document.createElement('div');
@@ -9146,69 +9480,209 @@ function initStormTooltips() {
     tooltipEl.className = 'storm-floating-tooltip';
     document.body.appendChild(tooltipEl);
   }
+  tooltipEl.setAttribute('role', 'tooltip');
+  tooltipEl.setAttribute('aria-hidden', 'true');
 
   let activeTarget = null;
   let showTimer = null;
+  let hideTimer = null;
+  let isVisible = false;
+  let lastHiddenAt = 0;
 
-  const hideTooltip = () => {
-    if (!activeTarget && !showTimer) return;
+  const ensureTooltipHost = () => {
+    const host = document.fullscreenElement || document.webkitFullscreenElement || document.body;
+    if (host && tooltipEl.parentNode !== host) {
+      host.appendChild(tooltipEl);
+    }
+  };
+
+  const migrateNativeTitle = (el) => {
+    if (!el || typeof el.hasAttribute !== 'function') return '';
+    if (el.hasAttribute('title')) {
+      const nativeTitle = String(el.getAttribute('title') || '').trim();
+      if (nativeTitle && !el.getAttribute('data-storm-tooltip')) {
+        el.setAttribute('data-storm-tooltip', nativeTitle);
+      }
+      el.removeAttribute('title');
+    }
+    return String(el.getAttribute('data-storm-tooltip') || '').trim();
+  };
+
+  const positionAndShow = (target, text) => {
+    if (!target || !target.isConnected || !text) return;
+    ensureTooltipHost();
+
+    tooltipEl.textContent = text;
+    // Измеряем немасштабированные размеры до включения .is-visible
+    const prevTransition = tooltipEl.style.transition;
+    tooltipEl.style.transition = 'none';
+    tooltipEl.style.visibility = 'hidden';
+    tooltipEl.style.display = 'block';
+    tooltipEl.classList.remove('is-visible');
+
+    const w = tooltipEl.offsetWidth || 120;
+    const h = tooltipEl.offsetHeight || 28;
+    const rect = target.getBoundingClientRect();
+
+    let top = rect.bottom + 8;
+    if (top + h > window.innerHeight - 10) {
+      const aboveTop = rect.top - h - 8;
+      top = aboveTop >= 10 ? aboveTop : Math.max(10, window.innerHeight - h - 10);
+    }
+    let left = rect.left + (rect.width - w) / 2;
+    left = Math.max(10, Math.min(window.innerWidth - w - 10, left));
+
+    tooltipEl.style.top = `${Math.round(top)}px`;
+    tooltipEl.style.left = `${Math.round(left)}px`;
+    tooltipEl.style.visibility = '';
+    void tooltipEl.offsetWidth;
+    tooltipEl.style.transition = prevTransition;
+    tooltipEl.classList.add('is-visible');
+    tooltipEl.setAttribute('aria-hidden', 'false');
+    isVisible = true;
+  };
+
+  const hideTooltip = (immediate = true) => {
     if (showTimer) {
       clearTimeout(showTimer);
       showTimer = null;
     }
-    if (tooltipEl && tooltipEl.classList.contains('is-visible')) {
-      tooltipEl.classList.remove('is-visible');
+    if (hideTimer) {
+      clearTimeout(hideTimer);
+      hideTimer = null;
     }
-    if (activeTarget && activeTarget.dataset.stormSavedTitle) {
-      activeTarget.setAttribute('title', activeTarget.dataset.stormSavedTitle);
-      delete activeTarget.dataset.stormSavedTitle;
+    const doHide = () => {
+      if (isVisible) {
+        lastHiddenAt = Date.now();
+      }
+      isVisible = false;
+      activeTarget = null;
+      if (tooltipEl) {
+        tooltipEl.classList.remove('is-visible');
+        tooltipEl.setAttribute('aria-hidden', 'true');
+      }
+    };
+    if (immediate) {
+      doHide();
+    } else {
+      hideTimer = setTimeout(() => {
+        hideTimer = null;
+        doHide();
+      }, HIDE_GRACE_MS);
     }
-    activeTarget = null;
   };
 
-  document.addEventListener('mouseover', (e) => {
-    if (document.body?.classList.contains('tv-mode') || isLowPowerDevice()) return;
-    const target = e.target.closest('[data-storm-tooltip], button[title], a[title], .profile-interactive-stat-card[title]');
-    if (!target || target.closest('.media-card')) return;
+  const resolveTooltipTarget = (node) => {
+    if (!node || typeof node.closest !== 'function') return null;
+    const target = node.closest(TARGET_SELECTOR);
+    if (!target) return null;
+    if (target.classList.contains('media-card') || target.classList.contains('media-card-title')) return null;
+    if (target.closest('.media-card') && !target.matches('button, [role="button"]')) return null;
+    return target;
+  };
 
-    const text = target.getAttribute('data-storm-tooltip') || target.getAttribute('title');
-    if (!text || text.trim().length === 0) return;
+  const scheduleShow = (target, { forceImmediate = false } = {}) => {
+    if (!target) return;
+    const text = migrateNativeTitle(target);
+    if (!text) return;
 
-    if (target.hasAttribute('title')) {
-      target.dataset.stormSavedTitle = target.getAttribute('title');
-      target.removeAttribute('title');
+    if (hideTimer) {
+      clearTimeout(hideTimer);
+      hideTimer = null;
+    }
+    if (showTimer) {
+      clearTimeout(showTimer);
+      showTimer = null;
     }
 
+    const warmGlide = forceImmediate || isVisible || (Date.now() - lastHiddenAt <= GLIDE_WINDOW_MS);
     activeTarget = target;
-    clearTimeout(showTimer);
-    showTimer = setTimeout(() => {
-      if (!activeTarget || !activeTarget.isConnected) return;
-      tooltipEl.textContent = text;
-      tooltipEl.classList.add('is-visible');
 
-      const rect = activeTarget.getBoundingClientRect();
-      const ttRect = tooltipEl.getBoundingClientRect();
-      let top = rect.bottom + 8;
-      let left = rect.left + (rect.width - ttRect.width) / 2;
+    if (warmGlide) {
+      positionAndShow(target, text);
+    } else {
+      showTimer = setTimeout(() => {
+        showTimer = null;
+        if (activeTarget === target && target.isConnected) {
+          const freshText = migrateNativeTitle(target);
+          if (freshText) positionAndShow(target, freshText);
+        }
+      }, COLD_DELAY_MS);
+    }
+  };
 
-      if (top + ttRect.height > window.innerHeight - 10) {
-        top = rect.top - ttRect.height - 8;
+  window.updateStormTooltipText = (el, text) => {
+    if (!el || typeof el.setAttribute !== 'function') return;
+    const cleanText = String(text ?? '').trim();
+    if (el.hasAttribute('title')) {
+      el.removeAttribute('title');
+    }
+    if (cleanText) {
+      el.setAttribute('data-storm-tooltip', cleanText);
+      if (activeTarget === el && isVisible) {
+        positionAndShow(el, cleanText);
       }
-      left = Math.max(10, Math.min(window.innerWidth - ttRect.width - 10, left));
+    } else {
+      el.removeAttribute('data-storm-tooltip');
+      if (activeTarget === el) {
+        hideTooltip(true);
+      }
+    }
+  };
 
-      tooltipEl.style.top = `${Math.round(top)}px`;
-      tooltipEl.style.left = `${Math.round(left)}px`;
-    }, 220);
+  document.addEventListener('pointerover', (e) => {
+    if (e.pointerType === 'touch') return;
+    const target = resolveTooltipTarget(e.target);
+    if (!target) return;
+    if (target === activeTarget && isVisible) return;
+    scheduleShow(target);
   });
 
-  document.addEventListener('mouseout', (e) => {
-    if (activeTarget && !activeTarget.contains(e.relatedTarget)) {
-      hideTooltip();
+  document.addEventListener('pointerout', (e) => {
+    if (e.pointerType === 'touch') return;
+    if (!activeTarget) return;
+    const nextTarget = resolveTooltipTarget(e.relatedTarget);
+    if (nextTarget === activeTarget) return;
+    if (nextTarget) {
+      scheduleShow(nextTarget, { forceImmediate: isVisible });
+      return;
+    }
+    if (!activeTarget.contains(e.relatedTarget)) {
+      hideTooltip(false);
     }
   });
 
-  window.addEventListener('scroll', hideTooltip, { passive: true });
-  document.addEventListener('mousedown', hideTooltip, { passive: true });
+  document.addEventListener('focusin', (e) => {
+    const target = resolveTooltipTarget(e.target);
+    if (!target) return;
+    const isTv = Boolean(document.body?.classList.contains('tv-mode'));
+    let isFocusVisible = false;
+    try { isFocusVisible = target.matches(':focus-visible'); } catch (_) {}
+    if (!isTv && !isFocusVisible) return;
+    scheduleShow(target, { forceImmediate: isTv });
+  });
+
+  document.addEventListener('focusout', (e) => {
+    if (activeTarget && (!e.relatedTarget || !activeTarget.contains(e.relatedTarget))) {
+      hideTooltip(true);
+    }
+  });
+
+  const hideNow = () => hideTooltip(true);
+  document.addEventListener('pointerdown', hideNow, { passive: true, capture: true });
+  document.addEventListener('touchstart', hideNow, { passive: true, capture: true });
+  window.addEventListener('scroll', hideNow, { passive: true, capture: true });
+  window.addEventListener('blur', hideNow, { passive: true });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' || e.keyCode === 27) hideTooltip(true);
+  }, { passive: true });
+
+  const onFullscreenChange = () => {
+    hideTooltip(true);
+    ensureTooltipHost();
+  };
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+  document.addEventListener('webkitfullscreenchange', onFullscreenChange);
 }
 
 export async function applyGenreFilter(genre) {
@@ -9493,7 +9967,7 @@ function initModals() {
       if (loginForm) loginForm.style.display = 'none';
       if (registerForm) registerForm.style.display = 'none';
       if (recoveryForm) recoveryForm.style.display = 'block';
-      if (authModalTitle) authModalTitle.textContent = '🔑 Восстановление пароля';
+      if (authModalTitle) authModalTitle.textContent = 'Восстановление пароля';
       const loginTyped = (document.getElementById('login-username')?.value || '').trim();
       const recLoginInput = document.getElementById('rec-login');
       if (recLoginInput && loginTyped && !recLoginInput.value) {
@@ -9533,7 +10007,7 @@ function initModals() {
       const loginVal = (document.getElementById('rec-login')?.value || '').trim();
       const origText = recSendTelegramBtn.textContent;
       recSendTelegramBtn.disabled = true;
-      recSendTelegramBtn.textContent = '⏳ Отправка...';
+      recSendTelegramBtn.textContent = 'Отправка...';
       try {
         await requestTelegramPasswordReset(loginVal);
         document.getElementById('rec-code')?.focus();
@@ -9555,7 +10029,7 @@ function initModals() {
       const origText = submitBtn ? submitBtn.textContent : '';
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.textContent = '⏳ Сброс пароля...';
+        submitBtn.textContent = 'Сброс пароля...';
       }
       try {
         await confirmPasswordReset(loginVal, codeVal, passVal);
@@ -9628,7 +10102,7 @@ function initModals() {
       const origText = submitBtn ? submitBtn.textContent : '';
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.textContent = '⏳ Вход...';
+        submitBtn.textContent = 'Вход...';
       }
       try {
         await login(loginVal, passVal);
@@ -9664,7 +10138,7 @@ function initModals() {
       const origText = submitBtn ? submitBtn.textContent : '';
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.textContent = '⏳ Создание аккаунта...';
+        submitBtn.textContent = 'Создание аккаунта...';
       }
       try {
         await register(userVal, emailVal, passVal);
@@ -9806,7 +10280,7 @@ function showCardHoverPreview(card, item) {
 
     <!-- Метаданные и теги жанров -->
     <div class="hover-preview-meta-row">
-      <span>🌐 ${sourceName}</span>
+      <span style="display:inline-flex;align-items:center;gap:4px;">${_sourceIco(item.source || 'all', 13)} ${sourceName}</span>
       <span>- ${previewCat}</span>
       ${genres.length > 0 ? `
         <div class="hover-preview-tags">
@@ -9820,8 +10294,8 @@ function showCardHoverPreview(card, item) {
 
     <!-- Кнопки действий -->
     <div class="hover-preview-actions">
-      <button type="button" class="storm-btn storm-btn-primary storm-btn-sm hover-watch-btn">▶ Смотреть</button>
-      <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm hover-room-btn" title="Совместный просмотр в кинозале">👥 Кинозал</button>
+      <button type="button" class="storm-btn storm-btn-primary storm-btn-sm hover-watch-btn">${_ico('play', 13)} Смотреть</button>
+      <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm hover-room-btn" title="Совместный просмотр в кинозале">${_ico('users', 14)} Кинозал</button>
     </div>
 
     <!-- Быстрый выбор статуса просмотра -->
@@ -9970,7 +10444,7 @@ function showCardHoverPreview(card, item) {
               if (container && container.querySelectorAll('.media-card, .media-detailed-card, tr[data-idx]').length === 0) {
                 container.innerHTML = `
                   <div style="grid-column: 1 / -1; text-align: center; padding: 60px 20px; color: var(--text-muted);">
-                    <div style="font-size: 42px; margin-bottom: 12px;">📋</div>
+                    <div style="display: inline-flex; margin-bottom: 12px;">${_ico('bookmark', 40)}</div>
                     <h3>Закладок пока нет</h3>
                     <p>Добавляйте фильмы и сериалы в закладки для быстрого доступа</p>
                   </div>
@@ -10204,113 +10678,401 @@ function initNewCyberFeatures() {
     syncBtn.onclick = openSyncModal;
   }
 
-  // 4. Кинокомнаты (Watch Together): опции создания, список открытых комнат и Enter на поле кода
+  // 4. Кинокомнаты (Watch Together): единая разметка #rooms-modal, мониторинг и управление для админа
   const roomsModal = document.getElementById('rooms-modal');
   const joinBtn = document.getElementById('join-room-submit-btn');
   const joinInput = document.getElementById('join-room-code-input');
   const createRoomBtn = document.getElementById('create-new-room-btn');
+  const createRoomTitleInput = document.getElementById('create-room-title-input');
+  const createRoomPrivateCheckbox = document.getElementById('create-room-private-checkbox');
+  const createRoomControlGroup = document.getElementById('create-room-control-mode-group');
+  const publicCardTitleEl = document.getElementById('rooms-public-card-title');
+  const sweepInactiveBtn = document.getElementById('rooms-sweep-inactive-btn');
+  const publicRefreshBtn = document.getElementById('rooms-public-refresh-btn');
+  const publicListEl = document.getElementById('rooms-public-list');
 
-  const ensureRoomsModalEnhanced = () => {
-    if (!roomsModal || roomsModal.dataset.stormRoomsEnhanced === '1') return;
-    roomsModal.dataset.stormRoomsEnhanced = '1';
+  let roomsModalAutoRefreshTimer = null;
 
-    if (createRoomBtn && createRoomBtn.parentElement && !document.getElementById('create-room-options-box')) {
-      const optsBox = document.createElement('div');
-      optsBox.id = 'create-room-options-box';
-      optsBox.style.cssText = 'background: var(--bg-tertiary); padding: 12px 14px; border-radius: 6px; border: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 10px;';
-      optsBox.innerHTML = `
-        <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-primary); user-select: none;">
-          <input type="checkbox" id="create-room-private-toggle">
-          <span data-i18n="wt_room_private_label">${escapeHtml(t('wt_room_private_label') || 'Приватный кинозал (только по коду или ссылке)')}</span>
-        </label>
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
-          <span style="font-size: 12.5px; font-weight: 700; color: var(--text-secondary);" data-i18n="wt_room_control_mode_label">${escapeHtml(t('wt_room_control_mode_label') || 'Управление плеером')}</span>
-          <div id="create-room-control-mode-group" role="group" data-control-mode="host_only" style="display: inline-grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 2px; border-radius: 6px; border: 1px solid var(--border-subtle); background: var(--bg-card);">
-            <button type="button" class="quick-density-btn active" data-wt-cmode="host_only" aria-pressed="true">${escapeHtml(t('wt_mode_badge_host') || 'Управление: хост')}</button>
-            <button type="button" class="quick-density-btn" data-wt-cmode="everyone" aria-pressed="false">${escapeHtml(t('wt_mode_badge_all') || 'Управление: все')}</button>
-          </div>
-        </div>
-      `;
-      createRoomBtn.parentElement.insertBefore(optsBox, createRoomBtn);
+  const formatRoomTimestamp = (ts) => {
+    const d = new Date(Number(ts) || ts || Date.now());
+    if (Number.isNaN(d.getTime())) return '-';
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const yyyy = d.getFullYear();
+    const hh = String(d.getHours()).padStart(2, '0');
+    const min = String(d.getMinutes()).padStart(2, '0');
+    return `${dd}.${mm}.${yyyy} ${hh}:${min}`;
+  };
 
-      const cmGroup = optsBox.querySelector('#create-room-control-mode-group');
-      cmGroup?.querySelectorAll('[data-wt-cmode]').forEach(btn => {
-        btn.addEventListener('click', () => {
-          const val = btn.dataset.wtCmode === 'everyone' ? 'everyone' : 'host_only';
-          cmGroup.dataset.controlMode = val;
-          cmGroup.querySelectorAll('[data-wt-cmode]').forEach(b => {
-            const act = b === btn;
-            b.classList.toggle('active', act);
-            b.setAttribute('aria-pressed', act ? 'true' : 'false');
-          });
-        });
-      });
+  const formatRoomRelative = (ts) => {
+    const ms = Number(ts) || new Date(ts).getTime();
+    if (!ms || Number.isNaN(ms)) return 'недавно';
+    const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+    if (diffSec < 60) return 'только что';
+    const diffMin = Math.floor(diffSec / 60);
+    if (diffMin < 60) return `${diffMin} мин. назад`;
+    const diffHours = Math.floor(diffMin / 60);
+    if (diffHours < 24) return `${diffHours} ч. назад`;
+    const diffDays = Math.floor(diffHours / 24);
+    return `${diffDays} д. назад`;
+  };
 
-      const pubSection = document.createElement('div');
-      pubSection.id = 'public-watch-rooms-section';
-      pubSection.style.cssText = 'margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 10px;';
-      pubSection.innerHTML = `
-        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-          <h5 style="margin: 0; font-size: 13.5px; font-weight: 800;" data-i18n="wt_public_rooms_title">${escapeHtml(t('wt_public_rooms_title') || 'Открытые кинозалы сейчас')}</h5>
-          <button type="button" class="storm-btn storm-btn-secondary storm-btn-xs" id="refresh-public-rooms-btn" data-i18n="wt_public_rooms_refresh">${escapeHtml(t('wt_public_rooms_refresh') || 'Обновить')}</button>
-        </div>
-        <div id="public-watch-rooms-list" style="display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto;"></div>
-      `;
-      createRoomBtn.parentElement.appendChild(pubSection);
-      pubSection.querySelector('#refresh-public-rooms-btn')?.addEventListener('click', () => refreshPublicWatchRoomsList());
+  const formatRoomCountdown = (ms) => {
+    const rem = Math.max(0, Number(ms) || 0);
+    if (rem < 60000) return '< 1 мин.';
+    const totalMin = Math.floor(rem / 60000);
+    const hours = Math.floor(totalMin / 60);
+    const mins = totalMin % 60;
+    if (hours > 0) return mins > 0 ? `${hours} ч. ${mins} мин.` : `${hours} ч.`;
+    return `${mins} мин.`;
+  };
+
+  const formatViewersCount = (n) => {
+    const count = Math.max(0, Math.floor(Number(n) || 0));
+    const mod100 = count % 100;
+    const mod10 = count % 10;
+    if (mod100 >= 11 && mod100 <= 14) return `${count} зрителей`;
+    if (mod10 === 1) return `${count} зритель`;
+    if (mod10 >= 2 && mod10 <= 4) return `${count} зрителя`;
+    return `${count} зрителей`;
+  };
+
+  const stopRoomsModalAutoRefresh = () => {
+    if (roomsModalAutoRefreshTimer) {
+      clearInterval(roomsModalAutoRefreshTimer);
+      roomsModalAutoRefreshTimer = null;
     }
   };
 
-  const refreshPublicWatchRoomsList = async () => {
-    ensureRoomsModalEnhanced();
-    const listEl = document.getElementById('public-watch-rooms-list');
-    if (!listEl) return;
-    listEl.innerHTML = `<div style="font-size: 12.5px; color: var(--text-muted); padding: 10px; text-align: center;">${escapeHtml(t('wt_public_rooms_loading') || 'Загрузка активных комнат...')}</div>`;
-    try {
-      const rooms = await fetchPublicWatchRooms();
-      if (!Array.isArray(rooms) || rooms.length === 0) {
-        listEl.innerHTML = `<div style="font-size: 12.5px; color: var(--text-muted); padding: 12px; text-align: center; background: var(--bg-tertiary); border-radius: 6px; border: 1px solid var(--border-subtle);">${escapeHtml(t('wt_public_rooms_empty') || 'Сейчас нет открытых кинозалов. Создайте свой и поделитесь кодом.')}</div>`;
+  const closeRoomsModal = () => {
+    stopRoomsModalAutoRefresh();
+    if (roomsModal) roomsModal.classList.remove('is-open');
+  };
+
+  const hasActiveRoomInlineEditor = () => Boolean(
+    roomsModal && roomsModal.querySelector('.room-inline-rename-input, .room-inline-confirm-row')
+  );
+
+  const startRoomsModalAutoRefresh = () => {
+    stopRoomsModalAutoRefresh();
+    roomsModalAutoRefreshTimer = setInterval(() => {
+      if (!roomsModal || !roomsModal.classList.contains('is-open')) {
+        stopRoomsModalAutoRefresh();
         return;
       }
+      if (typeof document !== 'undefined' && document.hidden) return;
+      if (hasActiveRoomInlineEditor()) return;
+      refreshPublicWatchRoomsList({ silent: true });
+    }, 15000);
+  };
+
+  if (createRoomControlGroup) {
+    createRoomControlGroup.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-wt-cmode]');
+      if (!btn || !createRoomControlGroup.contains(btn)) return;
+      const val = btn.dataset.wtCmode === 'everyone' ? 'everyone' : 'host_only';
+      createRoomControlGroup.dataset.controlMode = val;
+      createRoomControlGroup.querySelectorAll('[data-wt-cmode]').forEach(b => {
+        const act = b === btn;
+        b.classList.toggle('active', act);
+        b.setAttribute('aria-pressed', act ? 'true' : 'false');
+      });
+    });
+  }
+
+  const refreshPublicWatchRoomsList = async ({ silent = false } = {}) => {
+    const listEl = publicListEl || document.getElementById('rooms-public-list');
+    if (!listEl) return;
+    if (!silent) {
+      listEl.innerHTML = `<div class="rooms-public-empty">${escapeHtml(t('wt_public_rooms_loading') || 'Загрузка активных кинозалов...')}</div>`;
+    }
+    try {
+      const wt = await ensureWatchTogetherModule();
+      let snapshot = null;
+      if (typeof wt.fetchWatchRoomsSnapshot === 'function') {
+        snapshot = await wt.fetchWatchRoomsSnapshot();
+      } else {
+        const fallbackRooms = await fetchPublicWatchRooms();
+        snapshot = { rooms: Array.isArray(fallbackRooms) ? fallbackRooms : [], isAdmin: false };
+      }
+      const isAdmin = Boolean(snapshot?.isAdmin);
+      const rooms = Array.isArray(snapshot?.rooms) ? snapshot.rooms : (Array.isArray(snapshot) ? snapshot : []);
+
+      if (publicCardTitleEl) {
+        publicCardTitleEl.textContent = isAdmin ? 'Все кинозалы (мониторинг)' : 'Открытые кинозалы онлайн';
+      }
+      if (sweepInactiveBtn) {
+        sweepInactiveBtn.style.display = isAdmin ? '' : 'none';
+      }
+
+      if (rooms.length === 0) {
+        listEl.innerHTML = `<div class="rooms-public-empty">${escapeHtml(isAdmin
+          ? 'Сейчас нет активных или ожидающих автозакрытия кинозалов.'
+          : (t('wt_public_rooms_empty') || 'Открытых кинозалов пока нет - создайте свой или подключитесь по коду.'))}</div>`;
+        return;
+      }
+
       listEl.innerHTML = rooms.map(r => {
-        const safeCode = escapeHtml(String(r.code || '').toUpperCase());
-        const roomTitle = escapeHtml(r.title || r.media?.title || safeCode);
-        const hostName = escapeHtml(r.hostName || 'Хост');
-        const viewers = Number(r.participantsCount || 0);
-        const playMark = r.isPlaying ? '▶' : '⏸';
-        const posterSrc = r.media?.poster ? getSafePosterUrl(r.media.poster, r.media?.title || '', '', { width: 120 }) : 'assets/favicon.svg';
+        const rawCode = String(r.code || '').trim().toUpperCase();
+        const safeCode = escapeHtml(rawCode);
+        const rawRoomTitle = String(r.roomName || r.title || r.mediaTitle || r.media?.title || rawCode).trim();
+        const safeRoomTitle = escapeHtml(rawRoomTitle);
+        const rawMediaTitle = String(r.mediaTitle || r.media?.title || '').trim();
+        const showMediaSub = Boolean(rawMediaTitle && rawMediaTitle.toLowerCase() !== rawRoomTitle.toLowerCase());
+        const safeMediaSub = escapeHtml(rawMediaTitle);
+        const safeHostName = escapeHtml(r.hostName || 'Хост');
+        const viewerCount = Number(r.viewerCount ?? r.participantsCount ?? 0);
+        const isActiveNow = typeof r.isActiveNow === 'boolean' ? r.isActiveNow : viewerCount > 0;
+        const lastActivityAt = r.lastActivityAt || r.updatedAt || r.createdAt || Date.now();
+        const lastActivityMs = Number(lastActivityAt) || new Date(lastActivityAt).getTime() || Date.now();
+        const expiresInMs = typeof r.expiresInMs === 'number'
+          ? r.expiresInMs
+          : Math.max(0, 86400000 - (Date.now() - lastActivityMs));
+        const rawPoster = r.poster || r.media?.poster || '';
+        const posterSrc = rawPoster
+          ? getSafePosterUrl(rawPoster, rawMediaTitle || rawRoomTitle, '', { width: 120 })
+          : 'assets/favicon.svg';
+
+        const statusLineHtml = isActiveNow
+          ? `<span class="room-live-dot"></span><span class="room-status-live">Активна сейчас - ${escapeHtml(formatViewersCount(viewerCount))}</span>`
+          : `<span class="room-idle-dot"></span><span class="room-status-idle">Последняя активность: ${escapeHtml(formatRoomTimestamp(lastActivityMs))} (${escapeHtml(formatRoomRelative(lastActivityMs))})</span>${isAdmin ? `<span class="room-badge-meta room-autoclose-badge">Автозакрытие через ${escapeHtml(formatRoomCountdown(expiresInMs))}</span>` : ''}`;
+
         return `
-          <div class="wt-public-room-row" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 6px; background: var(--bg-tertiary); border: 1px solid var(--border-subtle);">
-            <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
-              <img src="${posterSrc}" alt="" width="36" height="50" style="width: 36px; height: 50px; object-fit: cover; border-radius: 4px; flex-shrink: 0;" onerror="this.src='assets/favicon.svg'">
-              <div style="min-width: 0; flex: 1;">
-                <div style="font-size: 13px; font-weight: 700; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${playMark} ${roomTitle}</div>
-                <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">${hostName} - ${viewers} ${escapeHtml(t('wt_room_viewers_short') || 'зрит.')} - ${safeCode}</div>
+          <div class="rooms-public-item" data-room-card="${safeCode}">
+            <div class="rooms-public-item-main">
+              <div class="rooms-public-item-info">
+                <img class="rooms-public-item-poster" src="${escapeHtml(posterSrc)}" alt="" width="36" height="50" style="width: 36px; height: 50px; object-fit: cover; border-radius: 4px; flex-shrink: 0;" onerror="this.src='assets/favicon.svg'">
+                <div class="rooms-public-item-body">
+                  <div class="rooms-public-item-title-row">
+                    <span class="rooms-public-item-title" title="${safeRoomTitle}">${safeRoomTitle}</span>
+                    <span class="room-badge-meta">${safeCode}</span>
+                    ${r.isPrivate ? `<span class="room-badge-private">${_ico('lock', 11)} Приватная</span>` : ''}
+                    ${r.isLocked ? `<span class="room-badge-meta">${_ico('shield', 11)} Закрыт вход</span>` : ''}
+                    ${r.controlMode === 'everyone' ? `<span class="room-badge-meta">${_ico('users', 11)} Все участники</span>` : ''}
+                  </div>
+                  ${showMediaSub ? `<div style="font-size: 11.5px; color: var(--text-secondary, var(--muted)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${safeMediaSub}">${safeMediaSub}</div>` : ''}
+                  <div style="font-size: 11px; color: var(--muted, var(--text-muted));">Хост: ${safeHostName}</div>
+                  <div class="room-status-line">${statusLineHtml}</div>
+                </div>
+              </div>
+              <div class="room-admin-actions">
+                <button type="button" class="storm-btn storm-btn-primary storm-btn-xs wt-join-public-room-btn" data-room-code="${safeCode}">${escapeHtml(t('wt_room_join_btn') || 'Войти')}</button>
+                ${isAdmin ? `
+                  <button type="button" class="storm-btn storm-btn-secondary storm-btn-xs" data-admin-rename-room="${safeCode}" data-current-title="${safeRoomTitle}" title="Переименовать комнату">${_ico('edit', 13)} <span>Переименовать</span></button>
+                  <button type="button" class="storm-btn storm-btn-danger storm-btn-xs" data-admin-close-room="${safeCode}" title="Закрыть комнату">${_ico('power', 13)} <span>Закрыть</span></button>
+                ` : ''}
               </div>
             </div>
-            <button type="button" class="storm-btn storm-btn-primary storm-btn-xs wt-join-public-room-btn" data-room-code="${safeCode}">${escapeHtml(t('wt_room_join_btn') || 'Войти')}</button>
+            <div class="room-inline-slot" data-room-inline-slot="${safeCode}" style="display: none;"></div>
           </div>
         `;
       }).join('');
+
+      const closeAllInlineSlots = () => {
+        listEl.querySelectorAll('.room-inline-slot').forEach(slot => {
+          slot.style.display = 'none';
+          slot.innerHTML = '';
+        });
+      };
+
       listEl.querySelectorAll('.wt-join-public-room-btn').forEach(btn => {
         btn.addEventListener('click', () => {
           const code = btn.dataset.roomCode || '';
           if (code) {
             joinWatchRoom(code);
-            if (roomsModal) roomsModal.classList.remove('is-open');
+            closeRoomsModal();
           }
         });
       });
+
+      if (isAdmin) {
+        listEl.querySelectorAll('[data-admin-rename-room]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const code = btn.dataset.adminRenameRoom || '';
+            const curTitle = btn.dataset.currentTitle || '';
+            const card = btn.closest('.rooms-public-item');
+            const slot = card?.querySelector('.room-inline-slot');
+            if (!code || !slot) return;
+            const alreadyOpen = Boolean(slot.querySelector('.room-inline-rename-row'));
+            closeAllInlineSlots();
+            if (alreadyOpen) return;
+
+            slot.style.display = 'block';
+            slot.innerHTML = `
+              <div class="room-inline-rename-row">
+                <input type="text" class="storm-input room-inline-rename-input" maxlength="80" value="${escapeHtml(curTitle)}" placeholder="Новое название кинозала">
+                <button type="button" class="storm-btn storm-btn-primary storm-btn-xs room-inline-rename-save">Сохранить</button>
+                <button type="button" class="storm-btn storm-btn-secondary storm-btn-xs room-inline-rename-cancel">Отмена</button>
+              </div>
+            `;
+            const inputEl = slot.querySelector('.room-inline-rename-input');
+            const saveBtn = slot.querySelector('.room-inline-rename-save');
+            const cancelBtn = slot.querySelector('.room-inline-rename-cancel');
+            const closeInline = () => {
+              slot.style.display = 'none';
+              slot.innerHTML = '';
+            };
+            const doSave = async () => {
+              const newTitle = (inputEl?.value || '').trim();
+              if (!newTitle) {
+                showToast('Введите название комнаты', 'warning');
+                inputEl?.focus();
+                return;
+              }
+              if (saveBtn) saveBtn.disabled = true;
+              try {
+                const mod = await ensureWatchTogetherModule();
+                const res = await mod.adminRenameWatchRoom(code, newTitle);
+                if (res && res.error) {
+                  showToast(String(res.error), 'error');
+                  if (saveBtn) saveBtn.disabled = false;
+                  return;
+                }
+                showToast(`Комната ${code} переименована`, 'success');
+                closeInline();
+                await refreshPublicWatchRoomsList({ silent: true });
+              } catch (err) {
+                showToast(`Не удалось переименовать комнату: ${err?.message || 'ошибка'}`, 'error');
+                if (saveBtn) saveBtn.disabled = false;
+              }
+            };
+            saveBtn?.addEventListener('click', doSave);
+            cancelBtn?.addEventListener('click', closeInline);
+            inputEl?.addEventListener('keydown', (ev) => {
+              if (ev.key === 'Enter') {
+                ev.preventDefault();
+                ev.stopPropagation();
+                doSave();
+              } else if (ev.key === 'Escape') {
+                ev.preventDefault();
+                ev.stopPropagation();
+                closeInline();
+              }
+            });
+            setTimeout(() => {
+              inputEl?.focus({ preventScroll: true });
+              inputEl?.select();
+            }, 20);
+          });
+        });
+
+        listEl.querySelectorAll('[data-admin-close-room]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const code = btn.dataset.adminCloseRoom || '';
+            const card = btn.closest('.rooms-public-item');
+            const slot = card?.querySelector('.room-inline-slot');
+            if (!code || !slot) return;
+            const alreadyOpen = Boolean(slot.querySelector('.room-inline-confirm-row'));
+            closeAllInlineSlots();
+            if (alreadyOpen) return;
+
+            slot.style.display = 'block';
+            slot.innerHTML = `
+              <div class="room-inline-confirm-row" tabindex="-1">
+                <span>Закрыть комнату ${escapeHtml(code)}?</span>
+                <div class="room-admin-actions">
+                  <button type="button" class="storm-btn storm-btn-danger storm-btn-xs room-inline-confirm-yes">Да, закрыть</button>
+                  <button type="button" class="storm-btn storm-btn-secondary storm-btn-xs room-inline-confirm-cancel">Отмена</button>
+                </div>
+              </div>
+            `;
+            const confirmRow = slot.querySelector('.room-inline-confirm-row');
+            const yesBtn = slot.querySelector('.room-inline-confirm-yes');
+            const cancelBtn = slot.querySelector('.room-inline-confirm-cancel');
+            const closeInline = () => {
+              slot.style.display = 'none';
+              slot.innerHTML = '';
+            };
+            yesBtn?.addEventListener('click', async () => {
+              yesBtn.disabled = true;
+              try {
+                const mod = await ensureWatchTogetherModule();
+                const res = await mod.adminCloseWatchRoom(code);
+                if (res && res.error) {
+                  showToast(String(res.error), 'error');
+                  yesBtn.disabled = false;
+                  return;
+                }
+                showToast(`Комната ${code} закрыта`, 'success');
+                closeInline();
+                await refreshPublicWatchRoomsList({ silent: true });
+              } catch (err) {
+                showToast(`Не удалось закрыть комнату: ${err?.message || 'ошибка'}`, 'error');
+                yesBtn.disabled = false;
+              }
+            });
+            cancelBtn?.addEventListener('click', closeInline);
+            confirmRow?.addEventListener('keydown', (ev) => {
+              if (ev.key === 'Escape') {
+                ev.preventDefault();
+                ev.stopPropagation();
+                closeInline();
+              }
+            });
+            setTimeout(() => yesBtn?.focus({ preventScroll: true }), 20);
+          });
+        });
+      }
     } catch (_) {
-      listEl.innerHTML = `<div style="font-size: 12.5px; color: var(--text-muted); padding: 10px; text-align: center;">${escapeHtml(t('wt_public_rooms_empty') || 'Сейчас нет открытых кинозалов.')}</div>`;
+      if (!silent) {
+        listEl.innerHTML = `<div class="rooms-public-empty">${escapeHtml(t('wt_public_rooms_empty') || 'Сейчас нет открытых кинозалов.')}</div>`;
+      }
     }
   };
 
+  if (publicRefreshBtn) {
+    publicRefreshBtn.addEventListener('click', () => refreshPublicWatchRoomsList());
+  }
+
+  if (sweepInactiveBtn) {
+    sweepInactiveBtn.addEventListener('click', async () => {
+      sweepInactiveBtn.disabled = true;
+      try {
+        const wt = await ensureWatchTogetherModule();
+        const res = await wt.adminSweepInactiveRooms('all_empty');
+        if (res && res.error) {
+          showToast(String(res.error), 'error');
+        } else {
+          const removed = Number(
+            res?.removed ?? res?.closedCount ?? res?.sweptCount ?? res?.count ??
+            (Array.isArray(res?.codes) ? res.codes.length : 0)
+          );
+          showToast(
+            removed > 0
+              ? `Очищено неактивных кинозалов: ${removed}`
+              : 'Неактивных пустых кинозалов не найдено',
+            removed > 0 ? 'success' : 'info'
+          );
+        }
+        await refreshPublicWatchRoomsList({ silent: true });
+      } catch (err) {
+        showToast(`Не удалось очистить неактивные комнаты: ${err?.message || 'ошибка'}`, 'error');
+      } finally {
+        sweepInactiveBtn.disabled = false;
+      }
+    });
+  }
+
+  if (roomsModal && typeof MutationObserver !== 'undefined') {
+    const roomsClassObserver = new MutationObserver(() => {
+      if (!roomsModal.classList.contains('is-open')) {
+        stopRoomsModalAutoRefresh();
+      }
+    });
+    roomsClassObserver.observe(roomsModal, { attributes: true, attributeFilter: ['class'] });
+  }
+
+  window.addEventListener('storm:watch-rooms-changed', () => {
+    if (roomsModal && roomsModal.classList.contains('is-open') && !hasActiveRoomInlineEditor()) {
+      refreshPublicWatchRoomsList({ silent: true });
+    }
+  });
+
   const openRoomsModal = () => {
     if (!roomsModal) return;
-    ensureRoomsModalEnhanced();
     roomsModal.classList.add('is-open');
     refreshPublicWatchRoomsList();
+    startRoomsModalAutoRefresh();
     setTimeout(() => joinInput?.focus({ preventScroll: true }), 40);
   };
   window.openStormRoomsModal = openRoomsModal;
@@ -10325,7 +11087,7 @@ function initNewCyberFeatures() {
     const code = joinInput.value.trim();
     if (code) {
       joinWatchRoom(code);
-      if (roomsModal) roomsModal.classList.remove('is-open');
+      closeRoomsModal();
     } else {
       showToast(t('wt_enter_room_code') || 'Введите код комнаты', 'warning');
     }
@@ -10341,28 +11103,29 @@ function initNewCyberFeatures() {
     });
   }
 
+  if (createRoomTitleInput && createRoomBtn) {
+    createRoomTitleInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        createRoomBtn.click();
+      }
+    });
+  }
+
   if (createRoomBtn) {
     createRoomBtn.onclick = async () => {
-      ensureRoomsModalEnhanced();
-      const isPrivate = Boolean(document.getElementById('create-room-private-toggle')?.checked);
-      const cmRaw = document.getElementById('create-room-control-mode-group')?.dataset?.controlMode;
-      const controlMode = cmRaw === 'everyone' ? 'everyone' : 'host_only';
+      const title = createRoomTitleInput?.value?.trim() || '';
+      const isPrivate = Boolean(createRoomPrivateCheckbox?.checked);
+      const controlMode = createRoomControlGroup?.dataset?.controlMode === 'everyone' ? 'everyone' : 'host_only';
       const item = currentItems[0] || null;
-      const code = await createWatchRoom(item, { isPrivate, controlMode });
+      const code = await createWatchRoom(item, { title, isPrivate, controlMode });
       if (code) {
+        if (createRoomTitleInput) createRoomTitleInput.value = '';
         showToast(`Кинокомната создана! Код: ${code}`, 'success');
-        if (roomsModal) roomsModal.classList.remove('is-open');
+        closeRoomsModal();
       }
     };
   }
-
-  // Закрытие модальных окон
-  document.querySelectorAll('.storm-modal-close').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const backdrop = btn.closest('.storm-modal-backdrop');
-      if (backdrop) backdrop.classList.remove('is-open');
-    });
-  });
 
   // 5. ИИ-советник (STORM NEURAL RECOMMENDER)
   const recBtn = document.getElementById('header-recommender-btn');
@@ -10636,14 +11399,14 @@ function initMobileDrawer() {
 
       if (minVal === '0') {
         cancelSleepTimer();
-        showToast('⏱️ Таймер сна выключен');
+        showToast('Таймер сна выключен');
       } else if (minVal === 'end') {
         await setSleepTimer('end');
-        showToast('⏱️ Таймер сна: в конце серии');
+        showToast('Таймер сна: в конце серии');
       } else {
         const m = parseInt(minVal, 10);
         await setSleepTimer(m);
-        showToast(`⏱️ Таймер сна установлен на ${m} мин`);
+        showToast(`Таймер сна установлен на ${m} мин`);
       }
       updateDrawerSleepUI();
     };
@@ -10657,7 +11420,7 @@ function initMobileDrawer() {
         p.classList.toggle('is-active', p.dataset.sleepMin === '0');
       });
       updateDrawerSleepUI();
-      showToast('⏱️ Таймер сна отменён');
+      showToast('Таймер сна отменён');
     };
   }
 
@@ -10679,9 +11442,9 @@ function initMobileDrawer() {
         keysToRemove.forEach(k => localStorage.removeItem(k));
         const sizeEl = document.getElementById('mobile-drawer-cache-size');
         if (sizeEl) sizeEl.textContent = 'Очищен (0 КБ)';
-        showToast('🧹 Кэш каталога и сессий успешно очищен');
+        showToast('Кэш каталога и сессий успешно очищен');
       } catch (err) {
-        showToast('⚠️ Ошибка при очистке кэша', 'error');
+        showToast('Ошибка при очистке кэша', 'error');
       }
     };
   }
@@ -10927,16 +11690,29 @@ export function initUnifiedMobileAndSettingsUI() {
     openUnifiedSettingsModal('appearance');
   });
 
-  // Переключатель компактной панели источников и серий в альбомном плеере смартфона
+  // Переключатель панели источников, озвучки и серий плеера (единый обработчик для мобильного ландшафта и ПК)
   const landscapeControlsToggle = document.getElementById('cinema-landscape-controls-toggle');
-  if (landscapeControlsToggle) {
+  if (landscapeControlsToggle && !landscapeControlsToggle.dataset.boundControlsToggle) {
+    landscapeControlsToggle.dataset.boundControlsToggle = '1';
     landscapeControlsToggle.addEventListener('click', (e) => {
       e.stopPropagation();
       const modal = document.getElementById('cinema-modal');
       if (!modal) return;
-      const opened = modal.classList.toggle('landscape-controls-open');
-      landscapeControlsToggle.setAttribute('aria-expanded', opened ? 'true' : 'false');
-      landscapeControlsToggle.classList.toggle('active', opened);
+      const isMobileLandscape = window.innerWidth <= 1024 && window.innerHeight < window.innerWidth;
+      if (isMobileLandscape) {
+        modal.classList.remove('cinema-controls-collapsed');
+        const opened = modal.classList.toggle('landscape-controls-open');
+        landscapeControlsToggle.setAttribute('aria-expanded', opened ? 'true' : 'false');
+        landscapeControlsToggle.classList.toggle('active', opened);
+        window.updateStormTooltipText?.(landscapeControlsToggle, opened ? 'Скрыть выбор источника, озвучки и серий' : 'Показать выбор источника, озвучки и серий');
+        showToast(opened ? 'Панель управления показана' : 'Панель управления скрыта', 'info');
+      } else {
+        const collapsed = modal.classList.toggle('cinema-controls-collapsed');
+        landscapeControlsToggle.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+        landscapeControlsToggle.classList.toggle('active', collapsed);
+        window.updateStormTooltipText?.(landscapeControlsToggle, collapsed ? 'Показать выбор источника, озвучки и серий' : 'Скрыть выбор источника, озвучки и серий');
+        showToast(collapsed ? 'Панель управления скрыта' : 'Панель управления показана', 'info');
+      }
     });
   }
 
@@ -11326,7 +12102,7 @@ export function openStormThemedSelectModal(selectEl) {
     <div class="storm-modal storm-themed-select-dialog">
       <div class="storm-modal-header" style="padding: 16px 20px;">
         <h3 class="storm-modal-title" style="font-size: 16.5px; font-weight: 800;">${escapeHtml(headerTitle)}</h3>
-        <button type="button" class="storm-modal-close" id="storm-themed-select-close">✕</button>
+        <button type="button" class="storm-modal-close" id="storm-themed-select-close" aria-label="Закрыть">${_ico('close', 16)}</button>
       </div>
       <div class="storm-themed-select-list">
         ${optionsArr.map((opt, idx) => {

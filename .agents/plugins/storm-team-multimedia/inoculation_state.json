@@ -1,8 +1,8 @@
 {
   "schema": "storm.council.inoculation/1",
   "gate_id": "G-ZERO-REPEAT-ERRORS",
-  "inoculation_epoch": 24,
-  "registry_sha256": "820271a474ec3672a628044a1ab375fecd1b1ff3d99791bf0d3c74c9d70352db",
+  "inoculation_epoch": 28,
+  "registry_sha256": "dd82b05744886ad3aeb61d3b5d8b330f3f8252e999fad88226cfeb5151f95546",
   "design_system_version": "3.0.0",
   "enforced_defect_ids": [
     "DEF-001",
@@ -28,7 +28,11 @@
     "DEF-021",
     "DEF-022",
     "DEF-023",
-    "DEF-024"
+    "DEF-024",
+    "DEF-025",
+    "DEF-026",
+    "DEF-027",
+    "DEF-028"
   ],
-  "synced_utc": "2026-12-29T09:23:27Z"
+  "synced_utc": "2026-12-29T16:18:41Z"
 }

@@ -4,9 +4,10 @@
    https://github.com/ReiKatari/STORM_MULTIMEDIA/releases
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.5';
+import { showToast } from './auth.js?v=1.9.6';
+import { stormIcon } from './storm-icons.js?v=1.9.6';
 
-export const CURRENT_APP_VERSION = '1.9.5';
+export const CURRENT_APP_VERSION = '1.9.6';
 export const STORM_GAMES_WORLD_REPO = 'https://stormgamesworld.ru/programs?repo=STORM_MULTIMEDIA';
 export const STORM_GAMES_WORLD_API = 'https://stormgamesworld.ru/api/programs?repo=STORM_MULTIMEDIA';
 
@@ -77,7 +78,7 @@ export async function checkForUpdates(manualTrigger = false) {
   }
 
   if (manualTrigger) {
-    showToast('🔍 Проверка наличия обновлений на GitHub...', 'info');
+    showToast('Проверка наличия обновлений на GitHub...', 'info');
   }
 
   // 1. Первичная проверка через локальный серверный прокси (обходит лимиты и блокировки WebView)
@@ -177,7 +178,7 @@ function formatReleaseNotesHtml(rawText) {
     } else if (trimmed.startsWith('- 🌟') || trimmed.startsWith('- 🔹') || trimmed.startsWith('- 🔸') || trimmed.startsWith('*') || trimmed.startsWith('-')) {
       const cleanLine = trimmed.replace(/^[-*]\s*(?:[🌟🔹🔸]\s*)?/, '');
       const withBold = escapeHtml(cleanLine).replace(/\*\*(.*?)\*\*/g, '<strong style="color:var(--text-primary);">$1</strong>');
-      formatted.push(`<div style="display: flex; gap: 8px; margin: 4px 0; font-size: 13px; line-height: 1.5; color: var(--text-secondary);"><span style="color:var(--accent);flex-shrink:0;">✦</span><div>${withBold}</div></div>`);
+      formatted.push(`<div style="display: flex; gap: 8px; margin: 4px 0; font-size: 13px; line-height: 1.5; color: var(--text-secondary);"><span style="display:inline-flex;align-items:center;margin-top:2px;flex-shrink:0;">${stormIcon('sparkle', 13)}</span><div>${withBold}</div></div>`);
     }
     if (formatted.length >= 6) break;
   }
@@ -208,13 +209,13 @@ export function showUpdateModal(release, latestVersion) {
     <div class="storm-modal storm-update-modal-dialog" style="max-width: 540px; border: 1px solid var(--accent-glow); box-shadow: 0 0 32px var(--accent-glow); border-radius: 16px; overflow: hidden; background: var(--bg-secondary);">
       <div class="storm-modal-header" style="justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.08); padding: 18px 24px;">
         <div style="display: flex; align-items: center; gap: 12px;">
-          <span style="font-size: 26px;">🚀</span>
+          <span style="display: inline-flex; align-items: center;">${stormIcon('rocket', 26)}</span>
           <div>
             <h3 style="margin: 0; font-size: 18px; font-weight: 800; color: var(--text-primary);">Доступно обновление</h3>
             <div style="font-size: 12px; color: var(--accent); margin-top: 2px;">Версия ${latestVersion} (текущая: ${CURRENT_APP_VERSION})</div>
           </div>
         </div>
-        <button type="button" class="storm-modal-close" id="storm-update-modal-close" style="font-size: 22px; background: none; border: none; color: var(--text-muted); cursor: pointer;">✕</button>
+        <button type="button" class="storm-modal-close" id="storm-update-modal-close" title="Закрыть" aria-label="Закрыть" style="background: none; border: none; color: var(--text-muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">${stormIcon('close', 18)}</button>
       </div>
       <div class="storm-modal-body" style="padding: 22px 24px;">
         <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 12px; padding: 14px 18px; margin-bottom: 18px;">
@@ -223,16 +224,16 @@ export function showUpdateModal(release, latestVersion) {
         </div>
         ${apkAsset ? `
         <div style="display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; color: var(--text-muted); margin-bottom: 20px; padding: 0 4px;">
-          <span>📦 Установочный пакет Android: <strong>${escapeHtml(apkAsset.name)}</strong></span>
+          <span style="display: inline-flex; align-items: center; gap: 6px;">${stormIcon('package', 15)} Установочный пакет Android: <strong>${escapeHtml(apkAsset.name)}</strong></span>
           <span>${apkSizeMb}</span>
         </div>` : ''}
         <div style="display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap;">
           <button type="button" class="storm-btn storm-btn-secondary" id="storm-update-later-btn" style="padding: 10px 18px; border-radius: 10px; font-size: 13.5px;">Позже</button>
           <a href="https://stormgamesworld.ru/programs?repo=STORM_MULTIMEDIA" target="_blank" rel="noopener" class="storm-btn storm-btn-secondary" style="padding: 10px 16px; border-radius: 10px; font-size: 13px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; border-color: rgba(0,210,255,0.4);">
-            <span>🌐</span> Зеркало STORM GIT
+            ${stormIcon('globe', 15)} Зеркало STORM GIT
           </a>
           <a href="${downloadUrl}" class="storm-btn storm-btn-primary" id="storm-update-download-btn" target="_blank" rel="noopener" style="padding: 10px 22px; border-radius: 10px; font-size: 13.5px; text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
-            <span>📥</span> Скачать обновление
+            ${stormIcon('download', 15)} Скачать обновление
           </a>
         </div>
       </div>
@@ -256,7 +257,7 @@ export function showUpdateModal(release, latestVersion) {
   }
   if (downloadBtn) {
     downloadBtn.onclick = () => {
-      showToast('⏳ Загрузка установочного пакета начата...', 'info');
+      showToast('Загрузка установочного пакета начата...', 'info');
       setTimeout(closeModal, 1500);
     };
   }

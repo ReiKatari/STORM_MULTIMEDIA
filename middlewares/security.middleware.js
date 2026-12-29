@@ -199,5 +199,5 @@ export function parseDeviceNameFromUserAgent(ua = '') {
   else if (/Firefox\//i.test(s)) browser = 'Firefox';
   else if (/Safari\//i.test(s)) browser = 'Safari';
 
-  return browser ? `${os} • ${browser}` : os;
+  return browser ? `${os} - ${browser}` : os;
 }

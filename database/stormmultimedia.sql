@@ -232,6 +232,9 @@ CREATE TABLE IF NOT EXISTS `watch_rooms` (
   `current_media_json` LONGTEXT NULL,
   `is_playing` TINYINT(1) NOT NULL DEFAULT 0,
   `current_time` DOUBLE NOT NULL DEFAULT 0.0,
+  `is_private` TINYINT(1) NOT NULL DEFAULT 0,
+  `is_locked` TINYINT(1) NOT NULL DEFAULT 0,
+  `control_mode` VARCHAR(32) NOT NULL DEFAULT 'host_only',
   `created_at` BIGINT NOT NULL,
   `updated_at` BIGINT NOT NULL,
   PRIMARY KEY (`room_id`),
@@ -261,6 +264,70 @@ CREATE TABLE IF NOT EXISTS `release_subscriptions` (
   KEY `idx_release_subs_user` (`user_id`),
   KEY `idx_release_subs_user_state` (`user_id`, `last_notified_state`),
   CONSTRAINT `fk_release_subs_user` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+-- Таблица 13: media_catalog_items (Встроенный персистентный каталог медиа)
+-- --------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `media_catalog_items` (
+  `canonical_key` VARCHAR(191) NOT NULL,
+  `media_type` VARCHAR(32) NOT NULL,
+  `primary_id` VARCHAR(191) NOT NULL,
+  `primary_source` VARCHAR(64) NOT NULL,
+  `title` VARCHAR(500) NOT NULL,
+  `title_norm` VARCHAR(191) NOT NULL,
+  `original_title` VARCHAR(500) NOT NULL DEFAULT '',
+  `original_title_norm` VARCHAR(191) NOT NULL DEFAULT '',
+  `premiere_year` SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  `latest_season_year` SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  `release_date` VARCHAR(32) NOT NULL DEFAULT '',
+  `poster_url` TEXT NULL,
+  `backdrop_url` TEXT NULL,
+  `poster_verified` TINYINT(1) NOT NULL DEFAULT 0,
+  `rating` DOUBLE NOT NULL DEFAULT 0.0,
+  `rating_kp` DOUBLE NOT NULL DEFAULT 0.0,
+  `rating_imdb` DOUBLE NOT NULL DEFAULT 0.0,
+  `popularity` DOUBLE NOT NULL DEFAULT 0.0,
+  `vote_count` INT UNSIGNED NOT NULL DEFAULT 0,
+  `genres_json` TEXT NULL,
+  `countries_json` TEXT NULL,
+  `source_ids_json` TEXT NULL,
+  `tmdb_id` VARCHAR(64) NOT NULL DEFAULT '',
+  `kp_id` VARCHAR(64) NOT NULL DEFAULT '',
+  `lift_id` VARCHAR(64) NOT NULL DEFAULT '',
+  `fanfilm_url` TEXT NULL,
+  `anilibria_id` VARCHAR(64) NOT NULL DEFAULT '',
+  `anixart_id` VARCHAR(64) NOT NULL DEFAULT '',
+  `quality_tier` VARCHAR(32) NOT NULL DEFAULT 'unknown',
+  `quality_badge` VARCHAR(64) NOT NULL DEFAULT '',
+  `is_verified_4k` TINYINT(1) NOT NULL DEFAULT 0,
+  `is_cam_or_ts` TINYINT(1) NOT NULL DEFAULT 0,
+  `is_upcoming` TINYINT(1) NOT NULL DEFAULT 0,
+  `seasons_count` SMALLINT UNSIGNED NOT NULL DEFAULT 0,
+  `description` TEXT NULL,
+  `category_flags` INT UNSIGNED NOT NULL DEFAULT 0,
+  `payload_json` LONGTEXT NULL,
+  `synced_at` BIGINT NOT NULL,
+  `updated_at` BIGINT NOT NULL,
+  PRIMARY KEY (`canonical_key`, `media_type`),
+  KEY `idx_mci_type_year_pop` (`media_type`, `is_upcoming`, `premiere_year`, `popularity`),
+  KEY `idx_mci_new` (`is_upcoming`, `premiere_year`, `release_date`, `popularity`),
+  KEY `idx_mci_title_norm` (`title_norm`),
+  KEY `idx_mci_synced` (`synced_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- --------------------------------------------------------
+-- Таблица 14: media_catalog_sync_state (Состояние фоновой синхронизации каталога)
+-- --------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `media_catalog_sync_state` (
+  `sync_key` VARCHAR(191) NOT NULL,
+  `last_page_synced` INT NOT NULL DEFAULT 0,
+  `remote_total_pages` INT NOT NULL DEFAULT 0,
+  `last_success_at` BIGINT NOT NULL DEFAULT 0,
+  `last_error` TEXT NULL,
+  `consecutive_errors` INT NOT NULL DEFAULT 0,
+  `next_run_at` BIGINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (`sync_key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 SET FOREIGN_KEY_CHECKS = 1;

@@ -2,7 +2,7 @@
    STORM MULTIMEDIA - МОДУЛЬ АУТЕНТИФИКАЦИИ И ПРОФИЛЯ ПОЛЬЗОВАТЕЛЯ
    ========================================================================== */
 
-import { t, formatDate } from './i18n.js?v=1.9.5';
+import { t, formatDate } from './i18n.js?v=1.9.6';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -11,6 +11,58 @@ function escapeHtml(str) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+function _ico(name, size = 15, cls = '') {
+  if (typeof window !== 'undefined' && typeof window.stormIcon === 'function') {
+    return window.stormIcon(name, size, cls);
+  }
+  const c = cls ? `storm-ico ${cls}` : 'storm-ico';
+  const w = Number(size) || 15;
+  const b = `class="${c}" width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"`;
+  const m = {
+    'check-circle': `<svg ${b} stroke="var(--ico-emerald, #34d399)"><circle cx="12" cy="12" r="9"/><polyline points="8.5 12.5 11 15 16 9.5" stroke="var(--ico-cyan, #22d3ee)"/></svg>`,
+    check: `<svg ${b} stroke="var(--ico-emerald, #34d399)"><polyline points="20 6 9 17 4 12"/></svg>`,
+    warning: `<svg ${b} stroke="var(--ico-amber, #fbbf24)"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13" stroke="var(--ico-rose, #fb7185)"/><line x1="12" y1="17" x2="12.01" y2="17" stroke="var(--ico-rose, #fb7185)"/></svg>`,
+    bolt: `<svg ${b} stroke="var(--ico-amber, #fbbf24)"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>`,
+    film: `<svg ${b} stroke="var(--ico-indigo, #818cf8)"><rect x="2" y="2" width="20" height="20" rx="2.2"/><line x1="7" y1="2" x2="7" y2="22" stroke="var(--ico-cyan, #22d3ee)"/><line x1="17" y1="2" x2="17" y2="22" stroke="var(--ico-cyan, #22d3ee)"/><line x1="2" y1="12" x2="22" y2="12"/></svg>`,
+    popcorn: `<svg ${b} stroke="var(--ico-amber, #fbbf24)"><path d="M6 10h12l-1.5 11h-9L6 10z"/><path d="M8 10a3 3 0 0 1 2.2-5 3.2 3.2 0 0 1 3.6 0A3 3 0 0 1 16 10" stroke="var(--ico-rose, #fb7185)"/><line x1="10" y1="10" x2="10.5" y2="21"/><line x1="14" y1="10" x2="13.5" y2="21"/></svg>`,
+    gem: `<svg ${b} stroke="var(--ico-cyan, #22d3ee)"><polygon points="6 3 18 3 22 9 12 22 2 9 6 3"/><polyline points="2 9 12 13 22 9" stroke="var(--ico-violet, #c084fc)"/></svg>`,
+    galaxy: `<svg ${b} stroke="var(--ico-violet, #c084fc)"><circle cx="12" cy="12" r="4" stroke="var(--ico-amber, #fbbf24)"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-24 12 12)" stroke="var(--ico-cyan, #22d3ee)"/></svg>`,
+    crown: `<svg ${b} stroke="var(--ico-amber, #fbbf24)"><path d="M3 18h18l-2-10-4.5 4L12 5l-2.5 7L5 8l-2 10z"/><line x1="3" y1="21" x2="21" y2="21" stroke="var(--ico-orange, #fb923c)"/></svg>`,
+    sparkle: `<svg ${b} stroke="var(--ico-amber, #fbbf24)"><path d="M12 2l2.4 7.2L22 12l-7.6 2.8L12 22l-2.4-7.2L2 12l7.6-2.8L12 2z"/></svg>`,
+    tv: `<svg ${b} stroke="var(--ico-sky, #38bdf8)"><rect x="2" y="7" width="20" height="14" rx="2"/><polyline points="17 2 12 7 7 2" stroke="var(--ico-cyan, #22d3ee)"/></svg>`,
+    shield: `<svg ${b} stroke="var(--ico-emerald, #34d399)"><path d="M12 3l7.5 3v6c0 4.5-3.2 7.8-7.5 9-4.3-1.2-7.5-4.5-7.5-9V6L12 3z"/><path d="M9 12.2l2 2 4-4.2" stroke="var(--ico-cyan, #22d3ee)"/></svg>`,
+    lock: `<svg ${b} stroke="var(--ico-amber, #fbbf24)"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4" stroke="var(--ico-sky, #38bdf8)"/></svg>`,
+    clock: `<svg ${b} stroke="var(--ico-cyan, #22d3ee)"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14" stroke="var(--ico-amber, #fbbf24)"/></svg>`,
+    palette: `<svg ${b} stroke="var(--ico-pink, #f472b6)"><circle cx="12" cy="12" r="9"/><circle cx="9" cy="10" r="1.2" fill="var(--ico-amber, #fbbf24)" stroke="none"/><circle cx="14.5" cy="9" r="1.2" fill="var(--ico-cyan, #22d3ee)" stroke="none"/><circle cx="15" cy="14" r="1.2" fill="var(--ico-violet, #c084fc)" stroke="none"/></svg>`,
+    edit: `<svg ${b} stroke="var(--ico-sky, #38bdf8)"><path d="M12 20h9" stroke="var(--ico-cyan, #22d3ee)"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>`,
+    trash: `<svg ${b} stroke="var(--ico-rose, #fb7185)"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6" stroke="var(--ico-amber, #fbbf24)"/></svg>`,
+    save: `<svg ${b} stroke="var(--ico-emerald, #34d399)"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21" stroke="var(--ico-cyan, #22d3ee)"/><polyline points="7 3 7 8 15 8"/></svg>`,
+    folder: `<svg ${b} stroke="var(--ico-amber, #fbbf24)"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>`,
+    dice: `<svg ${b} stroke="var(--ico-violet, #c084fc)"><rect x="3.5" y="3.5" width="17" height="17" rx="3"/><circle cx="8.5" cy="8.5" r="1.2" fill="var(--ico-amber, #fbbf24)" stroke="none"/><circle cx="15.5" cy="8.5" r="1.2" fill="var(--ico-cyan, #22d3ee)" stroke="none"/><circle cx="12" cy="12" r="1.2" fill="var(--ico-pink, #f472b6)" stroke="none"/><circle cx="8.5" cy="15.5" r="1.2" fill="var(--ico-emerald, #34d399)" stroke="none"/><circle cx="15.5" cy="15.5" r="1.2" fill="var(--ico-sky, #38bdf8)" stroke="none"/></svg>`,
+    compass: `<svg ${b} stroke="var(--ico-cyan, #22d3ee)"><circle cx="12" cy="12" r="9"/><polygon points="16.2 7.8 14.1 14.1 7.8 16.2 9.9 9.9 16.2 7.8" stroke="var(--ico-amber, #fbbf24)"/></svg>`,
+    star: `<svg ${b} stroke="var(--ico-amber, #fbbf24)"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`,
+    close: `<svg ${b} stroke="var(--ico-rose, #fb7185)"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-amber, #fbbf24)"/></svg>`,
+    plus: `<svg ${b} stroke="var(--ico-emerald, #34d399)"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12" stroke="var(--ico-cyan, #22d3ee)"/></svg>`,
+    kid: `<svg ${b} stroke="var(--ico-amber, #fbbf24)"><circle cx="12" cy="12.5" r="7.5"/><path d="M9.5 14.5c.8 1 1.6 1.5 2.5 1.5s1.7-.5 2.5-1.5" stroke="var(--ico-rose, #fb7185)"/><circle cx="9.5" cy="11" r="1" fill="var(--ico-sky, #38bdf8)" stroke="none"/><circle cx="14.5" cy="11" r="1" fill="var(--ico-sky, #38bdf8)" stroke="none"/></svg>`,
+    anime: `<svg ${b} stroke="var(--ico-rose, #fb7185)"><path d="M3 7h18M5 11h14M7 7v14M17 7v14" stroke="var(--ico-rose, #fb7185)"/><path d="M4 5c4 1 12 1 16 0" stroke="var(--ico-amber, #fbbf24)"/></svg>`,
+    hourglass: `<svg ${b} stroke="var(--ico-cyan, #22d3ee)"><path d="M5 2h14M5 22h14M7 2v4a5 5 0 0 0 5 5 5 5 0 0 0 5-5V2M7 22v-4a5 5 0 0 1 5-5 5 5 0 0 1 5 5v4"/></svg>`
+  };
+  return m[name] || '';
+}
+
+function _stripLeadingEmoji(str) {
+  const raw = String(str || '');
+  if (typeof window !== 'undefined' && window.StormIcons && typeof window.StormIcons.stripLeadingEmoji === 'function') {
+    return window.StormIcons.stripLeadingEmoji(raw);
+  }
+  if (typeof window !== 'undefined' && typeof window.stripLeadingEmoji === 'function') {
+    return window.stripLeadingEmoji(raw);
+  }
+  return raw
+    .replace(/^(?:[\u{1F1E0}-\u{1F1FF}\u{1F300}-\u{1FAFF}\u2600-\u27BF\u23E9-\u23FA\u2B50\u2705\u274C\u2728\u26A0\u26A1\u270F\u2702\u2708\u2795\u23F1\u23F3\u231A\u2139\u26AA\u2713\u2714\u2715\u2716][\uFE0E\uFE0F\u200D\u{1F3FB}-\u{1F3FF}]*\s*)+/u, '')
+    .trim();
 }
 
 let currentUser = null;
@@ -56,12 +108,12 @@ export function onAuthChanged(cb) {
   onAuthChangedCallbacks.push(cb);
 }
 
-function notifyAuthChanged() {
+function notifyAuthChanged(options = {}) {
   if (typeof window !== 'undefined') {
     window.__STORM_CURRENT_USER__ = currentUser || null;
     window.__STORM_CURRENT_TOKEN__ = currentToken || null;
   }
-  if (currentUser && typeof window !== 'undefined' && typeof window.hydrateStateFromDatabase === 'function') {
+  if (!options.skipHydrate && currentUser && typeof window !== 'undefined' && typeof window.hydrateStateFromDatabase === 'function') {
     window.hydrateStateFromDatabase().catch(() => {});
   }
   onAuthChangedCallbacks.forEach(cb => cb(currentUser));
@@ -78,14 +130,12 @@ export function showToast(message, type = 'info') {
 
   const toast = document.createElement('div');
   toast.className = 'storm-toast';
-  
-  const rawMsg = String(message || '').trim();
-  // Проверка: начинается ли сообщение уже с эмодзи или пиктограммы (⚡, ✅, ⚠️, ⏱️, 🎬 и т.д.)
-  const alreadyHasIcon = /^(\p{Emoji}|\uD83C[\uDF00-\uDFFF]|\uD83D[\uDC00-\uDFFF]|\uD83E[\uDD00-\uDFFF]|⚡|✅|⚠️|❌|ℹ️|⏱️|⏩|🎧|🎙️|🔊|🎬)/u.test(rawMsg);
-  const defaultIcon = type === 'success' ? '✅' : type === 'error' ? '⚠️' : '⚡';
-  const iconHtml = alreadyHasIcon ? '' : `<span>${defaultIcon}</span>`;
 
-  toast.innerHTML = `${iconHtml}<span>${rawMsg}</span>`;
+  const rawMsg = String(message || '').trim();
+  const cleanMsg = _stripLeadingEmoji(rawMsg) || rawMsg;
+  const iconName = type === 'success' ? 'check-circle' : (type === 'error' || type === 'warning') ? 'warning' : 'bolt';
+
+  toast.innerHTML = `<span class="storm-toast-ico" aria-hidden="true">${_ico(iconName, 16)}</span><span>${escapeHtml(cleanMsg)}</span>`;
 
   container.appendChild(toast);
   setTimeout(() => {
@@ -109,6 +159,13 @@ export function clearUserSessionLocalCache(options = {}) {
     window.__STORM_SUPPRESS_GUEST_VAULT_WRITE__ = true;
     window.__STORM_CURRENT_USER__ = null;
     window.__STORM_CURRENT_TOKEN__ = null;
+    window.__STORM_BOOTSTRAP_DATA__ = null;
+    window.__STORM_BOOKMARKS_DIRTY__ = true;
+    window.__STORM_CW_DIRTY__ = true;
+    window.__STORM_MEMORY_BOOKMARKS__ = [];
+    if (typeof window.setMemoryBookmarksCache === 'function') {
+      window.setMemoryBookmarksCache([]);
+    }
     if (typeof window.resetStormDirtySettingsQueue === 'function') {
       window.resetStormDirtySettingsQueue();
     }
@@ -149,7 +206,13 @@ export function clearUserSessionLocalCache(options = {}) {
       }
     } catch (_) {}
     if (typeof window !== 'undefined') {
+      window.__STORM_BOOTSTRAP_DATA__ = null;
+      window.__STORM_BOOKMARKS_DIRTY__ = true;
+      window.__STORM_CW_DIRTY__ = true;
       window.__STORM_MEMORY_BOOKMARKS__ = [];
+      if (typeof window.setMemoryBookmarksCache === 'function') {
+        window.setMemoryBookmarksCache([]);
+      }
       if (restoreGuestVault && typeof window.restoreStormGuestVaultToRam === 'function') {
         window.restoreStormGuestVaultToRam();
       }
@@ -187,7 +250,7 @@ export async function checkAuth() {
       const data = await res.json();
       if (data && data.user && data.user.id) {
         const prevUserId = localStorage.getItem('storm_active_user_id');
-        if (prevUserId && String(prevUserId) !== String(data.user.id)) {
+        if (!prevUserId || String(prevUserId) !== String(data.user.id)) {
           clearUserSessionLocalCache({ restoreGuestVault: false });
         }
         currentUser = data.user;
@@ -407,18 +470,21 @@ export async function register(username, email, password) {
   if (Array.isArray(data.vaultTokens)) saveLocalVaultTokens(data.vaultTokens);
   if (Array.isArray(data.savedAccounts)) cachedSavedAccounts = data.savedAccounts;
   if (typeof window !== 'undefined' && typeof window.hydrateStateFromDatabase === 'function') {
-    window.hydrateStateFromDatabase().catch(() => {});
+    const hydrated = await window.hydrateStateFromDatabase().catch(() => null);
+    if (hydrated && hydrated.stats && currentUser) {
+      currentUser.stats = hydrated.stats;
+    }
   }
   updateAuthUI();
   if (typeof window !== 'undefined') { window.updateMobileDrawerUser?.(); window.syncUnifiedSettingsUI?.(); }
-  notifyAuthChanged();
+  notifyAuthChanged({ skipHydrate: true });
   renderSavedAccountsLists();
 
   const hadGuestProgress = guestPayload && (guestPayload.level > 1 || guestPayload.xp > 50 || (guestPayload.bookmarks && guestPayload.bookmarks.length > 0));
   if (hadGuestProgress) {
-    showToast(`✅ Аккаунт «${currentUser.username}» создан! Прогресс гостя (Уровень ${guestPayload.level}, ${guestPayload.xp} XP) перенесён в профиль.`, 'success');
+    showToast(`Аккаунт «${currentUser.username}» создан! Прогресс гостя (Уровень ${guestPayload.level}, ${guestPayload.xp} XP) перенесён в профиль.`, 'success');
   } else {
-    showToast(`✅ Аккаунт «${currentUser.username}» успешно создан!`, 'success');
+    showToast(`Аккаунт «${currentUser.username}» успешно создан!`, 'success');
   }
   if (Array.isArray(data.recovery_codes) && data.recovery_codes.length > 0) {
     showRecoveryCodesModal(data.recovery_codes);
@@ -445,7 +511,7 @@ function showRecoveryCodesModal(codes = []) {
     <div class="storm-modal" style="max-width: 460px; width: 92%;" role="dialog" aria-modal="true" aria-labelledby="storm-rec-codes-title">
       <div class="storm-modal-header">
         <h3 class="storm-modal-title" id="storm-rec-codes-title">Одноразовые коды восстановления</h3>
-        <button type="button" class="storm-modal-close" id="storm-rec-codes-close" aria-label="Закрыть">✕</button>
+        <button type="button" class="storm-modal-close" id="storm-rec-codes-close" aria-label="Закрыть">${_ico('close', 16)}</button>
       </div>
       <div class="storm-modal-body" style="display: flex; flex-direction: column; gap: 14px;">
         <p style="margin: 0; font-size: 13px; color: var(--text-secondary); line-height: 1.5;">
@@ -555,7 +621,7 @@ export async function login(loginStr, password) {
   }
 
   const prevUserId = localStorage.getItem('storm_active_user_id');
-  if (prevUserId && String(prevUserId) !== String(data.user.id)) {
+  if (!prevUserId || String(prevUserId) !== String(data.user.id)) {
     clearUserSessionLocalCache({ restoreGuestVault: false });
   }
   localStorage.removeItem('storm_explicit_guest_mode');
@@ -573,9 +639,15 @@ export async function login(loginStr, password) {
 
   if (Array.isArray(data.vaultTokens)) saveLocalVaultTokens(data.vaultTokens);
   if (Array.isArray(data.savedAccounts)) cachedSavedAccounts = data.savedAccounts;
+  if (typeof window !== 'undefined' && typeof window.hydrateStateFromDatabase === 'function') {
+    const hydrated = await window.hydrateStateFromDatabase().catch(() => null);
+    if (hydrated && hydrated.stats && currentUser) {
+      currentUser.stats = hydrated.stats;
+    }
+  }
   updateAuthUI();
   if (typeof window !== 'undefined') { window.updateMobileDrawerUser?.(); window.syncUnifiedSettingsUI?.(); }
-  notifyAuthChanged();
+  notifyAuthChanged({ skipHydrate: true });
   renderSavedAccountsLists();
   showToast(t('msg_login_success'), 'success');
   return currentUser;
@@ -676,18 +748,18 @@ export async function startTvDeviceCodeSession() {
           updateAuthUI();
   if (typeof window !== 'undefined') { window.updateMobileDrawerUser?.(); window.syncUnifiedSettingsUI?.(); }
           notifyAuthChanged();
-          showToast(`✅ Успешный вход на ТВ (${currentUser.username})!`, 'success');
+          showToast(`Успешный вход на ТВ (${currentUser.username})!`, 'success');
           closeAuthModal();
         } else if (pollData.status === 'expired') {
           stopTvDeviceCodeSession();
-          if (statusEl) statusEl.textContent = '⚠️ Срок действия кода истёк. Запросите новый код.';
+          if (statusEl) statusEl.innerHTML = `${_ico('warning', 14)} <span>Срок действия кода истёк. Запросите новый код.</span>`;
         }
       } catch (err) {
         console.warn('Ошибка проверки статуса ТВ-кода:', err);
       }
     }, 2500);
   } catch (err) {
-    if (statusEl) statusEl.textContent = `⚠️ ${err.message}`;
+    if (statusEl) statusEl.innerHTML = `${_ico('warning', 14)} <span>${escapeHtml(err.message)}</span>`;
   }
 }
 
@@ -713,10 +785,11 @@ export function updateFamilyHeaderUI() {
   const iconEl = document.getElementById('active-profile-avatar-icon');
   const labelEl = document.getElementById('active-profile-name-label');
   if (iconEl && profile) {
-    if (profile.avatar && (profile.avatar.startsWith('http') || profile.avatar.startsWith('/') || profile.avatar.startsWith('data:'))) {
-      iconEl.innerHTML = `<img src="${profile.avatar}" alt="" style="width: 18px; height: 18px; border-radius: 50%; object-fit: cover; vertical-align: middle;">`;
+    const resolvedAv = LEGACY_EMOJI_TO_SVG_MAP[profile.avatar] || profile.avatar;
+    if (resolvedAv && (resolvedAv.startsWith('http') || resolvedAv.startsWith('/') || resolvedAv.startsWith('data:'))) {
+      iconEl.innerHTML = `<img src="${resolvedAv}" alt="" style="width: 18px; height: 18px; border-radius: 50%; object-fit: cover; vertical-align: middle;">`;
     } else {
-      iconEl.textContent = profile.avatar || (profile.isKid ? '🦄' : '👑');
+      iconEl.innerHTML = _ico(profile.isKid ? 'sparkle' : 'crown', 15);
     }
   }
   if (labelEl && profile) {
@@ -763,8 +836,7 @@ export function updateAuthUI() {
   updateFamilyHeaderUI();
 }
 
-function buildStylizedAvatarSvgUri({ c1, c2, accent, kind, visor, glyph }) {
-  const id = (kind + c1 + c2).replace(/[^a-zA-Z0-9]/g, '').slice(0, 12);
+function buildStylizedAvatarSvgUri({ c1, c2, accent, kind, visor }) {
   let art = '';
   if (kind === 'mecha') {
     art = `
@@ -821,7 +893,7 @@ function buildStylizedAvatarSvgUri({ c1, c2, accent, kind, visor, glyph }) {
       <path d="M39,63 Q50,71 61,63" stroke="${visor}" stroke-width="3.2" fill="none" stroke-linecap="round"/>
     `;
   }
-  const badge = glyph ? `<text x="50" y="83" text-anchor="middle" font-size="14" font-family="Segoe UI Emoji, Apple Color Emoji, sans-serif">${glyph}</text>` : '';
+  const badge = `<polygon points="50,76 55,81 50,86 45,81" fill="${visor}" opacity="0.9"/>`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="120" height="120">
     <rect width="100" height="100" rx="26" fill="${c2}"/>
     <path d="M26,0 H100 V62 L0,100 V26 A26,26 0 0,1 26,0 Z" fill="${c1}" opacity="0.62"/>
@@ -834,76 +906,76 @@ function buildStylizedAvatarSvgUri({ c1, c2, accent, kind, visor, glyph }) {
 
 const RAW_STYLIZED_AVATARS = [
   // 1. Киберпанк и Неон (10)
-  { id: 'cyber-titan', label: 'Кибер-Титан', cat: 'Киберпанк', kind: 'mecha', c1: '#00d2ff', c2: '#0051ff', accent: '#38bdf8', visor: '#00f0ff', glyph: '⚡', bg: 'linear-gradient(135deg, #00d2ff, #0051ff)' },
-  { id: 'neon-samurai', label: 'Неоновый Самурай', cat: 'Киберпанк', kind: 'samurai', c1: '#ff007f', c2: '#7928ca', accent: '#f472b6', visor: '#00f0ff', glyph: '⚔️', bg: 'linear-gradient(135deg, #ff007f, #7928ca)' },
-  { id: 'netrunner-zero', label: 'Нетраннер Зеро', cat: 'Киберпанк', kind: 'mecha', c1: '#00ff66', c2: '#059669', accent: '#34d399', visor: '#a7f3d0', glyph: '🕶️', bg: 'linear-gradient(135deg, #00ff66, #059669)' },
-  { id: 'synth-valkyrie', label: 'Синт-Валькирия', cat: 'Киберпанк', kind: 'royal', c1: '#a855f7', c2: '#4338ca', accent: '#e879f9', visor: '#fde047', glyph: '✨', bg: 'linear-gradient(135deg, #a855f7, #4338ca)' },
-  { id: 'chrome-ronin', label: 'Хромовый Ронин', cat: 'Киберпанк', kind: 'samurai', c1: '#475569', c2: '#0f172a', accent: '#94a3b8', visor: '#ef4444', glyph: '🗡️', bg: 'linear-gradient(135deg, #475569, #0f172a)' },
-  { id: 'quantum-ghost', label: 'Квантовый Призрак', cat: 'Киберпанк', kind: 'astro', c1: '#06b6d4', c2: '#3b82f6', accent: '#67e8f9', visor: '#ffffff', glyph: '💠', bg: 'linear-gradient(135deg, #06b6d4, #3b82f6)' },
-  { id: 'night-city-v', label: 'Агент Найт-Сити', cat: 'Киберпанк', kind: 'mecha', c1: '#facc15', c2: '#ea580c', accent: '#fde047', visor: '#00f0ff', glyph: '🔥', bg: 'linear-gradient(135deg, #facc15, #ea580c)' },
-  { id: 'matrix-architect', label: 'Архитектор Матрицы', cat: 'Киберпанк', kind: 'astro', c1: '#10b981', c2: '#064e3b', accent: '#6ee7b7', visor: '#00ff66', glyph: '💻', bg: 'linear-gradient(135deg, #10b981, #064e3b)' },
-  { id: 'pulse-hacker', label: 'Пульс-Хакер', cat: 'Киберпанк', kind: 'kitsune', c1: '#ec4899', c2: '#6366f1', accent: '#f9a8d4', visor: '#38bdf8', glyph: '🎧', bg: 'linear-gradient(135deg, #ec4899, #6366f1)' },
-  { id: 'aegis-droid', label: 'Дроид Эгида', cat: 'Киберпанк', kind: 'mecha', c1: '#38bdf8', c2: '#1d4ed8', accent: '#bae6fd', visor: '#facc15', glyph: '🛡️', bg: 'linear-gradient(135deg, #38bdf8, #1d4ed8)' },
+  { id: 'cyber-titan', label: 'Кибер-Титан', cat: 'Киберпанк', kind: 'mecha', c1: '#00d2ff', c2: '#0051ff', accent: '#38bdf8', visor: '#00f0ff', bg: 'linear-gradient(135deg, #00d2ff, #0051ff)' },
+  { id: 'neon-samurai', label: 'Неоновый Самурай', cat: 'Киберпанк', kind: 'samurai', c1: '#ff007f', c2: '#7928ca', accent: '#f472b6', visor: '#00f0ff', bg: 'linear-gradient(135deg, #ff007f, #7928ca)' },
+  { id: 'netrunner-zero', label: 'Нетраннер Зеро', cat: 'Киберпанк', kind: 'mecha', c1: '#00ff66', c2: '#059669', accent: '#34d399', visor: '#a7f3d0', bg: 'linear-gradient(135deg, #00ff66, #059669)' },
+  { id: 'synth-valkyrie', label: 'Синт-Валькирия', cat: 'Киберпанк', kind: 'royal', c1: '#a855f7', c2: '#4338ca', accent: '#e879f9', visor: '#fde047', bg: 'linear-gradient(135deg, #a855f7, #4338ca)' },
+  { id: 'chrome-ronin', label: 'Хромовый Ронин', cat: 'Киберпанк', kind: 'samurai', c1: '#475569', c2: '#0f172a', accent: '#94a3b8', visor: '#ef4444', bg: 'linear-gradient(135deg, #475569, #0f172a)' },
+  { id: 'quantum-ghost', label: 'Квантовый Призрак', cat: 'Киберпанк', kind: 'astro', c1: '#06b6d4', c2: '#3b82f6', accent: '#67e8f9', visor: '#ffffff', bg: 'linear-gradient(135deg, #06b6d4, #3b82f6)' },
+  { id: 'night-city-v', label: 'Агент Найт-Сити', cat: 'Киберпанк', kind: 'mecha', c1: '#facc15', c2: '#ea580c', accent: '#fde047', visor: '#00f0ff', bg: 'linear-gradient(135deg, #facc15, #ea580c)' },
+  { id: 'matrix-architect', label: 'Архитектор Матрицы', cat: 'Киберпанк', kind: 'astro', c1: '#10b981', c2: '#064e3b', accent: '#6ee7b7', visor: '#00ff66', bg: 'linear-gradient(135deg, #10b981, #064e3b)' },
+  { id: 'pulse-hacker', label: 'Пульс-Хакер', cat: 'Киберпанк', kind: 'kitsune', c1: '#ec4899', c2: '#6366f1', accent: '#f9a8d4', visor: '#38bdf8', bg: 'linear-gradient(135deg, #ec4899, #6366f1)' },
+  { id: 'aegis-droid', label: 'Дроид Эгида', cat: 'Киберпанк', kind: 'mecha', c1: '#38bdf8', c2: '#1d4ed8', accent: '#bae6fd', visor: '#facc15', bg: 'linear-gradient(135deg, #38bdf8, #1d4ed8)' },
 
   // 2. Аниме и Фэнтези (10)
-  { id: 'kitsune-spirit', label: 'Дух Кицунэ', cat: 'Аниме и Фэнтези', kind: 'kitsune', c1: '#f97316', c2: '#dc2626', accent: '#fdba74', visor: '#fef08a', glyph: '🦊', bg: 'linear-gradient(135deg, #f97316, #dc2626)' },
-  { id: 'shadow-shinobi', label: 'Шиноби Тени', cat: 'Аниме и Фэнтези', kind: 'samurai', c1: '#312e81', c2: '#1e1b4b', accent: '#818cf8', visor: '#c084fc', glyph: '🥷', bg: 'linear-gradient(135deg, #312e81, #1e1b4b)' },
-  { id: 'arcane-archmage', label: 'Архимаг Эфира', cat: 'Аниме и Фэнтези', kind: 'royal', c1: '#8b5cf6', c2: '#3b0764', accent: '#d8b4fe', visor: '#38bdf8', glyph: '🔮', bg: 'linear-gradient(135deg, #8b5cf6, #3b0764)' },
-  { id: 'crimson-alchemist', label: 'Алый Алхимик', cat: 'Аниме и Фэнтези', kind: 'samurai', c1: '#ef4444', c2: '#7f1d1d', accent: '#fca5a5', visor: '#fbbf24', glyph: '⚗️', bg: 'linear-gradient(135deg, #ef4444, #7f1d1d)' },
-  { id: 'sakura-empress', label: 'Императрица Сакуры', cat: 'Аниме и Фэнтези', kind: 'royal', c1: '#f472b6', c2: '#be185d', accent: '#fbcfe8', visor: '#fef08a', glyph: '🌸', bg: 'linear-gradient(135deg, #f472b6, #be185d)' },
-  { id: 'dragon-lord', label: 'Повелитель Драконов', cat: 'Аниме и Фэнтези', kind: 'mecha', c1: '#dc2626', c2: '#991b1b', accent: '#f59e0b', visor: '#fde047', glyph: '🐉', bg: 'linear-gradient(135deg, #dc2626, #991b1b)' },
-  { id: 'moonlight-neko', label: 'Лунная Нэко', cat: 'Аниме и Фэнтези', kind: 'kitsune', c1: '#c084fc', c2: '#6b21a8', accent: '#f3e8ff', visor: '#fde047', glyph: '🌙', bg: 'linear-gradient(135deg, #c084fc, #6b21a8)' },
-  { id: 'celestial-paladin', label: 'Небесный Паладин', cat: 'Аниме и Фэнтези', kind: 'royal', c1: '#fbbf24', c2: '#b45309', accent: '#fef3c7', visor: '#38bdf8', glyph: '👑', bg: 'linear-gradient(135deg, #fbbf24, #b45309)' },
-  { id: 'abyssal-reaper', label: 'Жнец Бездны', cat: 'Аниме и Фэнтези', kind: 'samurai', c1: '#4c1d95', c2: '#090d16', accent: '#a78bfa', visor: '#f43f5e', glyph: '💀', bg: 'linear-gradient(135deg, #4c1d95, #090d16)' },
-  { id: 'storm-shonen', label: 'Герой Бури', cat: 'Аниме и Фэнтези', kind: 'kitsune', c1: '#0284c7', c2: '#0369a1', accent: '#7dd3fc', visor: '#facc15', glyph: '⚡', bg: 'linear-gradient(135deg, #0284c7, #0369a1)' },
+  { id: 'kitsune-spirit', label: 'Дух Кицунэ', cat: 'Аниме и Фэнтези', kind: 'kitsune', c1: '#f97316', c2: '#dc2626', accent: '#fdba74', visor: '#fef08a', bg: 'linear-gradient(135deg, #f97316, #dc2626)' },
+  { id: 'shadow-shinobi', label: 'Шиноби Тени', cat: 'Аниме и Фэнтези', kind: 'samurai', c1: '#312e81', c2: '#1e1b4b', accent: '#818cf8', visor: '#c084fc', bg: 'linear-gradient(135deg, #312e81, #1e1b4b)' },
+  { id: 'arcane-archmage', label: 'Архимаг Эфира', cat: 'Аниме и Фэнтези', kind: 'royal', c1: '#8b5cf6', c2: '#3b0764', accent: '#d8b4fe', visor: '#38bdf8', bg: 'linear-gradient(135deg, #8b5cf6, #3b0764)' },
+  { id: 'crimson-alchemist', label: 'Алый Алхимик', cat: 'Аниме и Фэнтези', kind: 'samurai', c1: '#ef4444', c2: '#7f1d1d', accent: '#fca5a5', visor: '#fbbf24', bg: 'linear-gradient(135deg, #ef4444, #7f1d1d)' },
+  { id: 'sakura-empress', label: 'Императрица Сакуры', cat: 'Аниме и Фэнтези', kind: 'royal', c1: '#f472b6', c2: '#be185d', accent: '#fbcfe8', visor: '#fef08a', bg: 'linear-gradient(135deg, #f472b6, #be185d)' },
+  { id: 'dragon-lord', label: 'Повелитель Драконов', cat: 'Аниме и Фэнтези', kind: 'mecha', c1: '#dc2626', c2: '#991b1b', accent: '#f59e0b', visor: '#fde047', bg: 'linear-gradient(135deg, #dc2626, #991b1b)' },
+  { id: 'moonlight-neko', label: 'Лунная Нэко', cat: 'Аниме и Фэнтези', kind: 'kitsune', c1: '#c084fc', c2: '#6b21a8', accent: '#f3e8ff', visor: '#fde047', bg: 'linear-gradient(135deg, #c084fc, #6b21a8)' },
+  { id: 'celestial-paladin', label: 'Небесный Паладин', cat: 'Аниме и Фэнтези', kind: 'royal', c1: '#fbbf24', c2: '#b45309', accent: '#fef3c7', visor: '#38bdf8', bg: 'linear-gradient(135deg, #fbbf24, #b45309)' },
+  { id: 'abyssal-reaper', label: 'Жнец Бездны', cat: 'Аниме и Фэнтези', kind: 'samurai', c1: '#4c1d95', c2: '#090d16', accent: '#a78bfa', visor: '#f43f5e', bg: 'linear-gradient(135deg, #4c1d95, #090d16)' },
+  { id: 'storm-shonen', label: 'Герой Бури', cat: 'Аниме и Фэнтези', kind: 'kitsune', c1: '#0284c7', c2: '#0369a1', accent: '#7dd3fc', visor: '#facc15', bg: 'linear-gradient(135deg, #0284c7, #0369a1)' },
 
   // 3. Космос и Sci-Fi (10)
-  { id: 'star-commander', label: 'Звёздный Командор', cat: 'Космос', kind: 'astro', c1: '#2563eb', c2: '#1e3a8a', accent: '#93c5fd', visor: '#38bdf8', glyph: '🚀', bg: 'linear-gradient(135deg, #2563eb, #1e3a8a)' },
-  { id: 'nova-voyager', label: 'Странник Сверхновой', cat: 'Космос', kind: 'astro', c1: '#7c3aed', c2: '#ec4899', accent: '#f9a8d4', visor: '#fde047', glyph: '🪐', bg: 'linear-gradient(135deg, #7c3aed, #ec4899)' },
-  { id: 'galactic-corsair', label: 'Галактический Корсар', cat: 'Космос', kind: 'samurai', c1: '#0ea5e9', c2: '#312e81', accent: '#67e8f9', visor: '#f43f5e', glyph: '☄️', bg: 'linear-gradient(135deg, #0ea5e9, #312e81)' },
-  { id: 'nebula-oracle', label: 'Оракул Туманности', cat: 'Космос', kind: 'royal', c1: '#d946ef', c2: '#4f46e5', accent: '#f5d0fe', visor: '#00f0ff', glyph: '🌌', bg: 'linear-gradient(135deg, #d946ef, #4f46e5)' },
-  { id: 'orbital-guardian', label: 'Орбитальный Страж', cat: 'Космос', kind: 'mecha', c1: '#14b8a6', c2: '#0f766e', accent: '#99f6e4', visor: '#fef08a', glyph: '🛰️', bg: 'linear-gradient(135deg, #14b8a6, #0f766e)' },
-  { id: 'chrono-pilot', label: 'Хроно-Пилот', cat: 'Космос', kind: 'astro', c1: '#f59e0b', c2: '#7c2d12', accent: '#fde68a', visor: '#38bdf8', glyph: '⏱️', bg: 'linear-gradient(135deg, #f59e0b, #7c2d12)' },
-  { id: 'eclipse-templar', label: 'Тамплиер Затмения', cat: 'Космос', kind: 'samurai', c1: '#1e293b', c2: '#020617', accent: '#f59e0b', visor: '#fbbf24', glyph: '🌑', bg: 'linear-gradient(135deg, #1e293b, #020617)' },
-  { id: 'plasma-valkyrie', label: 'Плазменная Валькирия', cat: 'Космос', kind: 'kitsune', c1: '#06b6d4', c2: '#7e22ce', accent: '#a5f3fc', visor: '#f472b6', glyph: '💫', bg: 'linear-gradient(135deg, #06b6d4, #7e22ce)' },
-  { id: 'void-navigator', label: 'Навигатор Пустоты', cat: 'Космос', kind: 'astro', c1: '#4338ca', c2: '#0f172a', accent: '#a5b4fc', visor: '#2dd4bf', glyph: '🧭', bg: 'linear-gradient(135deg, #4338ca, #0f172a)' },
-  { id: 'hyperion-prime', label: 'Гиперион Прайм', cat: 'Космос', kind: 'mecha', c1: '#eab308', c2: '#a16207', accent: '#fef08a', visor: '#00f0ff', glyph: '☀️', bg: 'linear-gradient(135deg, #eab308, #a16207)' },
+  { id: 'star-commander', label: 'Звёздный Командор', cat: 'Космос', kind: 'astro', c1: '#2563eb', c2: '#1e3a8a', accent: '#93c5fd', visor: '#38bdf8', bg: 'linear-gradient(135deg, #2563eb, #1e3a8a)' },
+  { id: 'nova-voyager', label: 'Странник Сверхновой', cat: 'Космос', kind: 'astro', c1: '#7c3aed', c2: '#ec4899', accent: '#f9a8d4', visor: '#fde047', bg: 'linear-gradient(135deg, #7c3aed, #ec4899)' },
+  { id: 'galactic-corsair', label: 'Галактический Корсар', cat: 'Космос', kind: 'samurai', c1: '#0ea5e9', c2: '#312e81', accent: '#67e8f9', visor: '#f43f5e', bg: 'linear-gradient(135deg, #0ea5e9, #312e81)' },
+  { id: 'nebula-oracle', label: 'Оракул Туманности', cat: 'Космос', kind: 'royal', c1: '#d946ef', c2: '#4f46e5', accent: '#f5d0fe', visor: '#00f0ff', bg: 'linear-gradient(135deg, #d946ef, #4f46e5)' },
+  { id: 'orbital-guardian', label: 'Орбитальный Страж', cat: 'Космос', kind: 'mecha', c1: '#14b8a6', c2: '#0f766e', accent: '#99f6e4', visor: '#fef08a', bg: 'linear-gradient(135deg, #14b8a6, #0f766e)' },
+  { id: 'chrono-pilot', label: 'Хроно-Пилот', cat: 'Космос', kind: 'astro', c1: '#f59e0b', c2: '#7c2d12', accent: '#fde68a', visor: '#38bdf8', bg: 'linear-gradient(135deg, #f59e0b, #7c2d12)' },
+  { id: 'eclipse-templar', label: 'Тамплиер Затмения', cat: 'Космос', kind: 'samurai', c1: '#1e293b', c2: '#020617', accent: '#f59e0b', visor: '#fbbf24', bg: 'linear-gradient(135deg, #1e293b, #020617)' },
+  { id: 'plasma-valkyrie', label: 'Плазменная Валькирия', cat: 'Космос', kind: 'kitsune', c1: '#06b6d4', c2: '#7e22ce', accent: '#a5f3fc', visor: '#f472b6', bg: 'linear-gradient(135deg, #06b6d4, #7e22ce)' },
+  { id: 'void-navigator', label: 'Навигатор Пустоты', cat: 'Космос', kind: 'astro', c1: '#4338ca', c2: '#0f172a', accent: '#a5b4fc', visor: '#2dd4bf', bg: 'linear-gradient(135deg, #4338ca, #0f172a)' },
+  { id: 'hyperion-prime', label: 'Гиперион Прайм', cat: 'Космос', kind: 'mecha', c1: '#eab308', c2: '#a16207', accent: '#fef08a', visor: '#00f0ff', bg: 'linear-gradient(135deg, #eab308, #a16207)' },
 
   // 4. Кино, Игры и Поп-культура (10)
-  { id: 'cinema-maestro', label: 'Маэстро Кино', cat: 'Кино и Игры', kind: 'royal', c1: '#e11d48', c2: '#881337', accent: '#fda4af', visor: '#fde047', glyph: '🎬', bg: 'linear-gradient(135deg, #e11d48, #881337)' },
-  { id: 'imax-vip', label: 'Властелин 4K UHD', cat: 'Кино и Игры', kind: 'astro', c1: '#d97706', c2: '#78350f', accent: '#fcd34d', visor: '#ffffff', glyph: '🍿', bg: 'linear-gradient(135deg, #d97706, #78350f)' },
-  { id: 'pro-esports', label: 'Киберспортсмен', cat: 'Кино и Игры', kind: 'mecha', c1: '#8b5cf6', c2: '#ec4899', accent: '#ddd6fe', visor: '#00ff66', glyph: '🎮', bg: 'linear-gradient(135deg, #8b5cf6, #ec4899)' },
-  { id: 'arcade-legend', label: 'Легенда Аркад', cat: 'Кино и Игры', kind: 'cute', c1: '#22c55e', c2: '#15803d', accent: '#bbf7d0', visor: '#fde047', glyph: '👾', bg: 'linear-gradient(135deg, #22c55e, #15803d)' },
-  { id: 'noir-detective', label: 'Нуар-Детектив', cat: 'Кино и Игры', kind: 'samurai', c1: '#52525b', c2: '#18181b', accent: '#d4d4d8', visor: '#f59e0b', glyph: '🕵️', bg: 'linear-gradient(135deg, #52525b, #18181b)' },
-  { id: 'phantom-opera', label: 'Призрак Театра', cat: 'Кино и Игры', kind: 'royal', c1: '#b45309', c2: '#451a03', accent: '#fcd34d', visor: '#f8fafc', glyph: '🎭', bg: 'linear-gradient(135deg, #b45309, #451a03)' },
-  { id: 'synthwave-dj', label: 'Синтвейв Диджей', cat: 'Кино и Игры', kind: 'astro', c1: '#f43f5e', c2: '#6366f1', accent: '#fda4af', visor: '#38bdf8', glyph: '🎵', bg: 'linear-gradient(135deg, #f43f5e, #6366f1)' },
-  { id: 'oscar-sovereign', label: 'Золотой Триумфатор', cat: 'Кино и Игры', kind: 'royal', c1: '#eab308', c2: '#ca8a04', accent: '#fef9c3', visor: '#ffffff', glyph: '🏆', bg: 'linear-gradient(135deg, #eab308, #ca8a04)' },
-  { id: 'vr-champion', label: 'Чемпион Метавселенной', cat: 'Кино и Игры', kind: 'astro', c1: '#00d2ff', c2: '#9333ea', accent: '#a5f3fc', visor: '#00ff66', glyph: '🥽', bg: 'linear-gradient(135deg, #00d2ff, #9333ea)' },
-  { id: 'diamond-critic', label: 'Бриллиантовый Критик', cat: 'Кино и Игры', kind: 'royal', c1: '#38bdf8', c2: '#0369a1', accent: '#e0f2fe', visor: '#fde047', glyph: '💎', bg: 'linear-gradient(135deg, #38bdf8, #0369a1)' },
+  { id: 'cinema-maestro', label: 'Маэстро Кино', cat: 'Кино и Игры', kind: 'royal', c1: '#e11d48', c2: '#881337', accent: '#fda4af', visor: '#fde047', bg: 'linear-gradient(135deg, #e11d48, #881337)' },
+  { id: 'imax-vip', label: 'Властелин 4K UHD', cat: 'Кино и Игры', kind: 'astro', c1: '#d97706', c2: '#78350f', accent: '#fcd34d', visor: '#ffffff', bg: 'linear-gradient(135deg, #d97706, #78350f)' },
+  { id: 'pro-esports', label: 'Киберспортсмен', cat: 'Кино и Игры', kind: 'mecha', c1: '#8b5cf6', c2: '#ec4899', accent: '#ddd6fe', visor: '#00ff66', bg: 'linear-gradient(135deg, #8b5cf6, #ec4899)' },
+  { id: 'arcade-legend', label: 'Легенда Аркад', cat: 'Кино и Игры', kind: 'cute', c1: '#22c55e', c2: '#15803d', accent: '#bbf7d0', visor: '#fde047', bg: 'linear-gradient(135deg, #22c55e, #15803d)' },
+  { id: 'noir-detective', label: 'Нуар-Детектив', cat: 'Кино и Игры', kind: 'samurai', c1: '#52525b', c2: '#18181b', accent: '#d4d4d8', visor: '#f59e0b', bg: 'linear-gradient(135deg, #52525b, #18181b)' },
+  { id: 'phantom-opera', label: 'Призрак Театра', cat: 'Кино и Игры', kind: 'royal', c1: '#b45309', c2: '#451a03', accent: '#fcd34d', visor: '#f8fafc', bg: 'linear-gradient(135deg, #b45309, #451a03)' },
+  { id: 'synthwave-dj', label: 'Синтвейв Диджей', cat: 'Кино и Игры', kind: 'astro', c1: '#f43f5e', c2: '#6366f1', accent: '#fda4af', visor: '#38bdf8', bg: 'linear-gradient(135deg, #f43f5e, #6366f1)' },
+  { id: 'oscar-sovereign', label: 'Золотой Триумфатор', cat: 'Кино и Игры', kind: 'royal', c1: '#eab308', c2: '#ca8a04', accent: '#fef9c3', visor: '#ffffff', bg: 'linear-gradient(135deg, #eab308, #ca8a04)' },
+  { id: 'vr-champion', label: 'Чемпион Метавселенной', cat: 'Кино и Игры', kind: 'astro', c1: '#00d2ff', c2: '#9333ea', accent: '#a5f3fc', visor: '#00ff66', bg: 'linear-gradient(135deg, #00d2ff, #9333ea)' },
+  { id: 'diamond-critic', label: 'Бриллиантовый Критик', cat: 'Кино и Игры', kind: 'royal', c1: '#38bdf8', c2: '#0369a1', accent: '#e0f2fe', visor: '#fde047', bg: 'linear-gradient(135deg, #38bdf8, #0369a1)' },
 
   // 5. Звери-хранители и Тотемы (10)
-  { id: 'arctic-wolf', label: 'Полярный Волк', cat: 'Тотемы', kind: 'kitsune', c1: '#38bdf8', c2: '#1e3a8a', accent: '#bae6fd', visor: '#00f0ff', glyph: '🐺', bg: 'linear-gradient(135deg, #38bdf8, #1e3a8a)' },
-  { id: 'golden-lion', label: 'Имперский Лев', cat: 'Тотемы', kind: 'royal', c1: '#f59e0b', c2: '#b45309', accent: '#fde68a', visor: '#fef08a', glyph: '🦁', bg: 'linear-gradient(135deg, #f59e0b, #b45309)' },
-  { id: 'black-panther', label: 'Ночная Пантера', cat: 'Тотемы', kind: 'kitsune', c1: '#581c87', c2: '#090d16', accent: '#c084fc', visor: '#e879f9', glyph: '🐆', bg: 'linear-gradient(135deg, #581c87, #090d16)' },
-  { id: 'flame-phoenix', label: 'Огненный Феникс', cat: 'Тотемы', kind: 'royal', c1: '#ef4444', c2: '#ea580c', accent: '#fed7aa', visor: '#fef08a', glyph: '🦅', bg: 'linear-gradient(135deg, #ef4444, #ea580c)' },
-  { id: 'emerald-tiger', label: 'Изумрудный Тигр', cat: 'Тотемы', kind: 'kitsune', c1: '#10b981', c2: '#047857', accent: '#a7f3d0', visor: '#fde047', glyph: '🐯', bg: 'linear-gradient(135deg, #10b981, #047857)' },
-  { id: 'snow-owl', label: 'Полярная Сова', cat: 'Тотемы', kind: 'cute', c1: '#64748b', c2: '#334155', accent: '#e2e8f0', visor: '#38bdf8', glyph: '🦉', bg: 'linear-gradient(135deg, #64748b, #334155)' },
-  { id: 'cyber-shark', label: 'Неоновая Акула', cat: 'Тотемы', kind: 'mecha', c1: '#0284c7', c2: '#1e1b4b', accent: '#7dd3fc', visor: '#f43f5e', glyph: '🦈', bg: 'linear-gradient(135deg, #0284c7, #1e1b4b)' },
-  { id: 'mystic-raven', label: 'Мистический Ворон', cat: 'Тотемы', kind: 'samurai', c1: '#4c1d95', c2: '#1e1b4b', accent: '#c4b5fd', visor: '#a855f7', glyph: '🐦‍⬛', bg: 'linear-gradient(135deg, #4c1d95, #1e1b4b)' },
-  { id: 'jade-panda', label: 'Нефритовая Панда', cat: 'Тотемы', kind: 'cute', c1: '#059669', c2: '#064e3b', accent: '#6ee7b7', visor: '#ffffff', glyph: '🐼', bg: 'linear-gradient(135deg, #059669, #064e3b)' },
-  { id: 'thunder-lynx', label: 'Грозовая Рысь', cat: 'Тотемы', kind: 'kitsune', c1: '#eab308', c2: '#713f12', accent: '#fef08a', visor: '#38bdf8', glyph: '⚡', bg: 'linear-gradient(135deg, #eab308, #713f12)' },
+  { id: 'arctic-wolf', label: 'Полярный Волк', cat: 'Тотемы', kind: 'kitsune', c1: '#38bdf8', c2: '#1e3a8a', accent: '#bae6fd', visor: '#00f0ff', bg: 'linear-gradient(135deg, #38bdf8, #1e3a8a)' },
+  { id: 'golden-lion', label: 'Имперский Лев', cat: 'Тотемы', kind: 'royal', c1: '#f59e0b', c2: '#b45309', accent: '#fde68a', visor: '#fef08a', bg: 'linear-gradient(135deg, #f59e0b, #b45309)' },
+  { id: 'black-panther', label: 'Ночная Пантера', cat: 'Тотемы', kind: 'kitsune', c1: '#581c87', c2: '#090d16', accent: '#c084fc', visor: '#e879f9', bg: 'linear-gradient(135deg, #581c87, #090d16)' },
+  { id: 'flame-phoenix', label: 'Огненный Феникс', cat: 'Тотемы', kind: 'royal', c1: '#ef4444', c2: '#ea580c', accent: '#fed7aa', visor: '#fef08a', bg: 'linear-gradient(135deg, #ef4444, #ea580c)' },
+  { id: 'emerald-tiger', label: 'Изумрудный Тигр', cat: 'Тотемы', kind: 'kitsune', c1: '#10b981', c2: '#047857', accent: '#a7f3d0', visor: '#fde047', bg: 'linear-gradient(135deg, #10b981, #047857)' },
+  { id: 'snow-owl', label: 'Полярная Сова', cat: 'Тотемы', kind: 'cute', c1: '#64748b', c2: '#334155', accent: '#e2e8f0', visor: '#38bdf8', bg: 'linear-gradient(135deg, #64748b, #334155)' },
+  { id: 'cyber-shark', label: 'Неоновая Акула', cat: 'Тотемы', kind: 'mecha', c1: '#0284c7', c2: '#1e1b4b', accent: '#7dd3fc', visor: '#f43f5e', bg: 'linear-gradient(135deg, #0284c7, #1e1b4b)' },
+  { id: 'mystic-raven', label: 'Мистический Ворон', cat: 'Тотемы', kind: 'samurai', c1: '#4c1d95', c2: '#1e1b4b', accent: '#c4b5fd', visor: '#a855f7', bg: 'linear-gradient(135deg, #4c1d95, #1e1b4b)' },
+  { id: 'jade-panda', label: 'Нефритовая Панда', cat: 'Тотемы', kind: 'cute', c1: '#059669', c2: '#064e3b', accent: '#6ee7b7', visor: '#ffffff', bg: 'linear-gradient(135deg, #059669, #064e3b)' },
+  { id: 'thunder-lynx', label: 'Грозовая Рысь', cat: 'Тотемы', kind: 'kitsune', c1: '#eab308', c2: '#713f12', accent: '#fef08a', visor: '#38bdf8', bg: 'linear-gradient(135deg, #eab308, #713f12)' },
 
   // 6. Семья, Дети и Уют (10)
-  { id: 'family-cinema', label: 'Семейный Кинозал', cat: 'Семья и Уют', kind: 'cute', c1: '#10b981', c2: '#059669', accent: '#a7f3d0', visor: '#fef08a', glyph: '👨‍👩‍👧', bg: 'linear-gradient(135deg, #10b981, #059669)' },
-  { id: 'star-unicorn', label: 'Звёздный Единорог', cat: 'Семья и Уют', kind: 'kitsune', c1: '#ec4899', c2: '#8b5cf6', accent: '#fbcfe8', visor: '#fef08a', glyph: '🦄', bg: 'linear-gradient(135deg, #ec4899, #8b5cf6)' },
-  { id: 'plush-teddy', label: 'Плюшевый Хранитель', cat: 'Семья и Уют', kind: 'cute', c1: '#f59e0b', c2: '#b45309', accent: '#fde68a', visor: '#ffffff', glyph: '🧸', bg: 'linear-gradient(135deg, #f59e0b, #b45309)' },
-  { id: 'sunny-kitty', label: 'Солнечный Котик', cat: 'Семья и Уют', kind: 'kitsune', c1: '#fb7185', c2: '#e11d48', accent: '#ffe4e6', visor: '#fef08a', glyph: '🐱', bg: 'linear-gradient(135deg, #fb7185, #e11d48)' },
-  { id: 'happy-corgi', label: 'Весёлый Корги', cat: 'Семья и Уют', kind: 'cute', c1: '#f97316', c2: '#c2410c', accent: '#ffedd5', visor: '#ffffff', glyph: '🐶', bg: 'linear-gradient(135deg, #f97316, #c2410c)' },
-  { id: 'magic-bunny', label: 'Волшебный Зайка', cat: 'Семья и Уют', kind: 'kitsune', c1: '#a855f7', c2: '#ec4899', accent: '#f3e8ff', visor: '#fde047', glyph: '🐰', bg: 'linear-gradient(135deg, #a855f7, #ec4899)' },
-  { id: 'little-astronaut', label: 'Юный Космонавт', cat: 'Семья и Уют', kind: 'astro', c1: '#38bdf8', c2: '#2563eb', accent: '#e0f2fe', visor: '#fde047', glyph: '🌟', bg: 'linear-gradient(135deg, #38bdf8, #2563eb)' },
-  { id: 'dino-explorer', label: 'Дино-Искатель', cat: 'Семья и Уют', kind: 'cute', c1: '#22c55e', c2: '#0d9488', accent: '#dcfce7', visor: '#fef08a', glyph: '🦖', bg: 'linear-gradient(135deg, #22c55e, #0d9488)' },
-  { id: 'fairy-butterfly', label: 'Фея Сказки', cat: 'Семья и Уют', kind: 'royal', c1: '#f472b6', c2: '#9333ea', accent: '#fce7f3', visor: '#67e8f9', glyph: '🦋', bg: 'linear-gradient(135deg, #f472b6, #9333ea)' },
-  { id: 'cozy-penguin', label: 'Уютный Пингвинёнок', cat: 'Семья и Уют', kind: 'cute', c1: '#0ea5e9', c2: '#0369a1', accent: '#e0f2fe', visor: '#fde047', glyph: '🐧', bg: 'linear-gradient(135deg, #0ea5e9, #0369a1)' }
+  { id: 'family-cinema', label: 'Семейный Кинозал', cat: 'Семья и Уют', kind: 'cute', c1: '#10b981', c2: '#059669', accent: '#a7f3d0', visor: '#fef08a', bg: 'linear-gradient(135deg, #10b981, #059669)' },
+  { id: 'star-unicorn', label: 'Звёздный Единорог', cat: 'Семья и Уют', kind: 'kitsune', c1: '#ec4899', c2: '#8b5cf6', accent: '#fbcfe8', visor: '#fef08a', bg: 'linear-gradient(135deg, #ec4899, #8b5cf6)' },
+  { id: 'plush-teddy', label: 'Плюшевый Хранитель', cat: 'Семья и Уют', kind: 'cute', c1: '#f59e0b', c2: '#b45309', accent: '#fde68a', visor: '#ffffff', bg: 'linear-gradient(135deg, #f59e0b, #b45309)' },
+  { id: 'sunny-kitty', label: 'Солнечный Котик', cat: 'Семья и Уют', kind: 'kitsune', c1: '#fb7185', c2: '#e11d48', accent: '#ffe4e6', visor: '#fef08a', bg: 'linear-gradient(135deg, #fb7185, #e11d48)' },
+  { id: 'happy-corgi', label: 'Весёлый Корги', cat: 'Семья и Уют', kind: 'cute', c1: '#f97316', c2: '#c2410c', accent: '#ffedd5', visor: '#ffffff', bg: 'linear-gradient(135deg, #f97316, #c2410c)' },
+  { id: 'magic-bunny', label: 'Волшебный Зайка', cat: 'Семья и Уют', kind: 'kitsune', c1: '#a855f7', c2: '#ec4899', accent: '#f3e8ff', visor: '#fde047', bg: 'linear-gradient(135deg, #a855f7, #ec4899)' },
+  { id: 'little-astronaut', label: 'Юный Космонавт', cat: 'Семья и Уют', kind: 'astro', c1: '#38bdf8', c2: '#2563eb', accent: '#e0f2fe', visor: '#fde047', bg: 'linear-gradient(135deg, #38bdf8, #2563eb)' },
+  { id: 'dino-explorer', label: 'Дино-Искатель', cat: 'Семья и Уют', kind: 'cute', c1: '#22c55e', c2: '#0d9488', accent: '#dcfce7', visor: '#fef08a', bg: 'linear-gradient(135deg, #22c55e, #0d9488)' },
+  { id: 'fairy-butterfly', label: 'Фея Сказки', cat: 'Семья и Уют', kind: 'royal', c1: '#f472b6', c2: '#9333ea', accent: '#fce7f3', visor: '#67e8f9', bg: 'linear-gradient(135deg, #f472b6, #9333ea)' },
+  { id: 'cozy-penguin', label: 'Уютный Пингвинёнок', cat: 'Семья и Уют', kind: 'cute', c1: '#0ea5e9', c2: '#0369a1', accent: '#e0f2fe', visor: '#fde047', bg: 'linear-gradient(135deg, #0ea5e9, #0369a1)' }
 ];
 
 export const FAMILY_AVATAR_PRESETS = RAW_STYLIZED_AVATARS.map(item => ({
@@ -977,7 +1049,7 @@ export async function updateProfile(username, email, avatar, bio = '') {
   updateAuthUI();
   if (typeof window !== 'undefined') { window.updateMobileDrawerUser?.(); window.syncUnifiedSettingsUI?.(); }
   notifyAuthChanged();
-  showToast('✅ Профиль успешно обновлён!', 'success');
+  showToast('Профиль успешно обновлён!', 'success');
   return true;
 }
 
@@ -1066,15 +1138,83 @@ function computeLocalAndMergedProfileStats(serverStats = {}) {
       localLists = Array.isArray(parsed) ? parsed : [];
     }
   } catch (_) {}
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
+  const idSeasonWatched = new Map();
+  const legacyIdWatched = new Map();
+  const titleSeasonWatched = new Map();
+  const storageLen = (() => { try { return localStorage.length; } catch (_) { return 0; } })();
+  for (let i = 0; i < storageLen; i++) {
+    try {
       const k = localStorage.key(i);
-      if (k && k.startsWith('storm_watched_eps_')) {
-        const arr = JSON.parse(localStorage.getItem(k) || '[]');
-        if (Array.isArray(arr)) watchedEpisodesTotal += arr.length;
+      if (!k || !k.startsWith('storm_watched_eps_')) continue;
+      const arr = JSON.parse(localStorage.getItem(k) || '[]');
+      if (!Array.isArray(arr) || arr.length === 0) continue;
+      const epSet = new Set(arr.map(x => String(x)));
+      if (k.startsWith('storm_watched_eps_title_')) {
+        const rest = k.slice('storm_watched_eps_title_'.length);
+        const m = rest.match(/^(.*)_s(\d+)$/);
+        const canonKey = m ? `${m[1]}::s${m[2]}` : `${rest}::s1`;
+        const existing = titleSeasonWatched.get(canonKey) || new Set();
+        epSet.forEach(e => existing.add(e));
+        titleSeasonWatched.set(canonKey, existing);
+      } else {
+        const rest = k.slice('storm_watched_eps_'.length);
+        const m = rest.match(/^(.*)_s(\d+)$/);
+        if (m) {
+          const canonKey = `${m[1]}::s${m[2]}`;
+          const existing = idSeasonWatched.get(canonKey) || new Set();
+          epSet.forEach(e => existing.add(e));
+          idSeasonWatched.set(canonKey, existing);
+        } else {
+          const existing = legacyIdWatched.get(rest) || new Set();
+          epSet.forEach(e => existing.add(e));
+          legacyIdWatched.set(rest, existing);
+        }
+      }
+    } catch (_) {}
+  }
+  for (const [id, epSet] of legacyIdWatched.entries()) {
+    const s1Key = `${id}::s1`;
+    if (!idSeasonWatched.has(s1Key)) {
+      idSeasonWatched.set(s1Key, epSet);
+    }
+  }
+  const normEpTitleKey = (titleStr) => String(titleStr || '')
+    .toLowerCase()
+    .replace(/\u0451/g, '\u0435')
+    .replace(/\s*[\(\[]\s*(?:постер|4[kк]|uhd|сериал|фильм|\d+\s*сезон|сезон\s*\d+|19\d\d|20\d\d).*?[\)\]]/gi, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, '')
+    .trim();
+  const idToTitleKey = new Map();
+  for (const item of [...localBookmarks, ...localContinue]) {
+    if (!item) continue;
+    const mid = String(item.media_id || item.id || '').trim();
+    const tk = normEpTitleKey(item.title || '');
+    if (mid && tk) idToTitleKey.set(mid, tk);
+  }
+  const coveredTitleSeasons = new Set();
+  for (const idSeasonKey of idSeasonWatched.keys()) {
+    const splitIdx = idSeasonKey.lastIndexOf('::');
+    const mid = splitIdx >= 0 ? idSeasonKey.slice(0, splitIdx) : idSeasonKey;
+    const sPart = splitIdx >= 0 ? idSeasonKey.slice(splitIdx + 2) : 's1';
+    const tk = idToTitleKey.get(mid);
+    if (tk) coveredTitleSeasons.add(`${tk}::${sPart}`);
+  }
+  const idTotalEps = Array.from(idSeasonWatched.values()).reduce((acc, s) => acc + s.size, 0);
+  const titleTotalEps = Array.from(titleSeasonWatched.values()).reduce((acc, s) => acc + s.size, 0);
+  if (idSeasonWatched.size === 0) {
+    watchedEpisodesTotal = titleTotalEps;
+  } else {
+    let extraTitleEps = 0;
+    for (const [tkSeason, epSet] of titleSeasonWatched.entries()) {
+      if (!coveredTitleSeasons.has(tkSeason)) {
+        extraTitleEps += epSet.size;
       }
     }
-  } catch (_) {}
+    if (coveredTitleSeasons.size === 0 && idSeasonWatched.size >= titleSeasonWatched.size) {
+      extraTitleEps = 0;
+    }
+    watchedEpisodesTotal = idTotalEps + extraTitleEps;
+  }
 
   const countStatus = (statuses) => localBookmarks.filter(b => statuses.includes(b.status || b.user_status)).length;
   const localWatching = countStatus(['watching']);
@@ -1124,12 +1264,12 @@ function computeLocalAndMergedProfileStats(serverStats = {}) {
 }
 
 const STORM_PROFILE_RANKS = [
-  { minXp: 0,    level: 1, icon: '🎬', name: 'Зритель-исследователь', sub: 'Начало путешествия по кинозалу STORM' },
-  { minXp: 150,  level: 2, icon: '🍿', name: 'Ценитель премьер', sub: 'Активный поиск лучших фильмов и сериалов' },
-  { minXp: 350,  level: 3, icon: '⚡', name: 'Адепт 4K UHD', sub: 'Высокий вкус и коллекционирование шедевров' },
-  { minXp: 700,  level: 4, icon: '💎', name: 'Хранитель коллекций', sub: 'Эксперт по редким релизам и озвучкам' },
-  { minXp: 1300, level: 5, icon: '🌌', name: 'Архитектор кинозала', sub: 'Мастер персональных подборок и марафонов' },
-  { minXp: 2200, level: 6, icon: '👑', name: 'Магистр STORM MULTIMEDIA', sub: 'Легендарный статус в экосистеме STORM SOFT' }
+  { minXp: 0,    level: 1, icon: 'film', name: 'Зритель-исследователь', sub: 'Начало путешествия по кинозалу STORM' },
+  { minXp: 150,  level: 2, icon: 'popcorn', name: 'Ценитель премьер', sub: 'Активный поиск лучших фильмов и сериалов' },
+  { minXp: 350,  level: 3, icon: 'bolt', name: 'Адепт 4K UHD', sub: 'Высокий вкус и коллекционирование шедевров' },
+  { minXp: 700,  level: 4, icon: 'gem', name: 'Хранитель коллекций', sub: 'Эксперт по редким релизам и озвучкам' },
+  { minXp: 1300, level: 5, icon: 'galaxy', name: 'Архитектор кинозала', sub: 'Мастер персональных подборок и марафонов' },
+  { minXp: 2200, level: 6, icon: 'crown', name: 'Магистр STORM MULTIMEDIA', sub: 'Легендарный статус в экосистеме STORM SOFT' }
 ];
 
 function computeRankAndLevelFromStats(st = {}) {
@@ -1175,7 +1315,7 @@ function updateProfileRankUI(st = {}) {
   const fillEl = document.getElementById('profile-xp-bar-fill');
   const hintEl = document.getElementById('profile-xp-hint');
 
-  if (iconEl) iconEl.textContent = currentRank.icon;
+  if (iconEl) iconEl.innerHTML = _ico(currentRank.icon, 22);
   if (nameEl) nameEl.textContent = currentRank.name;
   if (subEl) subEl.textContent = currentRank.sub;
   if (levelEl) levelEl.textContent = `Уровень ${currentRank.level}`;
@@ -1252,9 +1392,46 @@ if (typeof window !== 'undefined') {
   window.closeAuthModal = closeAuthModal;
 }
 
+let _profileHydratedListenerBound = false;
+
+function updateProfileStatsDOM(rawServerStats = {}) {
+  const setStat = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val !== undefined && val !== null ? val : 0;
+  };
+  const st = computeLocalAndMergedProfileStats(rawServerStats);
+  setStat('profile-stat-hours', st.totalWatchedHours);
+  setStat('profile-stat-watching', st.watchingCount);
+  setStat('profile-stat-planned', st.plannedCount);
+  setStat('profile-stat-completed', st.completedCount);
+  setStat('profile-stat-favorites', st.favoritesCount);
+  setStat('profile-stat-onhold', st.onHoldCount);
+  setStat('profile-stat-dropped', st.droppedCount);
+  setStat('profile-stat-wontwatch', st.wontWatchCount);
+  setStat('profile-stat-bookmarks', st.bookmarksCount);
+  setStat('profile-stat-lists', st.customListsCount);
+  updateProfileRankUI(st);
+}
+
+function ensureProfileHydratedListener() {
+  if (_profileHydratedListenerBound || typeof window === 'undefined') return;
+  _profileHydratedListenerBound = true;
+  window.addEventListener('storm:db-hydrated', (ev) => {
+    const modal = document.getElementById('profile-modal');
+    if (modal && modal.classList.contains('is-open')) {
+      const freshStats = ev?.detail?.stats || window.__STORM_BOOTSTRAP_DATA__?.stats || currentUser?.stats || {};
+      if (freshStats && currentUser) {
+        currentUser.stats = freshStats;
+      }
+      updateProfileStatsDOM(freshStats);
+    }
+  });
+}
+
 export function openProfileModal() {
   const modal = document.getElementById('profile-modal');
   if (!modal) return;
+  ensureProfileHydratedListener();
   if (!modal.classList.contains('is-open') && document.activeElement instanceof HTMLElement) {
     lastActiveBeforeProfileModal = document.activeElement;
   }
@@ -1299,38 +1476,22 @@ export function openProfileModal() {
   const dateEl = document.getElementById('profile-date');
   if (dateEl) dateEl.textContent = currentUser ? formatDate(currentUser.created_at) : formatDate(Date.now());
 
-  const setStat = (id, val) => {
-    const el = document.getElementById(id);
-    if (el) el.textContent = val !== undefined && val !== null ? val : 0;
-  };
-
-  const updateStatsUI = (rawServerStats = {}) => {
-    const st = computeLocalAndMergedProfileStats(rawServerStats);
-    setStat('profile-stat-hours', st.totalWatchedHours);
-    setStat('profile-stat-watching', st.watchingCount);
-    setStat('profile-stat-planned', st.plannedCount);
-    setStat('profile-stat-completed', st.completedCount);
-    setStat('profile-stat-favorites', st.favoritesCount);
-    setStat('profile-stat-onhold', st.onHoldCount);
-    setStat('profile-stat-dropped', st.droppedCount);
-    setStat('profile-stat-wontwatch', st.wontWatchCount);
-    setStat('profile-stat-bookmarks', st.bookmarksCount);
-    setStat('profile-stat-lists', st.customListsCount);
-    updateProfileRankUI(st);
-  };
-
-  updateStatsUI(currentUser?.stats || {});
+  const initialServerStats = (typeof window !== 'undefined' && window.__STORM_BOOTSTRAP_DATA__?.stats) || currentUser?.stats || {};
+  updateProfileStatsDOM(initialServerStats);
 
   // Всегда синхронизируем свежую статистику с сервера при открытии профиля
   if (currentToken && !currentToken.startsWith('offline_') && !currentToken.startsWith('guest_')) {
-    fetch('/api/auth/me', { headers: { 'Authorization': `Bearer ${currentToken}` } })
+    fetch('/api/auth/me', {
+      credentials: 'same-origin',
+      headers: { 'Authorization': `Bearer ${currentToken}` }
+    })
       .then(r => r.ok ? r.json() : null)
       .then(d => {
         if (d && d.stats) {
           if (currentUser) {
             currentUser.stats = d.stats;
           }
-          updateStatsUI(d.stats);
+          updateProfileStatsDOM(d.stats);
         }
       })
       .catch(e => console.warn('Ошибка обновления статистики профиля:', e.message));
@@ -1341,18 +1502,18 @@ export function openProfileModal() {
   if (profileLangSelect) {
     profileLangSelect.value = localStorage.getItem('storm_lang') || 'ru';
     profileLangSelect.onchange = (e) => {
-      import('./i18n.js?v=1.9.5').then(m => m.setLanguage(e.target.value));
-      showToast('🌐 Язык интерфейса обновлён', 'info');
+      import('./i18n.js?v=1.9.6').then(m => m.setLanguage(e.target.value));
+      showToast('Язык интерфейса обновлён', 'info');
     };
   }
 
   // Синхронизируем счётчик достижений на вкладке сразу при открытии профиля
-  import('./achievements.js?v=1.9.5').then(achMod => {
+  import('./achievements.js?v=1.9.6').then(achMod => {
     achMod.autoSyncAchievementsFromState?.();
   }).catch(() => {});
 
   // Тема оформления, акцент, шрифт и масштаб в настройках профиля
-  import('./theme.js?v=1.9.5').then(themeMod => {
+  import('./theme.js?v=1.9.6').then(themeMod => {
     const currentTheme = themeMod.getTheme ? themeMod.getTheme() : (localStorage.getItem('storm_theme') || 'midnight');
     const currentAccent = themeMod.getAccent ? themeMod.getAccent() : (localStorage.getItem('storm_accent') || 'default');
     const currentFont = themeMod.getFont ? themeMod.getFont() : (localStorage.getItem('storm_font') || 'Century Gothic');
@@ -1367,7 +1528,7 @@ export function openProfileModal() {
       profileThemeSelect.onchange = (e) => {
         const val = e.target.value;
         themeMod.setTheme(val, { fromUser: true });
-        showToast(`🎨 Тема оформления: ${val}`, 'info');
+        showToast(`Тема оформления: ${val}`, 'info');
       };
     }
 
@@ -1377,7 +1538,7 @@ export function openProfileModal() {
       profileAccentSelect.onchange = (e) => {
         const val = e.target.value;
         themeMod.setAccent(val, { fromUser: true });
-        showToast('✨ Акцентный цвет обновлён', 'info');
+        showToast('Акцентный цвет обновлён', 'info');
       };
     }
 
@@ -1411,7 +1572,7 @@ export function openProfileModal() {
       }
       updateFamilyHeaderUI();
       if (typeof window.stormRefreshCatalog === 'function') window.stormRefreshCatalog();
-      showToast(isKid ? '🛡️ Детский безопасный режим (Фильтр 18+) включён' : '⚪ Детский режим отключён', 'info');
+      showToast(isKid ? 'Детский безопасный режим (Фильтр 18+) включён' : 'Детский режим отключён', 'info');
     };
   }
 
@@ -1420,7 +1581,7 @@ export function openProfileModal() {
     historyToggle.checked = localStorage.getItem('storm_save_history') !== 'false';
     historyToggle.onchange = (e) => {
       localStorage.setItem('storm_save_history', e.target.checked ? 'true' : 'false');
-      showToast(e.target.checked ? '⏱️ Сохранение истории просмотров включено' : '⚪ История просмотров приостановлена', 'info');
+      showToast(e.target.checked ? 'Сохранение истории просмотров включено' : 'История просмотров приостановлена', 'info');
     };
   }
 
@@ -1444,7 +1605,7 @@ export function openProfileModal() {
   const logoutBtn = document.getElementById('profile-logout-btn');
   const regSwitchBtn = document.getElementById('profile-register-switch-btn');
   if (regSwitchBtn) {
-    regSwitchBtn.textContent = currentUser ? '✨ Новый аккаунт / Сменить профиль' : '✨ Создать аккаунт (Регистрация)';
+    regSwitchBtn.innerHTML = `${_ico('sparkle', 14)}<span>${currentUser ? 'Новый аккаунт / Сменить профиль' : 'Создать аккаунт (Регистрация)'}</span>`;
     regSwitchBtn.onclick = () => {
       closeProfileModal({ skipFocusRestore: true });
       if (typeof window.openStormAuthModal === 'function') {
@@ -1600,7 +1761,7 @@ function renderAvatarPresets(selectedUrl) {
           livePreview.style.background = bg;
           livePreview.style.padding = '3px';
         }
-        showToast('✨ Цветовая аура аватара обновлена', 'info');
+        showToast('Цветовая аура аватара обновлена', 'info');
       };
     });
   }
@@ -1623,7 +1784,7 @@ export function switchProfileTab(tabName) {
   if (achievements) {
     achievements.style.display = tabName === 'achievements' ? 'block' : 'none';
     if (tabName === 'achievements') {
-      import('./achievements.js?v=1.9.5').then(m => m.renderProfileAchievements(achievements));
+      import('./achievements.js?v=1.9.6').then(m => m.renderProfileAchievements(achievements));
     }
   }
 }
@@ -1663,12 +1824,12 @@ export function bindAndSyncPlayerSettingsControls() {
         const val = e.target.value || 'lift_adfree';
         localStorage.setItem('storm_default_player', val);
         localStorage.setItem('storm_default_player_v42_migrated', '1');
-        import('./player.js?v=1.9.5').then(m => {
+        import('./player.js?v=1.9.6').then(m => {
           if (m.setPreferredDefaultPlayerId) m.setPreferredDefaultPlayerId(val);
         }).catch(() => {});
         dispatchSettingChanged('default_player', val);
         const selectedOptionText = defaultPlayerSelect.options[defaultPlayerSelect.selectedIndex]?.text || val;
-        showToast(`🎬 Плеер по умолчанию: ${selectedOptionText}`, 'success');
+        showToast(`Плеер по умолчанию: ${selectedOptionText}`, 'success');
       });
     }
   }
@@ -1681,14 +1842,14 @@ export function bindAndSyncPlayerSettingsControls() {
       adblockToggle.addEventListener('change', (e) => {
         const enabled = e.target.checked;
         localStorage.setItem('storm_adblock_enabled', enabled ? 'true' : 'false');
-        import('./player.js?v=1.9.5').then(m => {
+        import('./player.js?v=1.9.6').then(m => {
           if (m.setAdblockEnabled) m.setAdblockEnabled(enabled);
         }).catch(() => {});
-        import('./ad-shield.js?v=1.9.5').then(m => {
+        import('./ad-shield.js?v=1.9.6').then(m => {
           if (m.setAdShieldEnabled) m.setAdShieldEnabled(enabled);
         }).catch(() => {});
         dispatchSettingChanged('adblock', enabled);
-        showToast(enabled ? '🛡️ Защита от рекламы AdShield включена' : '⚪ Блокировка рекламы отключена', 'info');
+        showToast(enabled ? 'Защита от рекламы AdShield включена' : 'Блокировка рекламы отключена', 'info');
       });
     }
   }
@@ -1712,11 +1873,11 @@ export function bindAndSyncPlayerSettingsControls() {
           parsed.watermarkMaskEnabled = enabled;
           localStorage.setItem('storm_cleanview_settings', JSON.stringify(parsed));
         } catch (_) {}
-        import('./ad-shield.js?v=1.9.5').then(m => {
+        import('./ad-shield.js?v=1.9.6').then(m => {
           if (m.setCleanViewMaskEnabled) m.setCleanViewMaskEnabled(enabled);
         }).catch(() => {});
         dispatchSettingChanged('cleanview', enabled);
-        showToast(enabled ? '✂️ Маскирование водяных знаков CleanView включено' : '⚪ Маска водяных знаков выключена', 'info');
+        showToast(enabled ? 'Маскирование водяных знаков CleanView включено' : 'Маска водяных знаков выключена', 'info');
       });
     }
   }
@@ -1729,11 +1890,11 @@ export function bindAndSyncPlayerSettingsControls() {
       autoskipToggle.addEventListener('change', (e) => {
         const enabled = e.target.checked;
         localStorage.setItem('storm_autoskip_intro', enabled ? 'true' : 'false');
-        import('./smart-skip.js?v=1.9.5').then(m => {
+        import('./smart-skip.js?v=1.9.6').then(m => {
           if (m.setAutoSkipIntroEnabled) m.setAutoSkipIntroEnabled(enabled);
         }).catch(() => {});
         dispatchSettingChanged('autoskip', enabled);
-        showToast(enabled ? '⏩ Автопропуск заставок и титров включен' : '⚪ Автопропуск заставок выключен', 'info');
+        showToast(enabled ? 'Автопропуск заставок и титров включен' : 'Автопропуск заставок выключен', 'info');
       });
     }
   }
@@ -1746,11 +1907,11 @@ export function bindAndSyncPlayerSettingsControls() {
       autonextToggle.addEventListener('change', (e) => {
         const enabled = e.target.checked;
         localStorage.setItem('storm_autonext_enabled', enabled ? 'true' : 'false');
-        import('./player.js?v=1.9.5').then(m => {
+        import('./player.js?v=1.9.6').then(m => {
           if (m.setAutoNextEnabled) m.setAutoNextEnabled(enabled);
         }).catch(() => {});
         dispatchSettingChanged('autonext', enabled);
-        showToast(enabled ? '⏭ Автопереключение серий и резервный плеер включены' : '⚪ Автопереключение серий выключено', 'info');
+        showToast(enabled ? 'Автопереключение серий и резервный плеер включены' : 'Автопереключение серий выключено', 'info');
       });
     }
   }
@@ -1768,14 +1929,14 @@ export function bindAndSyncPlayerSettingsControls() {
           ambiAura.classList.toggle('active', enabled);
           ambiAura.style.opacity = enabled ? '0.85' : '0';
         }
-        import('./player.js?v=1.9.5').then(m => {
+        import('./player.js?v=1.9.6').then(m => {
           if (m.setAmbilightEnabled) m.setAmbilightEnabled(enabled);
         }).catch(() => {});
         if (enabled) {
-          import('./achievements.js?v=1.9.5').then(m => m.trackClientAction?.('use_ambilight')).catch(() => {});
+          import('./achievements.js?v=1.9.6').then(m => m.trackClientAction?.('use_ambilight')).catch(() => {});
         }
         dispatchSettingChanged('ambilight', enabled);
-        showToast(enabled ? '✨ Подсветка Ambilight включена' : '⚪ Подсветка Ambilight выключена', 'info');
+        showToast(enabled ? 'Подсветка Ambilight включена' : 'Подсветка Ambilight выключена', 'info');
       });
     }
   }
@@ -1838,7 +1999,7 @@ export function initProfileHandlers() {
         if (typeof window.switchTab === 'function') window.switchTab('continue');
       } else if (target === 'lists') {
         if (typeof window.switchTab === 'function') window.switchTab('bookmarks', { subTab: 'lists' });
-        showToast('📁 Открыты ваши коллекции', 'info');
+        showToast('Открыты ваши коллекции', 'info');
       } else if (target) {
         if (typeof window.switchTab === 'function') window.switchTab('bookmarks', { subTab: target });
       }
@@ -1887,8 +2048,8 @@ export function initProfileHandlers() {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 2000);
-        import('./achievements.js?v=1.9.5').then(m => m.trackClientAction?.('sync_data')).catch(() => {});
-        showToast('📥 Резервная копия базы успешно сохранена!', 'success');
+        import('./achievements.js?v=1.9.6').then(m => m.trackClientAction?.('sync_data')).catch(() => {});
+        showToast('Резервная копия базы успешно сохранена!', 'success');
       } catch (err) {
         showToast('Ошибка экспорта базы: ' + err.message, 'error');
       }
@@ -1914,7 +2075,7 @@ export function initProfileHandlers() {
             localStorage.setItem('storm_continue_watching', JSON.stringify(data.continueWatching));
           }
           if (data.bio) localStorage.setItem('storm_profile_bio', data.bio);
-          showToast('✅ Резервная копия успешно импортирована!', 'success');
+          showToast('Резервная копия успешно импортирована!', 'success');
           openProfileModal();
           if (typeof window.stormRefreshCatalog === 'function') window.stormRefreshCatalog();
         } catch (err) {
@@ -1933,7 +2094,7 @@ export function initProfileHandlers() {
       if (drawerClearBtn) {
         drawerClearBtn.click();
       } else {
-        showToast('🧹 Кэш метаданных и постеров очищен!', 'success');
+        showToast('Кэш метаданных и постеров очищен!', 'success');
       }
     });
   }
@@ -1953,7 +2114,7 @@ export function initProfileHandlers() {
       document.querySelectorAll('.avatar-preset-item').forEach(el => {
         el.classList.toggle('selected', el.dataset.url === url);
       });
-      showToast('🎲 Выбран новый уникальный локальный аватар!', 'info');
+      showToast('Выбран новый уникальный локальный аватар!', 'info');
     });
   }
 
@@ -1984,7 +2145,7 @@ export function initProfileHandlers() {
         const livePreview = document.getElementById('edit-avatar-live-preview');
         if (livePreview) livePreview.src = dataUrl;
         document.querySelectorAll('.avatar-preset-item').forEach(el => el.classList.remove('selected'));
-        showToast('📁 Изображение загружено!', 'success');
+        showToast('Изображение загружено!', 'success');
       };
       reader.readAsDataURL(file);
     });
@@ -2093,7 +2254,7 @@ export function initProfileHandlers() {
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Не удалось привязать ТВ-устройство');
-        showToast('✅ ТВ-устройство успешно авторизовано!', 'success');
+        showToast('ТВ-устройство успешно авторизовано!', 'success');
         if (codeInput) codeInput.value = '';
       } catch (err) {
         showToast(err.message, 'error');
@@ -2143,19 +2304,24 @@ const THEME_LABELS_MAP = {
 };
 
 const TAB_LABELS_MAP = {
-  home: '🎬 Главная',
-  movies: '🍿 Фильмы',
-  series: '📺 Сериалы',
-  cartoons: '🧸 Мультфильмы',
-  'anime-series': '⛩️ Аниме'
+  home: { icon: 'film', label: 'Главная' },
+  movies: { icon: 'popcorn', label: 'Фильмы' },
+  series: { icon: 'tv', label: 'Сериалы' },
+  cartoons: { icon: 'kid', label: 'Мультфильмы' },
+  'anime-series': { icon: 'anime', label: 'Аниме' }
 };
+
+function renderTabChipHtml(tabKey) {
+  const entry = TAB_LABELS_MAP[tabKey] || TAB_LABELS_MAP.home;
+  return `${_ico(entry.icon, 12)} <span>${entry.label}</span>`;
+}
 
 const DEFAULT_PROFILES = [
   {
     id: 'primary',
     name: 'Основной профиль',
     subtitle: 'Персональный кинозал',
-    avatar: FAMILY_AVATAR_PRESETS[0]?.icon || '👑',
+    avatar: FAMILY_AVATAR_PRESETS[0]?.icon || 'assets/avatar_default.svg',
     avatarBg: 'linear-gradient(135deg, #f59e0b, #d97706)',
     isKid: false,
     ageRating: '18+',
@@ -2351,7 +2517,7 @@ export function createFamilyProfile({
     id: `p_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
     name: cleanName,
     subtitle: subtitle ? subtitle.trim() : (isKid ? 'Безопасный детский режим' : 'Персональный кинопрофиль'),
-    avatar: avatar || '🍿',
+    avatar: avatar || FAMILY_AVATAR_PRESETS[0]?.icon || 'assets/avatar_default.svg',
     avatarBg: avatarBg || 'linear-gradient(135deg, #00d2ff, #0072ff)',
     isKid: Boolean(isKid),
     ageRating: ageRating || (isKid ? '6+' : '18+'),
@@ -2504,10 +2670,11 @@ export function switchFamilyProfile(profileId, bypassPin = false) {
 }
 
 function renderAvatarElement(p) {
-  if (p.avatar && (p.avatar.startsWith('http') || p.avatar.startsWith('/') || p.avatar.startsWith('data:'))) {
-    return `<img src="${p.avatar}" alt="${escapeHtml(p.name || '')}" class="family-profile-avatar-img">`;
+  const resolved = LEGACY_EMOJI_TO_SVG_MAP[p.avatar] || p.avatar;
+  if (resolved && (resolved.startsWith('http') || resolved.startsWith('/') || resolved.startsWith('data:'))) {
+    return `<img src="${resolved}" alt="${escapeHtml(p.name || '')}" class="family-profile-avatar-img">`;
   }
-  return `<span>${p.avatar || '👑'}</span>`;
+  return `<span style="display:inline-flex;align-items:center;justify-content:center;">${_ico(p.isKid ? 'sparkle' : 'crown', 26)}</span>`;
 }
 
 function getProfileQuickStats(p) {
@@ -2588,7 +2755,7 @@ export function openProfileSwitcherModal() {
         <div style="text-align: left;">
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <span style="font-size: 14px; font-weight: 800; color: var(--hyp-fg, var(--text-primary));">Активен: ${escapeHtml(active.name)}</span>
-            <span class="family-profile-badge ${active.isKid ? 'kid-badge' : 'age-badge'}" style="margin: 0;">${active.isKid ? `🧸 Детский ${active.ageRating || '6+'}` : `🎬 Ценз ${active.ageRating || '18+'}`}</span>
+            <span class="family-profile-badge ${active.isKid ? 'kid-badge' : 'age-badge'}" style="margin: 0; display: inline-flex; align-items: center; gap: 4px;">${active.isKid ? `${_ico('kid', 12)} <span>Детский ${active.ageRating || '6+'}</span>` : `${_ico('film', 12)} <span>Ценз ${active.ageRating || '18+'}</span>`}</span>
           </div>
           <div style="font-size: 11.5px; color: var(--text-secondary); margin-top: 2px;">
             ${escapeHtml(active.subtitle || 'Персональное пространство')} - Профилей: ${profilesList.length} из 8
@@ -2596,8 +2763,8 @@ export function openProfileSwitcherModal() {
         </div>
       </div>
       <div class="family-summary-actions">
-        <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="quick-edit-active-profile-btn" style="font-size: 12px; padding: 6px 12px;">
-          <span>✏️</span> Настроить текущий
+        <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="quick-edit-active-profile-btn" style="font-size: 12px; padding: 6px 12px; display: inline-flex; align-items: center; gap: 6px;">
+          ${_ico('edit', 13)} <span>Настроить текущий</span>
         </button>
       </div>
     </div>
@@ -2609,16 +2776,16 @@ export function openProfileSwitcherModal() {
         const stats = getProfileQuickStats(p);
         const ageLabel = p.ageRating || (p.isKid ? '6+' : '18+');
         const themeLabel = THEME_LABELS_MAP[p.themePreference || 'auto'] || 'Авто';
-        const tabLabel = TAB_LABELS_MAP[p.defaultTab || (p.isKid ? 'cartoons' : 'home')] || '🎬 Главная';
+        const tabChipHtml = renderTabChipHtml(p.defaultTab || (p.isKid ? 'cartoons' : 'home'));
 
         return `
         <div class="family-profile-card ${isAct ? 'is-active' : ''}" data-id="${p.id}">
           <div class="family-profile-top-bar">
             <div style="display: flex; align-items: center; gap: 5px;">
-              <span class="family-profile-badge ${p.isKid ? 'kid-badge' : 'age-badge'}" style="margin: 0;">${p.isKid ? `👶 ${ageLabel}` : ageLabel}</span>
-              ${p.hasPin ? '<span class="family-profile-badge pin-badge" style="margin: 0;" title="Защищён PIN-кодом">🔒 PIN</span>' : ''}
+              <span class="family-profile-badge ${p.isKid ? 'kid-badge' : 'age-badge'}" style="margin: 0; display: inline-flex; align-items: center; gap: 4px;">${p.isKid ? `${_ico('kid', 11)} <span>${ageLabel}</span>` : ageLabel}</span>
+              ${p.hasPin ? `<span class="family-profile-badge pin-badge" style="margin: 0; display: inline-flex; align-items: center; gap: 3px;" title="Защищён PIN-кодом">${_ico('lock', 11)} <span>PIN</span></span>` : ''}
             </div>
-            <button type="button" class="family-profile-quick-edit-btn" data-quick-edit="${p.id}" title="Быстро настроить профиль «${escapeHtml(p.name)}»">✏️</button>
+            <button type="button" class="family-profile-quick-edit-btn" data-quick-edit="${p.id}" title="Быстро настроить профиль «${escapeHtml(p.name)}»" aria-label="Настроить профиль">${_ico('edit', 13)}</button>
           </div>
 
           <div class="family-profile-avatar-box" style="background: ${p.avatarBg || 'linear-gradient(135deg, #00d2ff, #0072ff)'};">
@@ -2630,21 +2797,21 @@ export function openProfileSwitcherModal() {
           <div class="family-profile-subtitle">${escapeHtml(p.subtitle || (p.isKid ? 'Безопасный детский режим' : 'Полный доступ к каталогу'))}</div>
 
           <div class="family-profile-chips">
-            <span class="family-profile-chip" title="Стартовый раздел каталога">${tabLabel}</span>
-            <span class="family-profile-chip" title="Привязанная тема оформления">🎨 ${escapeHtml(themeLabel.replace(/\s*\(.*\)/, ''))}</span>
-            ${p.screenTimeLimit > 0 ? `<span class="family-profile-chip" title="Лимит экранного времени">⏱️ ${p.screenTimeLimit} мин</span>` : ''}
+            <span class="family-profile-chip" title="Стартовый раздел каталога" style="display: inline-flex; align-items: center; gap: 4px;">${tabChipHtml}</span>
+            <span class="family-profile-chip" title="Привязанная тема оформления" style="display: inline-flex; align-items: center; gap: 4px;">${_ico('palette', 12)} <span>${escapeHtml(themeLabel.replace(/\s*\(.*\)/, ''))}</span></span>
+            ${p.screenTimeLimit > 0 ? `<span class="family-profile-chip" title="Лимит экранного времени" style="display: inline-flex; align-items: center; gap: 4px;">${_ico('clock', 12)} <span>${p.screenTimeLimit} мин</span></span>` : ''}
           </div>
 
           <div class="family-profile-stats-row">
-            <span title="История просмотров">📺 ${stats.watchedCount} просм.</span>
+            <span title="История просмотров" style="display: inline-flex; align-items: center; gap: 4px;">${_ico('tv', 12)} <span>${stats.watchedCount} просм.</span></span>
             <span>-</span>
-            <span title="В избранном и закладках">⭐ ${stats.favCount} избр.</span>
+            <span title="В избранном и закладках" style="display: inline-flex; align-items: center; gap: 4px;">${_ico('star', 12)} <span>${stats.favCount} избр.</span></span>
           </div>
 
           <div class="family-profile-meta" style="margin-top: 8px; width: 100%; justify-content: center;">
             ${isAct
-              ? '<span class="family-profile-badge active-badge" style="width: 100%; justify-content: center; padding: 5px 10px;">✓ Активный профиль</span>'
-              : '<span class="family-profile-enter-pill">Войти в профиль →</span>'}
+              ? `<span class="family-profile-badge active-badge" style="width: 100%; justify-content: center; padding: 5px 10px; display: inline-flex; align-items: center; gap: 5px;">${_ico('check', 12)} <span>Активный профиль</span></span>`
+              : '<span class="family-profile-enter-pill">Войти в профиль -&gt;</span>'}
           </div>
         </div>
         `;
@@ -2652,18 +2819,18 @@ export function openProfileSwitcherModal() {
 
       ${profilesList.length < 8 ? `
         <div class="family-profile-card family-profile-add-card" id="grid-add-profile-card" role="button" tabindex="0">
-          <div class="family-profile-add-circle">＋</div>
+          <div class="family-profile-add-circle">${_ico('plus', 20)}</div>
           <div class="family-profile-name" style="margin-top: 4px;">Новый профиль</div>
           <div class="family-profile-subtitle">Создать личный или детский профиль с собственными рекомендациями и PIN</div>
-          <div class="family-profile-meta" style="margin-top: auto; pt: 8px;">
-            <span class="family-profile-enter-pill">Создать профиль ✨</span>
+          <div class="family-profile-meta" style="margin-top: auto; padding-top: 8px;">
+            <span class="family-profile-enter-pill" style="display: inline-flex; align-items: center; gap: 5px;"><span>Создать профиль</span> ${_ico('sparkle', 12)}</span>
           </div>
         </div>
       ` : ''}
     </div>
   `;
 
-  // Быстрое редактирование профиля по кнопке ✏️ на карточке
+  // Быстрое редактирование профиля по кнопке на карточке
   body.querySelectorAll('.family-profile-quick-edit-btn').forEach(btn => {
     btn.onclick = (e) => {
       e.stopPropagation();
@@ -2782,12 +2949,12 @@ export function openProfileManagementModal() {
       ${profilesList.map(p => {
         const ageLabel = p.ageRating || (p.isKid ? '6+' : '18+');
         const themeLabel = THEME_LABELS_MAP[p.themePreference || 'auto'] || 'Авто';
-        const tabLabel = TAB_LABELS_MAP[p.defaultTab || (p.isKid ? 'cartoons' : 'home')] || '🎬 Главная';
+        const tabChipHtml = renderTabChipHtml(p.defaultTab || (p.isKid ? 'cartoons' : 'home'));
         return `
         <div class="family-profile-card ${p.id === active.id ? 'is-active' : ''}" data-id="${p.id}">
           <div class="family-profile-top-bar">
-            <span class="family-profile-badge ${p.isKid ? 'kid-badge' : 'age-badge'}" style="margin: 0;">${p.isKid ? `👶 Детский ${ageLabel}` : `Ценз ${ageLabel}`}</span>
-            ${p.hasPin ? '<span class="family-profile-badge pin-badge" style="margin: 0;">🔒 PIN</span>' : ''}
+            <span class="family-profile-badge ${p.isKid ? 'kid-badge' : 'age-badge'}" style="margin: 0; display: inline-flex; align-items: center; gap: 4px;">${p.isKid ? `${_ico('kid', 11)} <span>Детский ${ageLabel}</span>` : `Ценз ${ageLabel}`}</span>
+            ${p.hasPin ? `<span class="family-profile-badge pin-badge" style="margin: 0; display: inline-flex; align-items: center; gap: 3px;">${_ico('lock', 11)} <span>PIN</span></span>` : ''}
           </div>
           <div class="family-profile-avatar-box" style="background: ${p.avatarBg || 'linear-gradient(135deg, #00d2ff, #0072ff)'};">
             ${renderAvatarElement(p)}
@@ -2795,16 +2962,16 @@ export function openProfileManagementModal() {
           <div class="family-profile-name">${escapeHtml(p.name)}</div>
           <div class="family-profile-subtitle">${escapeHtml(p.subtitle || '')}</div>
           <div class="family-profile-chips">
-            <span class="family-profile-chip">${tabLabel}</span>
-            <span class="family-profile-chip">🎨 ${escapeHtml(themeLabel.replace(/\s*\(.*\)/, ''))}</span>
+            <span class="family-profile-chip" style="display: inline-flex; align-items: center; gap: 4px;">${tabChipHtml}</span>
+            <span class="family-profile-chip" style="display: inline-flex; align-items: center; gap: 4px;">${_ico('palette', 12)} <span>${escapeHtml(themeLabel.replace(/\s*\(.*\)/, ''))}</span></span>
           </div>
           <div style="display: flex; gap: 6px; width: 100%; margin-top: 10px;">
-            <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" data-edit-profile="${p.id}" style="flex: 1; font-size: 12px; padding: 7px 10px; justify-content: center;">
-              ✏️ Изменить
+            <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" data-edit-profile="${p.id}" style="flex: 1; font-size: 12px; padding: 7px 10px; justify-content: center; display: inline-flex; align-items: center; gap: 5px;">
+              ${_ico('edit', 13)} <span>Изменить</span>
             </button>
             ${!p.isDefault && p.id !== 'primary' ? `
-              <button type="button" class="storm-btn storm-btn-danger storm-btn-sm" data-delete-profile="${p.id}" title="Удалить профиль" style="font-size: 12px; padding: 7px 10px;">
-                🗑️
+              <button type="button" class="storm-btn storm-btn-danger storm-btn-sm" data-delete-profile="${p.id}" title="Удалить профиль" aria-label="Удалить профиль" style="font-size: 12px; padding: 7px 10px; display: inline-flex; align-items: center; justify-content: center;">
+                ${_ico('trash', 13)}
               </button>
             ` : ''}
           </div>
@@ -2869,7 +3036,7 @@ export function openProfileEditorModal(profileId = null) {
   const rawProfile = isEditing ? familyProfiles.find(p => p.id === profileId) : null;
   const profile = rawProfile ? enrichProfileDefaults(rawProfile) : null;
 
-  let selectedAvatar = profile ? profile.avatar : '👑';
+  let selectedAvatar = profile ? profile.avatar : (FAMILY_AVATAR_PRESETS[0]?.icon || 'assets/avatar_default.svg');
   let selectedBg = profile ? profile.avatarBg : 'linear-gradient(135deg, #f59e0b, #d97706)';
   let isKidMode = profile ? Boolean(profile.isKid) : false;
   let ageRatingVal = profile ? (profile.ageRating || '18+') : '18+';
@@ -2888,7 +3055,7 @@ export function openProfileEditorModal(profileId = null) {
       <div class="storm-modal" style="max-width: 660px; width: 95vw; display:flex; flex-direction:column; max-height: 88dvh; padding: 0; overflow: hidden;">
         <div class="storm-modal-header" style="justify-content: space-between; padding: 14px 16px;">
           <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto;">
-            <span style="font-size: 18px; flex-shrink: 0;" id="editor-title-icon">✏️</span>
+            <span style="display: inline-flex; align-items: center; flex-shrink: 0;" id="editor-title-icon">${_ico('edit', 17)}</span>
             <h3 class="storm-modal-title" id="editor-title-text" style="margin: 0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Редактирование профиля</h3>
           </div>
           <button type="button" class="storm-modal-close" id="close-profile-editor-btn" aria-label="Закрыть"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-orange, #fb923c)"/></svg></button>
@@ -2920,7 +3087,7 @@ export function openProfileEditorModal(profileId = null) {
   const body = modal.querySelector('#profile-editor-body');
   const footer = modal.querySelector('#profile-editor-footer');
 
-  if (titleIcon) titleIcon.textContent = isEditing ? '✏️' : '✨';
+  if (titleIcon) titleIcon.innerHTML = _ico(isEditing ? 'edit' : 'sparkle', 17);
   if (titleText) titleText.textContent = isEditing ? `Настройка профиля: ${profile.name}` : 'Создание нового профиля';
 
   body.innerHTML = `
@@ -2947,11 +3114,11 @@ export function openProfileEditorModal(profileId = null) {
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 6px;">
           <label style="font-size: 12.5px; font-weight: 700; color: var(--hyp-fg, var(--text-primary));">Выбор аватарки (60 стильных образов)</label>
           <div style="display: flex; gap: 6px;">
-            <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="editor-random-avatar-btn" style="font-size: 11px; padding: 4px 10px; border-radius: 6px;">
-              🎲 Случайный образ
+            <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="editor-random-avatar-btn" style="font-size: 11px; padding: 4px 10px; border-radius: 6px; display: inline-flex; align-items: center; gap: 5px;">
+              ${_ico('dice', 13)} <span>Случайный образ</span>
             </button>
-            <label class="storm-btn storm-btn-secondary storm-btn-sm" style="font-size: 11px; padding: 4px 10px; margin: 0; cursor: pointer; border-radius: 6px;">
-              📁 Загрузить фото
+            <label class="storm-btn storm-btn-secondary storm-btn-sm" style="font-size: 11px; padding: 4px 10px; margin: 0; cursor: pointer; border-radius: 6px; display: inline-flex; align-items: center; gap: 5px;">
+              ${_ico('folder', 13)} <span>Загрузить фото</span>
               <input type="file" id="editor-avatar-file-input" accept="image/*" style="display: none;">
             </label>
           </div>
@@ -2988,7 +3155,7 @@ export function openProfileEditorModal(profileId = null) {
       <!-- Персональная тема оформления и стартовый раздел -->
       <div style="background: var(--hyp-surf, var(--bg-card)); padding: 14px; border-radius: 8px; border: 1px solid var(--hyp-border, var(--border-subtle)); display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px;">
         <div>
-          <label style="display: block; font-size: 12px; font-weight: 700; color: var(--hyp-fg, var(--text-primary)); margin-bottom: 5px;">🎨 Тема оформления профиля</label>
+          <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--hyp-fg, var(--text-primary)); margin-bottom: 5px;">${_ico('palette', 13)} <span>Тема оформления профиля</span></label>
           <select id="editor-theme-pref-select" class="storm-select" style="width: 100%; font-size: 12.5px; padding: 7px 10px; border-radius: 6px;">
             <option value="auto" ${themePrefVal === 'auto' ? 'selected' : ''}>Синхронно с системой (Авто)</option>
             <option value="midnight" ${themePrefVal === 'midnight' ? 'selected' : ''}>MIDNIGHT (Аметистовая ночь)</option>
@@ -3003,13 +3170,13 @@ export function openProfileEditorModal(profileId = null) {
           </select>
         </div>
         <div>
-          <label style="display: block; font-size: 12px; font-weight: 700; color: var(--hyp-fg, var(--text-primary)); margin-bottom: 5px;">🧭 Стартовый раздел при входе</label>
+          <label style="display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: var(--hyp-fg, var(--text-primary)); margin-bottom: 5px;">${_ico('compass', 13)} <span>Стартовый раздел при входе</span></label>
           <select id="editor-default-tab-select" class="storm-select" style="width: 100%; font-size: 12.5px; padding: 7px 10px; border-radius: 6px;">
-            <option value="home" ${defaultTabVal === 'home' ? 'selected' : ''}>🎬 Главная витрина</option>
-            <option value="movies" ${defaultTabVal === 'movies' ? 'selected' : ''}>🍿 Фильмы в 4K UHD</option>
-            <option value="series" ${defaultTabVal === 'series' ? 'selected' : ''}>📺 Сериалы</option>
-            <option value="cartoons" ${defaultTabVal === 'cartoons' ? 'selected' : ''}>🧸 Мультфильмы и анимация</option>
-            <option value="anime-series" ${defaultTabVal === 'anime-series' ? 'selected' : ''}>⛩️ Аниме</option>
+            <option value="home" ${defaultTabVal === 'home' ? 'selected' : ''}>Главная витрина</option>
+            <option value="movies" ${defaultTabVal === 'movies' ? 'selected' : ''}>Фильмы в 4K UHD</option>
+            <option value="series" ${defaultTabVal === 'series' ? 'selected' : ''}>Сериалы</option>
+            <option value="cartoons" ${defaultTabVal === 'cartoons' ? 'selected' : ''}>Мультфильмы и анимация</option>
+            <option value="anime-series" ${defaultTabVal === 'anime-series' ? 'selected' : ''}>Аниме</option>
           </select>
         </div>
       </div>
@@ -3040,7 +3207,7 @@ export function openProfileEditorModal(profileId = null) {
             </select>
           </div>
           <div>
-            <label style="display: block; font-size: 11.5px; font-weight: 700; color: var(--text-muted); margin-bottom: 4px;">⏱️ Лимит экранного времени:</label>
+            <label style="display: flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700; color: var(--text-muted); margin-bottom: 4px;">${_ico('clock', 12)} <span>Лимит экранного времени:</span></label>
             <select id="editor-screentime-select" class="storm-select" style="width: 100%; font-size: 12px; padding: 6px 10px; border-radius: 6px;">
               <option value="0" ${screenTimeVal === 0 ? 'selected' : ''}>Без ограничений по времени</option>
               <option value="30" ${screenTimeVal === 30 ? 'selected' : ''}>30 минут за сеанс</option>
@@ -3078,15 +3245,15 @@ export function openProfileEditorModal(profileId = null) {
   footer.innerHTML = `
     <div>
       ${isEditing && !profile.isDefault && profile.id !== 'primary' ? `
-        <button type="button" class="storm-btn storm-btn-danger" id="delete-current-profile-btn" style="font-size: 12.5px;">
-          <span>🗑️</span> Удалить профиль
+        <button type="button" class="storm-btn storm-btn-danger" id="delete-current-profile-btn" style="font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px;">
+          ${_ico('trash', 14)} <span>Удалить профиль</span>
         </button>
       ` : '<div></div>'}
     </div>
     <div style="display: flex; gap: 10px;">
       <button type="button" class="storm-btn storm-btn-secondary" id="cancel-profile-editor-btn" style="font-size: 13px;">Отмена</button>
-      <button type="button" class="storm-btn storm-btn-primary" id="save-profile-editor-btn" style="font-size: 13px; font-weight: 800;">
-        <span>💾</span> Сохранить профиль
+      <button type="button" class="storm-btn storm-btn-primary" id="save-profile-editor-btn" style="font-size: 13px; font-weight: 800; display: inline-flex; align-items: center; gap: 6px;">
+        ${_ico('save', 14)} <span>Сохранить профиль</span>
       </button>
     </div>
   `;
@@ -3340,7 +3507,7 @@ export function openPinPromptModal(targetProfile, onSuccess, customTitle = null)
       <div class="storm-modal" style="max-width: 420px; text-align: center;">
         <div class="storm-modal-header" style="justify-content: space-between;">
           <div style="display: flex; align-items: center; gap: 8px;">
-            <span style="font-size: 20px;">🔒</span>
+            ${_ico('lock', 18)}
             <h3 class="storm-modal-title" id="pin-prompt-header-title" style="margin: 0;">Вход в защищенный профиль</h3>
           </div>
           <button type="button" class="storm-modal-close" id="close-pin-prompt-btn" aria-label="Закрыть"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-orange, #fb923c)"/></svg></button>
@@ -3389,7 +3556,7 @@ export function openPinPromptModal(targetProfile, onSuccess, customTitle = null)
         <button type="button" class="family-pin-key" data-digit="7">7</button>
         <button type="button" class="family-pin-key" data-digit="8">8</button>
         <button type="button" class="family-pin-key" data-digit="9">9</button>
-        <button type="button" class="family-pin-key key-action" id="pin-cancel-btn">✕</button>
+        <button type="button" class="family-pin-key key-action" id="pin-cancel-btn" aria-label="Отмена" style="display: inline-flex; align-items: center; justify-content: center;">${_ico('close', 16)}</button>
         <button type="button" class="family-pin-key" data-digit="0">0</button>
         <button type="button" class="family-pin-key key-action" id="pin-backspace-btn">⌫</button>
       </div>
@@ -3576,12 +3743,18 @@ export async function switchSavedAccount(targetUserId) {
   if (Array.isArray(data.savedAccounts)) {
     cachedSavedAccounts = data.savedAccounts;
   }
+  if (typeof window !== 'undefined' && typeof window.hydrateStateFromDatabase === 'function') {
+    const hydrated = await window.hydrateStateFromDatabase().catch(() => null);
+    if (hydrated && hydrated.stats && currentUser) {
+      currentUser.stats = hydrated.stats;
+    }
+  }
 
   updateAuthUI();
   if (typeof window !== 'undefined') { window.updateMobileDrawerUser?.(); window.syncUnifiedSettingsUI?.(); }
-  notifyAuthChanged();
+  notifyAuthChanged({ skipHydrate: true });
   renderSavedAccountsLists();
-  showToast(`⚡ Вы переключились на аккаунт «${currentUser.username}»!`, 'success');
+  showToast(`Вы переключились на аккаунт «${currentUser.username}»!`, 'success');
   return currentUser;
 }
 
@@ -3628,7 +3801,7 @@ export function renderSavedAccountsLists() {
 
   if (profileListEl) {
     if (accounts.length === 0) {
-      profileListEl.innerHTML = `<div style="font-size: 12px; color: var(--text-muted); padding: 8px 10px; border-radius: 8px; background: var(--hyp-surf-2, var(--bg-tertiary)); border: 1px solid var(--hyp-border, var(--border-subtle));">Нет сохранённых сессий. Войдите в аккаунт или нажмите «➕ Добавить аккаунт».</div>`;
+      profileListEl.innerHTML = `<div style="font-size: 12px; color: var(--text-muted); padding: 8px 10px; border-radius: 8px; background: var(--hyp-surf-2, var(--bg-tertiary)); border: 1px solid var(--hyp-border, var(--border-subtle));">Нет сохранённых сессий. Войдите в аккаунт или нажмите «Добавить аккаунт».</div>`;
     } else {
       profileListEl.innerHTML = accounts.map(acc => {
         const isCurr = Boolean(currentUser && Number(currentUser.id) === Number(acc.id));
@@ -3649,8 +3822,8 @@ export function renderSavedAccountsLists() {
               </div>
             </div>
             <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
-              ${!isCurr ? `<button type="button" class="storm-btn storm-btn-primary storm-btn-sm" data-switch-uid="${acc.id}" style="font-size: 11px; padding: 5px 10px; border-radius: 6px;">⚡ Переключить</button>` : ''}
-              <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" data-remove-uid="${acc.id}" title="Удалить аккаунт из быстрого переключения" style="font-size: 11px; padding: 5px 8px; border-radius: 6px; color: #ef4444;">✕</button>
+              ${!isCurr ? `<button type="button" class="storm-btn storm-btn-primary storm-btn-sm" data-switch-uid="${acc.id}" style="font-size: 11px; padding: 5px 10px; border-radius: 6px; display: inline-flex; align-items: center; gap: 5px;">${_ico('bolt', 12)} <span>Переключить</span></button>` : ''}
+              <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" data-remove-uid="${acc.id}" title="Удалить аккаунт из быстрого переключения" aria-label="Удалить аккаунт из быстрого переключения" style="font-size: 11px; padding: 5px 8px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;">${_ico('close', 13)}</button>
             </div>
           </div>
         `;
@@ -3660,14 +3833,14 @@ export function renderSavedAccountsLists() {
         btn.onclick = async () => {
           const uid = Number(btn.getAttribute('data-switch-uid'));
           btn.disabled = true;
-          btn.textContent = '⏳...';
+          btn.innerHTML = `${_ico('hourglass', 12)} <span>Загрузка...</span>`;
           try {
             await switchSavedAccount(uid);
             openProfileModal();
           } catch (err) {
             showToast(err.message, 'error');
             btn.disabled = false;
-            btn.textContent = '⚡ Переключить';
+            btn.innerHTML = `${_ico('bolt', 12)} <span>Переключить</span>`;
           }
         };
       });
@@ -3699,8 +3872,8 @@ export function renderSavedAccountsLists() {
               </div>
             </div>
             <div style="display: flex; gap: 5px;">
-              <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" data-auth-switch-uid="${acc.id}" style="font-size: 11px; padding: 4px 10px; border-radius: 6px;">⚡ Войти</button>
-              <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" data-auth-remove-uid="${acc.id}" title="Забыть аккаунт" style="font-size: 11px; padding: 4px 7px; border-radius: 6px; color: #ef4444;">✕</button>
+              <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" data-auth-switch-uid="${acc.id}" style="font-size: 11px; padding: 4px 10px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;">${_ico('bolt', 12)} <span>Войти</span></button>
+              <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" data-auth-remove-uid="${acc.id}" title="Забыть аккаунт" aria-label="Забыть аккаунт" style="font-size: 11px; padding: 4px 7px; border-radius: 6px; display: inline-flex; align-items: center; justify-content: center;">${_ico('close', 13)}</button>
             </div>
           </div>
         `;
@@ -3710,14 +3883,14 @@ export function renderSavedAccountsLists() {
         btn.onclick = async () => {
           const uid = Number(btn.getAttribute('data-auth-switch-uid'));
           btn.disabled = true;
-          btn.textContent = '⏳...';
+          btn.innerHTML = `${_ico('hourglass', 12)} <span>Вход...</span>`;
           try {
             await switchSavedAccount(uid);
             closeAuthModal();
           } catch (err) {
             showToast(err.message, 'error');
             btn.disabled = false;
-            btn.textContent = '⚡ Войти';
+            btn.innerHTML = `${_ico('bolt', 12)} <span>Войти</span>`;
           }
         };
       });
@@ -3746,7 +3919,7 @@ export async function requestTelegramPasswordReset(loginStr) {
   if (!res.ok || !data.success) {
     throw new Error(data?.error || 'Ошибка отправки кода в Telegram');
   }
-  showToast(`✈️ ${data.message}`, 'success');
+  showToast(`${data.message}`, 'success');
   return data;
 }
 
@@ -3792,12 +3965,18 @@ export async function confirmPasswordReset(loginStr, codeStr, newPasswordStr) {
   if (Array.isArray(data.savedAccounts)) {
     cachedSavedAccounts = data.savedAccounts;
   }
+  if (typeof window !== 'undefined' && typeof window.hydrateStateFromDatabase === 'function') {
+    const hydrated = await window.hydrateStateFromDatabase().catch(() => null);
+    if (hydrated && hydrated.stats && currentUser) {
+      currentUser.stats = hydrated.stats;
+    }
+  }
 
   updateAuthUI();
   if (typeof window !== 'undefined') { window.updateMobileDrawerUser?.(); window.syncUnifiedSettingsUI?.(); }
-  notifyAuthChanged();
+  notifyAuthChanged({ skipHydrate: true });
   renderSavedAccountsLists();
-  showToast(`✅ ${data.message || 'Пароль успешно обновлён, вход выполнен!'}`, 'success');
+  showToast(`${data.message || 'Пароль успешно обновлён, вход выполнен!'}`, 'success');
   return currentUser;
 }
 
@@ -3844,7 +4023,7 @@ export async function loadProfileRecoveryConfigUI() {
       const text = `STORM MULTIMEDIA - Резервные коды восстановления (${currentUser?.username || 'User'}):\n` + currentCodes.join('\n');
       try {
         await navigator.clipboard.writeText(text);
-        showToast('📋 Резервные коды скопированы в буфер обмена!', 'success');
+        showToast('Резервные коды скопированы в буфер обмена!', 'success');
       } catch (_) {
         showToast('Коды: ' + currentCodes.join(', '), 'info');
       }
@@ -3862,7 +4041,7 @@ export async function loadProfileRecoveryConfigUI() {
         const data = await res.json();
         if (res.ok && data.recoveryCodes) {
           renderCodes(data.recoveryCodes);
-          showToast('🔄 Сгенерированы новые одноразовые резервные коды!', 'success');
+          showToast('Сгенерированы новые одноразовые резервные коды!', 'success');
         }
       } catch (err) {
         showToast(err.message, 'error');
@@ -3884,7 +4063,7 @@ export async function loadProfileRecoveryConfigUI() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Ошибка сохранения Telegram');
-      showToast(`✅ ${data.message}`, 'success');
+      showToast(`${data.message}`, 'success');
     } catch (err) {
       showToast(err.message, 'error');
     }

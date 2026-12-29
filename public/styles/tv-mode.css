@@ -1324,18 +1324,30 @@ body.tv-mode #torrent-loader-overlay {
 /* ==========================================================================
    P1-905: WATCH TOGETHER (КИНОЗАЛ) 10-FOOT TV LAYOUT & D-PAD FOCUS RINGS
    ========================================================================== */
+body.tv-mode .rooms-modal-dialog {
+  max-width: 660px !important;
+}
+
 body.tv-mode .rooms-modal-dialog .rooms-modal-card {
-  padding: 14px 16px !important;
+  padding: 16px 18px !important;
+  gap: 14px !important;
   border-radius: 8px !important;
 }
 
 body.tv-mode .rooms-modal-dialog .rooms-option-check,
+body.tv-mode .rooms-modal-dialog .rooms-option-row .hv-field-label,
+body.tv-mode .rooms-modal-dialog .rooms-field-group .hv-field-label,
 body.tv-mode .rooms-modal-dialog .rooms-option-row label {
   font-size: 14.5px !important;
 }
 
+body.tv-mode .rooms-modal-dialog .rooms-seg-btn {
+  padding: 8px 16px !important;
+  font-size: 13.5px !important;
+}
+
 body.tv-mode .rooms-modal-dialog .rooms-public-item {
-  padding: 10px 14px !important;
+  padding: 12px 14px !important;
   font-size: 14px !important;
 }
 
@@ -1382,6 +1394,10 @@ body.tv-mode .watch-together-sidebar input:focus,
 body.tv-mode .watch-together-sidebar input.tv-focused,
 body.tv-mode .rooms-modal-dialog button:focus,
 body.tv-mode .rooms-modal-dialog button.tv-focused,
+body.tv-mode .rooms-modal-dialog .rooms-seg-btn:focus,
+body.tv-mode .rooms-modal-dialog .rooms-seg-btn.tv-focused,
+body.tv-mode .rooms-modal-dialog .room-admin-actions button:focus,
+body.tv-mode .rooms-modal-dialog .room-admin-actions button.tv-focused,
 body.tv-mode .rooms-modal-dialog input:focus,
 body.tv-mode .rooms-modal-dialog input.tv-focused,
 body.tv-mode .rooms-modal-dialog select:focus,

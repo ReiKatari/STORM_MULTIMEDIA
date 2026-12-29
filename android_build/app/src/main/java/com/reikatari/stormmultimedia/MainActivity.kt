@@ -320,9 +320,9 @@ class MainActivity : ComponentActivity() {
 
     private fun getInstalledApkVersion(): String {
         return try {
-            packageManager.getPackageInfo(packageName, 0).versionName?.takeIf { it.isNotBlank() } ?: "1.9.5"
+            packageManager.getPackageInfo(packageName, 0).versionName?.takeIf { it.isNotBlank() } ?: "1.9.6"
         } catch (_: Throwable) {
-            "1.9.5"
+            "1.9.6"
         }
     }
 

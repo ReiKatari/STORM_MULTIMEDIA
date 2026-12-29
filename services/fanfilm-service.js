@@ -75,6 +75,40 @@ const BASE_URL = 'https://v17.fanfilm4k.media';
 
 const USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 
+const FANFILM_PLAYER_HOST_REGEX = /(?:^|\.)(?:[a-z0-9-]*stravers[a-z0-9-]*|[a-z0-9-]*fanfilm4k[a-z0-9-]*|[a-z0-9-]*transfusion[a-z0-9-]*|[a-z0-9-]*standoffyc[a-z0-9-]*|[a-z0-9-]*allplay[a-z0-9-]*)\.[a-z]{2,}$/i;
+
+/**
+ * Проверяет, принадлежит ли URL хосту плеера/балансера FanFilm4K
+ * (stravers, fanfilm4k, transfusion, standoffyc, allplay)
+ */
+export function isFanfilmPlayerHost(url) {
+  if (!url || typeof url !== 'string') return false;
+  const trimmed = url.trim();
+  if (!trimmed) return false;
+  const normalized = trimmed.startsWith('//') ? `https:${trimmed}` : trimmed;
+  try {
+    const host = new URL(normalized).hostname.toLowerCase();
+    if (!host) return false;
+    return (
+      host.includes('stravers') ||
+      host.includes('fanfilm4k') ||
+      host.includes('transfusion') ||
+      host.includes('standoffyc') ||
+      host.includes('allplay') ||
+      FANFILM_PLAYER_HOST_REGEX.test(host)
+    );
+  } catch {
+    const lower = trimmed.toLowerCase();
+    return (
+      lower.includes('stravers') ||
+      lower.includes('fanfilm4k') ||
+      lower.includes('transfusion') ||
+      lower.includes('standoffyc') ||
+      lower.includes('allplay')
+    );
+  }
+}
+
 
 /**
  * Надежное извлечение числового ID новости FanFilm4K с защитой от склейки домена (v17 + 4k + id -> 17482856)
@@ -100,10 +134,10 @@ export async function fetchHtml(url, options = {}) {
   };
 
   const tryUrls = [];
-  let cleanUrl = String(url || '').replace(/v1[4-6]\.fanfilm4k\.media/gi, 'v17.fanfilm4k.media');
+  let cleanUrl = String(url || '').replace(/v1[4-68]\.fanfilm4k\.media/gi, 'v17.fanfilm4k.media');
   tryUrls.push(cleanUrl);
 
-  const mirrors = ['v17', 'v18'];
+  const mirrors = ['v17'];
   for (const m of mirrors) {
     const domain = `https://${m}.fanfilm4k.media`;
     const rep = cleanUrl.replace(/https:\/\/[^\/]+/, domain);
@@ -638,7 +672,7 @@ function parseMediaList(html, { category = 'popular', page = 1 } = {}) {
     // Рейтинг (строго из правого тега, без смешивания с годом)
     let ratingText = el.find('.tag.top-right').first().text().replace(/[^\d\.]/g, '').trim();
     if (!ratingText) {
-      const rm = el.text().match(/(?:⭐|★|рейтинг:?)\s*([\d\.]+)/i);
+      const rm = el.text().match(/(?:\u2B50|\u2605|рейтинг:?)\s*([\d\.]+)/i);
       if (rm) ratingText = rm[1];
     }
 
@@ -749,32 +783,28 @@ export async function getFanFilmCatalog(category = 'popular', page = 1) {
     const items = parseMediaList(html, { category, page });
 
     const $ = cheerio.load(html);
-    let totalPages = 1;
+    let parsedTotalPages = null;
     $('.navigation a, .nav_ext a, .pages a').each((_, el) => {
       const txt = $(el).text().trim();
       const num = parseInt(txt, 10);
-      if (!isNaN(num) && num > totalPages) totalPages = num;
+      if (!isNaN(num) && num > 0 && (parsedTotalPages === null || num > parsedTotalPages)) {
+        parsedTotalPages = num;
+      }
       const href = $(el).attr('href') || '';
       const m = href.match(/\/page\/(\d+)\//);
       if (m) {
         const p = parseInt(m[1], 10);
-        if (p > totalPages) totalPages = p;
+        if (p > 0 && (parsedTotalPages === null || p > parsedTotalPages)) {
+          parsedTotalPages = p;
+        }
       }
     });
-
-    if (totalPages === 1) {
-      if (category === 'movies') totalPages = 718;
-      else if (category === 'series') totalPages = 162;
-      else if (category === 'cartoons') totalPages = 35;
-      else if (category === 'cartoon-series') totalPages = 20;
-      else totalPages = 50;
-    }
 
     const result = {
       page,
       category,
-      total_pages: totalPages,
-      total_items: totalPages * Math.max(20, items.length || 56),
+      total_pages: parsedTotalPages,
+      total_items: parsedTotalPages ? parsedTotalPages * Math.max(1, items.length) : items.length,
       items
     };
 
@@ -782,7 +812,7 @@ export async function getFanFilmCatalog(category = 'popular', page = 1) {
     return result;
   } catch (err) {
     console.error(`[FanFilm4K] Ошибка получения каталога ${category}:`, err.message);
-    return { page, category, total_pages: 1, total_items: 0, items: [] };
+    return { page, category, total_pages: null, total_items: 0, items: [] };
   }
 }
 
@@ -908,7 +938,7 @@ export async function getFanFilmDetails(idOrUrl) {
     return null;
   }
   const cleanId = extractFanfilmId(idOrUrl);
-  let url = String(idOrUrl).trim().replace(/v1[4-6]\.fanfilm4k\.media/gi, 'v17.fanfilm4k.media');
+  let url = String(idOrUrl).trim().replace(/v1[4-68]\.fanfilm4k\.media/gi, 'v17.fanfilm4k.media');
   if (!url.startsWith('http')) {
     const knownIdSlugMap = {
       '19137': `${BASE_URL}/19137-videnija-2015.html`,
@@ -922,7 +952,7 @@ export async function getFanFilmDetails(idOrUrl) {
     const lookupKey = cleanId || String(idOrUrl);
     const cachedLink = knownIdSlugMap[lookupKey] || getCache('fanfilm4k', `item_link_${lookupKey}`);
     if (cachedLink) {
-      url = cachedLink.replace(/v1[4-6]\.fanfilm4k\.media/gi, 'v17.fanfilm4k.media');
+      url = cachedLink.replace(/v1[4-68]\.fanfilm4k\.media/gi, 'v17.fanfilm4k.media');
     } else if (lookupKey.includes('-')) {
       url = `${BASE_URL}/${lookupKey.replace(/\.html$/i, '')}.html`;
     } else {
@@ -1277,7 +1307,7 @@ export async function getFanFilmDetails(idOrUrl) {
     console.warn(`[FanFilm4K] Быстрый fallback для ${idOrUrl}:`, err.message);
     const cleanId = extractFanfilmId(idOrUrl);
     const cleanTargetUrl = String(idOrUrl).startsWith('http')
-      ? String(idOrUrl).replace(/v1[4-6]\.fanfilm4k\.media/gi, 'v17.fanfilm4k.media')
+      ? String(idOrUrl).replace(/v1[4-68]\.fanfilm4k\.media/gi, 'v17.fanfilm4k.media')
       : (cleanId ? `https://v17.fanfilm4k.media/${cleanId}-.html` : `https://v17.fanfilm4k.media/`);
 
     const fallbackPlayers = [{
@@ -1293,7 +1323,7 @@ export async function getFanFilmDetails(idOrUrl) {
       is_cam_or_ts: false,
       badge: 'FANFILM',
       status: 'degraded',
-      status_label: '🟠 Деградирован',
+      status_label: 'Деградирован',
       audio_info: 'Источник временно не ответил при проверке',
       speed: 'Проверка CDN',
       url: `/api/player/fanfilm-embed?url=${encodeURIComponent(cleanTargetUrl)}`,

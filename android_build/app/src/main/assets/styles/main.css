@@ -1283,7 +1283,7 @@ body.tv-mode .hyp-kbd-hint {
 /* Сетка плеера и боковой колонки с адаптивной пропорцией */
 #cinema-modal .cinema-layout-grid {
   display: grid !important;
-  grid-template-columns: minmax(0, 1fr) clamp(250px, 20vw, 340px) !important;
+  grid-template-columns: minmax(0, 1fr) clamp(344px, 25.5vw, 400px) !important;
   gap: 14px !important;
   align-items: start !important;
   width: 100% !important;
@@ -1438,24 +1438,54 @@ body.tv-mode .hyp-kbd-hint {
 }
 
 #cinema-modal .cinema-info-table-wrap {
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
   margin: 6px 0 10px 0 !important;
-  overflow: visible !important;
+  overflow: hidden !important;
   flex-shrink: 0 !important;
   height: auto !important;
   min-height: max-content !important;
 }
 
+#cinema-modal .cinema-info-table {
+  width: 100% !important;
+  max-width: 100% !important;
+  table-layout: fixed !important;
+}
+
 #cinema-modal .info-table-label {
-  padding: 6px 8px !important;
+  padding: 6px 6px !important;
   font-size: 11px !important;
   vertical-align: top !important;
-  width: 95px !important;
+  width: 128px !important;
+  white-space: nowrap !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
 }
 
 #cinema-modal .cinema-info-table td {
-  padding: 6px 8px !important;
+  padding: 6px 6px !important;
   font-size: 11.5px !important;
   vertical-align: top !important;
+  min-width: 0 !important;
+  overflow-wrap: break-word !important;
+  word-break: normal !important;
+}
+
+#cinema-modal .cinema-meta-chips-wrap {
+  max-width: 100% !important;
+  min-width: 0 !important;
+}
+
+#cinema-modal .cinema-meta-chip {
+  max-width: 100% !important;
+  white-space: nowrap !important;
+  word-break: normal !important;
+  overflow-wrap: normal !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  text-align: left !important;
 }
 
 #cinema-modal.is-focus-mode .cinema-modal-dialog,
@@ -4506,9 +4536,18 @@ body.drawer-open {
 }
 
 /* В режиме PiP оставляем в шапке только кнопку возврата PiP, полноэкранный режим и закрытие */
+#cinema-modal.is-mini-pip #cinema-landscape-controls-toggle,
 #cinema-modal.is-mini-pip #player-aspect-btn,
 #cinema-modal.is-mini-pip #player-sleep-btn,
 #cinema-modal.is-mini-pip #player-screen-lock-btn {
+  display: none !important;
+}
+
+/* Режим свернутых панелей управления плеера (#cinema-landscape-controls-toggle) */
+#cinema-modal.cinema-controls-collapsed #player-series-quick-bar,
+#cinema-modal.cinema-controls-collapsed #player-selector-dropdown-wrap,
+#cinema-modal.cinema-controls-collapsed #player-fallback-bar,
+#cinema-modal.cinema-controls-collapsed #player-utility-actions {
   display: none !important;
 }
 
@@ -6842,9 +6881,9 @@ body.tv-mode .storm-bottom-nav {
   min-width: 34px;
   min-height: 34px;
   border-radius: 6px;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border-subtle);
-  color: #ffffff;
+  background: var(--hyp-surf-2, var(--bg-tertiary));
+  border: 1px solid var(--hyp-border, var(--border-subtle));
+  color: var(--hyp-fg, var(--text-primary));
   font-size: 14px;
   cursor: pointer;
   transition: all 0.2s cubic-bezier(0.2, 0, 0, 1);
@@ -6856,7 +6895,7 @@ body.tv-mode .storm-bottom-nav {
 }
 
 .storm-modal-tool-btn:hover {
-  background: rgba(0, 210, 255, 0.15);
+  background: color-mix(in srgb, var(--accent) 16%, var(--hyp-surf-2, var(--bg-tertiary)));
   border-color: var(--accent);
   color: var(--accent);
   box-shadow: 0 0 10px var(--accent-glow);
@@ -6868,7 +6907,7 @@ body.tv-mode .storm-bottom-nav {
 }
 
 .storm-modal-tool-btn.active {
-  background: var(--accent-subtle);
+  background: color-mix(in srgb, var(--accent) 20%, var(--hyp-surf-2, var(--bg-tertiary)));
   border-color: var(--accent);
   color: var(--accent);
   box-shadow: 0 0 10px var(--accent-glow);
@@ -6886,17 +6925,29 @@ body.tv-mode .storm-bottom-nav {
   margin: 0 auto;
 }
 
-/* Режимы масштабирования (Aspect Ratio) */
-.cinema-player-container.aspect-fill .cinema-player-wrapper iframe,
-.cinema-player-container.aspect-fill .cinema-player-wrapper video {
+/* Режимы масштабирования (Aspect Ratio: 16:9 / Fit 1.08x / 21:9 Fill 1.33x) */
+#cinema-modal .cinema-player-container.aspect-fit .cinema-player-wrapper iframe,
+#cinema-modal .cinema-player-container.aspect-fit .cinema-player-wrapper video,
+#cinema-modal:not(.is-fullscreen):not(.is-mini-pip) .cinema-player-container.aspect-fit .cinema-player-wrapper iframe,
+#cinema-modal:not(.is-fullscreen):not(.is-mini-pip) .cinema-player-container.aspect-fit .cinema-player-wrapper video {
   object-fit: cover !important;
-  transform: scale(1.18) !important;
+  transform: scale(1.08) !important;
+  transform-origin: center center !important;
 }
 
-.cinema-player-container.aspect-original .cinema-player-wrapper iframe,
-.cinema-player-container.aspect-original .cinema-player-wrapper video {
+#cinema-modal .cinema-player-container.aspect-fill .cinema-player-wrapper iframe,
+#cinema-modal .cinema-player-container.aspect-fill .cinema-player-wrapper video,
+#cinema-modal:not(.is-fullscreen):not(.is-mini-pip) .cinema-player-container.aspect-fill .cinema-player-wrapper iframe,
+#cinema-modal:not(.is-fullscreen):not(.is-mini-pip) .cinema-player-container.aspect-fill .cinema-player-wrapper video {
+  object-fit: cover !important;
+  transform: scale(1.33) !important;
+  transform-origin: center center !important;
+}
+
+#cinema-modal .cinema-player-container.aspect-original .cinema-player-wrapper iframe,
+#cinema-modal .cinema-player-container.aspect-original .cinema-player-wrapper video {
   object-fit: contain !important;
-  transform: none !important;
+  transform: scale(1) !important;
 }
 
 /* Сенсорные зоны двойного тапа для перемотки (±10 сек) */
@@ -7000,6 +7051,8 @@ body.tv-mode .storm-bottom-nav {
 }
 
 .player-unlock-btn {
+  position: relative;
+  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -7017,6 +7070,29 @@ body.tv-mode .storm-bottom-nav {
   transition: opacity 0.35s ease, transform 0.35s ease, background 0.2s ease;
   outline: none;
   pointer-events: auto;
+}
+
+.player-unlock-btn .unlock-progress-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0%;
+  background: color-mix(in srgb, var(--accent) 42%, transparent);
+  pointer-events: none;
+  z-index: 0;
+  transition: width 0ms linear;
+}
+
+.player-unlock-btn.is-holding .unlock-progress-fill {
+  width: 100%;
+  transition: width 1000ms linear;
+}
+
+.player-unlock-btn .unlock-icon,
+.player-unlock-btn .unlock-label {
+  position: relative;
+  z-index: 1;
 }
 
 .player-unlock-btn.is-hidden {
