@@ -1,66 +1,134 @@
+/**
+ * STORM MULTIMEDIA - Безопасная двусторонняя синхронизация SQLite <-> MariaDB 10
+ * Покрывает: users, sessions, bookmarks, watch_history, custom_lists, custom_list_items,
+ * user_achievements, release_subscriptions, reviews, review_likes, watch_rooms, media_cache.
+ * НИКОГДА не удаляет реальных пользователей и НИКОГДА не печатает пароли или хеши.
+ */
 import './env-loader.js';
-import { db } from './db.js';
-import mysql from 'mysql2/promise';
+import {
+  db,
+  ACTIVE_DB_PATH,
+  initMariaDb,
+  isMariaDbActive,
+  getMariaDbHost,
+  getMariaDbDiagnostics,
+  syncFromMariaDbToSqlite,
+  checkpointWal,
+  closeMariaDbPool
+} from './db.js';
+import { getMariaDbPool, replayPendingMariaDbQueue } from './mariadb.js';
 
-async function migrate() {
-  if (!process.env.DB_PASS) {
-    throw new Error('Укажите DB_HOST, DB_USER и DB_PASS в локальном файле .env');
+const SYNC_TABLES = [
+  'users',
+  'bookmarks',
+  'watch_history',
+  'custom_lists',
+  'custom_list_items',
+  'user_achievements',
+  'release_subscriptions',
+  'watch_rooms',
+  'reviews',
+  'review_likes'
+];
+
+async function collectTableCounts(pool) {
+  const counts = {};
+  for (const tbl of SYNC_TABLES) {
+    let sqliteCount = 0;
+    let mariaCount = 0;
+    try {
+      sqliteCount = Number(db.prepare(`SELECT COUNT(*) AS c FROM ${tbl}`).get()?.c || 0);
+    } catch (_) {}
+    try {
+      const [rows] = await pool.query(`SELECT COUNT(*) AS c FROM ${tbl}`);
+      mariaCount = Number(rows?.[0]?.c || 0);
+    } catch (_) {}
+    counts[tbl] = { sqlite: sqliteCount, mariadb: mariaCount };
   }
-  const pool = mysql.createPool({
-    host: process.env.DB_HOST_FALLBACK || process.env.DB_HOST || '127.0.0.1',
-    port: parseInt(process.env.DB_PORT || '3306', 10),
-    user: process.env.DB_USER || 'root',
-    password: process.env.DB_PASS,
-    database: process.env.DB_NAME || 'stormmultimedia',
-    waitForConnections: true,
-    connectionLimit: 10
-  });
-
-  console.log('--- Начинаем синхронизацию данных в MariaDB 10 ---');
-
-  // 1. Achievements
-  const achs = db.prepare('SELECT * FROM user_achievements').all();
-  console.log(`Переносим достижения: ${achs.length} шт.`);
-  for (const a of achs) {
-    await pool.query(
-      `INSERT INTO user_achievements (user_id, achievement_id, progress, target, unlocked, unlocked_at)
-       VALUES (?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE progress = VALUES(progress), target = VALUES(target), unlocked = VALUES(unlocked), unlocked_at = VALUES(unlocked_at)`,
-      [a.user_id, a.achievement_id, a.progress, a.target, a.unlocked, a.unlocked_at]
-    );
-  }
-
-  // 2. Watch rooms
-  const rooms = db.prepare('SELECT * FROM watch_rooms').all();
-  console.log(`Переносим комнаты просмотра: ${rooms.length} шт.`);
-  for (const r of rooms) {
-    await pool.query(
-      `INSERT INTO watch_rooms (room_id, name, host_id, host_name, current_media_json, is_playing, current_time, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE name = VALUES(name), host_id = VALUES(host_id), host_name = VALUES(host_name), current_media_json = VALUES(current_media_json), is_playing = VALUES(is_playing), current_time = VALUES(current_time), updated_at = VALUES(updated_at)`,
-      [r.room_id, r.name, r.host_id, r.host_name, r.current_media_json, r.is_playing ? 1 : 0, r.current_time || 0, r.created_at, r.updated_at]
-    );
-  }
-
-  // 3. Media cache (valid non-expired)
-  const now = Date.now();
-  const cacheItems = db.prepare('SELECT source, cache_key, data_json, expires_at FROM media_cache WHERE expires_at > ?').all(now);
-  console.log(`Переносим актуальный кэш медиа: ${cacheItems.length} шт.`);
-  for (const c of cacheItems) {
-    await pool.query(
-      `INSERT INTO media_cache (source, cache_key, data_json, expires_at)
-       VALUES (?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE data_json = VALUES(data_json), expires_at = VALUES(expires_at)`,
-      [c.source, c.cache_key, c.data_json, c.expires_at]
-    );
-  }
-
-  const [aCnt] = await pool.query('SELECT COUNT(*) as c FROM user_achievements');
-  const [rCnt] = await pool.query('SELECT COUNT(*) as c FROM watch_rooms');
-  const [cCnt] = await pool.query('SELECT COUNT(*) as c FROM media_cache');
-  console.log(`Итого в MariaDB: достижения: ${aCnt[0].c}, комнаты: ${rCnt[0].c}, кэш: ${cCnt[0].c}`);
-
-  await pool.end();
+  return counts;
 }
 
-migrate().catch(console.error);
+export async function runBidirectionalMigration({ dryRun = false, includeCache = true } = {}) {
+  if (!process.env.DB_PASS && !process.env.DB_ALLOW_EMPTY_PASS) {
+    throw new Error('Укажите DB_HOST, DB_USER и DB_PASS в локальном файле .env');
+  }
+
+  console.log(`[Migrate] Локальная БД SQLite: ${ACTIVE_DB_PATH}`);
+  await initMariaDb(true);
+  if (!isMariaDbActive()) {
+    const diag = getMariaDbDiagnostics();
+    throw new Error(`Не удалось подключиться к MariaDB 10: ${diag.lastInitError || 'unknown error'}`);
+  }
+
+  const pool = getMariaDbPool();
+  console.log(`[Migrate] Подключено к MariaDB 10 (${getMariaDbHost()}:${process.env.DB_PORT || '3306'} / ${process.env.DB_NAME || 'stormmultimedia'})`);
+
+  const before = await collectTableCounts(pool);
+  console.log('[Migrate] Состояние ДО синхронизации:');
+  for (const tbl of SYNC_TABLES) {
+    const c = before[tbl];
+    console.log(`  - ${tbl}: SQLite=${c.sqlite}, MariaDB=${c.mariadb}`);
+  }
+
+  const pendingBefore = Number(db.prepare('SELECT COUNT(*) AS c FROM mariadb_sync_queue').get()?.c || 0);
+  console.log(`  - mariadb_sync_queue (pending): ${pendingBefore}`);
+
+  if (dryRun) {
+    console.log('[Migrate] Режим --dry-run: изменения не применялись.');
+    await closeMariaDbPool();
+    return { dryRun: true, before };
+  }
+
+  console.log('[Migrate] 1/3 Проигрывание очереди mariadb_sync_queue...');
+  const replayed = await replayPendingMariaDbQueue(db);
+  console.log(`[Migrate] Выполнено отложенных операций: ${replayed}`);
+
+  console.log('[Migrate] 2/3 Двусторонняя синхронизация всех пользовательских таблиц...');
+  await syncFromMariaDbToSqlite(db);
+
+  if (includeCache) {
+    console.log('[Migrate] 3/3 Перенос актуального media_cache...');
+    const now = Date.now();
+    const cacheItems = db.prepare('SELECT source, cache_key, data_json, expires_at FROM media_cache WHERE expires_at > ?').all(now);
+    let cacheUpserted = 0;
+    for (const c of cacheItems) {
+      try {
+        await pool.query(
+          `INSERT INTO media_cache (source, cache_key, data_json, expires_at)
+           VALUES (?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE data_json = VALUES(data_json), expires_at = VALUES(expires_at)`,
+          [c.source, c.cache_key, c.data_json, c.expires_at]
+        );
+        cacheUpserted++;
+      } catch (_) {}
+    }
+    console.log(`[Migrate] Синхронизировано записей media_cache: ${cacheUpserted}`);
+  }
+
+  const after = await collectTableCounts(pool);
+  const pendingAfter = Number(db.prepare('SELECT COUNT(*) AS c FROM mariadb_sync_queue').get()?.c || 0);
+
+  console.log('[Migrate] Состояние ПОСЛЕ синхронизации:');
+  for (const tbl of SYNC_TABLES) {
+    const c = after[tbl];
+    const matchTag = c.sqlite === c.mariadb ? 'OK' : 'DIFF';
+    console.log(`  - ${tbl}: SQLite=${c.sqlite}, MariaDB=${c.mariadb} [${matchTag}]`);
+  }
+  console.log(`  - mariadb_sync_queue (pending): ${pendingAfter}`);
+
+  checkpointWal();
+  await closeMariaDbPool();
+  return { dryRun: false, before, after, replayed, pendingAfter };
+}
+
+if (process.argv[1] && process.argv[1].endsWith('migrate-sqlite-to-mariadb.js')) {
+  const args = new Set(process.argv.slice(2));
+  const dryRun = args.has('--dry-run');
+  const includeCache = !args.has('--no-cache');
+  runBidirectionalMigration({ dryRun, includeCache })
+    .then(() => process.exit(0))
+    .catch((err) => {
+      console.error('[Migrate] ОШИБКА:', err?.message || err);
+      process.exit(1);
+    });
+}

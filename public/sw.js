@@ -1,17 +1,19 @@
 /* ==========================================================================
-   STORM MULTIMEDIA - SERVICE WORKER v6 (BOUNDED STATIC + SWR IMAGE PROXY)
-   Optimized for Kickpi KP1 16 GB eMMC & 100 Mbps Ethernet (P2-201, P2-205, P1-405)
+   STORM MULTIMEDIA - SERVICE WORKER v7 (ZERO-CHURN CACHE-FIRST + THROTTLED LRU)
+   Optimized for Kickpi KP1 16 GB eMMC & 100 Mbps Ethernet (P0-1105, P2-201, P1-405)
    ========================================================================== */
 
-const APP_VERSION = '1.9.4';
-const CACHE_NAME = `storm-multimedia-v6-${APP_VERSION}`;
-const RUNTIME_CACHE_NAME = `storm-multimedia-runtime-v6-${APP_VERSION}`;
-const IMAGE_PROXY_CACHE_NAME = `storm-multimedia-image-proxy-v6-${APP_VERSION}`;
+const APP_VERSION = '1.9.5';
+const CACHE_NAME = `storm-multimedia-v7-${APP_VERSION}`;
+const RUNTIME_CACHE_NAME = `storm-multimedia-runtime-v7-${APP_VERSION}`;
+const IMAGE_PROXY_CACHE_NAME = `storm-multimedia-image-proxy-v7-${APP_VERSION}`;
 const MAX_STATIC_CACHE_ENTRIES = 80;
 const MAX_RUNTIME_CACHE_ENTRIES = 150;
 const MAX_IMAGE_PROXY_ENTRIES = 150;
 const IMAGE_PROXY_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const TRIM_EVERY_N_WRITES = 20;
 const ACTIVE_CACHES = new Set([CACHE_NAME, RUNTIME_CACHE_NAME, IMAGE_PROXY_CACHE_NAME]);
+const cacheWriteCounters = new Map();
 
 // Минимальная оболочка при установке (< 70 КБ), без precache HTML ('/' и '/index.html' всегда Network-First)
 const SHELL_ASSETS = [
@@ -44,10 +46,14 @@ async function trimCache(cacheName, maxEntries = MAX_RUNTIME_CACHE_ENTRIES) {
 async function putCacheBounded(cacheName, request, response, maxEntries) {
   try {
     const cache = await caches.open(cacheName);
-    // Refresh recency order before putting so trimCache evicts least-recently-used entries
-    await cache.delete(request).catch(() => {});
     await cache.put(request, response);
-    await trimCache(cacheName, maxEntries);
+    const nextWrites = (cacheWriteCounters.get(cacheName) || 0) + 1;
+    if (nextWrites >= TRIM_EVERY_N_WRITES) {
+      cacheWriteCounters.set(cacheName, 0);
+      await trimCache(cacheName, maxEntries);
+    } else {
+      cacheWriteCounters.set(cacheName, nextWrites);
+    }
   } catch (_) {}
 }
 
@@ -96,6 +102,7 @@ self.addEventListener('activate', (event) => {
           return isStaleStormCache ? caches.delete(key) : Promise.resolve();
         })
       );
+      cacheWriteCounters.clear();
       await Promise.all([
         trimCache(CACHE_NAME, MAX_STATIC_CACHE_ENTRIES),
         trimCache(RUNTIME_CACHE_NAME, MAX_RUNTIME_CACHE_ENTRIES),
@@ -111,6 +118,7 @@ self.addEventListener('message', (event) => {
   if (data === 'skipWaiting' || (data && data.type === 'SKIP_WAITING')) {
     self.skipWaiting();
   } else if (data && data.type === 'PURGE_ALL_CACHES') {
+    cacheWriteCounters.clear();
     event.waitUntil(
       caches.keys().then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
     );
@@ -141,7 +149,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 1. API-запросы: каталог (Network-First + LRU 150) и прокси постеров (Cache-First + LRU 150)
+  // 1. API-запросы: каталог (Network-First + LRU 150) и прокси постеров (Pure Cache-First при fresh + revalidation при stale)
   if (url.pathname.startsWith('/api/')) {
     if (url.pathname === '/api/media/catalog') {
       event.respondWith(
@@ -171,14 +179,21 @@ self.addEventListener('fetch', (event) => {
           const cache = await caches.open(IMAGE_PROXY_CACHE_NAME);
           const cached = await cache.match(event.request);
           const cachedAt = Number(cached?.headers?.get('X-Storm-Sw-Cached-At') || 0);
+          const age = cachedAt > 0 ? (Date.now() - cachedAt) : Number.POSITIVE_INFINITY;
           const isFresh = Boolean(
             cached &&
             cached.ok &&
             cached.status === 200 &&
             cachedAt > 0 &&
-            (Date.now() - cachedAt) < IMAGE_PROXY_MAX_AGE_MS
+            age < IMAGE_PROXY_MAX_AGE_MS
           );
 
+          // P0-1105: Fresh cache hit returns immediately with ZERO fetch(), ZERO arrayBuffer() copy, ZERO eMMC write
+          if (isFresh) {
+            return cached;
+          }
+
+          // Revalidate only on miss or when stale (age >= IMAGE_PROXY_MAX_AGE_MS)
           const revalidatePromise = fetch(event.request)
             .then(async (netRes) => {
               const ct = (netRes.headers.get('content-type') || '').toLowerCase();
@@ -192,14 +207,13 @@ self.addEventListener('fetch', (event) => {
             })
             .catch(() => null);
 
-          if (isFresh) {
+          if (cached && cached.ok && cached.status === 200) {
             event.waitUntil(revalidatePromise);
             return cached;
           }
 
           const freshRes = await revalidatePromise;
           if (freshRes) return freshRes;
-          if (cached && cached.ok && cached.status === 200) return cached;
           const fallbackImg = await caches.match(event.request, { ignoreSearch: true });
           if (fallbackImg) return fallbackImg;
           return new Response('Offline', { status: 503, statusText: 'Service Unavailable' });
@@ -237,7 +251,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Иммутабельные версионированные скрипты и стили (?v=1.9.4):
+  // 3. Иммутабельные версионированные скрипты и стили (?v=1.9.5):
   // Истинный Cache-First с валидацией isValidCacheableAsset, bounded CACHE_NAME и ignoreSearch офлайн-резервом
   if (url.pathname.endsWith('.js') || url.pathname.endsWith('.css')) {
     const hasVersionTag = url.searchParams.has('v') && !url.searchParams.has('retry');
@@ -270,7 +284,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 4. Иконки, шрифты, локальные обложки: Cache-First с фоновым обновлением и 150-entry LRU лимитом
+  // 4. Иконки, шрифты, локальные обложки: истинный Cache-First с 150-entry LRU лимитом (ZERO refetch/rewrite on hit)
   if (
     url.pathname.startsWith('/assets/') ||
     url.pathname === '/manifest.json' ||
@@ -279,19 +293,19 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       (async () => {
         const cachedExact = await caches.match(event.request);
-        const fetchPromise = fetch(event.request)
-          .then((netRes) => {
-            if (netRes && netRes.status === 200) {
-              event.waitUntil(putRuntimeCacheBounded(event.request, netRes.clone()));
-            }
-            return netRes;
-          })
-          .catch(async () => {
-            if (cachedExact) return cachedExact;
-            const offlineAsset = await caches.match(event.request, { ignoreSearch: true });
-            return offlineAsset || new Response('Offline', { status: 503, statusText: 'Service Unavailable' });
-          });
-        return cachedExact || fetchPromise;
+        if (cachedExact && cachedExact.ok && cachedExact.status === 200) {
+          return cachedExact;
+        }
+        try {
+          const netRes = await fetch(event.request);
+          if (netRes && netRes.ok && netRes.status === 200) {
+            event.waitUntil(putRuntimeCacheBounded(event.request, netRes.clone()));
+          }
+          return netRes;
+        } catch (_) {
+          const offlineAsset = await caches.match(event.request, { ignoreSearch: true });
+          return offlineAsset || new Response('Offline', { status: 503, statusText: 'Service Unavailable' });
+        }
       })()
     );
   }

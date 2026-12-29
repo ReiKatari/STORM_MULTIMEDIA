@@ -1,11 +1,25 @@
-import { trackClientAction } from './achievements.js?v=1.9.4';
 /* ==========================================================================
    STORM MULTIMEDIA - МОДУЛЬ ЗАКЛАДОК, СТАТУСОВ И ПОЛЬЗОВАТЕЛЬСКИХ СПИСКОВ
    ========================================================================== */
 
-import { getToken, showToast } from './auth.js?v=1.9.4';
-import { t } from './i18n.js?v=1.9.4';
-import { normalizeStatus } from './status-icons.js?v=1.9.4';
+import { getToken, showToast } from './auth.js?v=1.9.5';
+import { t } from './i18n.js?v=1.9.5';
+import { normalizeStatus } from './status-icons.js?v=1.9.5';
+
+let _achModPromise = null;
+function trackClientActionLazy(action, meta) {
+  (_achModPromise ||= import('./achievements.js?v=1.9.5'))
+    .then(m => m.trackClientAction?.(action, meta))
+    .catch(() => {});
+}
+
+function isWatchHistoryEnabled() {
+  try {
+    return localStorage.getItem('storm_save_history') !== 'false';
+  } catch (_) {
+    return true;
+  }
+}
 
 let memoryBookmarksCache = [];
 const bookmarksByIdMap = new Map();
@@ -422,43 +436,45 @@ export function autoTransitionSeriesToWatching(item, nextSeason = 1, nextEpisode
     syncLocalBookmarkItem(item, 'watching');
   } catch {}
 
-  // Добавляем или обновляем карточку в Continue Watching со следующей непросмотренной серией
-  try {
-    const list = getLocalContinueWatching();
-    const existingIdx = list.findIndex(it =>
-      (it.media_id === mediaId && it.source === (item.source || 'all')) ||
-      (it.title && item.title && it.title.trim().toLowerCase() === item.title.trim().toLowerCase())
-    );
+  // Добавляем или обновляем карточку в Continue Watching со следующей непросмотренной серией (если история включена)
+  if (isWatchHistoryEnabled()) {
+    try {
+      const list = getLocalContinueWatching();
+      const existingIdx = list.findIndex(it =>
+        (it.media_id === mediaId && it.source === (item.source || 'all')) ||
+        (it.title && item.title && it.title.trim().toLowerCase() === item.title.trim().toLowerCase())
+      );
 
-    const mType = (typeof detectClientMediaType === 'function' ? detectClientMediaType(item) : null) || item.media_type || 'series';
-    const entry = {
-      media_id: mediaId,
-      source: item.source || 'all',
-      title: item.title || '',
-      poster: item.poster || item.poster_url || '',
-      poster_url: item.poster || item.poster_url || '',
-      media_type: mType,
-      year: item.year || '',
-      season: nextSeason,
-      episode: nextEpisode,
-      total_episodes: item.total_episodes || item.episodes_count || 10,
-      duration_seconds: 2700,
-      time_seconds: 0,
-      progress_percent: 0,
-      status: 'watching',
-      user_status: 'watching',
-      next_up: `С${nextSeason} - Э${nextEpisode}`,
-      has_new_episodes: true,
-      updated_at: Date.now()
-    };
+      const mType = (typeof detectClientMediaType === 'function' ? detectClientMediaType(item) : null) || item.media_type || 'series';
+      const entry = {
+        media_id: mediaId,
+        source: item.source || 'all',
+        title: item.title || '',
+        poster: item.poster || item.poster_url || '',
+        poster_url: item.poster || item.poster_url || '',
+        media_type: mType,
+        year: item.year || '',
+        season: nextSeason,
+        episode: nextEpisode,
+        total_episodes: item.total_episodes || item.episodes_count || 10,
+        duration_seconds: 2700,
+        time_seconds: 0,
+        progress_percent: 0,
+        status: 'watching',
+        user_status: 'watching',
+        next_up: `С${nextSeason} - Э${nextEpisode}`,
+        has_new_episodes: true,
+        updated_at: Date.now()
+      };
 
-    if (existingIdx >= 0) {
-      list[existingIdx] = { ...list[existingIdx], ...entry };
-    } else {
-      list.unshift(entry);
-    }
-    localStorage.setItem('storm_continue_watching', JSON.stringify(list.slice(0, 30)));
-  } catch {}
+      if (existingIdx >= 0) {
+        list[existingIdx] = { ...list[existingIdx], ...entry };
+      } else {
+        list.unshift(entry);
+      }
+      localStorage.setItem('storm_continue_watching', JSON.stringify(list.slice(0, 30)));
+    } catch {}
+  }
 
   const token = getToken();
   if (token) {
@@ -1011,8 +1027,8 @@ export async function saveBookmarkStatus(mediaData, status) {
     syncLocalBookmarkItem(mediaData, normStatus);
     if (normStatus && normStatus !== 'none' && normStatus !== 'not_started') {
       const bList = getLocalBookmarksList();
-      trackClientAction('add_bookmark', { total_bookmarks: bList.length });
-      trackClientAction('update_status', { status: normStatus });
+      trackClientActionLazy('add_bookmark', { total_bookmarks: bList.length });
+      trackClientActionLazy('update_status', { status: normStatus });
     }
   } catch {}
 
@@ -1105,12 +1121,36 @@ export async function deleteBookmark(mediaId, source, title = '') {
 
 export function detectClientMediaType(item) {
   if (!item) return 'movie';
-  const t = String(item.title || item.name || '').toLowerCase();
+  const rawTitle = String(item.title || item.name || '').trim();
+  const t = rawTitle
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[«»"'`]/g, '')
+    .replace(/\s*[\(\[]\s*(?:постер|4[kк]|uhd|fhd|hd|1080p|сериал|фильм|\d+\s*сезон|сезон\s*\d+|19\d\d|20\d\d).*?[\)\]]/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   const cat = String(item.category || '').toLowerCase();
   const link = String(item.link || item.url || item.fanfilm_4k_url || '').toLowerCase();
   const src = String(item.source || item.provider || '').toLowerCase();
+  const yearMatch = String(item.year || item.release_date || item.premiere || rawTitle).match(/\b(19\d\d|20\d\d)\b/);
+  const itemYear = yearMatch ? parseInt(yearMatch[1], 10) : 0;
 
-  // 1. Известные анимационные фильмы (Вырождение, Вендетта и др.)
+  const matchesExactOrPrefix = (titleNorm, entry, exactOnlySet) => {
+    const cleanEntry = entry.replace(/ё/g, 'е');
+    if (titleNorm === cleanEntry) return true;
+    if (exactOnlySet && exactOnlySet.has(cleanEntry)) return false;
+    if (!cleanEntry.includes(' ') && cleanEntry.length <= 6) return false;
+    return (
+      titleNorm.startsWith(cleanEntry + ':') ||
+      titleNorm.startsWith(cleanEntry + ' -') ||
+      titleNorm.startsWith(cleanEntry + ' ')
+    );
+  };
+
+  // 1. Известные анимационные фильмы (Вырождение, Вендетта и др.) - строгое сопоставление без ловушек подстрок (up, coco)
+  const exactOnlyAnimatedMovies = new Set([
+    'up', 'вверх', 'coco', 'шрек', 'shrek', 'валли', 'wall-e', 'валл-и', 'рататуй', 'ratatouille', 'моана', 'moana'
+  ]);
   const knownAnimatedMovies = [
     'обитель зла: вендетта', 'обитель зла вендетта', 'resident evil: vendetta',
     'обитель зла: вырождение', 'обитель зла вырождение', 'resident evil: degeneration',
@@ -1118,11 +1158,13 @@ export function detectClientMediaType(item) {
     'обитель зла: остров смерти', 'обитель зла остров смерти', 'resident evil: death island',
     'человек-паук: через вселенные', 'spider-man: into the spider-verse',
     'человек-паук: паутина вселенных', 'spider-man: across the spider-verse',
-    'кот в сапогах', 'puss in boots', 'головоломка', 'inside out',
-    'дикий робот', 'the wild robot', 'зверополис', 'zootopia',
-    'кунг-фу панда', 'kung fu panda', 'как приручить дракона', 'how to train your dragon',
-    'шрек', 'shrek', 'ледниковый период', 'ice age', 'гадкий я', 'despicable me',
-    'тайна коко', 'coco', 'валли', 'wall-e', 'вверх', 'up', 'рататуй', 'ratatouille'
+    'кот в сапогах: последнее желание', 'кот в сапогах', 'puss in boots',
+    'головоломка 2', 'головоломка', 'inside out',
+    'дикий робот', 'the wild robot', 'зверополис 2', 'зверополис', 'zootopia',
+    'кунг-фу панда 4', 'кунг-фу панда', 'kung fu panda',
+    'как приручить дракона', 'how to train your dragon',
+    'шрек', 'shrek', 'ледниковый период', 'ice age', 'гадкий я 4', 'гадкий я', 'despicable me',
+    'тайна коко', 'coco', 'валли', 'wall-e', 'валл-и', 'вверх', 'up', 'рататуй', 'ratatouille'
   ];
 
   // 0. Обитель зла (художественные фильмы 2026, 2002, Последняя глава, Мутация и др. - строго movie, НЕ сериал)
@@ -1130,11 +1172,11 @@ export function detectClientMediaType(item) {
       (t.startsWith('обитель зла') && !t.includes('сериал') && !t.includes('бесконечная тьма') && !t.includes('сезон'))) {
     const hasRealMultiEp = Array.isArray(item?.seasons) && item.seasons.length > 0 && Array.isArray(item.seasons[0]?.episodes) && item.seasons[0].episodes.length > 1;
     if (!hasRealMultiEp && (!item?.total_episodes || Number(item.total_episodes) <= 1)) {
-      return (typeof knownAnimatedMovies !== 'undefined' && knownAnimatedMovies.some(m => t.includes(m))) ? 'cartoon' : 'movie';
+      return knownAnimatedMovies.some(m => matchesExactOrPrefix(t, m, exactOnlyAnimatedMovies)) ? 'cartoon' : 'movie';
     }
   }
 
-  // Монстр Амазонки / Берегись Боюны (Beware Boiúna, 2026) - строго художественный фильм (movie)
+  // Монстр Амазонки / Берегись Боюны (Beware Boiuna, 2026) - строго художественный фильм (movie)
   if (t === 'монстр амазонки' || t.startsWith('монстр амазонки') ||
       t === 'берегись боюны' || t.startsWith('берегись боюны') ||
       t === 'beware boiuna' || t.startsWith('beware boiuna') ||
@@ -1148,17 +1190,22 @@ export function detectClientMediaType(item) {
     return 'movie';
   }
 
-  // Кэрри (2026) - сериал от Майка Флэнагана для Prime Video
-  if (t === 'кэрри' || t.startsWith('кэрри ') || t.startsWith('кэрри:') || t === 'carrie' || t.startsWith('carrie ') || t.startsWith('carrie:')) {
-    return 'series';
+  // Кэрри (2026) - сериал Prime Video; классические фильмы Carrie (1976/2002/2013) и другие тайтлы остаются movie
+  if (t === 'кэрри' || t === 'carrie') {
+    const isCarrieSeries = itemYear >= 2025 ||
+      (!itemYear && (item.media_type === 'series' || item.type === 'tv' || cat.includes('series') || link.includes('serial')));
+    if (isCarrieSeries) return 'series';
   }
 
-
-  if (knownAnimatedMovies.some(m => t === m || t.startsWith(m + ' ') || t.includes(m))) {
+  if (knownAnimatedMovies.some(m => matchesExactOrPrefix(t, m, exactOnlyAnimatedMovies))) {
     return 'cartoon';
   }
 
-  // 2. Известные мультсериалы (Рик и Морти, Симпсоны, Гриффины и др.)
+  // 2. Известные мультсериалы (Рик и Морти, Симпсоны, Гриффины, Аркейн -> строго 'cartoon-series', без ловушки primal -> Primal Fear)
+  const exactOnlyCartoonSeries = new Set([
+    'primal', 'первобытный', 'arcane', 'аркейн', 'invincible', 'неуязвимый',
+    'spongebob', 'смешарики', 'фиксики', 'футурама', 'futurama', 'симпсоны', 'гриффины'
+  ]);
   const knownCartoonSeries = [
     'рик и морти', 'rick and morty',
     'гриффины', 'family guy',
@@ -1175,7 +1222,10 @@ export function detectClientMediaType(item) {
     'губка боб', 'spongebob', 'первобытный', 'primal',
     'смешарики', 'фиксики', 'маша и медведь', 'аркейн', 'arcane'
   ];
-  if (knownCartoonSeries.some(s => t === s || t.startsWith(s + ' ') || t.includes(s))) {
+  if (t === 'аркейн' || t === 'arcane' || t.startsWith('аркейн:') || t.startsWith('arcane:')) {
+    return 'cartoon-series';
+  }
+  if (knownCartoonSeries.some(s => matchesExactOrPrefix(t, s, exactOnlyCartoonSeries))) {
     return 'cartoon-series';
   }
 
@@ -1186,7 +1236,7 @@ export function detectClientMediaType(item) {
       item.media_type === 'anime-movie' || item.media_type === 'anime-movies' || item.media_type === 'anime-series' ||
       t.includes('перерождении в слизь') || t.includes('перерождение в слизь') || origLow.includes('tensei shitara slime') || origLow.includes('tensura nikki') ||
       t.includes('перекуре за супермаркетом') || t.includes('дандадан') || t.includes('клинок, рассекающий') ||
-      t.includes('атака титанов') || t.includes('аркейн') || t.includes('поднятие уровня') || t.includes('магическая битва') ||
+      t.includes('атака титанов') || t.includes('поднятие уровня') || t.includes('магическая битва') ||
       t.includes('персонажи в клетке') || t.includes('кафе из другого мира')) {
     const isPromoSpec = /\bmovie\b.*\bspecials?\b/i.test(origLow) || /спецвыпуск/i.test(t);
     if (!isPromoSpec && (
@@ -1210,7 +1260,25 @@ export function detectClientMediaType(item) {
     return 'series';
   }
 
-  // Известные сериалы
+  // Известные сериалы (строгое точное совпадение для коротких/двусмысленных названий: побег, dark, lost, from, 24, carrie и др.)
+  const exactOnlySeries = new Set([
+    'побег', 'dark', 'тьма', 'lost', 'from', 'извне', '24', 'carrie', 'кэрри',
+    'forever', 'вечность', 'arrow', 'стрела', 'heroes', 'герои', 'suits',
+    'shield', 'щит', 'bridge', 'мост', 'homeland', 'родина', 'friends', 'друзья',
+    'office', 'офис', 'след', 'метод', 'кухня', 'мажор', 'новичок', 'бункер',
+    'укрытие', 'медведь', 'корона', 'клиника', 'триггер', 'фишер', 'голяк',
+    'основание', 'флэш', 'готэм', 'сотня', 'безумцы', 'наследие', 'миллиарды',
+    'наследники', 'первородные', 'универ', 'глухарь', 'невский', 'эпидемия',
+    'интерны', 'чернобыль', 'разделение', 'монстр', 'монстры', 'monster', 'monsters',
+    'silo', 'grimm', 'fargo', 'ozark', 'luther', 'gotham', 'scrubs', 'reacher', 'ричер',
+    'андор', 'локи', 'шерлок', 'ведьмак', 'пацаны', 'сегун', 'shogun', 'фоллаут',
+    'fallout', 'пингвин', 'джентльмены', 'викинги', 'vikings', 'люцифер', 'lucifer',
+    'эйфория', 'euphoria', 'ганнибал', 'hannibal', 'бесстыжие', 'shameless', 'ривердейл',
+    'riverdale', 'уэнсдэй', 'уэнсдей', 'wednesday', 'миротворец', 'мандалорец',
+    'спартак', 'spartacus', 'декстер', 'dexter', 'brassic', 'foundation', 'mobland',
+    'californication', 'smallville', 'supernatural', 'billions', 'succession',
+    'legacies', 'severance', 'yellowstone', 'сопрано', 'прослушка', 'фарго', 'гримм', 'лютер', 'менталист', 'mentalist'
+  ]);
   const knownSeries = [
     'мистер робот', 'mr. robot', 'mr robot',
     'ходячие мертвецы', 'the walking dead',
@@ -1232,13 +1300,14 @@ export function detectClientMediaType(item) {
     'джек ричер', 'ричер', 'reacher',
     'стюарт блум не смог спасти вселенную', 'стюарт блум',
     'укрытие', 'бункер', 'silo', 'разделение', 'severance',
-    'игра престолов', 'дом дракона', 'house of the dragon', 'пацаны', 'the boys', 'поколение «ви»', 'поколение ви', 'gen v',
-    'очень странные дела', 'stranger things', 'кольца власти', 'сёгун', 'сегун', 'shogun',
+    'игра престолов', 'дом дракона', 'house of the dragon', 'пацаны', 'the boys', 'поколение ви', 'gen v',
+    'очень странные дела', 'stranger things', 'кольца власти', 'сегун', 'shogun',
     'фоллаут', 'fallout', 'пингвин', 'the penguin', 'джентльмены', 'the gentlemen',
     'одни из нас', 'the last of us', 'мандалорец', 'андор', 'локи', 'ведьмак', 'the witcher',
     'чернобыль', 'во все тяжкие', 'breaking bad', 'лучше звоните солу', 'better call saul', 'медведь', 'the bear', 'шерлок',
     'доктор хаус', 'острые козырьки', 'peaky blinders', 'настоящий детектив', 'фарго', 'мир дикого запада', 'тьма', 'dark',
-    'чёрное зеркало', 'черное зеркало', 'black mirror', 'сверхъестественное', 'supernatural', 'викинги', 'vikings',
+    'темная материя', 'dark matter',
+    'черное зеркало', 'black mirror', 'сверхъестественное', 'supernatural', 'викинги', 'vikings',
     'слово пацана', 'вампиры средней полосы', 'триггер', 'метод', 'мажор',
     'кухня', 'интерны', 'эпидемия', 'фишер', 'корона', 'the crown', 'уэнсдэй', 'уэнсдей', 'wednesday', 'миротворец',
     'бумажный дом', 'money heist', 'озарк', 'ozark', 'академия амбрелла', 'the umbrella academy',
@@ -1248,7 +1317,7 @@ export function detectClientMediaType(item) {
     'целую, китти', 'целую китти', 'xo, kitty', 'xo kitty',
     'голяк', 'brassic',
     'рыцарь семи королевств', 'a knight of the seven kingdoms',
-    'сорвиголова: рождённый заново', 'сорвиголова: рожденный заново', 'daredevil: born again',
+    'сорвиголова: рожденный заново', 'daredevil: born again',
     'гангстерленд', 'mobland',
     'белый лотос', 'the white lotus',
     'монстры', 'монстр', 'монстр: история джеффри дамера', 'монстры: история', 'монстры: история лайла и эрика менендес', 'monsters', 'monster: the jeffrey dahmer story', 'monsters: the lyle and erik menendez story',
@@ -1257,46 +1326,39 @@ export function detectClientMediaType(item) {
     'побег', 'побег из тюрьмы', 'prison break',
     'анатомия страсти', "grey's anatomy", 'greys anatomy',
     'форс-мажоры', 'suits', 'миллиарды', 'billions', 'наследники', 'succession',
-    'черный список', 'чёрный список', 'the blacklist', 'карточный домик', 'house of cards',
+    'черный список', 'the blacklist', 'карточный домик', 'house of cards',
     'вечность', 'forever', 'как я встретил вашу маму', 'how i met your mother',
     'американская история ужасов', 'american horror story', 'американская история преступлений', 'american crime story',
     'большая маленькая ложь', 'big little lies', 'молодой папа', 'the young pope', 'новый папа', 'the new pope',
     'сыны анархии', 'sons of anarchy', 'щит', 'the shield', 'блудливая калифорния', 'californication',
     'безумцы', 'mad men', 'родина', 'homeland', '24 часа', '24', 'герои', 'heroes', 'сотня', 'the 100',
     'стрела', 'arrow', 'флэш', 'the flash', 'готэм', 'gotham', 'тайны смолвиля', 'smallville',
-    'доктор кто', 'doctor who', 'лютер', 'luther', 'мост', 'the bridge',
-    'кэрри', 'carrie'
+    'доктор кто', 'doctor who', 'лютер', 'luther', 'мост', 'the bridge'
   ];
 
   // Защита от мультфильмов со словом монстр/монстры
   const isMonsterCartoonOrMovie = [
-    'корпорация монстров', 'университет монстров', 'монстры на каникулах', 
+    'корпорация монстров', 'университет монстров', 'монстры на каникулах',
     'монстры против пришельцев', 'миньоны и монстры', 'монстр траки', 'монстро'
-  ].some(m => t === m || t.startsWith(m + ' ') || t.includes(m));
+  ].some(m => t === m || t.startsWith(m + ' ') || t.startsWith(m + ':'));
 
   if (!isMonsterCartoonOrMovie) {
-    if (t === 'монстры' || t.startsWith('монстры ') || t.startsWith('монстры:') ||
-        t === 'монстр' || t.startsWith('монстр ') || t.startsWith('монстр:') ||
-        t === 'monsters' || t.startsWith('monsters ') || t === 'monster' || t.startsWith('monster ') ||
+    if (t === 'монстры' || t.startsWith('монстры:') ||
+        t === 'монстр' || t.startsWith('монстр:') ||
+        t === 'monsters' || t.startsWith('monsters:') || t === 'monster' || t.startsWith('monster:') ||
         link.includes('monstr-istorija') || link.includes('menendez') || link.includes('dahmer')) {
       return 'series';
     }
   }
 
-  if (t.includes('менталист') || t.includes('mentalist') || link.includes('mentalist')) {
+  if (t === 'менталист' || t === 'mentalist' || t === 'the mentalist' || link.includes('mentalist')) {
     return 'series';
   }
-  if (t.includes('дневники вампира') || t.includes('vampire diaries') || link.includes('dnevniki-vampira')) {
+  if (t.startsWith('дневники вампира') || t.startsWith('the vampire diaries') || t.startsWith('vampire diaries') || link.includes('dnevniki-vampira')) {
     return 'series';
   }
 
-  if (knownSeries.some(s => {
-    if (t === s) return true;
-    if (s.length <= 5) {
-      return t.startsWith(s + ' ') || t.endsWith(' ' + s) || t.includes(' ' + s + ' ') || t.startsWith(s + ':') || t.includes(' ' + s + ':');
-    }
-    return t.startsWith(s + ' ') || t.includes(s);
-  })) {
+  if (knownSeries.some(s => matchesExactOrPrefix(t, s, exactOnlySeries))) {
     return 'series';
   }
 
@@ -1492,9 +1554,18 @@ export function detectClientYear(item) {
     'суперсемейка': '2004'
   };
 
+  const exactOnlyYearRoots = new Set([
+    'lost', 'аватар', 'дюна', 'тачки', 'начало', 'одиссея', 'спартак',
+    'ричер', 'укрытие', 'бункер', 'пассажир', 'фоллаут', 'fallout', 'супермен',
+    'дракула', 'франкенштейн', 'обезьяна', 'балерина', 'носферату', 'локи', 'пацаны'
+  ]);
   const sortedEntries = Object.entries(knownYears).sort((a, b) => b[0].length - a[0].length);
   for (const [k, y] of sortedEntries) {
-    if (t === k || t.startsWith(k + ' ') || t.includes(k)) return y;
+    if (exactOnlyYearRoots.has(k)) {
+      if (t === k) return y;
+      continue;
+    }
+    if (t === k || t.startsWith(k + ' ')) return y;
   }
 
   if (item.premiere) {
@@ -1614,6 +1685,7 @@ export function getLocalContinueWatching() {
 
 export function saveLocalWatchProgress(data) {
   if (!data || !data.media_id) return;
+  if (!isWatchHistoryEnabled()) return;
   const cleanTitle = String(data.title || '').trim();
   const tNorm = cleanTitle.toLowerCase();
   if (!cleanTitle || cleanTitle.includes('FANFILM4K') || cleanTitle.includes('ФАН4К -') || cleanTitle.includes('4К UHD бесплатно')) return;
@@ -1757,6 +1829,7 @@ export function saveLocalWatchProgress(data) {
 
 export async function syncWatchProgress(data) {
   if (!data) return;
+  if (!isWatchHistoryEnabled()) return;
   const realSec = Number(data.real_watched_seconds || 0);
   const timeSec = Number(data.time_seconds ?? data.progress_seconds ?? 0);
   const pct = Number(data.progress_percent || 0);
@@ -1936,7 +2009,7 @@ export async function createCustomCollection(title, description = '', color = '#
       if (Array.isArray(localLists)) {
         localLists.unshift(newList);
         localStorage.setItem('storm_custom_lists', JSON.stringify(localLists));
-        trackClientAction('create_list', { total_lists: localLists.length });
+        trackClientActionLazy('create_list', { total_lists: localLists.length });
       }
     } catch (_) {}
     showToast(t('msg_list_created'), 'success');
@@ -1954,7 +2027,7 @@ export async function createCustomCollection(title, description = '', color = '#
       };
       const nextLists = Array.isArray(localLists) ? [fallbackList, ...localLists] : [fallbackList];
       localStorage.setItem('storm_custom_lists', JSON.stringify(nextLists));
-      trackClientAction('create_list', { total_lists: nextLists.length });
+      trackClientActionLazy('create_list', { total_lists: nextLists.length });
       showToast(t('msg_list_created'), 'success');
       return fallbackList;
     } catch (_) {}

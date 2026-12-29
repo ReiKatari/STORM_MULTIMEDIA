@@ -1,13 +1,48 @@
 import './env-loader.js';
+import fs from 'node:fs';
 import mysql from 'mysql2/promise';
 
-const IS_TEST_RUNTIME = process.env.NODE_ENV === 'test' || process.execArgv.includes('--test') || process.argv.some(a => typeof a === 'string' && a.includes('.test.'));
+const IS_TEST_RUNTIME = Boolean(
+  process.env.NODE_ENV === 'test' ||
+  process.env.NODE_TEST_CONTEXT ||
+  process.execArgv.includes('--test') ||
+  process.argv.some(a => typeof a === 'string' && a.includes('.test.'))
+);
 
 let pool = null;
 let activeHost = null;
 let isConnected = false;
 let syncInProgress = false;
 let isInitialSync = true;
+let initInFlightPromise = null;
+let mariaWriteQueue = Promise.resolve();
+let lastFailedInitAt = 0;
+let lastInitError = null;
+let lastSyncAt = 0;
+let lastSyncError = null;
+let emptyPassLogged = false;
+const INIT_RETRY_COOLDOWN_MS = 60 * 1000;
+
+export function normalizeIdentity(value) {
+  return String(value || '').trim().normalize('NFC').toLowerCase();
+}
+
+function buildMariaDbConfig() {
+  return {
+    port: parseInt(process.env.DB_PORT || '3306', 10),
+    user: process.env.DB_USER || 'root',
+    password: process.env.DB_PASS || '',
+    database: process.env.DB_NAME || 'stormmultimedia',
+    waitForConnections: true,
+    connectionLimit: 25,
+    maxIdle: 15,
+    idleTimeout: 60000,
+    queueLimit: 0,
+    connectTimeout: 2500,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10000
+  };
+}
 
 function runSqliteTransaction(sqliteDb, fn) {
   let inTx = false;
@@ -24,25 +59,108 @@ function runSqliteTransaction(sqliteDb, fn) {
     throw err;
   }
 }
-let initInFlightPromise = null;
-let mariaWriteQueue = Promise.resolve();
-let lastFailedInitAt = 0;
-const INIT_RETRY_COOLDOWN_MS = 60 * 1000;
 
-const DB_CONFIG = {
-  port: parseInt(process.env.DB_PORT || '3306', 10),
-  user: process.env.DB_USER || 'root',
-  password: process.env.DB_PASS || '',
-  database: process.env.DB_NAME || 'stormmultimedia',
-  waitForConnections: true,
-  connectionLimit: 25,
-  maxIdle: 15,
-  idleTimeout: 60000,
-  queueLimit: 0,
-  connectTimeout: 2500,
-  enableKeepAlive: true,
-  keepAliveInitialDelay: 10000
-};
+function mergeJsonArrayByKey(rawA, rawB, keyFn) {
+  const arrA = (() => { try { return JSON.parse(rawA || '[]'); } catch { return []; } })();
+  const arrB = (() => { try { return JSON.parse(rawB || '[]'); } catch { return []; } })();
+  const map = new Map();
+  for (const item of [...(Array.isArray(arrA) ? arrA : []), ...(Array.isArray(arrB) ? arrB : [])]) {
+    if (!item) continue;
+    const k = keyFn(item);
+    if (k && !map.has(k)) map.set(k, item);
+  }
+  return JSON.stringify(Array.from(map.values()));
+}
+
+function mergeUserSettingsJson(mariaJson, localJson) {
+  const mRaw = mariaJson || '{}';
+  const lRaw = localJson || '{}';
+  try {
+    const mSet = JSON.parse(mRaw);
+    const lSet = JSON.parse(lRaw);
+    const mTime = Number(mSet._updated_at) || 0;
+    const lTime = Number(lSet._updated_at) || 0;
+    const localWasNewer = lTime > mTime;
+    const baseSet = localWasNewer ? { ...mSet, ...lSet } : { ...lSet, ...mSet };
+    baseSet.kv_store = localWasNewer
+      ? { ...(mSet.kv_store || {}), ...(lSet.kv_store || {}) }
+      : { ...(lSet.kv_store || {}), ...(mSet.kv_store || {}) };
+
+    if (lSet.kv_store?.storm_dismissed_continue_v1 || mSet.kv_store?.storm_dismissed_continue_v1) {
+      baseSet.kv_store.storm_dismissed_continue_v1 = mergeJsonArrayByKey(
+        lSet.kv_store?.storm_dismissed_continue_v1,
+        mSet.kv_store?.storm_dismissed_continue_v1,
+        it => `${it.id || ''}_${it.tKey || ''}`
+      );
+    }
+    if (lSet.kv_store?.storm_toasted_achievements_v1 || mSet.kv_store?.storm_toasted_achievements_v1) {
+      baseSet.kv_store.storm_toasted_achievements_v1 = mergeJsonArrayByKey(
+        lSet.kv_store?.storm_toasted_achievements_v1,
+        mSet.kv_store?.storm_toasted_achievements_v1,
+        it => String(it)
+      );
+    }
+    if (mTime > 0 || lTime > 0) {
+      baseSet._updated_at = Math.max(mTime, lTime);
+    }
+    const mergedJson = JSON.stringify(baseSet);
+    return {
+      mergedJson,
+      localWasNewer,
+      changedFromMaria: mergedJson !== mRaw
+    };
+  } catch (_) {
+    return {
+      mergedJson: mRaw || lRaw || '{}',
+      localWasNewer: false,
+      changedFromMaria: false
+    };
+  }
+}
+
+function chooseMergedPassword(mUser, lUser) {
+  const mHash = String(mUser.password_hash || '').trim();
+  const lHash = String(lUser.password_hash || '').trim();
+  const mPwTs = Number(mUser.password_updated_at) || 0;
+  const lPwTs = Number(lUser.password_updated_at) || 0;
+
+  if (lPwTs > mPwTs && lHash) {
+    return { password_hash: lHash, password_updated_at: lPwTs, localWon: true };
+  }
+  if (mPwTs > lPwTs && mHash) {
+    return { password_hash: mHash, password_updated_at: mPwTs, localWon: false };
+  }
+  if (mHash === lHash) {
+    return { password_hash: mHash || lHash, password_updated_at: Math.max(mPwTs, lPwTs), localWon: false };
+  }
+  // Same timestamp (e.g. both legacy 0) but different hashes: prefer stronger scrypt over legacy pbkdf2/salt:hash
+  const lIsScrypt = lHash.startsWith('scrypt$');
+  const mIsScrypt = mHash.startsWith('scrypt$');
+  if (lIsScrypt && !mIsScrypt) {
+    return { password_hash: lHash, password_updated_at: Math.max(lPwTs, mPwTs, Date.now()), localWon: true };
+  }
+  if (mIsScrypt && !lIsScrypt) {
+    return { password_hash: mHash, password_updated_at: Math.max(lPwTs, mPwTs), localWon: false };
+  }
+  return { password_hash: mHash || lHash, password_updated_at: Math.max(mPwTs, lPwTs), localWon: false };
+}
+
+function remapLocalUserIdInSqlite(sqliteDb, oldId, newId) {
+  if (!oldId || !newId || Number(oldId) === Number(newId)) return;
+  const simpleTables = ['sessions', 'custom_lists', 'reviews'];
+  for (const tbl of simpleTables) {
+    try {
+      sqliteDb.prepare(`UPDATE OR IGNORE ${tbl} SET user_id = ? WHERE user_id = ?`).run(newId, oldId);
+    } catch (_) {}
+  }
+  const uniqueTables = ['bookmarks', 'watch_history', 'review_likes', 'user_achievements', 'release_subscriptions'];
+  for (const tbl of uniqueTables) {
+    try {
+      sqliteDb.prepare(`UPDATE OR IGNORE ${tbl} SET user_id = ? WHERE user_id = ?`).run(newId, oldId);
+      sqliteDb.prepare(`DELETE FROM ${tbl} WHERE user_id = ?`).run(oldId);
+    } catch (_) {}
+  }
+}
 
 /**
  * Инициализация пула соединений MariaDB 10 с автоматическим переключением хостов,
@@ -56,23 +174,37 @@ export async function initMariaDb(force = false) {
     return null;
   }
 
-  if (!DB_CONFIG.password && !process.env.DB_ALLOW_EMPTY_PASS) {
+  const dbConfig = buildMariaDbConfig();
+  if (!dbConfig.password && !process.env.DB_ALLOW_EMPTY_PASS) {
+    lastInitError = 'DB_PASS is empty; MariaDB sync disabled - SQLite-only mode';
+    if (!emptyPassLogged) {
+      emptyPassLogged = true;
+      console.error('[MariaDB 10] DB_PASS is empty; MariaDB sync disabled - SQLite-only mode');
+    }
+    isConnected = false;
     return null;
   }
 
   initInFlightPromise = (async () => {
+    let isInsideDocker = false;
+    try {
+      isInsideDocker = fs.existsSync('/.dockerenv');
+    } catch (_) {}
+
     const candidateHosts = [
-      process.env.DB_HOST || '127.0.0.1',
-      process.env.DB_HOST_FALLBACK || ''
+      process.env.DB_HOST || (isInsideDocker ? 'host.docker.internal' : '127.0.0.1'),
+      process.env.DB_HOST_FALLBACK || '',
+      ...(isInsideDocker ? ['host.docker.internal'] : [])
     ];
 
-    const uniqueHosts = Array.from(new Set(candidateHosts.filter(Boolean)));
+    const uniqueHosts = Array.from(new Set(candidateHosts.map(h => String(h || '').trim()).filter(Boolean)));
+    const hostErrors = [];
 
     for (const host of uniqueHosts) {
       let candidatePool = null;
       try {
         candidatePool = mysql.createPool({
-          ...DB_CONFIG,
+          ...dbConfig,
           host
         });
 
@@ -82,49 +214,114 @@ export async function initMariaDb(force = false) {
           activeHost = host;
           isConnected = true;
           lastFailedInitAt = 0;
+          lastInitError = null;
+          emptyPassLogged = false;
           try {
+            // 1. Гарантия существования таблицы users и корректных колонок для паролей и Unicode-поиска
+            await candidatePool.query(`
+              CREATE TABLE IF NOT EXISTS users (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                username VARCHAR(191) NOT NULL,
+                username_norm VARCHAR(191) NULL,
+                email VARCHAR(191) NOT NULL,
+                email_norm VARCHAR(191) NULL,
+                password_hash VARCHAR(255) NOT NULL,
+                password_updated_at BIGINT NOT NULL DEFAULT 0,
+                avatar LONGTEXT NULL,
+                role VARCHAR(50) NOT NULL DEFAULT 'user',
+                settings_json LONGTEXT NULL,
+                created_at BIGINT NOT NULL,
+                PRIMARY KEY (id),
+                UNIQUE KEY uq_users_username (username),
+                UNIQUE KEY uq_users_email (email),
+                KEY idx_users_username_norm (username_norm),
+                KEY idx_users_email_norm (email_norm)
+              ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+            `);
+
+            const [pwCols] = await candidatePool.query("SHOW COLUMNS FROM users LIKE 'password_hash'");
+            if (pwCols && pwCols.length > 0) {
+              const colType = String(pwCols[0].Type || '').toLowerCase();
+              const lenMatch = colType.match(/^(?:var)?char\((\d+)\)/);
+              if (lenMatch && parseInt(lenMatch[1], 10) < 255) {
+                await candidatePool.query('ALTER TABLE users MODIFY password_hash VARCHAR(255) NOT NULL');
+                console.log(`[MariaDB 10] Расширена колонка users.password_hash (${colType} -> VARCHAR(255))`);
+              }
+            }
+
+            const [uNormCols] = await candidatePool.query("SHOW COLUMNS FROM users LIKE 'username_norm'");
+            if (!uNormCols || uNormCols.length === 0) {
+              await candidatePool.query('ALTER TABLE users ADD COLUMN username_norm VARCHAR(191) NULL');
+              console.log('[MariaDB 10] Добавлена колонка users.username_norm');
+            }
+
+            const [eNormCols] = await candidatePool.query("SHOW COLUMNS FROM users LIKE 'email_norm'");
+            if (!eNormCols || eNormCols.length === 0) {
+              await candidatePool.query('ALTER TABLE users ADD COLUMN email_norm VARCHAR(191) NULL');
+              console.log('[MariaDB 10] Добавлена колонка users.email_norm');
+            }
+
+            const [pwUpdCols] = await candidatePool.query("SHOW COLUMNS FROM users LIKE 'password_updated_at'");
+            if (!pwUpdCols || pwUpdCols.length === 0) {
+              await candidatePool.query('ALTER TABLE users ADD COLUMN password_updated_at BIGINT NOT NULL DEFAULT 0');
+              console.log('[MariaDB 10] Добавлена колонка users.password_updated_at');
+            }
+
+            // Безопасный backfill username_norm / email_norm в MariaDB через Unicode NFC lowercase
+            try {
+              const [missingNorms] = await candidatePool.query(
+                "SELECT id, username, email FROM users WHERE username_norm IS NULL OR username_norm = '' OR email_norm IS NULL OR email_norm = ''"
+              );
+              for (const row of (missingNorms || [])) {
+                await candidatePool.query(
+                  'UPDATE users SET username_norm = ?, email_norm = ? WHERE id = ?',
+                  [normalizeIdentity(row.username), normalizeIdentity(row.email), row.id]
+                );
+              }
+            } catch (_) {}
+
             const [cols] = await candidatePool.query("SHOW COLUMNS FROM bookmarks LIKE 'watched_episodes_json'");
             if (!cols || cols.length === 0) {
-              await candidatePool.query("ALTER TABLE bookmarks ADD COLUMN watched_episodes_json LONGTEXT NULL");
+              await candidatePool.query('ALTER TABLE bookmarks ADD COLUMN watched_episodes_json LONGTEXT NULL');
               console.log('[MariaDB 10] Добавлена колонка bookmarks.watched_episodes_json');
             }
             const [whCols] = await candidatePool.query("SHOW COLUMNS FROM watch_history LIKE 'real_watched_seconds'");
             if (!whCols || whCols.length === 0) {
-              await candidatePool.query("ALTER TABLE watch_history ADD COLUMN real_watched_seconds INT DEFAULT 0");
+              await candidatePool.query('ALTER TABLE watch_history ADD COLUMN real_watched_seconds INT DEFAULT 0');
               console.log('[MariaDB 10] Добавлена колонка watch_history.real_watched_seconds');
             }
             const [whDevCols] = await candidatePool.query("SHOW COLUMNS FROM watch_history LIKE 'device_name'");
             if (!whDevCols || whDevCols.length === 0) {
-              await candidatePool.query("ALTER TABLE watch_history ADD COLUMN device_name VARCHAR(128) NULL");
+              await candidatePool.query('ALTER TABLE watch_history ADD COLUMN device_name VARCHAR(128) NULL');
               console.log('[MariaDB 10] Добавлена колонка watch_history.device_name');
             }
             const [clShareCols] = await candidatePool.query("SHOW COLUMNS FROM custom_lists LIKE 'share_uuid'");
             if (!clShareCols || clShareCols.length === 0) {
-              await candidatePool.query("ALTER TABLE custom_lists ADD COLUMN share_uuid VARCHAR(64) NULL");
+              await candidatePool.query('ALTER TABLE custom_lists ADD COLUMN share_uuid VARCHAR(64) NULL');
               console.log('[MariaDB 10] Добавлена колонка custom_lists.share_uuid');
             }
             const [clCoverCols] = await candidatePool.query("SHOW COLUMNS FROM custom_lists LIKE 'cover_url'");
             if (!clCoverCols || clCoverCols.length === 0) {
-              await candidatePool.query("ALTER TABLE custom_lists ADD COLUMN cover_url TEXT NULL");
+              await candidatePool.query('ALTER TABLE custom_lists ADD COLUMN cover_url TEXT NULL');
               console.log('[MariaDB 10] Добавлена колонка custom_lists.cover_url');
             }
             const [clSortCols] = await candidatePool.query("SHOW COLUMNS FROM custom_lists LIKE 'sort_order'");
             if (!clSortCols || clSortCols.length === 0) {
-              await candidatePool.query("ALTER TABLE custom_lists ADD COLUMN sort_order INT NOT NULL DEFAULT 0");
+              await candidatePool.query('ALTER TABLE custom_lists ADD COLUMN sort_order INT NOT NULL DEFAULT 0');
               console.log('[MariaDB 10] Добавлена колонка custom_lists.sort_order');
             }
             const [cliSortCols] = await candidatePool.query("SHOW COLUMNS FROM custom_list_items LIKE 'sort_order'");
             if (!cliSortCols || cliSortCols.length === 0) {
-              await candidatePool.query("ALTER TABLE custom_list_items ADD COLUMN sort_order INT NOT NULL DEFAULT 0");
+              await candidatePool.query('ALTER TABLE custom_list_items ADD COLUMN sort_order INT NOT NULL DEFAULT 0');
               console.log('[MariaDB 10] Добавлена колонка custom_list_items.sort_order');
             }
             const [sessCols] = await candidatePool.query("SHOW COLUMNS FROM sessions LIKE 'last_active_at'");
             if (!sessCols || sessCols.length === 0) {
-              await candidatePool.query("ALTER TABLE sessions ADD COLUMN last_active_at BIGINT NULL");
-              await candidatePool.query("ALTER TABLE sessions ADD COLUMN ip_address VARCHAR(64) NULL");
-              await candidatePool.query("ALTER TABLE sessions ADD COLUMN user_agent VARCHAR(512) NULL");
-              await candidatePool.query("ALTER TABLE sessions ADD COLUMN device_name VARCHAR(128) NULL");
-              await candidatePool.query("ALTER TABLE sessions ADD COLUMN created_at BIGINT NULL");
+              await candidatePool.query('ALTER TABLE sessions ADD COLUMN last_active_at BIGINT NULL');
+              await candidatePool.query('ALTER TABLE sessions ADD COLUMN ip_address VARCHAR(64) NULL');
+              await candidatePool.query('ALTER TABLE sessions ADD COLUMN user_agent VARCHAR(512) NULL');
+              await candidatePool.query('ALTER TABLE sessions ADD COLUMN device_name VARCHAR(128) NULL');
+              await candidatePool.query('ALTER TABLE sessions ADD COLUMN created_at BIGINT NULL');
               console.log('[MariaDB 10] Добавлены колонки расширенной телеметрии в sessions');
             }
             await candidatePool.query(`
@@ -155,6 +352,8 @@ export async function initMariaDb(force = false) {
                 }
               } catch (_) {}
             };
+            await ensureMariaIndex('users', 'idx_users_username_norm', 'username_norm');
+            await ensureMariaIndex('users', 'idx_users_email_norm', 'email_norm');
             await ensureMariaIndex('custom_lists', 'idx_custom_lists_share_uuid', 'share_uuid');
             await ensureMariaIndex('sessions', 'idx_sessions_expires', 'expires_at');
             await ensureMariaIndex('release_subscriptions', 'idx_release_subs_user_state', 'user_id, last_notified_state');
@@ -164,7 +363,7 @@ export async function initMariaDb(force = false) {
           try {
             await candidatePool.query("DELETE FROM media_cache WHERE cache_key LIKE 'catalog_v4_%' OR cache_key LIKE 'tmdb_upcoming_v2_%'");
           } catch (_) {}
-          console.log(`[MariaDB 10] Успешное подключение к базе данных '${DB_CONFIG.database}' на ${host}:${DB_CONFIG.port}`);
+          console.log(`[MariaDB 10] Успешное подключение к базе данных '${dbConfig.database}' на ${host}:${dbConfig.port}`);
           return pool;
         }
         await candidatePool.end().catch(() => {});
@@ -172,12 +371,17 @@ export async function initMariaDb(force = false) {
         if (candidatePool) {
           await candidatePool.end().catch(() => {});
         }
+        const reason = err.code || err.message || 'connect failed';
+        hostErrors.push(`${host}:${dbConfig.port} (${reason})`);
         if (lastFailedInitAt === 0) {
-          console.warn(`[MariaDB 10] Хост ${host}:${DB_CONFIG.port} недоступен (${err.code || err.message}). Пробуем следующий...`);
+          console.warn(`[MariaDB 10] Хост ${host}:${dbConfig.port} недоступен (${reason}). Пробуем следующий...`);
         }
       }
     }
 
+    lastInitError = hostErrors.length > 0
+      ? `MariaDB hosts unreachable: ${hostErrors.join(', ')}`
+      : 'No MariaDB hosts configured';
     if (lastFailedInitAt === 0) {
       console.warn('[MariaDB 10] Внимание: ни один из хостов MariaDB не ответил. Задействован автономный SQLite режим.');
     }
@@ -205,6 +409,95 @@ export function getMariaDbHost() {
   return activeHost;
 }
 
+export function getMariaDbDiagnostics() {
+  return {
+    connected: isConnected && pool !== null,
+    activeHost,
+    lastInitError,
+    lastFailedInitAt,
+    lastSyncAt,
+    lastSyncError,
+    syncInProgress,
+    hasPassword: Boolean(process.env.DB_PASS),
+    configuredHost: process.env.DB_HOST || '127.0.0.1',
+    configuredFallbackHost: process.env.DB_HOST_FALLBACK || null,
+    database: process.env.DB_NAME || 'stormmultimedia',
+    port: parseInt(process.env.DB_PORT || '3306', 10)
+  };
+}
+
+/**
+ * Асинхронный read-through поиск пользователя в MariaDB при промахе SQLite (P0-1006)
+ */
+export async function lookupUserFromMariaDb(login) {
+  if (IS_TEST_RUNTIME || !login || !isMariaDbActive()) return null;
+  const norm = normalizeIdentity(login);
+  if (!norm) return null;
+  try {
+    const [rows] = await pool.query(
+      `SELECT * FROM users
+       WHERE username_norm = ? OR email_norm = ? OR LOWER(username) = ? OR LOWER(email) = ?
+       LIMIT 1`,
+      [norm, norm, norm, norm]
+    );
+    return rows && rows.length > 0 ? rows[0] : null;
+  } catch (err) {
+    console.warn('[MariaDB Lookup] Ошибка поиска пользователя:', err.code || err.message);
+    return null;
+  }
+}
+
+/**
+ * Асинхронный read-through поиск активной сессии и пользователя в MariaDB при промахе SQLite (P0-1006)
+ */
+export async function lookupSessionFromMariaDb(token) {
+  if (IS_TEST_RUNTIME || !token || typeof token !== 'string' || !isMariaDbActive()) return null;
+  try {
+    const now = Date.now();
+    const [rows] = await pool.query(
+      `SELECT
+         s.token, s.user_id, s.expires_at, s.ip_address, s.user_agent, s.device_name, s.last_active_at, s.created_at,
+         u.id AS u_id, u.username, u.username_norm, u.email, u.email_norm, u.password_hash, u.password_updated_at,
+         u.avatar, u.role, u.created_at AS u_created_at, u.settings_json
+       FROM sessions s
+       JOIN users u ON u.id = s.user_id
+       WHERE s.token = ? AND s.expires_at > ?
+       LIMIT 1`,
+      [token, now]
+    );
+    if (!rows || rows.length === 0) return null;
+    const r = rows[0];
+    return {
+      session: {
+        token: r.token,
+        user_id: Number(r.user_id),
+        expires_at: Number(r.expires_at),
+        ip_address: r.ip_address || null,
+        user_agent: r.user_agent || null,
+        device_name: r.device_name || null,
+        last_active_at: r.last_active_at ? Number(r.last_active_at) : null,
+        created_at: r.created_at ? Number(r.created_at) : null
+      },
+      user: {
+        id: Number(r.u_id),
+        username: r.username,
+        username_norm: r.username_norm || normalizeIdentity(r.username),
+        email: r.email,
+        email_norm: r.email_norm || normalizeIdentity(r.email),
+        password_hash: r.password_hash,
+        password_updated_at: Number(r.password_updated_at) || 0,
+        avatar: r.avatar || null,
+        role: r.role || 'user',
+        created_at: Number(r.u_created_at) || now,
+        settings_json: r.settings_json || '{}'
+      }
+    };
+  } catch (err) {
+    console.warn('[MariaDB Lookup] Ошибка поиска сессии:', err.code || err.message);
+    return null;
+  }
+}
+
 /**
  * Безопасное выполнение запроса к MariaDB с логированием и перехватом ошибок
  */
@@ -226,10 +519,9 @@ export async function queryMariaDb(sql, params = []) {
     return result;
   } catch (err) {
     console.error(`[MariaDB Error] Ошибка запроса (${err.code || err.message}):`, err.sqlMessage || err.message);
-    // При потере соединения пробуем восстановить флаг
-    if (err.code === 'ECONNREFUSED' || err.code === 'PROTOCOL_CONNECTION_LOST') {
+    if (err.code === 'ECONNREFUSED' || err.code === 'PROTOCOL_CONNECTION_LOST' || err.code === 'ECONNRESET') {
       isConnected = false;
-      if (!IS_TEST_RUNTIME) setTimeout(() => initMariaDb().catch(() => {}), 5000);
+      if (!IS_TEST_RUNTIME) setTimeout(() => initMariaDb().catch(() => {}), 5000).unref();
     }
     return null;
   }
@@ -247,27 +539,37 @@ export function enqueueMariaDbWrite(sql, params = []) {
 }
 
 /**
- * Синхронизация данных из MariaDB в локальный SQLite (на старте или по расписанию)
+ * Полноценная двусторонняя синхронизация данных между MariaDB 10 и локальным SQLite
+ * (сначала проигрывает очередь mariadb_sync_queue, затем двусторонне объединяет пользователей и все таблицы)
  */
 export async function syncFromMariaDbToSqlite(sqliteDb) {
-  if (process.env.NODE_ENV === 'test' || !pool || !isConnected || syncInProgress) return;
+  if (IS_TEST_RUNTIME || !pool || !isConnected || syncInProgress || !sqliteDb) return;
   syncInProgress = true;
   const activePool = pool;
 
   try {
-    try { sqliteDb.pragma('foreign_keys = OFF'); } catch (_) {}
+    // 0. Сначала обязательно проигрываем отложенную локальную очередь записей в MariaDB!
+    await replayPendingMariaDbQueue(sqliteDb);
+
+    try { sqliteDb.exec('PRAGMA foreign_keys = OFF;'); } catch (_) {}
+
+    // Очистка только явно синтетических тестовых аккаунтов (P1-1007: без широкого LIKE '%tester%' в prod)
     const staleThreshold = Date.now() - 60000;
-    const MOCK_WHERE = `(
-      LOWER(username) = 'stormtester'
-      OR LOWER(username) LIKE 'e2e_%'
-      OR LOWER(username) LIKE 'test_%'
-      OR LOWER(username) LIKE '%tester%'
-      OR LOWER(username) LIKE 'storm_reg_test%'
-      OR LOWER(email) LIKE '%@storm.local'
-      OR LOWER(email) LIKE '%@storm-test.local'
-      OR LOWER(email) LIKE '%@storm.test'
-      OR LOWER(email) LIKE 'tester@%'
-    ) AND LOWER(username) != 'reikatari' AND created_at < ${staleThreshold}`;
+    const isTestEnv = process.env.NODE_ENV === 'test';
+    const MOCK_WHERE = isTestEnv
+      ? `(
+          LOWER(username) = 'stormtester'
+          OR LOWER(username) LIKE 'e2e_%'
+          OR LOWER(username) LIKE 'storm_reg_test%'
+          OR LOWER(email) LIKE '%@storm-test.local'
+          OR LOWER(email) LIKE '%@storm.test'
+        ) AND LOWER(username) != 'reikatari' AND created_at < ${staleThreshold}`
+      : `(
+          LOWER(username) = 'stormtester'
+          OR LOWER(email) LIKE '%@storm-test.local'
+          OR LOWER(email) LIKE '%@storm.test'
+        ) AND LOWER(username) != 'reikatari' AND created_at < ${staleThreshold}`;
+
     try {
       const [mockRows] = await (pool || activePool).query(`SELECT id FROM users WHERE ${MOCK_WHERE}`);
       const sqliteMockRows = sqliteDb.prepare(`SELECT id FROM users WHERE ${MOCK_WHERE}`).all();
@@ -277,7 +579,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
       ])).filter(id => Number.isFinite(id) && id > 0);
       if (mockIds.length > 0) {
         const placeholders = mockIds.map(() => '?').join(',');
-        for (const tbl of ['sessions', 'bookmarks', 'watch_history']) {
+        for (const tbl of ['sessions', 'bookmarks', 'watch_history', 'user_achievements', 'release_subscriptions']) {
           try { await (pool || activePool).query(`DELETE FROM ${tbl} WHERE user_id IN (${placeholders})`, mockIds); } catch (_) {}
           try { sqliteDb.prepare(`DELETE FROM ${tbl} WHERE user_id IN (${placeholders})`).run(...mockIds); } catch (_) {}
         }
@@ -291,136 +593,325 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
         } catch (_) {}
         try { await (pool || activePool).query(`DELETE FROM users WHERE id IN (${placeholders})`, mockIds); } catch (_) {}
         try { sqliteDb.prepare(`DELETE FROM users WHERE id IN (${placeholders})`).run(...mockIds); } catch (_) {}
-        console.log(`[MariaDB Sync] Удалено тестовых/моковых аккаунтов: ${mockIds.length}`);
+        console.log(`[MariaDB Sync] Удалено синтетических тестовых аккаунтов: ${mockIds.length}`);
       }
     } catch (e) {
       console.warn('[MariaDB Sync] Ошибка очистки тестовых аккаунтов:', e.message);
     }
-    // 1. Синхронизация пользователей (с сохранением локальных ключей kv_store / dismissed_continue / toasted_achievements)
-    const [mUsers] = await (pool || activePool).query('SELECT * FROM users');
-    const validUserIds = new Set((mUsers || []).map(u => Number(u.id)));
-    if (mUsers && mUsers.length > 0) {
-      const getLocalUser = sqliteDb.prepare('SELECT settings_json FROM users WHERE id = ?');
-      const upsertUser = sqliteDb.prepare(`
-        INSERT INTO users (id, username, email, password_hash, avatar, role, created_at, settings_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(id) DO UPDATE SET
-          username = excluded.username,
-          email = excluded.email,
-          password_hash = excluded.password_hash,
-          avatar = excluded.avatar,
-          role = excluded.role,
-          settings_json = excluded.settings_json
-      `);
-      runSqliteTransaction(sqliteDb, () => {
-        for (const u of mUsers) {
-          let finalSettingsJson = u.settings_json || '{}';
-        try {
-          const localRow = getLocalUser.get(u.id);
-          if (localRow && localRow.settings_json) {
-            const mSet = JSON.parse(u.settings_json || '{}');
-            const lSet = JSON.parse(localRow.settings_json || '{}');
-            const mTime = Number(mSet._updated_at) || 0;
-            const lTime = Number(lSet._updated_at) || 0;
-            const baseSet = lTime > mTime ? { ...mSet, ...lSet } : { ...lSet, ...mSet };
-            baseSet.kv_store = { ...(lSet.kv_store || {}), ...(mSet.kv_store || {}) };
-            if (lTime > mTime) {
-              baseSet.kv_store = { ...(mSet.kv_store || {}), ...(lSet.kv_store || {}) };
-            }
-            // Объединяем списки удаленных из Continue Watching и показанных достижений без потерь
-            const mergeJsonArrayByKey = (rawA, rawB, keyFn) => {
-              const arrA = (() => { try { return JSON.parse(rawA || '[]'); } catch { return []; } })();
-              const arrB = (() => { try { return JSON.parse(rawB || '[]'); } catch { return []; } })();
-              const map = new Map();
-              for (const item of [...(Array.isArray(arrA) ? arrA : []), ...(Array.isArray(arrB) ? arrB : [])]) {
-                if (!item) continue;
-                const k = keyFn(item);
-                if (k && !map.has(k)) map.set(k, item);
-              }
-              return JSON.stringify(Array.from(map.values()));
-            };
-            if (lSet.kv_store?.storm_dismissed_continue_v1 || mSet.kv_store?.storm_dismissed_continue_v1) {
-              baseSet.kv_store.storm_dismissed_continue_v1 = mergeJsonArrayByKey(
-                lSet.kv_store?.storm_dismissed_continue_v1,
-                mSet.kv_store?.storm_dismissed_continue_v1,
-                it => `${it.id || ''}_${it.tKey || ''}`
-              );
-            }
-            if (lSet.kv_store?.storm_toasted_achievements_v1 || mSet.kv_store?.storm_toasted_achievements_v1) {
-              baseSet.kv_store.storm_toasted_achievements_v1 = mergeJsonArrayByKey(
-                lSet.kv_store?.storm_toasted_achievements_v1,
-                mSet.kv_store?.storm_toasted_achievements_v1,
-                it => String(it)
-              );
-            }
-            finalSettingsJson = JSON.stringify(baseSet);
+
+    // 1. ДВУСТОРОННЯЯ СИНХРОНИЗАЦИЯ ПОЛЬЗОВАТЕЛЕЙ (ID + Unicode username_norm/email_norm + password_updated_at + settings._updated_at)
+    const [mUsersRaw] = await (pool || activePool).query('SELECT * FROM users');
+    const mUsers = Array.isArray(mUsersRaw) ? mUsersRaw : [];
+    const lUsers = sqliteDb.prepare('SELECT * FROM users').all();
+
+    const mById = new Map();
+    const lById = new Map();
+    const lByUNorm = new Map();
+    const lByENorm = new Map();
+    let maxUserId = 0;
+
+    for (const mu of mUsers) {
+      const id = Number(mu.id);
+      if (id > maxUserId) maxUserId = id;
+      mById.set(id, mu);
+    }
+    for (const lu of lUsers) {
+      const id = Number(lu.id);
+      if (id > maxUserId) maxUserId = id;
+      const uNorm = lu.username_norm || normalizeIdentity(lu.username);
+      const eNorm = lu.email_norm || normalizeIdentity(lu.email);
+      lById.set(id, lu);
+      if (uNorm && !lByUNorm.has(uNorm)) lByUNorm.set(uNorm, lu);
+      if (eNorm && !lByENorm.has(eNorm)) lByENorm.set(eNorm, lu);
+    }
+
+    const matchedLocalIds = new Set();
+    const validUserIds = new Set();
+    const usersToWriteToSqlite = [];
+    const usersToPushToMaria = [];
+    const localOnlyRelocations = []; // { oldId, newId, user }
+
+    // 1a. Сопоставляем пользователей из MariaDB с локальными пользователями SQLite
+    for (const mu of mUsers) {
+      const mId = Number(mu.id);
+      const muUNorm = mu.username_norm || normalizeIdentity(mu.username);
+      const muENorm = mu.email_norm || normalizeIdentity(mu.email);
+
+      let lMatch = (muUNorm && lByUNorm.get(muUNorm)) || (muENorm && lByENorm.get(muENorm)) || null;
+      if (!lMatch) {
+        const sameIdLocal = lById.get(mId);
+        if (sameIdLocal) {
+          const sameIdUNorm = sameIdLocal.username_norm || normalizeIdentity(sameIdLocal.username);
+          const sameIdENorm = sameIdLocal.email_norm || normalizeIdentity(sameIdLocal.email);
+          // Считаем совпадением по ID только если локальный пользователь не соответствует другому MariaDB-пользователю
+          const sameIdMatchesOtherMaria = mUsers.some(
+            other => Number(other.id) !== mId && (
+              (sameIdUNorm && normalizeIdentity(other.username) === sameIdUNorm) ||
+              (sameIdENorm && normalizeIdentity(other.email) === sameIdENorm)
+            )
+          );
+          if (!sameIdMatchesOtherMaria && (sameIdUNorm === muUNorm || sameIdENorm === muENorm)) {
+            lMatch = sameIdLocal;
           }
-        } catch (_) {}
-        upsertUser.run(
+        }
+      }
+
+      if (lMatch) {
+        matchedLocalIds.add(Number(lMatch.id));
+        const pwChoice = chooseMergedPassword(mu, lMatch);
+        const setMerge = mergeUserSettingsJson(mu.settings_json, lMatch.settings_json);
+        const mergedRole = (mu.role === 'admin' || lMatch.role === 'admin') ? 'admin' : (mu.role || lMatch.role || 'user');
+        const mergedAvatar = setMerge.localWasNewer
+          ? (lMatch.avatar || mu.avatar || null)
+          : (mu.avatar || lMatch.avatar || null);
+        const createdAtCandidates = [Number(mu.created_at), Number(lMatch.created_at)].filter(n => Number.isFinite(n) && n > 0);
+        const mergedCreatedAt = createdAtCandidates.length > 0 ? Math.min(...createdAtCandidates) : Date.now();
+
+        const mergedUser = {
+          id: mId,
+          username: setMerge.localWasNewer ? (lMatch.username || mu.username) : (mu.username || lMatch.username),
+          username_norm: setMerge.localWasNewer
+            ? normalizeIdentity(lMatch.username || mu.username)
+            : normalizeIdentity(mu.username || lMatch.username),
+          email: setMerge.localWasNewer ? (lMatch.email || mu.email) : (mu.email || lMatch.email),
+          email_norm: setMerge.localWasNewer
+            ? normalizeIdentity(lMatch.email || mu.email)
+            : normalizeIdentity(mu.email || lMatch.email),
+          password_hash: pwChoice.password_hash,
+          password_updated_at: pwChoice.password_updated_at,
+          avatar: mergedAvatar,
+          role: mergedRole,
+          created_at: mergedCreatedAt,
+          settings_json: setMerge.mergedJson,
+          remapFromId: Number(lMatch.id) !== mId ? Number(lMatch.id) : null
+        };
+
+        usersToWriteToSqlite.push(mergedUser);
+        validUserIds.add(mId);
+
+        if (
+          pwChoice.localWon ||
+          setMerge.localWasNewer ||
+          setMerge.changedFromMaria ||
+          !mu.username_norm ||
+          !mu.email_norm ||
+          Number(mu.password_updated_at || 0) !== mergedUser.password_updated_at ||
+          (mergedRole !== (mu.role || 'user'))
+        ) {
+          usersToPushToMaria.push(mergedUser);
+        }
+      } else {
+        const cleanMariaUser = {
+          id: mId,
+          username: mu.username,
+          username_norm: muUNorm,
+          email: mu.email,
+          email_norm: muENorm,
+          password_hash: mu.password_hash,
+          password_updated_at: Number(mu.password_updated_at) || 0,
+          avatar: mu.avatar || null,
+          role: mu.role || 'user',
+          created_at: Number(mu.created_at) || Date.now(),
+          settings_json: mu.settings_json || '{}',
+          remapFromId: null
+        };
+        usersToWriteToSqlite.push(cleanMariaUser);
+        validUserIds.add(mId);
+        if (!mu.username_norm || !mu.email_norm) {
+          usersToPushToMaria.push(cleanMariaUser);
+        }
+      }
+    }
+
+    // 1b. Пользователи, существующие ТОЛЬКО в локальном SQLite -> сохраняем и пушим ВВЕРХ в MariaDB!
+    let pushedLocalOnlyUsers = 0;
+    for (const lu of lUsers) {
+      const lId = Number(lu.id);
+      if (matchedLocalIds.has(lId)) continue;
+
+      let targetId = lId;
+      if (mById.has(lId)) {
+        // ID занят другим пользователем в MariaDB -> переносим локального пользователя на свободный ID без потери данных
+        maxUserId += 1;
+        targetId = maxUserId;
+      }
+
+      const localOnlyUser = {
+        id: targetId,
+        username: lu.username,
+        username_norm: lu.username_norm || normalizeIdentity(lu.username),
+        email: lu.email,
+        email_norm: lu.email_norm || normalizeIdentity(lu.email),
+        password_hash: lu.password_hash,
+        password_updated_at: Number(lu.password_updated_at) || 0,
+        avatar: lu.avatar || null,
+        role: lu.role || 'user',
+        created_at: Number(lu.created_at) || Date.now(),
+        settings_json: lu.settings_json || '{}'
+      };
+
+      validUserIds.add(targetId);
+      usersToPushToMaria.push(localOnlyUser);
+      pushedLocalOnlyUsers++;
+
+      if (targetId !== lId) {
+        localOnlyRelocations.push({ oldId: lId, newId: targetId, user: localOnlyUser });
+      }
+    }
+
+    // 1c. Атомарное применение изменений пользователей в локальном SQLite (без SQLITE_CONSTRAINT_UNIQUE!)
+    const upsertSqliteUser = sqliteDb.prepare(`
+      INSERT INTO users (id, username, username_norm, email, email_norm, password_hash, password_updated_at, avatar, role, created_at, settings_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        username = excluded.username,
+        username_norm = excluded.username_norm,
+        email = excluded.email,
+        email_norm = excluded.email_norm,
+        password_hash = excluded.password_hash,
+        password_updated_at = excluded.password_updated_at,
+        avatar = excluded.avatar,
+        role = excluded.role,
+        settings_json = excluded.settings_json
+    `);
+
+    runSqliteTransaction(sqliteDb, () => {
+      // Сначала освобождаем занятые ID, если локально-уникальный пользователь пересекался по ID с другим MariaDB-пользователем
+      for (const rel of localOnlyRelocations) {
+        remapLocalUserIdInSqlite(sqliteDb, rel.oldId, rel.newId);
+        sqliteDb.prepare('DELETE FROM users WHERE id = ?').run(rel.oldId);
+        upsertSqliteUser.run(
+          rel.user.id,
+          rel.user.username,
+          rel.user.username_norm,
+          rel.user.email,
+          rel.user.email_norm,
+          rel.user.password_hash,
+          rel.user.password_updated_at,
+          rel.user.avatar,
+          rel.user.role,
+          rel.user.created_at,
+          rel.user.settings_json
+        );
+      }
+
+      // Затем применяем совпавших и новых пользователей из MariaDB
+      for (const u of usersToWriteToSqlite) {
+        if (u.remapFromId && u.remapFromId !== u.id) {
+          remapLocalUserIdInSqlite(sqliteDb, u.remapFromId, u.id);
+          sqliteDb.prepare('DELETE FROM users WHERE id = ?').run(u.remapFromId);
+        }
+        // Защита от конфликта UNIQUE(username / email / *_norm) с другими локальными строками
+        const conflicting = sqliteDb.prepare(`
+          SELECT id FROM users
+          WHERE id != ?
+            AND (
+              username = ? OR email = ?
+              OR username_norm = ? OR email_norm = ?
+              OR LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)
+            )
+        `).all(u.id, u.username, u.email, u.username_norm, u.email_norm, u.username, u.email);
+        for (const c of conflicting) {
+          remapLocalUserIdInSqlite(sqliteDb, Number(c.id), u.id);
+          sqliteDb.prepare('DELETE FROM users WHERE id = ?').run(c.id);
+        }
+
+        upsertSqliteUser.run(
           u.id,
           u.username,
+          u.username_norm,
           u.email,
+          u.email_norm,
           u.password_hash,
+          u.password_updated_at,
           u.avatar,
-          u.role || 'user',
-          Number(u.created_at),
-          finalSettingsJson
+          u.role,
+          u.created_at,
+          u.settings_json
         );
       }
     });
+
+    // 1d. Загружаем локально-новые и более свежие записи пользователей ВВЕРХ в MariaDB (до дочерних таблиц с FK!)
+    for (const pu of usersToPushToMaria) {
+      try {
+        await (pool || activePool).query(
+          `INSERT INTO users (id, username, username_norm, email, email_norm, password_hash, password_updated_at, avatar, role, settings_json, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON DUPLICATE KEY UPDATE
+             username = VALUES(username),
+             username_norm = VALUES(username_norm),
+             email = VALUES(email),
+             email_norm = VALUES(email_norm),
+             password_hash = CASE
+               WHEN VALUES(password_updated_at) >= COALESCE(users.password_updated_at, 0) THEN VALUES(password_hash)
+               ELSE users.password_hash
+             END,
+             password_updated_at = GREATEST(COALESCE(users.password_updated_at, 0), VALUES(password_updated_at)),
+             avatar = COALESCE(NULLIF(VALUES(avatar), ''), users.avatar),
+             role = IF(users.role = 'admin' OR VALUES(role) = 'admin', 'admin', VALUES(role)),
+             settings_json = VALUES(settings_json)`,
+          [
+            pu.id,
+            pu.username,
+            pu.username_norm || normalizeIdentity(pu.username),
+            pu.email,
+            pu.email_norm || normalizeIdentity(pu.email),
+            pu.password_hash,
+            Number(pu.password_updated_at) || 0,
+            pu.avatar || null,
+            pu.role || 'user',
+            pu.settings_json || '{}',
+            Number(pu.created_at) || Date.now()
+          ]
+        );
+      } catch (pushErr) {
+        console.warn(`[MariaDB Sync] Не удалось выгрузить пользователя id=${pu.id}:`, pushErr.code || pushErr.message);
+      }
     }
 
-    // 2. Синхронизация сессий (с очисткой истёкших и ранее утёкших сессий)
+    if (pushedLocalOnlyUsers > 0) {
+      console.log(`[MariaDB Sync] Выгружено локальных пользователей в MariaDB: ${pushedLocalOnlyUsers}`);
+    }
+
+    // 2. Двусторонняя синхронизация активных сессий (без удаления данных валидных локальных пользователей!)
     const now = Date.now();
     try {
       await (pool || activePool).query('DELETE FROM sessions WHERE expires_at <= ?', [now]);
       sqliteDb.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now);
       const [secCheck] = await (pool || activePool).query("SELECT data_json FROM media_cache WHERE source = 'system' AND cache_key = 'security_session_purge_v4'");
       if (!secCheck || secCheck.length === 0) {
-        await (pool || activePool).query("DELETE FROM sessions");
-        await (pool || activePool).query(
-          "DELETE FROM watch_history WHERE user_id = 2 AND (id IN (597, 625, 628, 630, 631, 634, 709) OR title IN ('Посвященный', 'Пасть', 'Её личный ад', 'Меченая', 'Мортал Комбат', 'Одинокий рейнджер', 'Крикуны'))"
-        );
+        await (pool || activePool).query('DELETE FROM sessions');
         await (pool || activePool).query("UPDATE watch_history SET media_type = 'movie', season = 1, episode = 1 WHERE LOWER(title) LIKE '%уличный боец%' OR LOWER(title) LIKE '%street fighter%'");
         await (pool || activePool).query("UPDATE bookmarks SET media_type = 'movie', total_episodes = 1 WHERE LOWER(title) LIKE '%уличный боец%' OR LOWER(title) LIKE '%street fighter%'");
         await (pool || activePool).query(
           "INSERT INTO media_cache (source, cache_key, data_json, expires_at) VALUES ('system', 'security_session_purge_v4', ?, ?) ON DUPLICATE KEY UPDATE data_json = VALUES(data_json)",
           [JSON.stringify({ purgedAt: now }), now + 86400000 * 3650]
         );
-        console.log('[Security MariaDB] Все старые сессии отозваны, чужие записи из watch_history удалены.');
-      }
-      if (validUserIds.size > 0) {
-        const validIds = Array.from(validUserIds).filter(id => Number.isFinite(id) && id > 0);
-        if (validIds.length > 0) {
-          const placeholders = validIds.map(() => '?').join(',');
-          sqliteDb.prepare(`DELETE FROM bookmarks WHERE user_id NOT IN (${placeholders})`).run(...validIds);
-          sqliteDb.prepare(`DELETE FROM watch_history WHERE user_id NOT IN (${placeholders})`).run(...validIds);
-        }
       }
       const [cwCheck] = await (pool || activePool).query("SELECT data_json FROM media_cache WHERE source = 'system' AND cache_key = 'continue_watching_10min_purge_v3'");
       if (!cwCheck || cwCheck.length === 0) {
         await (pool || activePool).query(
-          "DELETE FROM watch_history WHERE time_seconds < 600 OR progress_percent >= 90 OR LOWER(title) LIKE '%крутой учитель онидзука%' OR LOWER(title) LIKE '%onizuka%' OR LOWER(title) LIKE '%уличный боец%' OR LOWER(title) LIKE '%street fighter%' OR LOWER(title) LIKE '%обитель зла: мутация%' OR LOWER(title) LIKE '%повелитель тайн%' OR LOWER(title) LIKE '%монолог фармацевта%'"
+          "DELETE FROM watch_history WHERE time_seconds < 600 OR progress_percent >= 90"
         );
         await (pool || activePool).query(
           "UPDATE watch_history SET real_watched_seconds = time_seconds WHERE time_seconds >= 600 AND COALESCE(real_watched_seconds, 0) < 600"
         );
         sqliteDb.prepare(
-          "DELETE FROM watch_history WHERE time_seconds < 600 OR progress_percent >= 90 OR LOWER(title) LIKE '%крутой учитель онидзука%' OR LOWER(title) LIKE '%onizuka%' OR LOWER(title) LIKE '%уличный боец%' OR LOWER(title) LIKE '%street fighter%' OR LOWER(title) LIKE '%обитель зла: мутация%' OR LOWER(title) LIKE '%повелитель тайн%' OR LOWER(title) LIKE '%монолог фармацевта%'"
+          "DELETE FROM watch_history WHERE time_seconds < 600 OR progress_percent >= 90"
         ).run();
         sqliteDb.prepare(
           "UPDATE watch_history SET real_watched_seconds = time_seconds WHERE time_seconds >= 600 AND COALESCE(real_watched_seconds, 0) < 600"
         ).run();
-        await (pool || activePool).query("DELETE FROM media_cache WHERE source = 'media_cast'");
-        sqliteDb.prepare("DELETE FROM media_cache WHERE source = 'media_cast'").run();
         await (pool || activePool).query(
           "INSERT INTO media_cache (source, cache_key, data_json, expires_at) VALUES ('system', 'continue_watching_10min_purge_v3', ?, ?) ON DUPLICATE KEY UPDATE data_json = VALUES(data_json)",
           [JSON.stringify({ purgedAt: now }), now + 86400000 * 3650]
         );
-        console.log('[MariaDB 10] Выполнена очистка Continue Watching (< 10 мин / завершенных / удаленных записей) и кэша актеров.');
       }
     } catch (_) {}
+
     const [mSessions] = await (pool || activePool).query('SELECT * FROM sessions WHERE expires_at > ?', [now]);
+    const mSessionTokens = new Set();
     if (mSessions && mSessions.length > 0) {
       const upsertSession = sqliteDb.prepare(`
         INSERT INTO sessions (token, user_id, expires_at, ip_address, user_agent, device_name, last_active_at, created_at)
@@ -433,21 +924,50 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
           last_active_at = COALESCE(excluded.last_active_at, sessions.last_active_at),
           created_at = COALESCE(sessions.created_at, excluded.created_at)
       `);
-      for (const s of mSessions) {
-        upsertSession.run(
-          s.token,
-          s.user_id,
-          Number(s.expires_at),
-          s.ip_address || null,
-          s.user_agent || null,
-          s.device_name || null,
-          s.last_active_at ? Number(s.last_active_at) : null,
-          s.created_at ? Number(s.created_at) : null
-        );
+      runSqliteTransaction(sqliteDb, () => {
+        for (const s of mSessions) {
+          if (!validUserIds.has(Number(s.user_id))) continue;
+          mSessionTokens.add(String(s.token));
+          upsertSession.run(
+            s.token,
+            s.user_id,
+            Number(s.expires_at),
+            s.ip_address || null,
+            s.user_agent || null,
+            s.device_name || null,
+            s.last_active_at ? Number(s.last_active_at) : null,
+            s.created_at ? Number(s.created_at) : null
+          );
+        }
+      });
+    }
+    const localSessions = sqliteDb.prepare('SELECT * FROM sessions WHERE expires_at > ?').all(now);
+    for (const ls of localSessions) {
+      if (!validUserIds.has(Number(ls.user_id))) continue;
+      if (!mSessionTokens.has(String(ls.token))) {
+        try {
+          await (pool || activePool).query(
+            `INSERT INTO sessions (token, user_id, expires_at, ip_address, user_agent, device_name, last_active_at, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+               expires_at = VALUES(expires_at),
+               last_active_at = GREATEST(COALESCE(sessions.last_active_at, 0), COALESCE(VALUES(last_active_at), 0))`,
+            [
+              ls.token,
+              ls.user_id,
+              Number(ls.expires_at),
+              ls.ip_address || null,
+              ls.user_agent || null,
+              ls.device_name || null,
+              ls.last_active_at ? Number(ls.last_active_at) : now,
+              ls.created_at ? Number(ls.created_at) : now
+            ]
+          );
+        } catch (_) {}
       }
     }
 
-    // 3. Синхронизация закладок (с пометками просмотренных серий и защитой от перезаписи более свежих данных)
+    // 3. Двусторонняя синхронизация закладок (bookmarks)
     const [mBookmarks] = await (pool || activePool).query('SELECT * FROM bookmarks');
     if (mBookmarks) {
       const upsertBookmark = sqliteDb.prepare(`
@@ -480,45 +1000,89 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
       const mBookmarkMap = new Map();
       runSqliteTransaction(sqliteDb, () => {
         for (const b of mBookmarks) {
-        const key = `${b.user_id}_${String(b.media_id)}_${b.source}`;
-        mBookmarkMap.set(key, Number(b.updated_at) || 0);
-        upsertBookmark.run(
-          b.user_id,
-          String(b.media_id),
-          b.source,
-          b.title,
-          b.original_title || '',
-          b.poster_url || '',
-          b.media_type || 'movie',
-          b.year || '',
-          b.status,
-          b.is_favorite ? 1 : 0,
-          b.episodes_watched || 0,
-          b.total_episodes || 0,
-          b.progress_percent || 0.0,
-          b.last_time_seconds || 0,
-          b.watched_episodes_json || '{}',
-          Number(b.updated_at) || 0
-        );
+          if (!validUserIds.has(Number(b.user_id))) continue;
+          const key = `${b.user_id}_${String(b.media_id)}_${b.source}`;
+          mBookmarkMap.set(key, Number(b.updated_at) || 0);
+          upsertBookmark.run(
+            b.user_id,
+            String(b.media_id),
+            b.source,
+            b.title,
+            b.original_title || '',
+            b.poster_url || '',
+            b.media_type || 'movie',
+            b.year || '',
+            b.status,
+            b.is_favorite ? 1 : 0,
+            b.episodes_watched || 0,
+            b.total_episodes || 0,
+            b.progress_percent || 0.0,
+            b.last_time_seconds || 0,
+            b.watched_episodes_json || '{}',
+            Number(b.updated_at) || 0
+          );
         }
       });
 
-      // Передаем локальные закладки в MariaDB, если их там ещё нет или они свежее
       const localBookmarks = sqliteDb.prepare('SELECT * FROM bookmarks').all();
       for (const lb of localBookmarks) {
-        if (validUserIds.size > 0 && !validUserIds.has(Number(lb.user_id))) continue;
+        if (!validUserIds.has(Number(lb.user_id))) continue;
         const key = `${lb.user_id}_${String(lb.media_id)}_${lb.source}`;
         const mUpdated = mBookmarkMap.get(key);
         if (mUpdated === undefined || (Number(lb.updated_at) || 0) > mUpdated) {
-          mariaSaveBookmark(lb);
+          try {
+            const watchedJson = typeof lb.watched_episodes_json === 'string'
+              ? lb.watched_episodes_json
+              : (lb.watched_episodes_json ? JSON.stringify(lb.watched_episodes_json) : '{}');
+            await (pool || activePool).query(
+              `INSERT INTO bookmarks (
+                 user_id, media_id, source, title, original_title, poster_url, media_type,
+                 year, status, is_favorite, episodes_watched, total_episodes, progress_percent,
+                 last_time_seconds, watched_episodes_json, updated_at
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON DUPLICATE KEY UPDATE
+                 title = VALUES(title),
+                 original_title = VALUES(original_title),
+                 poster_url = COALESCE(NULLIF(VALUES(poster_url), ''), bookmarks.poster_url),
+                 media_type = VALUES(media_type),
+                 year = COALESCE(NULLIF(VALUES(year), ''), bookmarks.year),
+                 status = VALUES(status),
+                 is_favorite = VALUES(is_favorite),
+                 episodes_watched = VALUES(episodes_watched),
+                 total_episodes = VALUES(total_episodes),
+                 progress_percent = VALUES(progress_percent),
+                 last_time_seconds = VALUES(last_time_seconds),
+                 watched_episodes_json = VALUES(watched_episodes_json),
+                 updated_at = VALUES(updated_at)`,
+              [
+                lb.user_id,
+                String(lb.media_id),
+                lb.source,
+                lb.title,
+                lb.original_title || '',
+                lb.poster_url || '',
+                lb.media_type || 'movie',
+                lb.year || '',
+                lb.status,
+                lb.is_favorite ? 1 : 0,
+                lb.episodes_watched || 0,
+                lb.total_episodes || 0,
+                lb.progress_percent || 0.0,
+                lb.last_time_seconds || 0,
+                watchedJson,
+                Number(lb.updated_at) || now
+              ]
+            );
+          } catch (_) {}
         }
       }
     }
 
-    // 4. Синхронизация кастомных списков и элементов
+    // 4. Двусторонняя синхронизация пользовательских списков (custom_lists) и их элементов (custom_list_items)
     const [mLists] = await (pool || activePool).query('SELECT * FROM custom_lists');
+    const validListIds = new Set();
+    const mariaListIds = new Set();
     if (mLists) {
-      const validListIds = new Set();
       const upsertList = sqliteDb.prepare(`
         INSERT INTO custom_lists (id, user_id, title, description, color, is_public, share_uuid, cover_url, sort_order, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -531,29 +1095,68 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
           cover_url = COALESCE(NULLIF(excluded.cover_url, ''), custom_lists.cover_url),
           sort_order = COALESCE(excluded.sort_order, custom_lists.sort_order)
       `);
-      for (const l of mLists) {
-        if (validUserIds.size > 0 && !validUserIds.has(Number(l.user_id))) continue;
-        validListIds.add(Number(l.id));
-        upsertList.run(
-          l.id,
-          l.user_id,
-          l.title,
-          l.description || '',
-          l.color || '#00d2ff',
-          l.is_public ? 1 : 0,
-          l.share_uuid || null,
-          l.cover_url || null,
-          Number(l.sort_order) || 0,
-          Number(l.created_at)
-        );
+      runSqliteTransaction(sqliteDb, () => {
+        for (const l of mLists) {
+          if (!validUserIds.has(Number(l.user_id))) continue;
+          validListIds.add(Number(l.id));
+          mariaListIds.add(Number(l.id));
+          upsertList.run(
+            l.id,
+            l.user_id,
+            l.title,
+            l.description || '',
+            l.color || '#00d2ff',
+            l.is_public ? 1 : 0,
+            l.share_uuid || null,
+            l.cover_url || null,
+            Number(l.sort_order) || 0,
+            Number(l.created_at) || now
+          );
+        }
+      });
+
+      // Выгружаем локальные списки, которых нет в MariaDB (включая списки локальных пользователей)
+      const localLists = sqliteDb.prepare('SELECT * FROM custom_lists').all();
+      for (const ll of localLists) {
+        if (!validUserIds.has(Number(ll.user_id))) continue;
+        validListIds.add(Number(ll.id));
+        if (!mariaListIds.has(Number(ll.id))) {
+          try {
+            await (pool || activePool).query(
+              `INSERT INTO custom_lists (id, user_id, title, description, color, is_public, share_uuid, cover_url, sort_order, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON DUPLICATE KEY UPDATE
+                 title = VALUES(title),
+                 description = VALUES(description),
+                 color = VALUES(color),
+                 is_public = VALUES(is_public),
+                 share_uuid = COALESCE(VALUES(share_uuid), custom_lists.share_uuid),
+                 cover_url = COALESCE(VALUES(cover_url), custom_lists.cover_url),
+                 sort_order = VALUES(sort_order)`,
+              [
+                ll.id,
+                ll.user_id,
+                ll.title,
+                ll.description || '',
+                ll.color || '#00d2ff',
+                ll.is_public ? 1 : 0,
+                ll.share_uuid || null,
+                ll.cover_url || null,
+                Number(ll.sort_order) || 0,
+                Number(ll.created_at) || now
+              ]
+            );
+          } catch (_) {}
+        }
       }
 
       const [mItems] = await (pool || activePool).query('SELECT * FROM custom_list_items');
+      const mariaItemKeys = new Set();
       if (mItems) {
         const upsertItem = sqliteDb.prepare(`
-          INSERT INTO custom_list_items (id, list_id, media_id, source, title, poster_url, media_type, year, rating, sort_order, added_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ON CONFLICT(id) DO UPDATE SET
+          INSERT INTO custom_list_items (list_id, media_id, source, title, poster_url, media_type, year, rating, sort_order, added_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(list_id, media_id, source) DO UPDATE SET
             title = excluded.title,
             poster_url = excluded.poster_url,
             media_type = excluded.media_type,
@@ -561,26 +1164,61 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
             rating = excluded.rating,
             sort_order = COALESCE(excluded.sort_order, custom_list_items.sort_order)
         `);
-        for (const i of mItems) {
-          if (!validListIds.has(Number(i.list_id))) continue;
-          upsertItem.run(
-            i.id,
-            i.list_id,
-            String(i.media_id),
-            i.source,
-            i.title,
-            i.poster_url || '',
-            i.media_type || 'movie',
-            i.year || '',
-            i.rating || 0.0,
-            Number(i.sort_order) || 0,
-            Number(i.added_at)
-          );
+        runSqliteTransaction(sqliteDb, () => {
+          for (const i of mItems) {
+            if (!validListIds.has(Number(i.list_id))) continue;
+            mariaItemKeys.add(`${i.list_id}_${String(i.media_id)}_${i.source}`);
+            upsertItem.run(
+              i.list_id,
+              String(i.media_id),
+              i.source,
+              i.title,
+              i.poster_url || '',
+              i.media_type || 'movie',
+              i.year || '',
+              i.rating || 0.0,
+              Number(i.sort_order) || 0,
+              Number(i.added_at) || now
+            );
+          }
+        });
+      }
+
+      const localItems = sqliteDb.prepare('SELECT * FROM custom_list_items').all();
+      for (const li of localItems) {
+        if (!validListIds.has(Number(li.list_id))) continue;
+        const key = `${li.list_id}_${String(li.media_id)}_${li.source}`;
+        if (!mariaItemKeys.has(key)) {
+          try {
+            await (pool || activePool).query(
+              `INSERT INTO custom_list_items (list_id, media_id, source, title, poster_url, media_type, year, rating, sort_order, added_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON DUPLICATE KEY UPDATE
+                 title = VALUES(title),
+                 poster_url = VALUES(poster_url),
+                 media_type = VALUES(media_type),
+                 year = VALUES(year),
+                 rating = VALUES(rating),
+                 sort_order = VALUES(sort_order)`,
+              [
+                li.list_id,
+                String(li.media_id),
+                li.source,
+                li.title,
+                li.poster_url || '',
+                li.media_type || 'movie',
+                li.year || '',
+                li.rating || 0.0,
+                Number(li.sort_order) || 0,
+                Number(li.added_at) || now
+              ]
+            );
+          } catch (_) {}
         }
       }
     }
 
-    // 5. Синхронизация истории просмотров (строго >= 600 сек реального времени, < 90%, без удаленных/просмотренных)
+    // 5. Двусторонняя синхронизация истории просмотров (watch_history)
     const normSyncTitle = (t) => String(t || '')
       .toLowerCase()
       .replace(/ё/g, 'е')
@@ -588,7 +1226,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
       .replace(/[^\p{L}\p{N}]+/gu, '')
       .trim();
 
-    const excludedUserMedia = new Map(); // userId -> { ids: Set, titles: Set }
+    const excludedUserMedia = new Map();
     const getExclForUser = (uid) => {
       const n = Number(uid);
       if (!excludedUserMedia.has(n)) excludedUserMedia.set(n, { ids: new Set(), titles: new Set() });
@@ -653,8 +1291,8 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
       const upsertHist = sqliteDb.prepare(`
         INSERT INTO watch_history (
           user_id, media_id, source, title, poster_url, media_type, year,
-          season, episode, time_seconds, real_watched_seconds, duration_seconds, progress_percent, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          season, episode, time_seconds, real_watched_seconds, duration_seconds, progress_percent, device_name, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(user_id, media_id, source, season, episode) DO UPDATE SET
           title = excluded.title,
           poster_url = COALESCE(NULLIF(excluded.poster_url, ''), watch_history.poster_url),
@@ -664,6 +1302,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
           real_watched_seconds = MAX(COALESCE(watch_history.real_watched_seconds, 0), excluded.real_watched_seconds),
           duration_seconds = excluded.duration_seconds,
           progress_percent = excluded.progress_percent,
+          device_name = COALESCE(NULLIF(excluded.device_name, ''), watch_history.device_name),
           updated_at = excluded.updated_at
         WHERE excluded.updated_at >= watch_history.updated_at
       `);
@@ -671,39 +1310,39 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
       const mHistMap = new Map();
       runSqliteTransaction(sqliteDb, () => {
         for (const h of mHistory) {
-        if (validUserIds.size > 0 && !validUserIds.has(Number(h.user_id))) continue;
-        if (isHistoryRowInvalidOrDismissed(h)) {
-          mariaDeleteWatchHistory(h.user_id, String(h.media_id), h.title);
-          try {
-            sqliteDb.prepare('DELETE FROM watch_history WHERE user_id = ? AND media_id = ?').run(h.user_id, String(h.media_id));
-          } catch (_) {}
-          continue;
-        }
-        const key = `${h.user_id}_${String(h.media_id)}_${h.source}_${h.season || 1}_${h.episode || 1}`;
-        mHistMap.set(key, Number(h.updated_at) || 0);
-        upsertHist.run(
-          h.user_id,
-          String(h.media_id),
-          h.source,
-          h.title,
-          h.poster_url || '',
-          h.media_type || 'movie',
-          h.year || '',
-          h.season || 1,
-          h.episode || 1,
-          h.time_seconds || 0,
-          Number(h.real_watched_seconds ?? h.time_seconds) || 0,
-          h.duration_seconds || 0,
-          h.progress_percent || 0.0,
-          Number(h.updated_at)
-        );
+          if (!validUserIds.has(Number(h.user_id))) continue;
+          if (isHistoryRowInvalidOrDismissed(h)) {
+            mariaDeleteWatchHistory(h.user_id, String(h.media_id), h.title);
+            try {
+              sqliteDb.prepare('DELETE FROM watch_history WHERE user_id = ? AND media_id = ?').run(h.user_id, String(h.media_id));
+            } catch (_) {}
+            continue;
+          }
+          const key = `${h.user_id}_${String(h.media_id)}_${h.source}_${h.season || 1}_${h.episode || 1}`;
+          mHistMap.set(key, Number(h.updated_at) || 0);
+          upsertHist.run(
+            h.user_id,
+            String(h.media_id),
+            h.source,
+            h.title,
+            h.poster_url || '',
+            h.media_type || 'movie',
+            h.year || '',
+            h.season || 1,
+            h.episode || 1,
+            h.time_seconds || 0,
+            Number(h.real_watched_seconds ?? h.time_seconds) || 0,
+            h.duration_seconds || 0,
+            h.progress_percent || 0.0,
+            h.device_name || null,
+            Number(h.updated_at) || now
+          );
         }
       });
 
-      // Передаем локальную историю в MariaDB только если она валидна, не удалена и свежее
       const localHist = sqliteDb.prepare('SELECT * FROM watch_history').all();
       for (const lh of localHist) {
-        if (validUserIds.size > 0 && !validUserIds.has(Number(lh.user_id))) continue;
+        if (!validUserIds.has(Number(lh.user_id))) continue;
         if (isHistoryRowInvalidOrDismissed(lh)) {
           try {
             sqliteDb.prepare('DELETE FROM watch_history WHERE id = ?').run(lh.id);
@@ -712,38 +1351,109 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
         }
         const key = `${lh.user_id}_${String(lh.media_id)}_${lh.source}_${lh.season || 1}_${lh.episode || 1}`;
         const mUpdated = mHistMap.get(key);
-        if ((mUpdated !== undefined && (Number(lh.updated_at) || 0) > mUpdated) || (mUpdated === undefined && (Number(lh.updated_at) || 0) > now - 30000)) {
-          mariaSaveWatchHistory(lh);
+        if (mUpdated === undefined || (Number(lh.updated_at) || 0) > mUpdated) {
+          try {
+            await (pool || activePool).query(
+              `INSERT INTO watch_history (
+                 user_id, media_id, source, title, poster_url, media_type, year,
+                 season, episode, time_seconds, real_watched_seconds, duration_seconds, progress_percent, device_name, updated_at
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON DUPLICATE KEY UPDATE
+                 media_type = VALUES(media_type),
+                 year = COALESCE(NULLIF(VALUES(year), ''), watch_history.year),
+                 time_seconds = VALUES(time_seconds),
+                 real_watched_seconds = GREATEST(COALESCE(watch_history.real_watched_seconds, 0), VALUES(real_watched_seconds)),
+                 duration_seconds = VALUES(duration_seconds),
+                 progress_percent = VALUES(progress_percent),
+                 device_name = COALESCE(NULLIF(VALUES(device_name), ''), watch_history.device_name),
+                 updated_at = VALUES(updated_at)`,
+              [
+                lh.user_id,
+                String(lh.media_id),
+                lh.source,
+                lh.title,
+                lh.poster_url || '',
+                lh.media_type || 'movie',
+                lh.year || '',
+                lh.season || 1,
+                lh.episode || 1,
+                lh.time_seconds || 0,
+                Number(lh.real_watched_seconds ?? lh.time_seconds) || 0,
+                lh.duration_seconds || 0,
+                lh.progress_percent || 0.0,
+                lh.device_name || null,
+                Number(lh.updated_at) || now
+              ]
+            );
+          } catch (_) {}
         }
       }
     }
 
-    // 6. Синхронизация достижений
+    // 6. Двусторонняя синхронизация достижений (user_achievements)
     const [mAchievements] = await (pool || activePool).query('SELECT * FROM user_achievements');
+    const mAchMap = new Map();
     if (mAchievements) {
       const upsertAch = sqliteDb.prepare(`
         INSERT INTO user_achievements (user_id, achievement_id, progress, target, unlocked, unlocked_at)
         VALUES (?, ?, ?, ?, ?, ?)
         ON CONFLICT(user_id, achievement_id) DO UPDATE SET
-          progress = excluded.progress,
+          progress = MAX(user_achievements.progress, excluded.progress),
           target = excluded.target,
-          unlocked = excluded.unlocked,
-          unlocked_at = excluded.unlocked_at
+          unlocked = MAX(user_achievements.unlocked, excluded.unlocked),
+          unlocked_at = COALESCE(user_achievements.unlocked_at, excluded.unlocked_at)
       `);
-      for (const a of mAchievements) {
-        upsertAch.run(
-          a.user_id,
-          a.achievement_id,
-          a.progress || 0,
-          a.target || 1,
-          a.unlocked ? 1 : 0,
-          a.unlocked_at ? Number(a.unlocked_at) : null
-        );
+      runSqliteTransaction(sqliteDb, () => {
+        for (const a of mAchievements) {
+          if (!validUserIds.has(Number(a.user_id))) continue;
+          const key = `${a.user_id}_${a.achievement_id}`;
+          mAchMap.set(key, { progress: Number(a.progress) || 0, unlocked: a.unlocked ? 1 : 0 });
+          upsertAch.run(
+            a.user_id,
+            a.achievement_id,
+            a.progress || 0,
+            a.target || 1,
+            a.unlocked ? 1 : 0,
+            a.unlocked_at ? Number(a.unlocked_at) : null
+          );
+        }
+      });
+    }
+    const localAchs = sqliteDb.prepare('SELECT * FROM user_achievements').all();
+    for (const la of localAchs) {
+      if (!validUserIds.has(Number(la.user_id))) continue;
+      const key = `${la.user_id}_${la.achievement_id}`;
+      const mEntry = mAchMap.get(key);
+      if (
+        !mEntry ||
+        (Number(la.progress) || 0) > mEntry.progress ||
+        (la.unlocked ? 1 : 0) > mEntry.unlocked
+      ) {
+        try {
+          await (pool || activePool).query(
+            `INSERT INTO user_achievements (user_id, achievement_id, progress, target, unlocked, unlocked_at)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+               progress = GREATEST(user_achievements.progress, VALUES(progress)),
+               target = VALUES(target),
+               unlocked = GREATEST(user_achievements.unlocked, VALUES(unlocked)),
+               unlocked_at = COALESCE(user_achievements.unlocked_at, VALUES(unlocked_at))`,
+            [
+              la.user_id,
+              la.achievement_id,
+              la.progress || 0,
+              la.target || 1,
+              la.unlocked ? 1 : 0,
+              la.unlocked_at ? Number(la.unlocked_at) : null
+            ]
+          );
+        } catch (_) {}
       }
     }
 
-    // 7. Синхронизация комнат совместного просмотра
+    // 7. Двусторонняя синхронизация комнат совместного просмотра (watch_rooms)
     const [mRooms] = await (pool || activePool).query('SELECT * FROM watch_rooms');
+    const mRoomMap = new Map();
     if (mRooms) {
       const upsertRoom = sqliteDb.prepare(`
         INSERT INTO watch_rooms (room_id, name, host_id, host_name, current_media_json, is_playing, current_time, created_at, updated_at)
@@ -756,24 +1466,60 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
           is_playing = excluded.is_playing,
           current_time = excluded.current_time,
           updated_at = excluded.updated_at
+        WHERE excluded.updated_at >= watch_rooms.updated_at
       `);
-      for (const r of mRooms) {
-        upsertRoom.run(
-          r.room_id,
-          r.name,
-          r.host_id || null,
-          r.host_name,
-          r.current_media_json || null,
-          r.is_playing ? 1 : 0,
-          r.current_time || 0.0,
-          Number(r.created_at),
-          Number(r.updated_at)
-        );
+      runSqliteTransaction(sqliteDb, () => {
+        for (const r of mRooms) {
+          mRoomMap.set(String(r.room_id), Number(r.updated_at) || 0);
+          upsertRoom.run(
+            r.room_id,
+            r.name,
+            r.host_id || null,
+            r.host_name,
+            r.current_media_json || null,
+            r.is_playing ? 1 : 0,
+            r.current_time || 0.0,
+            Number(r.created_at) || now,
+            Number(r.updated_at) || now
+          );
+        }
+      });
+    }
+    const localRooms = sqliteDb.prepare('SELECT * FROM watch_rooms').all();
+    for (const lr of localRooms) {
+      const mUpd = mRoomMap.get(String(lr.room_id));
+      if (mUpd === undefined || (Number(lr.updated_at) || 0) > mUpd) {
+        try {
+          await (pool || activePool).query(
+            `INSERT INTO watch_rooms (room_id, name, host_id, host_name, current_media_json, is_playing, \`current_time\`, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE
+               name = VALUES(name),
+               host_id = VALUES(host_id),
+               host_name = VALUES(host_name),
+               current_media_json = VALUES(current_media_json),
+               is_playing = VALUES(is_playing),
+               \`current_time\` = VALUES(\`current_time\`),
+               updated_at = VALUES(updated_at)`,
+            [
+              lr.room_id,
+              lr.name,
+              lr.host_id || null,
+              lr.host_name,
+              lr.current_media_json || null,
+              lr.is_playing ? 1 : 0,
+              lr.current_time || 0.0,
+              Number(lr.created_at) || now,
+              Number(lr.updated_at) || now
+            ]
+          );
+        } catch (_) {}
       }
     }
 
-    // 8. Синхронизация рецензий и лайков
+    // 8. Двусторонняя синхронизация рецензий и лайков (reviews & review_likes)
     const [mReviews] = await (pool || activePool).query('SELECT * FROM reviews');
+    const mReviewIds = new Set();
     if (mReviews) {
       const upsertReview = sqliteDb.prepare(`
         INSERT INTO reviews (id, user_id, media_id, source, title, rating, content, tone, created_at, updated_at)
@@ -783,68 +1529,291 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
           content = excluded.content,
           tone = excluded.tone,
           updated_at = excluded.updated_at
+        WHERE excluded.updated_at >= reviews.updated_at
       `);
-      for (const rev of mReviews) {
-        upsertReview.run(
-          rev.id,
-          rev.user_id,
-          String(rev.media_id),
-          rev.source,
-          rev.title || '',
-          rev.rating || 10,
-          rev.content,
-          rev.tone || 'positive',
-          Number(rev.created_at),
-          Number(rev.updated_at)
-        );
+      runSqliteTransaction(sqliteDb, () => {
+        for (const rev of mReviews) {
+          if (!validUserIds.has(Number(rev.user_id))) continue;
+          mReviewIds.add(Number(rev.id));
+          upsertReview.run(
+            rev.id,
+            rev.user_id,
+            String(rev.media_id),
+            rev.source,
+            rev.title || '',
+            rev.rating || 10,
+            rev.content,
+            rev.tone || 'positive',
+            Number(rev.created_at) || now,
+            Number(rev.updated_at) || now
+          );
+        }
+      });
+
+      const localReviews = sqliteDb.prepare('SELECT * FROM reviews').all();
+      for (const lrev of localReviews) {
+        if (!validUserIds.has(Number(lrev.user_id))) continue;
+        if (!mReviewIds.has(Number(lrev.id))) {
+          try {
+            await (pool || activePool).query(
+              `INSERT INTO reviews (id, user_id, media_id, source, title, rating, content, tone, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON DUPLICATE KEY UPDATE
+                 rating = VALUES(rating),
+                 content = VALUES(content),
+                 tone = VALUES(tone),
+                 updated_at = VALUES(updated_at)`,
+              [
+                lrev.id,
+                lrev.user_id,
+                String(lrev.media_id),
+                lrev.source,
+                lrev.title || '',
+                lrev.rating || 10,
+                lrev.content,
+                lrev.tone || 'positive',
+                Number(lrev.created_at) || now,
+                Number(lrev.updated_at) || now
+              ]
+            );
+          } catch (_) {}
+        }
       }
 
       const [mLikes] = await (pool || activePool).query('SELECT * FROM review_likes');
+      const mLikeKeys = new Set();
       if (mLikes) {
         const upsertLike = sqliteDb.prepare(`
-          INSERT INTO review_likes (id, review_id, user_id, is_like, created_at)
-          VALUES (?, ?, ?, ?, ?)
+          INSERT INTO review_likes (review_id, user_id, is_like, created_at)
+          VALUES (?, ?, ?, ?)
           ON CONFLICT(review_id, user_id) DO UPDATE SET
             is_like = excluded.is_like
         `);
-        for (const l of mLikes) {
-          upsertLike.run(l.id, l.review_id, l.user_id, l.is_like ? 1 : 0, Number(l.created_at));
+        runSqliteTransaction(sqliteDb, () => {
+          for (const l of mLikes) {
+            if (!validUserIds.has(Number(l.user_id))) continue;
+            mLikeKeys.add(`${l.review_id}_${l.user_id}`);
+            upsertLike.run(l.review_id, l.user_id, l.is_like ? 1 : 0, Number(l.created_at) || now);
+          }
+        });
+      }
+      const localLikes = sqliteDb.prepare('SELECT * FROM review_likes').all();
+      for (const ll of localLikes) {
+        if (!validUserIds.has(Number(ll.user_id))) continue;
+        if (!mLikeKeys.has(`${ll.review_id}_${ll.user_id}`)) {
+          try {
+            await (pool || activePool).query(
+              `INSERT INTO review_likes (review_id, user_id, is_like, created_at)
+               VALUES (?, ?, ?, ?)
+               ON DUPLICATE KEY UPDATE is_like = VALUES(is_like)`,
+              [ll.review_id, ll.user_id, ll.is_like ? 1 : 0, Number(ll.created_at) || now]
+            );
+          } catch (_) {}
         }
       }
     }
 
+    // 9. Двусторонняя синхронизация подписок на релизы (release_subscriptions)
+    try {
+      const [mSubs] = await (pool || activePool).query('SELECT * FROM release_subscriptions');
+      const mSubMap = new Map();
+      if (mSubs) {
+        const upsertSub = sqliteDb.prepare(`
+          INSERT INTO release_subscriptions (
+            user_id, media_id, source, title, poster_url, media_type,
+            notify_web, notify_telegram, telegram_chat_id, last_notified_state, notification_message, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ON CONFLICT(user_id, media_id, source) DO UPDATE SET
+            title = excluded.title,
+            poster_url = COALESCE(NULLIF(excluded.poster_url, ''), release_subscriptions.poster_url),
+            media_type = excluded.media_type,
+            notify_web = excluded.notify_web,
+            notify_telegram = excluded.notify_telegram,
+            telegram_chat_id = COALESCE(excluded.telegram_chat_id, release_subscriptions.telegram_chat_id),
+            last_notified_state = excluded.last_notified_state,
+            notification_message = excluded.notification_message,
+            updated_at = excluded.updated_at
+          WHERE excluded.updated_at >= release_subscriptions.updated_at
+        `);
+        runSqliteTransaction(sqliteDb, () => {
+          for (const sub of mSubs) {
+            if (!validUserIds.has(Number(sub.user_id))) continue;
+            const key = `${sub.user_id}_${String(sub.media_id)}_${sub.source}`;
+            mSubMap.set(key, Number(sub.updated_at) || 0);
+            upsertSub.run(
+              sub.user_id,
+              String(sub.media_id),
+              sub.source || 'tmdb',
+              sub.title || 'Релиз',
+              sub.poster_url || '',
+              sub.media_type || 'movie',
+              sub.notify_web ? 1 : 0,
+              sub.notify_telegram ? 1 : 0,
+              sub.telegram_chat_id || null,
+              sub.last_notified_state || 'pending',
+              sub.notification_message || null,
+              Number(sub.created_at) || now,
+              Number(sub.updated_at) || now
+            );
+          }
+        });
+      }
+
+      const localSubs = sqliteDb.prepare('SELECT * FROM release_subscriptions').all();
+      for (const lsub of localSubs) {
+        if (!validUserIds.has(Number(lsub.user_id))) continue;
+        const key = `${lsub.user_id}_${String(lsub.media_id)}_${lsub.source}`;
+        const mUpd = mSubMap.get(key);
+        if (mUpd === undefined || (Number(lsub.updated_at) || 0) > mUpd) {
+          try {
+            await (pool || activePool).query(
+              `INSERT INTO release_subscriptions (
+                 user_id, media_id, source, title, poster_url, media_type,
+                 notify_web, notify_telegram, telegram_chat_id, last_notified_state, notification_message, created_at, updated_at
+               ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON DUPLICATE KEY UPDATE
+                 title = VALUES(title),
+                 poster_url = VALUES(poster_url),
+                 media_type = VALUES(media_type),
+                 notify_web = VALUES(notify_web),
+                 notify_telegram = VALUES(notify_telegram),
+                 telegram_chat_id = VALUES(telegram_chat_id),
+                 last_notified_state = VALUES(last_notified_state),
+                 notification_message = VALUES(notification_message),
+                 updated_at = VALUES(updated_at)`,
+              [
+                lsub.user_id,
+                String(lsub.media_id),
+                lsub.source || 'tmdb',
+                lsub.title || 'Релиз',
+                lsub.poster_url || '',
+                lsub.media_type || 'movie',
+                lsub.notify_web ? 1 : 0,
+                lsub.notify_telegram ? 1 : 0,
+                lsub.telegram_chat_id || null,
+                lsub.last_notified_state || 'pending',
+                lsub.notification_message || null,
+                Number(lsub.created_at) || now,
+                Number(lsub.updated_at) || now
+              ]
+            );
+          } catch (_) {}
+        }
+      }
+    } catch (subErr) {
+      console.warn('[MariaDB Sync] Примечание синхронизации release_subscriptions:', subErr.message);
+    }
+
+    lastSyncAt = Date.now();
+    lastSyncError = null;
     if (isInitialSync || process.env.DEBUG_SYNC === '1') {
       console.log('[MariaDB 10] Двусторонняя синхронизация завершена успешно.');
     }
     isInitialSync = false;
   } catch (err) {
+    lastSyncError = err.message || String(err);
     console.error('[MariaDB 10] Ошибка фоновой синхронизации данных:', err.message);
   } finally {
-    try { sqliteDb.pragma('foreign_keys = ON'); } catch (_) {}
+    try { sqliteDb.exec('PRAGMA foreign_keys = ON;'); } catch (_) {}
     syncInProgress = false;
   }
 }
 
 // ==========================================
-// WRITE-THROUGH ОПЕРАЦИИ ДЛЯ MARIADB 10 (FIFO)
+// ОТКАЗОУСТОЙЧИВАЯ ОЧЕРЕДЬ (WRITE-AHEAD QUEUE) И GRACEFUL SHUTDOWN
+// ==========================================
+let sqliteFallbackQueuePersister = null;
+
+export function registerSqliteQueuePersister(fn) {
+  sqliteFallbackQueuePersister = fn;
+}
+
+export async function replayPendingMariaDbQueue(sqliteDb) {
+  if (IS_TEST_RUNTIME || !pool || !isConnected || !sqliteDb) return 0;
+  let totalReplayed = 0;
+  try {
+    const selectStmt = sqliteDb.prepare('SELECT id, sql_query, params_json, attempts FROM mariadb_sync_queue ORDER BY id ASC LIMIT 200');
+    const delStmt = sqliteDb.prepare('DELETE FROM mariadb_sync_queue WHERE id = ?');
+    const incStmt = sqliteDb.prepare('UPDATE mariadb_sync_queue SET attempts = attempts + 1 WHERE id = ?');
+
+    for (let batch = 0; batch < 10; batch++) {
+      const rows = selectStmt.all();
+      if (!rows || rows.length === 0) break;
+      let batchProgress = 0;
+      for (const r of rows) {
+        const active = pool;
+        if (!active || !isConnected) break;
+        try {
+          const params = JSON.parse(r.params_json || '[]');
+          const cleanParams = params.map(p => (p === undefined ? null : p));
+          await active.query(r.sql_query, cleanParams);
+          delStmt.run(r.id);
+          totalReplayed++;
+          batchProgress++;
+        } catch (err) {
+          if (err.code === 'ECONNREFUSED' || err.code === 'PROTOCOL_CONNECTION_LOST' || err.code === 'ECONNRESET') {
+            isConnected = false;
+            break;
+          }
+          if (Number(r.attempts || 0) >= 10) {
+            delStmt.run(r.id);
+          } else {
+            incStmt.run(r.id);
+          }
+        }
+      }
+      if (batchProgress === 0 || !isConnected) break;
+    }
+    if (totalReplayed > 0) {
+      console.log(`[MariaDB Queue] Успешно досинхронизировано отложенных операций: ${totalReplayed}`);
+    }
+    return totalReplayed;
+  } catch (_) {
+    return totalReplayed;
+  }
+}
+
+export function enqueueResilientMariaDbWrite(sql, params = []) {
+  return enqueueMariaDbWrite(sql, params).then(res => {
+    if (res === null && !IS_TEST_RUNTIME && typeof sqliteFallbackQueuePersister === 'function') {
+      try { sqliteFallbackQueuePersister(sql, params); } catch (_) {}
+    }
+    return res;
+  });
+}
+
+// ==========================================
+// WRITE-THROUGH ОПЕРАЦИИ ДЛЯ MARIADB 10 (FIFO + RESILIENT WAL QUEUE)
 // ==========================================
 
 export function mariaSaveUser(user) {
-  return enqueueMariaDbWrite(
-    `INSERT INTO users (id, username, email, password_hash, avatar, role, settings_json, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  const uNorm = user.username_norm || normalizeIdentity(user.username);
+  const eNorm = user.email_norm || normalizeIdentity(user.email);
+  const pwUpdatedAt = Number(user.password_updated_at) || 0;
+  return enqueueResilientMariaDbWrite(
+    `INSERT INTO users (id, username, username_norm, email, email_norm, password_hash, password_updated_at, avatar, role, settings_json, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
        username = VALUES(username),
+       username_norm = VALUES(username_norm),
        email = VALUES(email),
-       password_hash = VALUES(password_hash),
+       email_norm = VALUES(email_norm),
+       password_hash = CASE
+         WHEN VALUES(password_updated_at) >= COALESCE(users.password_updated_at, 0) THEN VALUES(password_hash)
+         ELSE users.password_hash
+       END,
+       password_updated_at = GREATEST(COALESCE(users.password_updated_at, 0), VALUES(password_updated_at)),
        avatar = VALUES(avatar),
        role = VALUES(role),
        settings_json = VALUES(settings_json)`,
     [
       user.id,
       user.username,
+      uNorm,
       user.email,
+      eNorm,
       user.password_hash,
+      pwUpdatedAt,
       user.avatar || null,
       user.role || 'user',
       user.settings_json || '{}',
@@ -854,7 +1823,7 @@ export function mariaSaveUser(user) {
 }
 
 export function mariaSaveSession(token, userId, expiresAt) {
-  return enqueueMariaDbWrite(
+  return enqueueResilientMariaDbWrite(
     `INSERT INTO sessions (token, user_id, expires_at)
      VALUES (?, ?, ?)
      ON DUPLICATE KEY UPDATE expires_at = VALUES(expires_at)`,
@@ -863,7 +1832,8 @@ export function mariaSaveSession(token, userId, expiresAt) {
 }
 
 export function mariaTouchSessionActivity(token, lastActiveAt, ip = null, ua = null, deviceName = null) {
-  return enqueueResilientMariaDbWrite(
+  // P1-1005: Небуферизуемое обновление last_active_at (не засоряет mariadb_sync_queue при простое MariaDB)
+  return enqueueMariaDbWrite(
     `UPDATE sessions SET
        last_active_at = ?,
        ip_address = COALESCE(?, ip_address),
@@ -875,18 +1845,24 @@ export function mariaTouchSessionActivity(token, lastActiveAt, ip = null, ua = n
 }
 
 export function mariaDeleteSession(token) {
-  return enqueueMariaDbWrite('DELETE FROM sessions WHERE token = ?', [token]);
+  return enqueueResilientMariaDbWrite('DELETE FROM sessions WHERE token = ?', [token]);
 }
 
-export function mariaDeleteUserSessions(userId) {
-  return enqueueMariaDbWrite('DELETE FROM sessions WHERE user_id = ?', [userId]);
+export function mariaDeleteUserSessions(userId, keepToken = null) {
+  if (keepToken) {
+    return enqueueResilientMariaDbWrite(
+      'DELETE FROM sessions WHERE user_id = ? AND token != ?',
+      [userId, keepToken]
+    );
+  }
+  return enqueueResilientMariaDbWrite('DELETE FROM sessions WHERE user_id = ?', [userId]);
 }
 
 export function mariaSaveBookmark(b) {
   const watchedJson = typeof b.watched_episodes_json === 'string'
     ? b.watched_episodes_json
     : (b.watched_episodes_json ? JSON.stringify(b.watched_episodes_json) : '{}');
-  return enqueueMariaDbWrite(
+  return enqueueResilientMariaDbWrite(
     `INSERT INTO bookmarks (
        user_id, media_id, source, title, original_title, poster_url, media_type,
        year, status, is_favorite, episodes_watched, total_episodes, progress_percent,
@@ -931,13 +1907,13 @@ export function mariaDeleteBookmark(userId, mediaId, source, matchedRows = [], t
   if (!userId) return;
   if (mediaId && source) {
     const cleanId = String(mediaId).replace(/^[a-z]+_/, '');
-    enqueueMariaDbWrite(
+    enqueueResilientMariaDbWrite(
       'DELETE FROM bookmarks WHERE user_id = ? AND (media_id = ? OR media_id = ? OR media_id = ?)',
       [userId, String(mediaId), cleanId, `${source}_${cleanId}`]
     );
   } else if (mediaId) {
     const cleanId = String(mediaId).replace(/^[a-z]+_/, '');
-    enqueueMariaDbWrite(
+    enqueueResilientMariaDbWrite(
       'DELETE FROM bookmarks WHERE user_id = ? AND (media_id = ? OR media_id = ?)',
       [userId, String(mediaId), cleanId]
     );
@@ -945,7 +1921,7 @@ export function mariaDeleteBookmark(userId, mediaId, source, matchedRows = [], t
   if (Array.isArray(matchedRows) && matchedRows.length > 0) {
     for (const row of matchedRows) {
       if (row && typeof row === 'object' && row.media_id) {
-        enqueueMariaDbWrite(
+        enqueueResilientMariaDbWrite(
           'DELETE FROM bookmarks WHERE user_id = ? AND media_id = ? AND source = ?',
           [userId, String(row.media_id), String(row.source || '')]
         );
@@ -953,7 +1929,7 @@ export function mariaDeleteBookmark(userId, mediaId, source, matchedRows = [], t
     }
   }
   if (title && String(title).trim()) {
-    enqueueMariaDbWrite(
+    enqueueResilientMariaDbWrite(
       'DELETE FROM bookmarks WHERE user_id = ? AND LOWER(TRIM(title)) = LOWER(TRIM(?))',
       [userId, String(title).trim()]
     );
@@ -966,13 +1942,13 @@ export function mariaDeleteWatchHistory(userId, mediaId = '', title = '') {
   const cleanTitle = String(title || '').trim();
   if (cleanId) {
     const strippedId = cleanId.replace(/^[a-z]+_/, '');
-    enqueueMariaDbWrite(
+    enqueueResilientMariaDbWrite(
       'DELETE FROM watch_history WHERE user_id = ? AND (media_id = ? OR media_id = ?)',
       [userId, cleanId, strippedId]
     );
   }
   if (cleanTitle) {
-    enqueueMariaDbWrite(
+    enqueueResilientMariaDbWrite(
       'DELETE FROM watch_history WHERE user_id = ? AND LOWER(TRIM(title)) = LOWER(TRIM(?))',
       [userId, cleanTitle]
     );
@@ -980,11 +1956,11 @@ export function mariaDeleteWatchHistory(userId, mediaId = '', title = '') {
 }
 
 export function mariaSaveWatchHistory(h) {
-  return enqueueMariaDbWrite(
+  return enqueueResilientMariaDbWrite(
     `INSERT INTO watch_history (
        user_id, media_id, source, title, poster_url, media_type, year,
-       season, episode, time_seconds, real_watched_seconds, duration_seconds, progress_percent, updated_at
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       season, episode, time_seconds, real_watched_seconds, duration_seconds, progress_percent, device_name, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
        media_type = VALUES(media_type),
        year = COALESCE(NULLIF(VALUES(year), ''), watch_history.year),
@@ -992,6 +1968,7 @@ export function mariaSaveWatchHistory(h) {
        real_watched_seconds = GREATEST(COALESCE(watch_history.real_watched_seconds, 0), VALUES(real_watched_seconds)),
        duration_seconds = VALUES(duration_seconds),
        progress_percent = VALUES(progress_percent),
+       device_name = COALESCE(NULLIF(VALUES(device_name), ''), watch_history.device_name),
        updated_at = VALUES(updated_at)`,
     [
       h.user_id,
@@ -1007,39 +1984,42 @@ export function mariaSaveWatchHistory(h) {
       Number(h.real_watched_seconds ?? h.time_seconds) || 0,
       h.duration_seconds || 0,
       h.progress_percent || 0.0,
+      h.device_name || null,
       h.updated_at || Date.now()
     ]
   );
 }
 
 export function mariaDeleteUserAccount(userId) {
-  enqueueMariaDbWrite('DELETE FROM sessions WHERE user_id = ?', [userId]);
-  enqueueMariaDbWrite('DELETE FROM bookmarks WHERE user_id = ?', [userId]);
-  enqueueMariaDbWrite('DELETE FROM watch_history WHERE user_id = ?', [userId]);
-  enqueueMariaDbWrite(
+  enqueueResilientMariaDbWrite('DELETE FROM sessions WHERE user_id = ?', [userId]);
+  enqueueResilientMariaDbWrite('DELETE FROM bookmarks WHERE user_id = ?', [userId]);
+  enqueueResilientMariaDbWrite('DELETE FROM watch_history WHERE user_id = ?', [userId]);
+  enqueueResilientMariaDbWrite('DELETE FROM user_achievements WHERE user_id = ?', [userId]);
+  enqueueResilientMariaDbWrite('DELETE FROM release_subscriptions WHERE user_id = ?', [userId]);
+  enqueueResilientMariaDbWrite(
     `DELETE FROM custom_list_items WHERE list_id IN (
        SELECT id FROM custom_lists WHERE user_id = ?
      )`,
     [userId]
   );
-  enqueueMariaDbWrite('DELETE FROM custom_lists WHERE user_id = ?', [userId]);
-  return enqueueMariaDbWrite('DELETE FROM users WHERE id = ?', [userId]);
+  enqueueResilientMariaDbWrite('DELETE FROM custom_lists WHERE user_id = ?', [userId]);
+  return enqueueResilientMariaDbWrite('DELETE FROM users WHERE id = ?', [userId]);
 }
 
 export function mariaPurgeUserData(userId) {
-  enqueueMariaDbWrite('DELETE FROM bookmarks WHERE user_id = ?', [userId]);
-  enqueueMariaDbWrite('DELETE FROM watch_history WHERE user_id = ?', [userId]);
-  enqueueMariaDbWrite(
+  enqueueResilientMariaDbWrite('DELETE FROM bookmarks WHERE user_id = ?', [userId]);
+  enqueueResilientMariaDbWrite('DELETE FROM watch_history WHERE user_id = ?', [userId]);
+  enqueueResilientMariaDbWrite(
     `DELETE FROM custom_list_items WHERE list_id IN (
        SELECT id FROM custom_lists WHERE user_id = ?
      )`,
     [userId]
   );
-  return enqueueMariaDbWrite('DELETE FROM custom_lists WHERE user_id = ?', [userId]);
+  return enqueueResilientMariaDbWrite('DELETE FROM custom_lists WHERE user_id = ?', [userId]);
 }
 
 export function mariaSaveCustomList(list) {
-  queryMariaDb(
+  return enqueueResilientMariaDbWrite(
     `INSERT INTO custom_lists (id, user_id, title, description, color, is_public, share_uuid, cover_url, sort_order, created_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
@@ -1066,11 +2046,11 @@ export function mariaSaveCustomList(list) {
 }
 
 export function mariaDeleteCustomList(listId, userId) {
-  queryMariaDb('DELETE FROM custom_lists WHERE id = ? AND user_id = ?', [listId, userId]);
+  return enqueueResilientMariaDbWrite('DELETE FROM custom_lists WHERE id = ? AND user_id = ?', [listId, userId]);
 }
 
 export function mariaSaveCustomListItem(item) {
-  queryMariaDb(
+  return enqueueResilientMariaDbWrite(
     `INSERT INTO custom_list_items (id, list_id, media_id, source, title, poster_url, media_type, year, rating, sort_order, added_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
@@ -1097,14 +2077,14 @@ export function mariaSaveCustomListItem(item) {
 }
 
 export function mariaDeleteCustomListItem(listId, mediaId, source) {
-  queryMariaDb(
+  return enqueueResilientMariaDbWrite(
     'DELETE FROM custom_list_items WHERE list_id = ? AND media_id = ? AND source = ?',
     [listId, String(mediaId), source]
   );
 }
 
 export function mariaSaveReview(rev) {
-  queryMariaDb(
+  return enqueueResilientMariaDbWrite(
     `INSERT INTO reviews (id, user_id, media_id, source, title, rating, content, tone, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
@@ -1128,11 +2108,11 @@ export function mariaSaveReview(rev) {
 }
 
 export function mariaDeleteReview(reviewId, userId) {
-  queryMariaDb('DELETE FROM reviews WHERE id = ? AND user_id = ?', [reviewId, userId]);
+  return enqueueResilientMariaDbWrite('DELETE FROM reviews WHERE id = ? AND user_id = ?', [reviewId, userId]);
 }
 
 export function mariaSaveReviewLike(reviewId, userId, isLike) {
-  queryMariaDb(
+  return enqueueResilientMariaDbWrite(
     `INSERT INTO review_likes (review_id, user_id, is_like, created_at)
      VALUES (?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
@@ -1142,18 +2122,18 @@ export function mariaSaveReviewLike(reviewId, userId, isLike) {
 }
 
 export function mariaDeleteReviewLike(reviewId, userId) {
-  queryMariaDb('DELETE FROM review_likes WHERE review_id = ? AND user_id = ?', [reviewId, userId]);
+  return enqueueResilientMariaDbWrite('DELETE FROM review_likes WHERE review_id = ? AND user_id = ?', [reviewId, userId]);
 }
 
 export function mariaSaveAchievement(ach) {
-  queryMariaDb(
+  return enqueueResilientMariaDbWrite(
     `INSERT INTO user_achievements (user_id, achievement_id, progress, target, unlocked, unlocked_at)
      VALUES (?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
-       progress = VALUES(progress),
+       progress = GREATEST(user_achievements.progress, VALUES(progress)),
        target = VALUES(target),
-       unlocked = VALUES(unlocked),
-       unlocked_at = VALUES(unlocked_at)`,
+       unlocked = GREATEST(user_achievements.unlocked, VALUES(unlocked)),
+       unlocked_at = COALESCE(user_achievements.unlocked_at, VALUES(unlocked_at))`,
     [
       ach.user_id,
       ach.achievement_id,
@@ -1166,7 +2146,7 @@ export function mariaSaveAchievement(ach) {
 }
 
 export function mariaSaveWatchRoom(room) {
-  queryMariaDb(
+  return enqueueMariaDbWrite(
     `INSERT INTO watch_rooms (room_id, name, host_id, host_name, current_media_json, is_playing, \`current_time\`, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
@@ -1192,11 +2172,11 @@ export function mariaSaveWatchRoom(room) {
 }
 
 export function mariaDeleteWatchRoom(roomId) {
-  queryMariaDb('DELETE FROM watch_rooms WHERE room_id = ?', [roomId]);
+  return enqueueMariaDbWrite('DELETE FROM watch_rooms WHERE room_id = ?', [roomId]);
 }
 
 export function mariaSaveCache(source, cacheKey, dataJson, expiresAt) {
-  queryMariaDb(
+  return queryMariaDb(
     `INSERT INTO media_cache (source, cache_key, data_json, expires_at)
      VALUES (?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
@@ -1207,57 +2187,7 @@ export function mariaSaveCache(source, cacheKey, dataJson, expiresAt) {
 }
 
 export function mariaDeleteCache(source, cacheKey) {
-  queryMariaDb('DELETE FROM media_cache WHERE source = ? AND cache_key = ?', [source, cacheKey]);
-}
-
-
-// ==========================================
-// ОТКАЗОУСТОЙЧИВАЯ ОЧЕРЕДЬ (WRITE-AHEAD QUEUE) И GRACEFUL SHUTDOWN
-// ==========================================
-let sqliteFallbackQueuePersister = null;
-
-export function registerSqliteQueuePersister(fn) {
-  sqliteFallbackQueuePersister = fn;
-}
-
-export async function replayPendingMariaDbQueue(sqliteDb) {
-  if (!pool || !isConnected || !sqliteDb) return 0;
-  try {
-    const rows = sqliteDb.prepare('SELECT id, sql_query, params_json, attempts FROM mariadb_sync_queue ORDER BY id ASC LIMIT 200').all();
-    if (!rows || rows.length === 0) return 0;
-    let replayed = 0;
-    const delStmt = sqliteDb.prepare('DELETE FROM mariadb_sync_queue WHERE id = ?');
-    const incStmt = sqliteDb.prepare('UPDATE mariadb_sync_queue SET attempts = attempts + 1 WHERE id = ?');
-    for (const r of rows) {
-      const active = pool;
-      if (!active || !isConnected) break;
-      try {
-        const params = JSON.parse(r.params_json || '[]');
-        const cleanParams = params.map(p => (p === undefined ? null : p));
-        await active.query(r.sql_query, cleanParams);
-        delStmt.run(r.id);
-        replayed++;
-      } catch (err) {
-        if (r.attempts >= 10) {
-          delStmt.run(r.id);
-        } else {
-          incStmt.run(r.id);
-        }
-      }
-    }
-    return replayed;
-  } catch (_) {
-    return 0;
-  }
-}
-
-export function enqueueResilientMariaDbWrite(sql, params = []) {
-  return enqueueMariaDbWrite(sql, params).then(res => {
-    if (res === null && typeof sqliteFallbackQueuePersister === 'function') {
-      try { sqliteFallbackQueuePersister(sql, params); } catch (_) {}
-    }
-    return res;
-  });
+  return queryMariaDb('DELETE FROM media_cache WHERE source = ? AND cache_key = ?', [source, cacheKey]);
 }
 
 export function mariaSaveSessionExtended(s) {

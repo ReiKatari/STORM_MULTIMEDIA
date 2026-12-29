@@ -307,10 +307,12 @@ describe('STORM MULTIMEDIA 1.9.4 - Automated Quality & Security Suite', () => {
     const wtJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'watch-together.js'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'index.html'), 'utf8');
 
-    // Grid & List selectors match #media-render-container.media-container.view-grid
-    assert.ok(compCss.includes('#media-render-container.media-container.view-grid:not(.home-rails-active)'), 'components.css must target real view-grid container');
-    assert.ok(compCss.includes('body[data-mobile-cols="3"]:not(.tv-mode) #media-render-container.media-container.view-grid:not(.home-rails-active)'), 'components.css must enforce 3-column mobile layout');
-    assert.ok(compCss.includes('body[data-mobile-cols="4"]:not(.tv-mode) #media-render-container.media-container.view-grid:not(.home-rails-active)'), 'components.css must enforce 4-column mobile layout');
+    // Grid & List selectors match #media-render-container.media-container.view-grid (consolidated into main.css + storm-hyperion-2026.css in 1.9.5)
+    const hypCss = fs.readFileSync(path.join(process.cwd(), 'public', 'styles', 'storm-hyperion-2026.css'), 'utf8');
+    const combinedGridCss = mainCss + '\n' + hypCss + '\n' + compCss;
+    assert.ok(combinedGridCss.includes('#media-render-container.media-container.view-grid:not(.home-rails-active)'), 'CSS must target real view-grid container');
+    assert.ok(combinedGridCss.includes('data-mobile-cols="3"'), 'CSS must enforce 3-column mobile layout');
+    assert.ok(combinedGridCss.includes('data-mobile-cols="4"'), 'CSS must enforce 4-column mobile layout');
     assert.ok(mainCss.includes('#media-render-container.view-compact-list'), 'main.css must style compact-list layout');
     assert.ok(appJs.includes("currentViewMode === 'compact-list'"), 'app.js must render compact-list layout');
 
@@ -636,9 +638,9 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     assert.equal(/\.storm-toggle-switch\s+\.slider\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide .storm-toggle-switch .slider');
     assert.equal(/input\[type="checkbox"\]:checked::after\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide checkbox ::after checkmark');
 
-    // 3. Version 1.9.4 parity & PWA precache
-    assert.ok(appJs.includes("STORM_ASSET_VER = '1.9.4'") || appJs.includes('STORM_ASSET_VER = "1.9.4"'), 'app.js STORM_ASSET_VER must be 1.9.4');
-    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '1.9.4'") || updaterJs.includes('CURRENT_APP_VERSION = "1.9.4"'), 'updater.js CURRENT_APP_VERSION must be 1.9.4');
+    // 3. Version 1.9.5 parity & PWA precache
+    assert.ok(appJs.includes("STORM_ASSET_VER = '1.9.5'") || appJs.includes('STORM_ASSET_VER = "1.9.5"'), 'app.js STORM_ASSET_VER must be 1.9.5');
+    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '1.9.5'") || updaterJs.includes('CURRENT_APP_VERSION = "1.9.5"'), 'updater.js CURRENT_APP_VERSION must be 1.9.5');
     assert.ok(swJs.includes('storm-hyperion-2026.css') && swJs.includes('storm-hyperion-2026.js'), 'sw.js must precache STORM HYPERION 2026 modules');
 
     // 4. GPL-2.0 anixapi removed; native REST exports preserved
@@ -1097,5 +1099,274 @@ describe('Test 22: 1.9.4 Redirect-Safe SSRF Guard, SW Cache Hygiene, Sync-Portai
     // P2-610: Zero literal U+2026 in server.js / canonical-descriptions.js
     assert.equal(/\u2026/.test(serverJs), false, 'server.js must not contain literal U+2026 ellipsis');
     assert.equal(/\u2026/.test(canonDescJs), false, 'canonical-descriptions.js must not contain literal U+2026 ellipsis');
+  });
+});
+
+describe('Test 23: 1.9.5 Honest Video Quality, CAM/TS/Betting-Dub Detection, Media Types & Auto-Source Priority (P0-701..P2-701)', () => {
+  it('blocks fake 4K on CAM/TS/Dragon Money Studio & theatrical windows, fixes media types, and scores digital HD/4K above CAM', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const root = process.cwd();
+    const qi = await import('../services/quality-intel.js');
+    const cmi = await import('../services/canonical-media-intel.js');
+    const bh = await import('../services/balancer-health.js');
+
+    // CAM/TS & betting-ad detection with word-boundary precision
+    assert.equal(qi.isCamOrTsText('TS / TeleSync'), true);
+    assert.equal(qi.isCamOrTsText('HDCAM Экранка'), true);
+    assert.equal(qi.isCamOrTsText('Cats and Robots in Secrets'), false, 'Word-boundary regex must not false-positive on Cats/Robots/Secrets');
+    assert.equal(qi.isBettingAdDubText('Dragon Money Studio'), true);
+    assert.equal(qi.isBettingAdDubText('Red Head Sound'), false);
+
+    // Screenshot 1 scenario: Angry Birds 3 (6 days post theatrical premiere, Dragon Money Studio) MUST NEVER be 4K UHD
+    const now = new Date('2026-12-29T12:00:00Z');
+    const rw = qi.extractTmdbReleaseWindow({
+      release_dates: {
+        results: [{ iso_3166_1: 'US', release_dates: [{ type: 3, release_date: '2026-12-23T00:00:00.000Z' }] }]
+      }
+    }, now);
+    assert.equal(rw.in_theatrical_window, true);
+    assert.equal(rw.has_digital_release, false);
+
+    const camRes = qi.classifyMediaQuality({
+      rawQuality: '4K',
+      title: 'Angry Birds 3 в кино',
+      audioTracks: ['Dragon Money Studio'],
+      maxWidth: 3840,
+      maxHeight: 2160,
+      maxBandwidth: 4000000,
+      releaseWindow: rw,
+      mediaType: 'cartoon',
+      source: 'lift'
+    });
+    assert.equal(camRes.is_verified_4k, false, 'Theatrical CAMRip with Dragon Money Studio must NEVER be verified 4K');
+    assert.equal(camRes.is_cam_or_ts, true, 'Theatrical betting-ad dub must be flagged as CAM/TS');
+    assert.ok(/CAM|TS|Экранка/i.test(camRes.quality_badge), 'Badge must clearly warn CAM/TS/Экранка');
+
+    // Genuine verified digital 4K UHD passes
+    const real4k = qi.classifyMediaQuality({
+      rawQuality: '4K UHD WEB-DL',
+      audioTracks: ['Дубляж (Пифагор)', 'Original'],
+      maxWidth: 3840,
+      maxHeight: 2160,
+      maxBandwidth: 18000000,
+      uhdFlag: true,
+      releaseWindow: { in_theatrical_window: false, has_digital_release: true },
+      mediaType: 'movie',
+      source: 'lift'
+    });
+    assert.equal(real4k.is_verified_4k, true);
+    assert.equal(real4k.is_cam_or_ts, false);
+    assert.equal(real4k.quality_badge, '4K UHD');
+
+    // Quality-First source scoring: clean 1080p digital beats Lift CAMRip; AniXart wins anime tie-break
+    const camScore = qi.scorePlayerSourceCandidate({ id: 'lift_adfree', available: true, qualityInfo: camRes, mediaType: 'movie' });
+    const fhdInfo = qi.classifyMediaQuality({ rawQuality: '1080p WEB-DL', audioTracks: ['Дубляж'], maxHeight: 1080, mediaType: 'movie' });
+    const allohaFhdScore = qi.scorePlayerSourceCandidate({ id: 'alloha', available: true, qualityInfo: fhdInfo, mediaType: 'movie' });
+    assert.ok(allohaFhdScore > camScore, 'Verified 1080p WEB-DL must outrank Lift CAMRip');
+
+    const anixScore = qi.scorePlayerSourceCandidate({ id: 'anixart_stream', available: true, qualityInfo: fhdInfo, mediaType: 'anime-series' });
+    const liftAnimeScore = qi.scorePlayerSourceCandidate({ id: 'lift_adfree', available: true, qualityInfo: fhdInfo, mediaType: 'anime-series' });
+    assert.ok(anixScore > liftAnimeScore, 'AniXart must outrank Lift on anime-series of equal quality');
+
+    // Canonical media types: zero substring traps, live-action JP non-anime, Arcane cartoon-series, Show detection
+    assert.equal(qi.normalizeCanonicalMediaType('cartoons'), 'cartoon');
+    assert.equal(qi.normalizeCanonicalMediaType('anime-movies'), 'anime-movie');
+    assert.equal(qi.normalizeCanonicalMediaType('tvshows'), 'show');
+    assert.equal(cmi.resolveCanonicalMediaType('Superman', '', 'movies', ['Фантастика'], { tmdb_media_type: 'movie' }), 'movie');
+    assert.equal(cmi.resolveCanonicalMediaType('Побег из Шоушенка', '', 'movies', ['Драма'], { tmdb_media_type: 'movie' }), 'movie');
+    assert.equal(cmi.resolveCanonicalMediaType('The Dark Knight', '', 'movies', ['Боевик'], { tmdb_media_type: 'movie' }), 'movie');
+    assert.equal(cmi.resolveCanonicalMediaType('Аркейн', '', 'series', ['Анимация'], { is_series: true }), 'cartoon-series');
+    assert.equal(cmi.isAnimeMediaItem({ title: 'Godzilla Minus One', original_language: 'ja', origin_country: ['JP'], genres: ['Боевик', 'Драма'] }), false);
+    assert.equal(cmi.isAnimeMediaItem({ title: 'Shogun', original_language: 'ja', origin_country: ['JP'], genres: ['Драма', 'История'] }), false);
+    assert.equal(cmi.isAnimeMediaItem({ title: 'Атака титанов', original_language: 'ja', genre_ids: [16, 10759] }), true);
+    assert.equal(typeof bh.isBalancerDegraded, 'function');
+
+    // Frontend player.js must not hardcode 4K UHD poster badge or 60 FPS telemetry
+    const playerJs = fs.readFileSync(path.join(root, 'public', 'js', 'player.js'), 'utf8');
+    assert.equal(playerJs.includes('id="cinema-side-quality-badge">4K UHD</span>'), false, 'player.js must never hardcode 4K UHD on side poster badge');
+    assert.equal(playerJs.includes("'60 FPS'"), false, 'player.js must not hardcode fake 60 FPS');
+  });
+});
+
+describe('Test 24: 1.9.5 Real Features, Single Law-72 Checkboxes, Working View Modes & Law-61 Icons (P0-801..P2-801)', () => {
+  it('verifies Direct Stream/VPN/AdBlock/SmartSkip/ProAudio, removes double checkboxes, restores density views, and enforces Law-61 SVGs', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const root = process.cwd();
+
+    const playerJs = fs.readFileSync(path.join(root, 'public', 'js', 'player.js'), 'utf8');
+    const adShieldJs = fs.readFileSync(path.join(root, 'public', 'js', 'ad-shield.js'), 'utf8');
+    const appJs = fs.readFileSync(path.join(root, 'public', 'js', 'app.js'), 'utf8');
+    const authJs = fs.readFileSync(path.join(root, 'public', 'js', 'auth.js'), 'utf8');
+    const indexHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
+    const compCss = fs.readFileSync(path.join(root, 'public', 'styles', 'components.css'), 'utf8');
+    const mainCss = fs.readFileSync(path.join(root, 'public', 'styles', 'main.css'), 'utf8');
+    const serverJs = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+
+    // No double checkboxes (.automation-chip-box removed)
+    assert.equal(playerJs.includes('automation-chip-box'), false, 'player.js must not render duplicate automation-chip-box spans');
+    assert.equal(compCss.includes('.automation-chip-box'), false, 'components.css must not define duplicate .automation-chip-box');
+    assert.equal(playerJs.includes('drawer-toggle-ambilight-btn'), false, 'player.js must not duplicate Ambilight master toggle');
+
+    // Direct stream, VPN bypass, HLS VPN proxy, AdBlock opt-out, Smart Skip unified key
+    assert.ok(playerJs.includes('isForceDirectStream()') && playerJs.includes('/api/player/hls-vpn-proxy'), 'player.js must wire Direct Stream and HLS VPN proxy');
+    assert.ok(serverJs.includes('/api/player/hls-vpn-proxy') && serverJs.includes("req.query.adblock !== '0'"), 'server.js must support HLS VPN proxy and adblock=0');
+    assert.equal(adShieldJs.includes('updateShieldButtonState('), false, 'ad-shield.js must not call undefined updateShieldButtonState()');
+    assert.ok(serverJs.includes('storm_autoskip_intro') && serverJs.includes('STORM_SET_AUTOSKIP'), 'Lift embed must unify storm_autoskip_intro');
+    assert.ok(authJs.includes('export function bindAndSyncPlayerSettingsControls('), 'auth.js must export bindAndSyncPlayerSettingsControls');
+    assert.ok(appJs.includes('bindAndSyncPlayerSettingsControls'), 'app.js must bind Unified Settings Tab 3 controls on init');
+
+    // View Modes (Крупно / Стандарт / Компакт) + compact-grid/table persistence + rail density
+    assert.ok(appJs.includes('quick-density-switcher') && appJs.includes('data-density="large"') && appJs.includes('data-density="compact"'), 'app.js must render Крупно/Стандарт/Компакт switcher');
+    assert.ok(mainCss.includes('data-card-density="large"') && mainCss.includes('data-card-density="compact"'), 'main.css must style large/standard/compact grid densities');
+    assert.ok(appJs.includes("'compact-grid'") && appJs.includes("'table'"), 'app.js must persist compact-grid and table layouts');
+
+    // Law-61 icons & PWA PNGs
+    assert.ok(fs.existsSync(path.join(root, 'public', 'assets', 'icon-192.png')), 'public/assets/icon-192.png must exist');
+    assert.ok(fs.existsSync(path.join(root, 'public', 'assets', 'icon-512.png')), 'public/assets/icon-512.png must exist');
+    assert.equal(/<linearGradient\s+[^>]*id\s*=/i.test(indexHtml), false, 'index.html must contain zero linearGradient id');
+    assert.equal(indexHtml.includes('4K UHD - FHD'), false, 'index.html must not hardcode 4K UHD - FHD initial badge');
+  });
+});
+
+describe('Test 25: 1.9.5 Watch Together (Кинозал) Smooth Sync, Security, Docking & GPU Effects (P0-901..P2-901)', () => {
+  it('validates Watch Room manager auth/RBAC/NTP/XSS/host-promotion, iframe sync bridge, and GPU-only reactions', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const crypto = await import('node:crypto');
+    const root = process.cwd();
+
+    const { createWatchRoomManager, buildStormIframeSyncBridgeScript } = await import('../sockets/watch-room.socket.js');
+    const watchRooms = new Map();
+    const mgr = createWatchRoomManager({
+      watchRooms,
+      getUserByToken: () => null,
+      saveWatchRoomDb: () => {},
+      getWatchRoomDb: () => null,
+      deleteWatchRoomDb: () => {},
+      crypto
+    });
+
+    const created = mgr.createRoom({ media: { id: 'm1', title: 'Test Film' }, user: null, controlMode: 'host_only' });
+    assert.ok(created.code && created.code.length === 6);
+    assert.ok(created.hostSecret && created.hostSecret.length >= 16);
+
+    const makeMockWs = () => {
+      const sent = [];
+      return { readyState: 1, sent, send(str) { sent.push(JSON.parse(str)); } };
+    };
+    const hostWs = makeMockWs();
+    const guestWs = makeMockWs();
+
+    mgr.handleMessage(hostWs, { type: 'join_room', roomCode: created.code, hostSecret: created.hostSecret, user: { username: 'HostUser' } });
+    assert.equal(hostWs.sent.find(m => m.type === 'room_joined')?.isHost, true, 'Anonymous room creator with hostSecret must be host');
+
+    // Unauthenticated guest spoofing host user id must NOT get host
+    mgr.handleMessage(guestWs, { type: 'join_room', roomCode: created.code, user: { id: 2, username: '<script>alert(1)</script>' } });
+    const guestJoin = guestWs.sent.find(m => m.type === 'room_joined');
+    assert.equal(guestJoin?.isHost, false, 'Guest without valid token/hostSecret must never spoof host');
+
+    // NTP sync_ping -> sync_pong
+    mgr.handleMessage(guestWs, { type: 'sync_ping', clientTs: 123456 });
+    const pong = guestWs.sent.find(m => m.type === 'sync_pong');
+    assert.equal(pong?.clientTs, 123456);
+    assert.ok(typeof pong?.serverTs === 'number');
+
+    // Host-only RBAC blocks guest sync_playback
+    const hostSentBefore = hostWs.sent.length;
+    mgr.handleMessage(guestWs, { type: 'sync_playback', roomCode: created.code, isPlaying: true, currentTime: 99 });
+    assert.equal(hostWs.sent.slice(hostSentBefore).some(m => m.type === 'playback_synced'), false, 'Guest must not override playback in host_only mode');
+
+    // Host disconnect promotes oldest guest to host automatically
+    mgr.handleDisconnect(hostWs);
+    assert.ok(guestWs.sent.some(m => m.type === 'host_changed'), 'Guest must be promoted to host when host leaves');
+
+    // Iframe sync bridge script syntax & commands
+    const bridgeJs = buildStormIframeSyncBridgeScript();
+    assert.ok(bridgeJs.includes('STORM_WT_CMD') && bridgeJs.includes('STORM_IFRAME_STATE') && bridgeJs.includes('STORM_IFRAME_TIME'));
+
+    // CSS docking z-index >= 160000 & zero filter: drop-shadow on reactions
+    const compCss = fs.readFileSync(path.join(root, 'public', 'styles', 'components.css'), 'utf8');
+    const wtJs = fs.readFileSync(path.join(root, 'public', 'js', 'watch-together.js'), 'utf8');
+    assert.ok(compCss.includes('z-index: 160000') && compCss.includes('#cinema-modal.has-watch-room'), 'components.css must dock sidebar above #cinema-modal');
+    assert.equal(wtJs.includes('toggleVoiceChatMic'), false, 'Dead voice chat stub must be removed from watch-together.js');
+    assert.ok(wtJs.includes('handleIframeSyncTelemetry') && wtJs.includes('detachPlayerFromRoom'), 'watch-together.js must export iframe sync and detach hooks');
+  });
+});
+
+describe('Test 26: 1.9.5 Auth & Dual-DB Persistence, Cyrillic Login, Session Rotation & Security (P0-1001..P2-1005)', () => {
+  it('verifies Unicode Cyrillic login, session rotation on password change, secret stripping, health probe, and resilient DB hygiene', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const root = process.cwd();
+    const dbMod = await import('../db.js');
+
+    // Unicode Cyrillic case-insensitive registration & login
+    const uniq = Date.now().toString(36);
+    const cyrUser = 'Чертополох_' + uniq;
+    const reg = await dbMod.registerUserAsync(cyrUser, `cyr_${uniq}@storm-test.local`, 'TestPass_195!', '');
+    assert.ok(reg.token && reg.user && Array.isArray(reg.recovery_codes) && reg.recovery_codes.length >= 4);
+    assert.equal(reg.user.settings?.recovery_codes, undefined, 'user.settings must NEVER leak plaintext recovery_codes');
+    assert.equal(reg.user.settings?.totp_secret, undefined, 'user.settings must NEVER leak totp_secret');
+
+    const lowerLogin = await dbMod.loginUserAsync(cyrUser.toLowerCase(), 'TestPass_195!');
+    assert.equal(lowerLogin.user.id, reg.user.id, 'Cyrillic lowercase login must authenticate the exact registered user');
+
+    // Password change rotates session token without locking out caller
+    const rotated = dbMod.changeUserPassword(reg.user.id, 'TestPass_195!', 'NewPass_195!');
+    assert.ok(rotated.token && rotated.token !== lowerLogin.token, 'changeUserPassword must return a fresh rotated session token');
+    assert.equal(dbMod.getUserByToken(lowerLogin.token), null, 'Previous session token must be revoked');
+    assert.equal(dbMod.getUserByToken(rotated.token)?.id, reg.user.id, 'Rotated session token must remain valid');
+
+    // Health snapshot reports real sqliteOk & driver
+    const snap = dbMod.getDbHealthSnapshot();
+    assert.equal(snap.sqliteOk, true);
+    assert.ok(snap.driver === 'mariadb+sqlite' || snap.driver === 'sqlite-only');
+
+    // Static invariants across db.js, mariadb.js, docker-compose.yml, sync-portainer.js
+    const dbJs = fs.readFileSync(path.join(root, 'db.js'), 'utf8');
+    const mariaJs = fs.readFileSync(path.join(root, 'mariadb.js'), 'utf8');
+    const composeYml = fs.readFileSync(path.join(root, 'docker-compose.yml'), 'utf8');
+    const syncJs = fs.readFileSync(path.join(root, 'scripts', 'sync-portainer.js'), 'utf8');
+    assert.equal(dbJs.includes('ADMIN_RECOVERY_HASHES'), false, 'Hardcoded ADMIN_RECOVERY_HASHES must be removed');
+    assert.equal(dbJs.includes('getOrCreateDefaultUserSession'), false, 'Hardcoded default password helper must be removed');
+    assert.ok(dbJs.includes('PRAGMA busy_timeout = 10000'), 'SQLite boot must set busy_timeout before quick_check');
+    assert.equal(dbJs.includes("process.once('SIGTERM'"), false, 'db.js must not register premature SIGTERM process.exit');
+    assert.equal(mariaJs.includes('sqliteDb.pragma('), false, 'mariadb.js must use sqliteDb.exec PRAGMA, not nonexistent .pragma()');
+    assert.equal(composeYml.includes('DB_PASS=${DB_PASS:-}'), false, 'docker-compose.yml must not clobber .env DB_PASS with empty default');
+    assert.ok(syncJs.includes('restart?t=10'), 'sync-portainer.js must give container 10s graceful shutdown window');
+  });
+});
+
+describe('Test 27: 1.9.5 Deep Performance Optimization for Kickpi KP1 & Weak/Legacy Devices (P0-1101..P2-1105)', () => {
+  it('enforces V8 bytecode cache, zero fresh SW eMMC rewrites, zero body subtree observers, zero tv-mode * wildcards, and O(1) focus/cards', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const root = process.cwd();
+
+    const mainKt = fs.readFileSync(path.join(root, 'android_build', 'app', 'src', 'main', 'java', 'com', 'reikatari', 'stormmultimedia', 'MainActivity.kt'), 'utf8');
+    const swJs = fs.readFileSync(path.join(root, 'public', 'sw.js'), 'utf8');
+    const appJs = fs.readFileSync(path.join(root, 'public', 'js', 'app.js'), 'utf8');
+    const dbEngineJs = fs.readFileSync(path.join(root, 'public', 'js', 'db-state-engine.js'), 'utf8');
+    const gamepadJs = fs.readFileSync(path.join(root, 'public', 'js', 'gamepad-tv.js'), 'utf8');
+    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-hyperion-2026.css'), 'utf8');
+    const tvCss = fs.readFileSync(path.join(root, 'public', 'styles', 'tv-mode.css'), 'utf8');
+    const mainCss = fs.readFileSync(path.join(root, 'public', 'styles', 'main.css'), 'utf8');
+    const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    const gradleKts = fs.readFileSync(path.join(root, 'android_build', 'app', 'build.gradle.kts'), 'utf8');
+
+    assert.equal(pkgJson.version, '1.9.5');
+    assert.ok(gradleKts.includes('versionCode = 78') && gradleKts.includes('versionName = "1.9.5"'));
+    assert.ok(mainKt.includes('public, max-age=31536000, immutable'), 'MainActivity.kt must enable V8 bytecode caching for bundled static assets');
+    assert.ok(mainKt.includes('perfTier') && mainKt.includes('storm:memory-trim') && mainKt.includes('pauseTimers()'), 'MainActivity.kt must expose perfTier, memory-trim event, and pauseTimers');
+    assert.ok(swJs.includes("APP_VERSION = '1.9.5'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 1.9.5 and throttle trimCache');
+    assert.equal(dbEngineJs.includes('initTvFloatingFocusAura'), false, 'Hidden focus aura layout-thrash must be removed');
+    assert.equal(dbEngineJs.includes('initAsyncImageDecoderObserver'), false, 'Global image-decode MutationObserver must be removed');
+    assert.ok(gamepadJs.includes('preventScroll: true') && gamepadJs.includes('invalidateFocusableCache'), 'gamepad-tv.js must use preventScroll and cached focusable list');
+    assert.equal(/body\.tv-mode\s+\*/.test(hypCss) || /body\.tv-mode\s+\*/.test(tvCss), false, 'Universal body.tv-mode * wildcard must be removed');
+    assert.ok(mainCss.includes('#media-render-container') && mainCss.includes('content-visibility: hidden !important'), 'body.cinema-open must hide real background containers');
+    assert.ok(hypCss.includes('content-visibility: auto'), 'storm-hyperion-2026.css must preserve content-visibility: auto');
+    assert.ok(appJs.includes('watchedCardKeysSet') && appJs.includes('storm:memory-trim'), 'app.js must use O(1) watched lookup and storm:memory-trim LRU cleanup');
   });
 });

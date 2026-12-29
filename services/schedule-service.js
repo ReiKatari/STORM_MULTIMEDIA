@@ -571,7 +571,7 @@ export async function getShikimoriSchedule(weekStart, weekEnd, options = {}) {
  */
 export async function getTmdbUpcomingMovies(weekStart, weekEnd, options = {}) {
   const force = Boolean(options?.force);
-  const cacheKey = `tmdb_upcoming_${weekStart.getTime()}_${weekEnd.getTime()}_v121`;
+  const cacheKey = `tmdb_upcoming_${weekStart.getTime()}_${weekEnd.getTime()}_v122`;
   if (!force) {
     const cached = getCache('tmdb', cacheKey);
     if (cached && Array.isArray(cached) && cached.length > 0) return cached;
@@ -616,6 +616,11 @@ export async function getTmdbUpcomingMovies(weekStart, weekEnd, options = {}) {
       const endOfReleaseDay = new Date(`${m.release_date.substring(0, 10)}T23:59:59`).getTime();
       const isFuture = !isNaN(endOfReleaseDay) ? (endOfReleaseDay > Date.now()) : true;
 
+      const genreIds = Array.isArray(m.genre_ids) ? m.genre_ids : [];
+      const isAnim = genreIds.includes(16);
+      const isJp = m.original_language === 'ja' || (Array.isArray(m.origin_country) && m.origin_country.includes('JP'));
+      const itemMediaType = isAnim ? (isJp ? 'anime-movie' : 'cartoon') : 'movie';
+
       items.push({
         id: isFuture ? `tmdb_up_${m.id}` : `tmdb_${m.id}`,
         title: m.title,
@@ -629,15 +634,19 @@ export async function getTmdbUpcomingMovies(weekStart, weekEnd, options = {}) {
         day_of_week: dayOfWeek,
         release_date: dateFormatted,
         air_time: '20:00 МСК',
-        studio: 'Red Head Sound',
-        quality: isFuture ? 'Ожидается' : '4K Ultra HD',
-        is4K: !isFuture,
+        studio: '',
+        quality: isFuture ? 'Ожидается' : '',
+        quality_tier: isFuture ? 'upcoming' : 'unknown',
+        quality_badge: isFuture ? 'ОЖИДАЕТСЯ' : '',
+        is4K: false,
+        is_verified_4k: false,
+        quality_verified: false,
         is_upcoming: isFuture,
         rating: m.vote_average ? Math.round(m.vote_average * 10) / 10 : 8.0,
         genres: 'Кинопремьера',
         description: m.overview || 'Официальная премьера фильма в кинотеатрах и на стриминговых сервисах.',
         source: 'tmdb',
-        media_type: 'movie',
+        media_type: itemMediaType,
         air_timestamp: rDate.getTime()
       });
     });
@@ -656,7 +665,7 @@ export async function getTmdbUpcomingMovies(weekStart, weekEnd, options = {}) {
  */
 export async function getTmdbTvSchedule(weekStart, weekEnd, options = {}) {
   const force = Boolean(options?.force);
-  const cacheKey = `tmdb_tv_${weekStart.getTime()}_${weekEnd.getTime()}_v121`;
+  const cacheKey = `tmdb_tv_${weekStart.getTime()}_${weekEnd.getTime()}_v122`;
   if (!force) {
     const cached = getCache('tmdb', cacheKey);
     if (cached && Array.isArray(cached) && cached.length > 0) return cached;
@@ -694,9 +703,11 @@ export async function getTmdbTvSchedule(weekStart, weekEnd, options = {}) {
         day_of_week: dayOfWeek,
         release_date: dateFormatted,
         air_time: '21:30 МСК',
-        studio: 'TVShows',
-        quality: '1080p FHD',
+        studio: '',
+        quality: '',
         is4K: false,
+        is_verified_4k: false,
+        quality_verified: false,
         rating: s.vote_average ? Math.round(s.vote_average * 10) / 10 : 8.0,
         genres: 'Сериалы, Драма',
         description: s.overview || `Новый эпизод популярного телесериала «${s.name}» в мировом эфире.`,
@@ -753,7 +764,7 @@ export async function getTvMazeSchedule(weekStart, weekEnd, options = {}) {
             const title = show.name;
             const season = item.season || 1;
             const ep = item.number || 1;
-            const network = show.network?.name || show.webChannel?.name || 'Apple TV+';
+            const network = show.network?.name || show.webChannel?.name || '';
             const poster = show.image?.medium || show.image?.original || 'assets/favicon.svg';
             const epDate = new Date(timestamp);
             const dateFormatted = `${String(epDate.getDate()).padStart(2, '0')}.${String(epDate.getMonth() + 1).padStart(2, '0')}.${epDate.getFullYear()}`;

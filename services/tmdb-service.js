@@ -8,6 +8,7 @@ import { getCache, setCache } from '../db.js';
 import { resolveMediaYear, isAnimeLinkOrTitle } from './fanfilm-service.js';
 import { resolveFanFilmUrl } from './fanfilm-catalog-intel.js';
 import { isMediaUpcomingOrUnreleased } from './canonical-media-intel.js';
+import { extractTmdbReleaseWindow, normalizeCanonicalMediaType } from './quality-intel.js';
 
 import { Agent } from 'undici';
 import dns from 'node:dns';
@@ -103,7 +104,68 @@ const TMDB_GENRES_RU = {
 
 export function isTvMediaType(mt) {
   const t = String(mt || '').toLowerCase().trim();
-  return t === 'series' || t === 'tv' || t === 'anime-series' || t === 'cartoon-series';
+  return t === 'series' || t === 'tv' || t === 'anime-series' || t === 'cartoon-series' || t === 'show' || t === 'shows' || t === 'tvshows';
+}
+
+/**
+ * Точная классификация типа медиа TMDB в строгий сингулярный enum.
+ * Требует жанр Animation (16) ПЕРЕД проверкой японского происхождения:
+ * японские игровые фильмы и дорамы НИКОГДА не становятся аниме.
+ */
+function classifyTmdbMediaType({
+  isTv = false,
+  genreIds = [],
+  genres = [],
+  originalLanguage = '',
+  originCountry = [],
+  tmdbType = '',
+  title = '',
+  originalTitle = ''
+} = {}) {
+  const idSet = new Set();
+  for (const gid of (Array.isArray(genreIds) ? genreIds : [])) {
+    const n = Number(gid);
+    if (Number.isFinite(n) && n > 0) idSet.add(n);
+  }
+  const genreNames = [];
+  for (const g of (Array.isArray(genres) ? genres : [])) {
+    if (g && typeof g === 'object') {
+      if (g.id) idSet.add(Number(g.id));
+      if (g.name) genreNames.push(String(g.name).toLowerCase());
+    } else if (typeof g === 'string') {
+      genreNames.push(g.toLowerCase());
+    }
+  }
+
+  const hasAnimationGenre =
+    idSet.has(16) ||
+    genreNames.some(n => n.includes('мульт') || n.includes('анимац') || n.includes('animation'));
+
+  const origLang = String(originalLanguage || '').toLowerCase().trim();
+  const countriesUpper = (Array.isArray(originCountry) ? originCountry : []).map(c => String(c || '').toUpperCase());
+  const isJapanese = origLang === 'ja' || countriesUpper.includes('JP');
+
+  const normalizedTmdbType = String(tmdbType || '').toLowerCase().trim();
+  const isShowType =
+    idSet.has(10764) ||
+    idSet.has(10767) ||
+    idSet.has(10763) ||
+    normalizedTmdbType === 'reality' ||
+    normalizedTmdbType === 'talk show' ||
+    normalizedTmdbType === 'news';
+
+  if (hasAnimationGenre) {
+    if (isJapanese || isAnimeLinkOrTitle(title, originalTitle)) {
+      return isTv ? 'anime-series' : 'anime-movie';
+    }
+    return isTv ? 'cartoon-series' : 'cartoon';
+  }
+
+  if (isTv && isShowType) {
+    return 'show';
+  }
+
+  return normalizeCanonicalMediaType(isTv ? 'series' : 'movie');
 }
 
 function formatTmdbItem(item, mediaTypeHint = null) {
@@ -139,25 +201,25 @@ function formatTmdbItem(item, mediaTypeHint = null) {
     poster = `${IMAGE_BASE}${item.backdrop_path}`;
   }
 
-  // Определение типа медиа: строгое разделение аниме и западных мультфильмов
-  let mediaType = isTv ? 'series' : 'movie';
-  const genreIds = item.genre_ids || [];
-  const isJapanese = item.original_language === 'ja' || (Array.isArray(item.origin_country) && item.origin_country.includes('JP')) || isAnimeLinkOrTitle(title, originalTitle);
-  if (genreIds.includes(16) || isJapanese) { // 16 = Animation в TMDB
-    if (isJapanese) {
-      mediaType = isTv ? 'anime-series' : 'anime-movies';
-    } else {
-      mediaType = isTv ? 'cartoon-series' : 'cartoons';
-    }
-  }
+  // Определение типа медиа: строгое разделение аниме (только при наличии genre 16), мультфильмов и ТВ-шоу
+  const genreIds = Array.isArray(item.genre_ids) ? item.genre_ids : [];
+  const mediaType = classifyTmdbMediaType({
+    isTv,
+    genreIds,
+    originalLanguage: item.original_language,
+    originCountry: item.origin_country,
+    tmdbType: item.type,
+    title,
+    originalTitle
+  });
 
   const mappedGenres = genreIds.map(id => TMDB_GENRES_RU[id]).filter(Boolean);
-  if (isJapanese && !mappedGenres.includes('Аниме')) {
+  if ((mediaType === 'anime-series' || mediaType === 'anime-movie') && !mappedGenres.includes('Аниме')) {
     mappedGenres.unshift('Аниме');
   }
 
   const knownFfUrl = resolveFanFilmUrl(title.trim());
-  const resolvedYr = verifiedYear || year || '2025';
+  const resolvedYr = verifiedYear || year || '';
   const isUpcomingRel = !knownFfUrl && isMediaUpcomingOrUnreleased({
     id: String(item.id),
     source: 'tmdb',
@@ -171,6 +233,7 @@ function formatTmdbItem(item, mediaTypeHint = null) {
   return {
     id: String(item.id),
     source: 'tmdb',
+    tmdb_media_type: isTv ? 'tv' : 'movie',
     title: title.trim(),
     original_title: originalTitle.trim(),
     poster,
@@ -178,11 +241,18 @@ function formatTmdbItem(item, mediaTypeHint = null) {
     release_date: dateStr || '',
     rating: item.vote_average ? Math.round(item.vote_average * 10) / 10 : 0,
     media_type: mediaType,
+    genre_ids: genreIds,
     genres: mappedGenres,
-    quality: isUpcomingRel ? 'Ожидается' : '4K Ultra HD',
-    is4K: !isUpcomingRel,
+    original_language: item.original_language || '',
+    origin_country: Array.isArray(item.origin_country) ? item.origin_country : [],
+    quality: isUpcomingRel ? 'Ожидается' : '',
+    quality_tier: isUpcomingRel ? 'upcoming' : 'unknown',
+    quality_badge: isUpcomingRel ? 'ОЖИДАЕТСЯ' : '',
+    is4K: false,
+    is_verified_4k: false,
+    quality_verified: false,
     is_upcoming: isUpcomingRel,
-    description: item.overview || 'Мировой кинематографический релиз в сверхвысоком качестве.',
+    description: item.overview || 'Мировой кинематографический релиз.',
     popularity: item.popularity || 0,
     vote_count: item.vote_count || 0
   };
@@ -266,25 +336,27 @@ export async function getTmdbCatalog(category = 'popular', page = 1, extraFilter
     .map(([k, v]) => `${k}:${v}`)
     .sort()
     .join('|');
-  const cacheKey = filterSig ? `catalog_v7_${category}_page_${pageNum}_${filterSig}` : `catalog_v7_${category}_page_${pageNum}`;
+  const cacheKey = filterSig ? `catalog_v8_${category}_page_${pageNum}_${filterSig}` : `catalog_v8_${category}_page_${pageNum}`;
   const cached = getCache('tmdb', cacheKey);
   if (cached && Array.isArray(cached.items) && cached.items.length > 0) return cached;
 
   try {
     const todayIso = new Date().toISOString().slice(0, 10);
-    let endpoint = `/discover/movie?sort_by=primary_release_date.desc&primary_release_date.lte=${todayIso}&vote_count.gte=5`;
+    let endpoint = `/discover/movie?without_genres=16&sort_by=primary_release_date.desc&primary_release_date.lte=${todayIso}&vote_count.gte=5`;
 
-    if (category === 'movies') {
-      endpoint = `/discover/movie?sort_by=primary_release_date.desc&primary_release_date.lte=${todayIso}&vote_count.gte=5`;
+    if (category === 'movies' || category === 'movie') {
+      endpoint = `/discover/movie?without_genres=16&sort_by=primary_release_date.desc&primary_release_date.lte=${todayIso}&vote_count.gte=5`;
     } else if (category === 'series') {
-      endpoint = `/discover/tv?sort_by=first_air_date.desc&first_air_date.lte=${todayIso}&vote_count.gte=5`;
+      endpoint = `/discover/tv?without_genres=16,10764,10767&sort_by=first_air_date.desc&first_air_date.lte=${todayIso}&vote_count.gte=5`;
+    } else if (category === 'shows' || category === 'show' || category === 'tvshows') {
+      endpoint = `/discover/tv?with_genres=10764|10767&sort_by=first_air_date.desc&first_air_date.lte=${todayIso}&vote_count.gte=5`;
     } else if (category === 'new') {
       endpoint = '/movie/now_playing';
-    } else if (category === 'cartoons') {
+    } else if (category === 'cartoons' || category === 'cartoon') {
       endpoint = `/discover/movie?with_genres=16&without_original_language=ja&sort_by=primary_release_date.desc&primary_release_date.lte=${todayIso}&vote_count.gte=5`;
     } else if (category === 'cartoon-series') {
       endpoint = `/discover/tv?with_genres=16&without_original_language=ja&sort_by=first_air_date.desc&first_air_date.lte=${todayIso}&vote_count.gte=5`;
-    } else if (category === 'anime-movies') {
+    } else if (category === 'anime-movies' || category === 'anime-movie') {
       endpoint = `/discover/movie?with_genres=16&with_original_language=ja&sort_by=primary_release_date.desc&primary_release_date.lte=${todayIso}&vote_count.gte=5`;
     } else if (category === 'anime-series') {
       endpoint = `/discover/tv?with_genres=16&with_original_language=ja&sort_by=first_air_date.desc&first_air_date.lte=${todayIso}&vote_count.gte=5`;
@@ -486,7 +558,7 @@ export async function getTmdbItemDetails(id, mediaTypeHint = '', titleHint = '',
   }
 
   if (!cleanId) return null;
-  const cacheKey = `details_v4_${cleanId}_${mediaTypeHint || 'any'}_${titleHint ? encodeURIComponent(titleHint.toLowerCase()) : ''}`;
+  const cacheKey = `details_v5_${cleanId}_${mediaTypeHint || 'any'}_${titleHint ? encodeURIComponent(titleHint.toLowerCase()) : ''}`;
   const cached = getCache('tmdb', cacheKey);
   if (cached) return cached;
 
@@ -516,7 +588,7 @@ export async function getTmdbItemDetails(id, mediaTypeHint = '', titleHint = '',
   for (let i = 0; i < tryEndpoints.length; i++) {
     const type = tryEndpoints[i];
     try {
-      const url = `${TMDB_BASE}/${type}/${cleanId}?api_key=${TMDB_API_KEY}&language=ru-RU&append_to_response=credits,videos,external_ids,keywords`;
+      const url = `${TMDB_BASE}/${type}/${cleanId}?api_key=${TMDB_API_KEY}&language=ru-RU&append_to_response=credits,videos,external_ids,keywords,release_dates`;
       const res = await tmdbFetch(url);
       if (!res.ok) continue;
 
@@ -747,9 +819,32 @@ export async function getTmdbItemDetails(id, mediaTypeHint = '', titleHint = '',
         fanfilm_4k_url: resolveFanFilmUrl(title.trim())
       });
 
+      const releaseWindow = isTv
+        ? {
+            theatrical_release_date: '',
+            digital_release_date: '',
+            has_digital_release: false,
+            in_theatrical_window: false
+          }
+        : extractTmdbReleaseWindow(data);
+
+      const exactMediaType = classifyTmdbMediaType({
+        isTv,
+        genres: data.genres || [],
+        originalLanguage: data.original_language,
+        originCountry: Array.isArray(data.origin_country) && data.origin_country.length > 0
+          ? data.origin_country
+          : (data.production_countries || []).map(c => c.iso_3166_1).filter(Boolean),
+        tmdbType: data.type,
+        title,
+        originalTitle
+      });
+
       const details = {
         id: `tmdb_${data.id}`,
         tmdb_id: data.id,
+        tmdb_media_type: isTv ? 'tv' : 'movie',
+        tmdb_type: data.type || '',
         source: 'tmdb',
         title: title.trim(),
         original_title: originalTitle.trim(),
@@ -757,18 +852,30 @@ export async function getTmdbItemDetails(id, mediaTypeHint = '', titleHint = '',
         backdrop: data.backdrop_path ? `https://image.tmdb.org/t/p/original${data.backdrop_path}` : null,
         year,
         release_date: formattedDate,
+        theatrical_release_date: releaseWindow.theatrical_release_date,
+        digital_release_date: releaseWindow.digital_release_date,
+        has_digital_release: releaseWindow.has_digital_release,
+        in_theatrical_window: releaseWindow.in_theatrical_window,
+        release_window: releaseWindow,
         duration: durationStr,
         runtime_minutes: data.runtime || (data.episode_run_time?.[0] || 0),
         rating: data.vote_average ? Math.round(data.vote_average * 10) / 10 : 0,
         rating_tmdb: data.vote_average ? Math.round(data.vote_average * 10) / 10 : 0,
         vote_count: data.vote_count || 0,
         imdb_id: data.external_ids?.imdb_id || '',
-        media_type: isTv ? 'series' : 'movie',
-        is4K: !tmdbUpcomingState,
-        quality: tmdbUpcomingState ? 'Ожидается' : '4K Ultra HD',
+        media_type: exactMediaType,
+        original_language: data.original_language || '',
+        origin_country: Array.isArray(data.origin_country) ? data.origin_country : [],
+        genre_ids: (data.genres || []).map(g => g.id).filter(Boolean),
+        is4K: false,
+        is_verified_4k: false,
+        quality_verified: false,
+        quality_tier: tmdbUpcomingState ? 'upcoming' : 'unknown',
+        quality_badge: tmdbUpcomingState ? 'ОЖИДАЕТСЯ' : '',
+        quality: tmdbUpcomingState ? 'Ожидается' : '',
         genres: (data.genres || []).map(g => g.name),
         countries: (data.production_countries || []).map(c => c.name),
-        description: data.overview || 'Мировой кинематографический релиз в сверхвысоком качестве.',
+        description: data.overview || 'Мировой кинематографический релиз.',
         tagline: data.tagline || '',
         budget: data.budget || 0,
         revenue: data.revenue || 0,
@@ -1101,6 +1208,14 @@ async function getCollectionById(colId) {
     const data = await res.json();
     const parts = (data.parts || []).map(p => {
       const year = p.release_date ? p.release_date.substring(0, 4) : '';
+      const partMediaType = classifyTmdbMediaType({
+        isTv: p.media_type === 'tv',
+        genreIds: Array.isArray(p.genre_ids) ? p.genre_ids : [],
+        originalLanguage: p.original_language,
+        originCountry: p.origin_country,
+        title: p.title || p.original_title || '',
+        originalTitle: p.original_title || ''
+      });
       return {
         id: String(p.id),
         tmdb_id: p.id,
@@ -1112,7 +1227,12 @@ async function getCollectionById(colId) {
         year,
         release_date: p.release_date || '',
         rating: p.vote_average ? Math.round(p.vote_average * 10) / 10 : 0,
-        media_type: 'movie',
+        media_type: partMediaType,
+        genre_ids: Array.isArray(p.genre_ids) ? p.genre_ids : [],
+        quality: '',
+        is4K: false,
+        is_verified_4k: false,
+        quality_verified: false,
         description: p.overview || '',
         relation: 'Хронологическая часть'
       };
@@ -1178,7 +1298,7 @@ export async function findTmdbTvId(title) {
  * Получение кинопремьер из TMDB
  */
 export async function getTmdbUpcoming(page = 1) {
-  const cacheKey = `tmdb_upcoming_v3_p${page}`;
+  const cacheKey = `tmdb_upcoming_v4_p${page}`;
   const cached = getCache('tmdb', cacheKey);
   if (cached && Array.isArray(cached) && cached.length > 0) return cached;
 
@@ -1195,6 +1315,14 @@ export async function getTmdbUpcoming(page = 1) {
       const isFuture = m.release_date
         ? (new Date(`${m.release_date.substring(0, 10)}T23:59:59`).getTime() > nowMs)
         : ((m.vote_count || 0) === 0);
+      const itemMediaType = classifyTmdbMediaType({
+        isTv: false,
+        genreIds: Array.isArray(m.genre_ids) ? m.genre_ids : [],
+        originalLanguage: m.original_language,
+        originCountry: m.origin_country,
+        title: m.title || m.original_title || '',
+        originalTitle: m.original_title || ''
+      });
       return {
         id: isFuture ? `tmdb_up_${m.id}` : `tmdb_${m.id}`,
         tmdb_id: m.id,
@@ -1210,13 +1338,17 @@ export async function getTmdbUpcoming(page = 1) {
         episode_title: 'Мировая премьера',
         day_of_week: dayOfWeek,
         air_time: '19:00 МСК',
-        studio: 'Red Head Sound',
-        quality: isFuture ? 'Ожидается' : '4K Ultra HD',
-        is4K: !isFuture,
+        studio: '',
+        quality: isFuture ? 'Ожидается' : '',
+        quality_tier: isFuture ? 'upcoming' : 'unknown',
+        quality_badge: isFuture ? 'ОЖИДАЕТСЯ' : '',
+        is4K: false,
+        is_verified_4k: false,
+        quality_verified: false,
         is_upcoming: isFuture,
         rating: m.vote_average ? Math.round(m.vote_average * 10) / 10 : 0,
         genres: (m.genre_ids || []).map(id => TMDB_GENRES_RU[id]).filter(Boolean).join(', ') || 'Фильм',
-        media_type: 'movie',
+        media_type: itemMediaType,
         description: m.overview || `Премьера фильма «${m.title || m.original_title}».`
       };
     });

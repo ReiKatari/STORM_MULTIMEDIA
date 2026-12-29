@@ -133,7 +133,6 @@ import {
   claimAchievement,
   exportUserData,
   importUserData,
-  getOrCreateDefaultUserSession,
   getUserFamilyProfiles,
   saveUserFamilyProfiles,
   getAdminUsersOverview,
@@ -156,7 +155,19 @@ import {
   flushWatchProgressBatch,
   getUserTotpConfig,
   getSavedAccountsByTokens,
-  closeMariaDbPool
+  closeMariaDbPool,
+  flushSqliteWalAndClose,
+  ensureInitialDbSyncReady,
+  getDbHealthSnapshot,
+  loginUserAsync,
+  registerUserAsync,
+  getUserByTokenAsync,
+  sanitizePublicUserSettings,
+  PROTECTED_SECURITY_SETTINGS_KEYS,
+  consumeTwoFactorBackupCode,
+  findUserByLogin,
+  verifyUserPasswordByIdAsync,
+  normalizeIdentity
 } from './db.js';
 import * as dbModule from './db.js';
 import { l1Cache, StormLruCache } from './services/lru-cache.js';
@@ -164,8 +175,17 @@ import { logger, requestTracingMiddleware } from './services/logger.js';
 import {
   startBalancerDaemons,
   stopBalancerDaemons,
-  getBalancerHealthSnapshot
+  getBalancerHealthSnapshot,
+  isBalancerDegraded,
+  getBalancerHealthPenalty
 } from './services/balancer-health.js';
+import {
+  normalizeCanonicalMediaType,
+  isCamOrTsText,
+  isBettingAdDubText,
+  classifyMediaQuality,
+  scorePlayerSourceCandidate
+} from './services/quality-intel.js';
 import { verifyTotpCode } from './services/totp-service.js';
 import {
   helmetSecurityHeadersMiddleware,
@@ -178,7 +198,8 @@ import { createAuthRouter } from './routes/auth.routes.js';
 import { createUserMediaRouter } from './routes/user-media.routes.js';
 import { createAdminRouter } from './routes/admin.routes.js';
 import {
-  handleWatchTogether2SocketEvent,
+  createWatchRoomManager,
+  buildStormIframeSyncBridgeTag,
   notifyAllSocketsServerRestarting
 } from './sockets/watch-room.socket.js';
 
@@ -262,7 +283,9 @@ import {
   resolveCanonicalSeriesSeasonsCount,
   isTrailerMedia,
   isSubtitledSequelMismatch,
-  isMediaUpcomingOrUnreleased
+  isMediaUpcomingOrUnreleased,
+  isAnimeMediaItem as isCanonicalAnimeItem,
+  isInTheatricalOnlyWindow
 } from './services/canonical-media-intel.js';
 
 import {
@@ -297,8 +320,19 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+let APP_VERSION = '1.9.5';
+try {
+  const pkgJson = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
+  if (pkgJson && pkgJson.version) APP_VERSION = String(pkgJson.version).trim();
+} catch (_) {}
+
 const app = express();
-app.set('trust proxy', 1);
+app.set(
+  'trust proxy',
+  process.env.TRUST_PROXY
+    ? (isNaN(Number(process.env.TRUST_PROXY)) ? process.env.TRUST_PROXY : Number(process.env.TRUST_PROXY))
+    : 1
+);
 app.set('etag', 'weak');
 const server = http.createServer(app);
 
@@ -307,43 +341,50 @@ const IMAGE_CACHE_DIR = path.join(__dirname, 'data', 'image-cache');
 try {
   fs.mkdirSync(IMAGE_CACHE_DIR, { recursive: true });
 } catch (_) {}
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
 const PORT = process.env.PORT || 3900;
 
 // Хранилище комнат совместного просмотра в памяти с сохранением в SQLite
 const watchRooms = new Map();
+const watchRoomManager = createWatchRoomManager({
+  watchRooms,
+  getUserByToken,
+  saveWatchRoomDb,
+  getWatchRoomDb,
+  deleteWatchRoomDb,
+  crypto: nodeCrypto
+});
 
 // Восстановление активных комнат из SQLite
 try {
   const savedRooms = getAllWatchRoomsDb();
   for (const r of savedRooms) {
-    watchRooms.set(r.id, {
-      code: r.id,
-      name: r.name,
-      hostUserId: r.hostId,
-      hostName: r.hostName,
-      media: r.currentMedia,
-      playback: { isPlaying: r.isPlaying, currentTime: r.currentTime, updatedAt: r.updated_at },
-      participants: new Map(),
-      messages: []
-    });
+    watchRoomManager.hydrateDbRecord(r);
   }
 } catch (e) {
   console.warn('Ошибка восстановления комнат совместного просмотра:', e.message);
 }
 
+// Периодическая проверка живых WebSocket-клиентов (ping/pong reaper каждые 25 сек)
+const wsHeartbeatTimer = !IS_TEST_RUNTIME
+  ? setInterval(() => {
+      for (const client of wss.clients) {
+        if (client.isAlive === false) {
+          try { client.terminate(); } catch (_) {}
+          continue;
+        }
+        client.isAlive = false;
+        try { client.ping(); } catch (_) {}
+      }
+    }, 25000)
+  : null;
+if (wsHeartbeatTimer && typeof wsHeartbeatTimer.unref === 'function') {
+  wsHeartbeatTimer.unref();
+}
+
 // Регулярное усечение WAL лога SQLite каждые 30 минут
 if (!IS_TEST_RUNTIME) {
   setInterval(checkpointWal, 1000 * 60 * 30).unref();
-}
-
-function generateRoomCode() {
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let code = 'STORM-';
-  for (let i = 0; i < 4; i++) {
-    code += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
-  return code;
 }
 
 const remoteSessions = new Map();
@@ -425,8 +466,10 @@ function registerRemoteSocket(sessionCode, ws, role = 'client') {
 }
 
 wss.on('connection', (ws, req) => {
-  let currentRoomCode = null;
-  let currentUser = null;
+  ws.isAlive = true;
+  ws.on('pong', () => {
+    ws.isAlive = true;
+  });
 
   try {
     const reqUrl = new URL(req?.url || '/', 'http://localhost');
@@ -446,6 +489,8 @@ wss.on('connection', (ws, req) => {
   ws.on('message', (raw) => {
     try {
       const data = JSON.parse(raw.toString());
+      if (watchRoomManager.handleMessage(ws, data, req)) return;
+
       switch (data.type) {
         case 'ping': {
           if (ws.readyState === 1) {
@@ -493,181 +538,9 @@ wss.on('connection', (ws, req) => {
           }
           break;
         }
-        case 'join_room': {
-          const roomCode = (data.roomCode || '').toUpperCase().trim();
-          let room = watchRooms.get(roomCode);
-          if (!room) {
-            ws.send(JSON.stringify({ type: 'error', message: 'Комната не найдена' }));
-            return;
-          }
-
-          currentRoomCode = roomCode;
-          currentUser = {
-            id: data.user?.id || `guest_${Date.now()}`,
-            username: data.user?.username || 'Гость',
-            avatar: data.user?.avatar || null,
-            isHost: room.hostUserId && data.user && room.hostUserId === data.user.id
-          };
-
-          room.participants.set(ws, currentUser);
-
-          // Отправляем текущее состояние комнаты новому участнику
-          ws.send(JSON.stringify({
-            type: 'room_joined',
-            roomCode: room.code,
-            media: room.media,
-            playback: room.playback,
-            participants: Array.from(room.participants.values()),
-            messages: room.messages
-          }));
-
-          // Уведомляем остальных участников
-          const updateMsg = JSON.stringify({
-            type: 'participant_update',
-            participants: Array.from(room.participants.values()),
-            joinedUser: currentUser
-          });
-          for (const [client] of room.participants) {
-            if (client !== ws && client.readyState === 1) {
-              client.send(updateMsg);
-            }
-          }
-          break;
-        }
-
-        case 'sync_playback': {
-          if (!currentRoomCode) return;
-          const room = watchRooms.get(currentRoomCode);
-          if (!room) return;
-
-          room.playback = {
-            isPlaying: Boolean(data.isPlaying),
-            currentTime: parseFloat(data.currentTime) || 0,
-            updatedAt: Date.now()
-          };
-
-          const syncMsg = JSON.stringify({
-            type: 'playback_sync',
-            isPlaying: room.playback.isPlaying,
-            currentTime: room.playback.currentTime,
-            timestamp: room.playback.updatedAt,
-            sender: currentUser?.username || 'Зритель'
-          });
-
-          for (const [client] of room.participants) {
-            if (client !== ws && client.readyState === 1) {
-              client.send(syncMsg);
-            }
-          }
-          break;
-        }
-
-        case 'change_media': {
-          if (!currentRoomCode) return;
-          const room = watchRooms.get(currentRoomCode);
-          if (!room) return;
-
-          room.media = data.media || null;
-          room.playback = { isPlaying: false, currentTime: 0, updatedAt: Date.now() };
-
-          const mediaMsg = JSON.stringify({
-            type: 'media_changed',
-            media: room.media,
-            sender: currentUser?.username || 'Зритель'
-          });
-
-          for (const [client] of room.participants) {
-            if (client !== ws && client.readyState === 1) {
-              client.send(mediaMsg);
-            }
-          }
-          break;
-        }
-
-        case 'chat_message': {
-          if (!currentRoomCode) return;
-          const room = watchRooms.get(currentRoomCode);
-          if (!room) return;
-
-          const text = (data.text || '').trim();
-          if (!text) return;
-
-          const newMsg = {
-            id: Date.now() + Math.random(),
-            userId: currentUser?.id,
-            username: currentUser?.username || 'Гость',
-            avatar: currentUser?.avatar || null,
-            text,
-            time: new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' }),
-            replyTo: data.replyTo ? {
-              id: data.replyTo.id,
-              username: data.replyTo.username,
-              text: data.replyTo.text
-            } : null
-          };
-
-          room.messages.push(newMsg);
-          if (room.messages.length > 100) room.messages.shift();
-
-          const chatBroadcast = JSON.stringify({
-            type: 'chat_received',
-            message: newMsg
-          });
-
-          for (const [client] of room.participants) {
-            if (client.readyState === 1) {
-              client.send(chatBroadcast);
-            }
-          }
-          break;
-        }
-
-        case 'delete_chat_message': {
-          if (!currentRoomCode) return;
-          const room = watchRooms.get(currentRoomCode);
-          if (!room) return;
-
-          const msgId = data.messageId;
-          const index = room.messages.findIndex(m => String(m.id) === String(msgId));
-          if (index !== -1) {
-            const msg = room.messages[index];
-            if (currentUser?.id === msg.userId || currentUser?.isHost) {
-              room.messages.splice(index, 1);
-              const delBroadcast = JSON.stringify({
-                type: 'chat_deleted',
-                messageId: msgId
-              });
-              for (const [client] of room.participants) {
-                if (client.readyState === 1) {
-                  client.send(delBroadcast);
-                }
-              }
-            }
-          }
-          break;
-        }
-
-        case 'live_reaction': {
-          if (!currentRoomCode) return;
-          const room = watchRooms.get(currentRoomCode);
-          if (!room) return;
-
-          const reactionMsg = JSON.stringify({
-            type: 'live_reaction',
-            emoji: data.emoji,
-            user: data.user || currentUser?.username || 'Зритель'
-          });
-
-          for (const [client] of room.participants) {
-            if (client.readyState === 1) {
-              client.send(reactionMsg);
-            }
-          }
-          break;
-        }
-
         case 'storm_remote_action': {
-          const targetRoomCode = String(data.session || currentRoomCode || ws.__remoteSession || '').trim();
+          const activeRoomCode = ws.__watchRoomCode || '';
+          const targetRoomCode = String(data.session || activeRoomCode || ws.__remoteSession || '').trim();
           if (!targetRoomCode) return;
 
           const actionToken = String(data.token || data.pairingToken || '').trim();
@@ -676,13 +549,16 @@ wss.on('connection', (ws, req) => {
             break;
           }
 
+          const activeRoom = activeRoomCode ? watchRooms.get(activeRoomCode) : null;
+          const activeParticipant = activeRoom ? activeRoom.participants?.get(ws) : null;
+
           const remoteMsg = JSON.stringify({
             type: 'storm_remote_action',
             action: data.action,
             query: data.query,
             level: data.level,
             delta: data.delta,
-            sender: currentUser?.username || 'Пульт'
+            sender: activeParticipant?.username || 'Пульт'
           });
 
           const sessClients = remoteSessions.get(targetRoomCode);
@@ -695,7 +571,7 @@ wss.on('connection', (ws, req) => {
           }
 
           const room = watchRooms.get(targetRoomCode) || watchRooms.get(targetRoomCode.toUpperCase());
-          if (room) {
+          if (room && room.participants) {
             for (const [client] of room.participants) {
               if (client !== ws && client.readyState === 1) {
                 client.send(remoteMsg);
@@ -704,17 +580,19 @@ wss.on('connection', (ws, req) => {
           }
           break;
         }
-
         case 'voice_signal': {
-          if (!currentRoomCode) return;
-          const room = watchRooms.get(currentRoomCode);
-          if (!room) return;
+          const activeRoomCode = ws.__watchRoomCode;
+          if (!activeRoomCode) return;
+          const room = watchRooms.get(activeRoomCode);
+          if (!room || !room.participants) return;
+          const sender = room.participants.get(ws);
+          if (!sender) return;
 
           const signalMsg = JSON.stringify({
             type: 'voice_signal',
             signal: data.signal,
-            senderId: currentUser?.id,
-            senderName: currentUser?.username || 'Зритель',
+            senderId: sender.id,
+            senderName: sender.username || 'Зритель',
             targetId: data.targetId
           });
 
@@ -727,16 +605,18 @@ wss.on('connection', (ws, req) => {
           }
           break;
         }
-
         case 'voice_speaking': {
-          if (!currentRoomCode) return;
-          const room = watchRooms.get(currentRoomCode);
-          if (!room) return;
+          const activeRoomCode = ws.__watchRoomCode;
+          if (!activeRoomCode) return;
+          const room = watchRooms.get(activeRoomCode);
+          if (!room || !room.participants) return;
+          const sender = room.participants.get(ws);
+          if (!sender) return;
 
           const speakMsg = JSON.stringify({
             type: 'voice_speaking',
-            senderId: currentUser?.id,
-            senderName: currentUser?.username || 'Зритель',
+            senderId: sender.id,
+            senderName: sender.username || 'Зритель',
             speaking: Boolean(data.speaking)
           });
 
@@ -747,51 +627,7 @@ wss.on('connection', (ws, req) => {
           }
           break;
         }
-
-        case 'sync_episode': {
-          if (!currentRoomCode) return;
-          const room = watchRooms.get(currentRoomCode);
-          if (!room) return;
-
-          const epMsg = JSON.stringify({
-            type: 'episode_synced',
-            season: Number(data.season) || 1,
-            episode: Number(data.episode) || 1,
-            voiceoverId: data.voiceoverId || '',
-            voiceoverName: data.voiceoverName || '',
-            playerId: data.playerId || '',
-            sender: currentUser?.username || 'Хост'
-          });
-
-          for (const [client] of room.participants) {
-            if (client !== ws && client.readyState === 1) {
-              client.send(epMsg);
-            }
-          }
-          break;
-        }
-
-        case 'p2p_chunk_signal': {
-          if (!currentRoomCode) return;
-          const room = watchRooms.get(currentRoomCode);
-          if (!room) return;
-
-          const chunkSignalMsg = JSON.stringify({
-            type: 'p2p_chunk_signal',
-            chunkData: data.chunkData,
-            senderId: currentUser?.id
-          });
-
-          for (const [client] of room.participants) {
-            if (client !== ws && client.readyState === 1) {
-              client.send(chunkSignalMsg);
-            }
-          }
-          break;
-        }
-
         default:
-          handleWatchTogether2SocketEvent({ ws, data, currentRoomCode, currentUser, watchRooms });
           break;
       }
     } catch (err) {
@@ -809,31 +645,7 @@ wss.on('connection', (ws, req) => {
         }
       }
     }
-    if (currentRoomCode) {
-      const room = watchRooms.get(currentRoomCode);
-      if (room) {
-        room.participants.delete(ws);
-        if (room.participants.size === 0) {
-          // Если комната пуста более 15 минут, она удалится
-          setTimeout(() => {
-            if (room.participants.size === 0) {
-              watchRooms.delete(currentRoomCode);
-              deleteWatchRoomDb(currentRoomCode);
-            }
-          }, 900000).unref();
-        } else {
-          const updateMsg = JSON.stringify({
-            type: 'participant_update',
-            participants: Array.from(room.participants.values())
-          });
-          for (const [client] of room.participants) {
-            if (client.readyState === 1) {
-              client.send(updateMsg);
-            }
-          }
-        }
-      }
-    }
+    watchRoomManager.handleDisconnect(ws);
   });
 });
 
@@ -1616,7 +1428,7 @@ app.use(express.static(path.join(__dirname, 'public'), {
 }));
 
 // Middleware для строгой персональной аутентификации пользователя (без авто-логина под чужим профилем!)
-function authMiddleware(req, res, next) {
+async function authMiddleware(req, res, next) {
   const authHeader = req.headers.authorization;
   let token = null;
   let fromCookie = false;
@@ -1632,8 +1444,14 @@ function authMiddleware(req, res, next) {
   }
 
   if (token) {
-    const validUser = getUserByToken(token);
+    let validUser = null;
+    try {
+      validUser = await getUserByTokenAsync(token);
+    } catch (_) {
+      validUser = null;
+    }
     if (validUser) {
+      validUser.settings = sanitizePublicUserSettings(validUser.settings || {});
       req.user = validUser;
       req.token = token;
       const ua = String(req.headers['user-agent'] || '');
@@ -1644,8 +1462,8 @@ function authMiddleware(req, res, next) {
     } else {
       req.user = null;
       req.token = null;
-      if (fromCookie) {
-        clearSecureSessionCookie(res);
+      if (fromCookie && getDbHealthSnapshot().initialSyncDone) {
+        clearSecureSessionCookie(res, req);
       }
     }
   } else {
@@ -1729,11 +1547,49 @@ function createRateLimiter(options = { maxRequests: 10, windowMs: 60000, message
   };
 }
 
-const loginRateLimiter = createRateLimiter({
-  prefix: 'auth_login',
-  maxRequests: 15,
-  windowMs: 60000,
-  message: 'Слишком много попыток входа с вашего IP. В целях безопасности подождите 1 минуту.'
+function consumeRateLimitBucket(key, maxRequests, windowMs, now) {
+  let record = rateLimitBuckets.get(key);
+  if (!record || now - record.startTime > windowMs) {
+    record = { count: 1, startTime: now };
+    rateLimitBuckets.set(key, record);
+    return { allowed: true, retryAfter: 0 };
+  }
+  record.count++;
+  if (record.count > maxRequests) {
+    const waitSeconds = Math.max(1, Math.ceil((record.startTime + windowMs - now) / 1000));
+    return { allowed: false, retryAfter: waitSeconds };
+  }
+  return { allowed: true, retryAfter: 0 };
+}
+
+function loginRateLimiter(req, res, next) {
+  const now = Date.now();
+  const windowMs = 60000;
+  const rawIp = String(req.ip || req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '127.0.0.1')
+    .split(',')[0]
+    .trim();
+  const normLogin = normalizeIdentity(req.body?.login || '');
+  const ipCapCheck = consumeRateLimitBucket(`auth_login_ip_${rawIp}`, 40, windowMs, now);
+  const pairCheck = normLogin
+    ? consumeRateLimitBucket(`auth_login_pair_${rawIp}_${normLogin}`, 12, windowMs, now)
+    : { allowed: true, retryAfter: 0 };
+
+  if (!ipCapCheck.allowed || !pairCheck.allowed) {
+    const waitSeconds = Math.max(ipCapCheck.retryAfter, pairCheck.retryAfter);
+    res.setHeader('Retry-After', waitSeconds);
+    return res.status(429).json({
+      error: `Слишком много попыток входа. В целях безопасности подождите ${waitSeconds} сек.`,
+      retryAfter: waitSeconds
+    });
+  }
+  next();
+}
+
+const registerRateLimiter = createRateLimiter({
+  prefix: 'auth_register',
+  maxRequests: 10,
+  windowMs: 600000,
+  message: 'Слишком много попыток регистрации с вашего IP. Подождите 10 минут.'
 });
 
 const reviewsRateLimiter = createRateLimiter({
@@ -1810,14 +1666,37 @@ const ecosystemProfileRateLimiter = createRateLimiter({
 // 1. АУТЕНТИФИКАЦИЯ И ПРОФИЛЬ ПОЛЬЗОВАТЕЛЯ
 // ==========================================
 
-app.post('/api/auth/register', loginRateLimiter, (req, res) => {
+function readCurrentPublicUserSettings(userId) {
+  try {
+    const row = dbModule.db.prepare('SELECT settings_json FROM users WHERE id = ?').get(userId);
+    const parsed = JSON.parse(row?.settings_json || '{}');
+    return sanitizePublicUserSettings(parsed);
+  } catch (_) {
+    return {};
+  }
+}
+
+function mergeAndSaveUserSettings(userId, incomingSettings) {
+  const existingPublic = readCurrentPublicUserSettings(userId);
+  const incoming = (incomingSettings && typeof incomingSettings === 'object' && !Array.isArray(incomingSettings))
+    ? { ...incomingSettings }
+    : {};
+  for (const secKey of PROTECTED_SECURITY_SETTINGS_KEYS) {
+    delete incoming[secKey];
+  }
+  const merged = { ...existingPublic, ...incoming };
+  updateUserSettings(userId, merged);
+  return sanitizePublicUserSettings(merged);
+}
+
+app.post('/api/auth/register', registerRateLimiter, async (req, res) => {
   try {
     const cleanUsername = String(req.body?.username || '').trim();
     const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
-    const cleanPassword = String(req.body?.password || '').trim();
+    const rawPassword = String(req.body?.password ?? '');
     const avatar = req.body?.avatar || null;
 
-    if (!cleanUsername || !cleanEmail || !cleanPassword) {
+    if (!cleanUsername || !cleanEmail || !rawPassword.trim()) {
       return res.status(400).json({ error: 'Заполните имя пользователя, email и пароль' });
     }
     if (cleanUsername.length < 3) {
@@ -1826,12 +1705,12 @@ app.post('/api/auth/register', loginRateLimiter, (req, res) => {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return res.status(400).json({ error: 'Укажите корректный адрес электронной почты (email)' });
     }
-    if (cleanPassword.length < 6) {
+    if (rawPassword.trim().length < 6) {
       return res.status(400).json({ error: 'Пароль должен содержать не менее 6 символов' });
     }
 
     const ua = String(req.headers['user-agent'] || '');
-    const session = registerUser(cleanUsername, cleanEmail, cleanPassword, avatar, {
+    const session = await registerUserAsync(cleanUsername, cleanEmail, rawPassword, avatar, {
       ipAddress: req.ip || '',
       userAgent: ua,
       deviceName: parseDeviceNameFromUserAgent(ua)
@@ -1840,11 +1719,16 @@ app.post('/api/auth/register', loginRateLimiter, (req, res) => {
       mergeGuestDataIntoUser(session.user.id, req.body.guestData);
     }
     const stats = getUserStats(session.user.id);
-    session.user.stats = stats;
+    session.user = {
+      ...session.user,
+      settings: sanitizePublicUserSettings(session.user.settings || {}),
+      stats
+    };
     const vaultRes = getSavedAccountsByTokens([session.token, ...parseVaultTokensFromReq(req)], session.user.id);
     setSessionCookie(res, session.token, req, vaultRes.validTokens);
     res.json({
       ...session,
+      recovery_codes: session.recovery_codes,
       stats,
       savedAccounts: vaultRes.accounts,
       vaultTokens: vaultRes.validTokens
@@ -1854,37 +1738,81 @@ app.post('/api/auth/register', loginRateLimiter, (req, res) => {
   }
 });
 
-app.post('/api/auth/login', loginRateLimiter, (req, res) => {
+app.post('/api/auth/login', loginRateLimiter, async (req, res) => {
   try {
-    const { login, password, totpCode } = req.body;
+    const { login, password, totpCode } = req.body || {};
     if (!login || !password) {
       return res.status(400).json({ error: 'Укажите логин и пароль' });
     }
 
+    const cleanLogin = String(login).trim();
+    const rawPass = String(password);
     const ua = String(req.headers['user-agent'] || '');
-    const session = loginUser(login, password, {
+    const sessionMeta = {
       ipAddress: req.ip || '',
       userAgent: ua,
       deviceName: parseDeviceNameFromUserAgent(ua)
-    });
+    };
 
-    const totpCfg = getUserTotpConfig(session.user.id);
-    if (totpCfg.enabled && totpCfg.secret) {
-      if (!totpCode) {
-        logoutUser(session.token);
-        return res.status(200).json({
-          requires2FA: true,
-          message: 'Введите 6-значный код двухфакторной аутентификации (2FA TOTP)'
-        });
-      }
-      const codeStr = String(totpCode).trim();
-      const valid2FA = verifyTotpCode(totpCfg.secret, codeStr, 1) || (totpCfg.backupCodes || []).includes(codeStr.toUpperCase());
-      if (!valid2FA) {
-        logoutUser(session.token);
-        return res.status(403).json({ error: 'Неверный код двухфакторной аутентификации (2FA)' });
+    // Проверяем 2FA ДО создания строки сессии для локальных пользователей (без оракула до проверки пароля)
+    let twoFactorAlreadyVerified = false;
+    const localCandidate = findUserByLogin(cleanLogin);
+    if (localCandidate) {
+      const totpCfgPre = getUserTotpConfig(localCandidate.id);
+      if (totpCfgPre.enabled && totpCfgPre.secret) {
+        let passMatches = await verifyUserPasswordByIdAsync(localCandidate.id, rawPass);
+        if (!passMatches) {
+          const trimmedPass = rawPass.trim();
+          if (trimmedPass && trimmedPass !== rawPass) {
+            passMatches = await verifyUserPasswordByIdAsync(localCandidate.id, trimmedPass);
+          }
+        }
+        if (!passMatches) {
+          return res.status(400).json({ error: 'Неверное имя пользователя или пароль' });
+        }
+        if (!totpCode) {
+          return res.status(200).json({
+            requires2FA: true,
+            message: 'Введите 6-значный код двухфакторной аутентификации (2FA TOTP)'
+          });
+        }
+        const codeStr = String(totpCode).trim();
+        const validTotp = verifyTotpCode(totpCfgPre.secret, codeStr, 1);
+        const validBackup = !validTotp && consumeTwoFactorBackupCode(localCandidate.id, codeStr);
+        if (!validTotp && !validBackup) {
+          return res.status(403).json({ error: 'Неверный код двухфакторной аутентификации (2FA)' });
+        }
+        twoFactorAlreadyVerified = true;
       }
     }
 
+    const session = await loginUserAsync(cleanLogin, rawPass, sessionMeta);
+
+    // Запасная проверка 2FA (для пользователей, впервые подгруженных read-through из MariaDB)
+    if (!twoFactorAlreadyVerified) {
+      const totpCfg = getUserTotpConfig(session.user.id);
+      if (totpCfg.enabled && totpCfg.secret) {
+        if (!totpCode) {
+          logoutUser(session.token);
+          return res.status(200).json({
+            requires2FA: true,
+            message: 'Введите 6-значный код двухфакторной аутентификации (2FA TOTP)'
+          });
+        }
+        const codeStr = String(totpCode).trim();
+        const validTotp = verifyTotpCode(totpCfg.secret, codeStr, 1);
+        const validBackup = !validTotp && consumeTwoFactorBackupCode(session.user.id, codeStr);
+        if (!validTotp && !validBackup) {
+          logoutUser(session.token);
+          return res.status(403).json({ error: 'Неверный код двухфакторной аутентификации (2FA)' });
+        }
+      }
+    }
+
+    session.user = {
+      ...session.user,
+      settings: sanitizePublicUserSettings(session.user.settings || {})
+    };
     const vaultRes = getSavedAccountsByTokens([session.token, ...parseVaultTokensFromReq(req)], session.user.id);
     setSessionCookie(res, session.token, req, vaultRes.validTokens);
     res.json({
@@ -1986,9 +1914,12 @@ app.get('/api/auth/device/poll', deviceCodeRateLimiter, (req, res) => {
     if (entry.token && entry.verifiedUser) {
       const session = {
         token: entry.token,
-        user: entry.verifiedUser
+        user: {
+          ...entry.verifiedUser,
+          settings: sanitizePublicUserSettings(entry.verifiedUser.settings || {})
+        }
       };
-      setSessionCookie(res, session.token);
+      setSessionCookie(res, session.token, req);
       pendingDeviceCodes.delete(rawCode);
       return res.json({ status: 'authorized', session });
     }
@@ -2020,24 +1951,36 @@ app.get('/api/player/health', (req, res) => {
 });
 
 app.get('/api/health', (req, res) => {
+  const snap = getDbHealthSnapshot();
+  const isAdmin = isUserAdmin(req.user);
   const baseHealth = {
-    status: 'ok',
+    status: snap.sqliteOk ? 'ok' : 'degraded',
     uptime: Math.floor(process.uptime()),
     timestamp: Date.now(),
-    version: '1.9.4',
+    version: APP_VERSION,
     l1Cache: l1Cache.getStats(),
     database: {
-      connected: isMariaDbActive()
+      connected: snap.connected,
+      sqliteOk: snap.sqliteOk,
+      mariadbConnected: snap.mariadbConnected,
+      driver: snap.driver,
+      initialSyncDone: snap.initialSyncDone,
+      pendingQueue: snap.pendingQueue,
+      ...(isAdmin
+        ? {
+            host: snap.host,
+            users: snap.users,
+            lastInitError: snap.lastInitError,
+            lastSyncAt: snap.lastSyncAt
+          }
+        : {})
     }
   };
-  if (isUserAdmin(req.user)) {
+  if (isAdmin) {
     baseHealth.memory = process.memoryUsage();
     baseHealth.pid = process.pid;
-    baseHealth.database.driver = 'mariadb';
-    baseHealth.database.host = getMariaDbHost();
-    baseHealth.database.name = 'stormmultimedia';
   }
-  res.json(baseHealth);
+  res.status(snap.sqliteOk ? 200 : 503).json(baseHealth);
 });
 
 app.post('/api/admin/sync-db', requireAdmin, async (req, res) => {
@@ -2097,7 +2040,7 @@ app.post('/api/auth/logout-all', requireAuth, (req, res) => {
   const keepCurrent = Boolean(req.body?.keepCurrent);
   logoutAllUserSessions(req.user.id, keepCurrent ? req.token : null);
   if (!keepCurrent) {
-    clearSecureSessionCookie(res);
+    clearSecureSessionCookie(res, req);
   }
   res.json({ success: true });
 });
@@ -2105,7 +2048,9 @@ app.post('/api/auth/logout-all', requireAuth, (req, res) => {
 app.get('/api/auth/me', (req, res) => {
   const vaultRes = getSavedAccountsByTokens([req.token, ...parseVaultTokensFromReq(req)], req.user?.id || null);
   if (!req.user) {
-    clearSecureSessionCookie(res, req, vaultRes.validTokens);
+    if (getDbHealthSnapshot().initialSyncDone) {
+      clearSecureSessionCookie(res, req, vaultRes.validTokens);
+    }
     return res.json({
       user: null,
       authenticated: false,
@@ -2114,8 +2059,12 @@ app.get('/api/auth/me', (req, res) => {
     });
   }
   const stats = getUserStats(req.user.id);
+  const safeUser = {
+    ...req.user,
+    settings: sanitizePublicUserSettings(req.user.settings || {})
+  };
   res.json({
-    user: req.user,
+    user: safeUser,
     stats,
     token: req.token,
     savedAccounts: vaultRes.accounts,
@@ -2125,13 +2074,15 @@ app.get('/api/auth/me', (req, res) => {
 
 app.post('/api/auth/profile/update', requireAuth, (req, res) => {
   try {
-    const { username, email, avatar } = req.body;
+    const { username, email, avatar } = req.body || {};
     const updatedUser = updateUserProfile(req.user.id, { username, email, avatar });
     const stats = getUserStats(req.user.id);
+    const safeSettings = sanitizePublicUserSettings(updatedUser.settings || JSON.parse(updatedUser.settings_json || '{}'));
     res.json({
       user: {
         ...updatedUser,
-        settings: JSON.parse(updatedUser.settings_json || '{}')
+        settings: safeSettings,
+        settings_json: JSON.stringify(safeSettings)
       },
       stats
     });
@@ -2144,8 +2095,23 @@ app.post('/api/auth/profile/password', requireAuth, (req, res) => {
   try {
     const oldPassword = req.body.oldPassword || req.body.old_password;
     const newPassword = req.body.newPassword || req.body.new_password;
-    changeUserPassword(req.user.id, oldPassword, newPassword);
-    res.json({ success: true });
+    const ua = String(req.headers['user-agent'] || '');
+    const rotated = changeUserPassword(req.user.id, oldPassword, newPassword, {
+      ipAddress: req.ip || '',
+      userAgent: ua,
+      deviceName: parseDeviceNameFromUserAgent(ua)
+    });
+    const safeUser = {
+      ...rotated.user,
+      settings: sanitizePublicUserSettings(rotated.user?.settings || {})
+    };
+    const vaultRes = getSavedAccountsByTokens([rotated.token, ...parseVaultTokensFromReq(req)], req.user.id);
+    setSecureSessionCookie(res, rotated.token, req, vaultRes.validTokens);
+    res.json({
+      success: true,
+      token: rotated.token,
+      user: safeUser
+    });
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -2153,8 +2119,8 @@ app.post('/api/auth/profile/password', requireAuth, (req, res) => {
 
 app.post('/api/auth/settings', requireAuth, (req, res) => {
   try {
-    updateUserSettings(req.user.id, req.body.settings);
-    res.json({ success: true });
+    const safeSettings = mergeAndSaveUserSettings(req.user.id, req.body?.settings);
+    res.json({ success: true, settings: safeSettings });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -2162,16 +2128,17 @@ app.post('/api/auth/settings', requireAuth, (req, res) => {
 
 app.put(['/api/auth/profile', '/api/auth/profile/update'], requireAuth, (req, res) => {
   try {
-    const { username, email, avatar, settings } = req.body;
+    const { username, email, avatar, settings } = req.body || {};
     const updatedUser = updateUserProfile(req.user.id, { username, email, avatar });
-    if (settings) {
-      updateUserSettings(req.user.id, settings);
-    }
+    const safeSettings = settings
+      ? mergeAndSaveUserSettings(req.user.id, settings)
+      : sanitizePublicUserSettings(updatedUser.settings || JSON.parse(updatedUser.settings_json || '{}'));
     const stats = getUserStats(req.user.id);
     res.json({
       user: {
         ...updatedUser,
-        settings: JSON.parse(updatedUser.settings_json || '{}')
+        settings: safeSettings,
+        settings_json: JSON.stringify(safeSettings)
       },
       stats
     });
@@ -3975,68 +3942,271 @@ function interleaveSources(arrays) {
 }
 
 function isAnimeMediaItem(item) {
-  if (!item) return false;
-  if (['anixart', 'shikimori', 'anilibria', 'animevost'].includes(item.source)) return true;
-  if (item.media_type === 'anime-movie' || item.media_type === 'anime-series' || item.media_type === 'anime') return true;
-  if (item.original_language === 'ja') return true;
-  if (Array.isArray(item.origin_country) && item.origin_country.includes('JP')) return true;
-  if (typeof item.country === 'string' && /япон|japan/i.test(item.country)) return true;
-  if (Array.isArray(item.countries) && item.countries.some(c => /япон|japan/i.test(String(c)))) return true;
-  if (/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/.test(item.original_title || '')) return true;
+  return isCanonicalAnimeItem(item);
+}
 
-  const link = (item.link || item.url || '').toLowerCase();
-  if (link.includes('-anime.html') || link.includes('/anime/') || link.includes('anime')) return true;
-  if (typeof item.category === 'string' && item.category.toLowerCase().includes('аниме')) return true;
+function getCategoryLabelForMediaType(mediaType) {
+  const mt = normalizeCanonicalMediaType(mediaType);
+  if (mt === 'series') return 'Сериал';
+  if (mt === 'anime-series') return 'Аниме-сериал';
+  if (mt === 'anime-movie') return 'Аниме-фильм';
+  if (mt === 'cartoon-series') return 'Мультсериал';
+  if (mt === 'cartoon') return 'Мультфильм';
+  if (mt === 'show') return 'Шоу';
+  return 'Фильм';
+}
 
-  const title = `${item.title || ''} ${item.original_title || ''}`.toLowerCase();
-  const animeKeywords = [
-    'аниме', 'anime',
-    'человек-бензопила', 'chainsaw man', 'резе', 'reze',
-    'сад изящных слов', 'garden of words', 'kotonoha no niwa',
-    'призрак в доспехах', 'ghost in the shell',
-    'война рохирримов', 'war of the rohirrim',
-    'клинок, рассекающий', 'клинок рассекающий', 'demon slayer', 'kimetsu',
-    'атака титанов', 'attack on titan', 'shingeki',
-    'магическая битва', 'jujutsu kaisen',
-    'форма голоса', 'silent voice', 'koe no katachi',
-    'твоё имя', 'твое имя', 'your name', 'kimi no na wa',
-    'дитя погоды', 'weathering with you',
-    'судзумэ', 'suzume',
-    'ходячий замок', 'howl\'s moving castle',
-    'унесённые призраками', 'унесенные призраками', 'spirited away',
-    'мой сосед тоторо', 'my neighbor totoro',
-    'принцесса мононоке', 'princess mononoke',
-    'ветер крепчает', 'wind rises',
-    'навсикая', 'nausicaa',
-    'могила светлячков', 'grave of the fireflies',
-    'шепот сердца', 'шёпот сердца', 'whisper of the heart',
-    'рыбка поньо', 'ponyo',
-    'акира', 'akira',
-    'евангелион', 'evangelion',
-    'ван-пис', 'ван пис', 'one piece',
-    'наруто', 'naruto', 'боруто', 'boruto',
-    'блич', 'bleach',
-    'тетрадь смерти', 'death note',
-    'берсерк', 'berserk',
-    'врата штейна', 'steins;gate',
-    'ковбой бибоп', 'cowboy bebop',
-    'хвост феи', 'fairy tail',
-    'семья шпиона', 'spy x family',
-    'дандадан', 'dandadan',
-    'кайджу № 8', 'кайджу 8', 'kaiju no. 8',
-    'гинтама', 'gintama',
-    'хантер х хантер', 'hunter x hunter',
-    'чёрный клевер', 'черный клевер', 'black clover',
-    'сейлор мун', 'sailor moon',
-    'токийский гуль', 'tokyo ghoul'
-  ];
+function applyHonestQualityToMediaItem(item) {
+  if (!item || typeof item !== 'object') return item;
+  const mt = normalizeCanonicalMediaType(item.media_type || (item.is_series ? 'series' : 'movie'));
+  item.media_type = mt;
+  const isEpisodic = ['series', 'anime-series', 'cartoon-series', 'show'].includes(mt);
+  const isUpcoming = Boolean(item.is_upcoming && !item.stream_verified);
+  const inTheatricalWindow = !isEpisodic && isInTheatricalOnlyWindow(item);
+  const rawQualitySource = String(item.raw_quality || item.quality || '').trim();
+  const sanitizedRawQ = /ожидается|скоро|анонс/i.test(rawQualitySource) ? '' : rawQualitySource;
+  const qInfo = classifyMediaQuality({
+    rawQuality: sanitizedRawQ,
+    title: item.title || '',
+    streamUrl: item.stream_url || '',
+    audioTracks: Array.isArray(item.voiceovers) ? item.voiceovers : (Array.isArray(item.audio_tracks) ? item.audio_tracks : []),
+    translations: Array.isArray(item.translations) ? item.translations : [],
+    maxWidth: Number(item.maxWidth || item.max_width || 0),
+    maxHeight: Number(item.maxHeight || item.max_height || 0),
+    maxBandwidth: Number(item.maxBandwidth || item.max_bandwidth || 0),
+    codec: item.primaryCodec || '',
+    uhdFlag: Boolean(item.is_verified_4k === true && !item.is_cam_or_ts),
+    releaseWindow: inTheatricalWindow ? { in_theatrical_window: true, has_digital_release: false } : null,
+    isUpcoming,
+    isSeries: isEpisodic,
+    mediaType: mt,
+    source: item.source || ''
+  });
 
-  if (animeKeywords.some(kw => title.includes(kw))) return true;
+  item.quality_info = qInfo;
+  item.quality_tier = qInfo.quality_tier;
+  item.quality_badge = qInfo.quality_badge;
+  item.quality_rank = qInfo.quality_rank;
+  item.is_cam_or_ts = qInfo.is_cam_or_ts;
+  item.has_betting_ad_dub = qInfo.has_betting_ad_dub;
+  item.is_verified_4k = Boolean(!isUpcoming && qInfo.is_verified_4k && !qInfo.is_cam_or_ts);
+  item.is4K = item.is_verified_4k;
+  item.is_4k = item.is_verified_4k;
 
-  const genres = Array.isArray(item.genres) ? item.genres : (typeof item.genres === 'string' ? item.genres.split(',') : []);
-  if (genres.some(g => typeof g === 'string' && /аниме|anime/i.test(g))) return true;
+  if (isUpcoming) {
+    item.quality = 'Ожидается';
+    item.is4K = false;
+    item.is_4k = false;
+    item.is_verified_4k = false;
+  } else if (qInfo.is_cam_or_ts) {
+    item.quality = qInfo.quality_badge || 'CAM / Экранка';
+  } else if (item.is_verified_4k) {
+    item.quality = '4K UHD';
+  } else {
+    item.quality = qInfo.quality_badge || '';
+  }
+  return item;
+}
 
-  return false;
+function buildStormProAudioDspBridgeTag() {
+  return `<script data-storm-pro-audio="1">
+(function() {
+  if (window.__stormProAudioDspInstalled) return;
+  window.__stormProAudioDspInstalled = true;
+  var audioCtx = null;
+  var sourceNode = null;
+  var bassFilter = null;
+  var voiceFilter = null;
+  var eqFilters = [];
+  var compressor = null;
+  var convolver = null;
+  var wetGain = null;
+  var dryGain = null;
+  var masterGain = null;
+  var delayNode = null;
+  var currentSettings = null;
+  var explicitDspRequested = false;
+  var EQ_FREQS = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+
+  function isAudioPassthroughEnabled(s) {
+    try {
+      if (s && typeof s.passthroughMode === 'boolean') return s.passthroughMode;
+      if (typeof window.__STORM_IS_PASSTHROUGH_ACTIVE__ === 'function') {
+        return window.__STORM_IS_PASSTHROUGH_ACTIVE__(s);
+      }
+      var pref = localStorage.getItem('storm_audio_passthrough');
+      if (pref === 'true' || pref === '1') return true;
+      if (pref === 'false' || pref === '0') return false;
+      var isTv = /AndroidTV|Android\\s*TV|AFT[A-Z0-9]|BRAVIA|SmartTV|GoogleTV|TV\\b|Kickpi|KP1|S905Y4|Amlogic/i.test(String(navigator.userAgent || ''));
+      return isTv && pref !== 'false';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function hasNonDefaultDspSettings(s) {
+    if (!s || typeof s !== 'object') return false;
+    if (s.spatialMode && s.spatialMode !== 'stereo') return true;
+    if (s.nightMode === true) return true;
+    if (s.speechIsolation && s.speechIsolation !== 'off') return true;
+    if (s.voiceBoost && s.voiceBoost !== 'off') return true;
+    if (s.bassBoost && s.bassBoost !== 'off') return true;
+    if (Number(s.audioDelayMs || 0) !== 0) return true;
+    if (s.preampGain !== undefined && s.preampGain !== null && Math.abs(Number(s.preampGain) - 1) > 0.001) return true;
+    if (Array.isArray(s.eqBands) && s.eqBands.some(function(band) { return Math.abs(Number(band) || 0) > 0.01; })) return true;
+    return false;
+  }
+
+  function canAttachWebAudioDsp(s) {
+    return explicitDspRequested && hasNonDefaultDspSettings(s) && !isAudioPassthroughEnabled(s);
+  }
+
+  function createImpulse(ctx, duration, decay) {
+    var sr = ctx.sampleRate;
+    var len = Math.floor(sr * (duration || 1.2));
+    var buf = ctx.createBuffer(2, len, sr);
+    var l = buf.getChannelData(0);
+    var r = buf.getChannelData(1);
+    for (var i = 0; i < len; i++) {
+      var factor = Math.exp(-i / (sr * ((decay || 2.0) / 10)));
+      l[i] = (Math.random() * 2 - 1) * factor;
+      r[i] = (Math.random() * 2 - 1) * factor;
+    }
+    return buf;
+  }
+
+  function initAudio(video) {
+    if (!video || sourceNode || video._stormAudioInitialized) return;
+    if (!canAttachWebAudioDsp(currentSettings)) return;
+    try {
+      video._stormAudioInitialized = true;
+      var AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      if (!audioCtx) audioCtx = new AudioCtx();
+      try {
+        sourceNode = audioCtx.createMediaElementSource(video);
+      } catch (_) {
+        return;
+      }
+      delayNode = audioCtx.createDelay(2.0);
+      delayNode.delayTime.setValueAtTime(0, audioCtx.currentTime);
+      bassFilter = audioCtx.createBiquadFilter();
+      bassFilter.type = 'lowshelf';
+      bassFilter.frequency.setValueAtTime(80, audioCtx.currentTime);
+      voiceFilter = audioCtx.createBiquadFilter();
+      voiceFilter.type = 'peaking';
+      voiceFilter.frequency.setValueAtTime(2500, audioCtx.currentTime);
+      voiceFilter.Q.setValueAtTime(1.2, audioCtx.currentTime);
+      eqFilters = EQ_FREQS.map(function(freq) {
+        var f = audioCtx.createBiquadFilter();
+        if (freq <= 32) f.type = 'lowshelf';
+        else if (freq >= 16000) f.type = 'highshelf';
+        else { f.type = 'peaking'; f.Q.setValueAtTime(1.4, audioCtx.currentTime); }
+        f.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        return f;
+      });
+      compressor = audioCtx.createDynamicsCompressor();
+      compressor.threshold.setValueAtTime(-10, audioCtx.currentTime);
+      compressor.knee.setValueAtTime(30, audioCtx.currentTime);
+      compressor.ratio.setValueAtTime(2, audioCtx.currentTime);
+      compressor.attack.setValueAtTime(0.003, audioCtx.currentTime);
+      compressor.release.setValueAtTime(0.25, audioCtx.currentTime);
+      convolver = audioCtx.createConvolver();
+      convolver.buffer = createImpulse(audioCtx, 1.4, 2.2);
+      wetGain = audioCtx.createGain();
+      dryGain = audioCtx.createGain();
+      masterGain = audioCtx.createGain();
+
+      var last = sourceNode;
+      last.connect(delayNode); last = delayNode;
+      last.connect(bassFilter); last = bassFilter;
+      last.connect(voiceFilter); last = voiceFilter;
+      for (var i = 0; i < eqFilters.length; i++) { last.connect(eqFilters[i]); last = eqFilters[i]; }
+      last.connect(dryGain);
+      last.connect(convolver);
+      convolver.connect(wetGain);
+      dryGain.connect(masterGain);
+      wetGain.connect(masterGain);
+      masterGain.connect(compressor);
+      compressor.connect(audioCtx.destination);
+      if (currentSettings) applySettings(currentSettings);
+    } catch (_) {}
+  }
+
+  function applySettings(s) {
+    currentSettings = s;
+    var v = document.querySelector('video');
+    if (!sourceNode) {
+      if (!canAttachWebAudioDsp(s)) return;
+      if (v) initAudio(v);
+    }
+    if (!audioCtx || !sourceNode) return;
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(function() {});
+    var now = audioCtx.currentTime;
+    if (bassFilter) {
+      var bg = { off: 0, cinema: 8.5, ultra: 15.0 };
+      bassFilter.gain.setTargetAtTime(bg[s.bassBoost] || 0, now, 0.05);
+    }
+    if (voiceFilter) {
+      var vg = { off: 0, mild: 7.0, strong: 12.5 };
+      var sg = { off: 0, cinema: 3.5, mild: 4.5, strong: 8.0 };
+      voiceFilter.gain.setTargetAtTime((vg[s.voiceBoost] || 0) + (sg[s.speechIsolation] || 0), now, 0.05);
+    }
+    if (eqFilters.length === 10 && Array.isArray(s.eqBands)) {
+      for (var i = 0; i < 10; i++) {
+        eqFilters[i].gain.setTargetAtTime(Number(s.eqBands[i]) || 0, now, 0.05);
+      }
+    }
+    if (wetGain && dryGain) {
+      if (s.spatialMode === 'atmos') {
+        dryGain.gain.setTargetAtTime(0.72, now, 0.05);
+        wetGain.gain.setTargetAtTime(0.55, now, 0.05);
+      } else if (s.spatialMode === 'dtsx') {
+        dryGain.gain.setTargetAtTime(0.78, now, 0.05);
+        wetGain.gain.setTargetAtTime(0.42, now, 0.05);
+      } else if (s.spatialMode === 'headphones') {
+        dryGain.gain.setTargetAtTime(0.70, now, 0.05);
+        wetGain.gain.setTargetAtTime(0.48, now, 0.05);
+      } else {
+        dryGain.gain.setTargetAtTime(1.0, now, 0.05);
+        wetGain.gain.setTargetAtTime(0.0, now, 0.05);
+      }
+    }
+    if (compressor) {
+      if (s.nightMode) {
+        compressor.threshold.setTargetAtTime(-28, now, 0.05);
+        compressor.ratio.setTargetAtTime(16, now, 0.05);
+      } else {
+        compressor.threshold.setTargetAtTime(-10, now, 0.05);
+        compressor.ratio.setTargetAtTime(2, now, 0.05);
+      }
+    }
+    if (masterGain) {
+      masterGain.gain.setTargetAtTime(Number(s.preampGain) || 1.0, now, 0.05);
+    }
+    if (delayNode) {
+      var d = Math.max(0, Math.min(1.5, (Number(s.audioDelayMs) || 0) / 1000));
+      delayNode.delayTime.setTargetAtTime(d, now, 0.05);
+    }
+  }
+
+  window.addEventListener('message', function(e) {
+    try {
+      var d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+      if (d && d.type === 'STORM_PRO_AUDIO') {
+        explicitDspRequested = hasNonDefaultDspSettings(d.settings);
+        applySettings(d.settings || {});
+      }
+    } catch (_) {}
+  });
+
+  document.addEventListener('play', function(ev) {
+    var v = ev && ev.target && ev.target.tagName === 'VIDEO' ? ev.target : document.querySelector('video');
+    if (v && !sourceNode && canAttachWebAudioDsp(currentSettings)) initAudio(v);
+    if (audioCtx && sourceNode && audioCtx.state === 'suspended') audioCtx.resume().catch(function() {});
+  }, true);
+})();
+</script>`;
 }
 
 // ==========================================
@@ -4266,21 +4436,12 @@ async function verifyItemsDigitalStreamAvailability(items, { concurrency = 6 } =
           if (probe.fanfilm_4k_url && !it.fanfilm_4k_url) it.fanfilm_4k_url = probe.fanfilm_4k_url;
           it.stream_verified = true;
           it.is_upcoming = false;
-          if (!it.quality || /ожидается|скоро|анонс/i.test(String(it.quality))) {
-            const should4k = Boolean(it.source === 'tmdb' || it.source === 'fanfilm4k' || it.fanfilm_4k_url || it.is4K);
-            it.is4K = should4k;
-            it.quality = should4k ? '4K Ultra HD' : '1080p FHD';
-          }
+          applyHonestQualityToMediaItem(it);
         } else {
           it.stream_verified = false;
           const genuinelyUpcoming = isMediaUpcomingOrUnreleased(it);
           it.is_upcoming = genuinelyUpcoming;
-          if (genuinelyUpcoming) {
-            it.is4K = false;
-            it.quality = 'Ожидается';
-          } else if (!it.quality || /ожидается|скоро|анонс/i.test(String(it.quality))) {
-            it.quality = it.is4K ? '4K Ultra HD' : '1080p FHD';
-          }
+          applyHonestQualityToMediaItem(it);
         }
       } catch (_) {}
     }
@@ -4332,8 +4493,9 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
 
     // 0. Прямой источник: Lift (api.liftw.ws - 88 000+ фильмов, сериалов, мультфильмов, аниме и дорам без рекламы)
     if (source === 'lift') {
+      const liftCat = (normCategory === 'shows' || normCategory === 'show') ? 'tvshows' : normCategory;
       const liftRes = await Promise.race([
-        getLiftCatalog({ category: normCategory, page, limit: 24, ...extraFilters }),
+        getLiftCatalog({ category: liftCat, page, limit: 24, ...extraFilters }),
         new Promise(resolve => setTimeout(() => resolve({ items: [], total_items: 0 }), 3800))
       ]);
       fetchedItems = Array.isArray(liftRes) ? liftRes : (liftRes?.items || []);
@@ -4423,39 +4585,51 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
     // 9. Сводный каталог всех источников ('all')
     else {
       if (normCategory === 'anime-movies') {
-        const [anixRes, shikiRes, libRes, tmdbRes, ffRes] = await Promise.allSettled([
+        const [anixRes, shikiRes, libRes, tmdbRes, liftRes, ffRes] = await Promise.allSettled([
           getAnixartDiscover('anime-movies', page - 1),
           getShikimoriCatalog('anime-movies', page),
           getAniLibriaCatalog('anime-movies', page),
           getTmdbCatalog('anime-movies', page),
           Promise.race([
+            getLiftCatalog({ category: 'anime-movies', page, limit: 20, ...extraFilters }),
+            new Promise(resolve => setTimeout(() => resolve({ items: [] }), 2800))
+          ]),
+          Promise.race([
             getFanFilmCatalog('cartoons', page),
             new Promise(resolve => setTimeout(() => resolve({ items: [] }), 2500))
           ])
         ]);
+        const liftAnimeMovies = liftRes.status === 'fulfilled' ? (Array.isArray(liftRes.value) ? liftRes.value : (liftRes.value?.items || [])) : [];
         const ffAnime = (ffRes.status === 'fulfilled' ? ffRes.value?.items || [] : []).filter(item => isAnimeMediaItem(item));
         fetchedItems = interleaveSources([
+          liftAnimeMovies,
           ffAnime,
           anixRes.status === 'fulfilled' ? anixRes.value?.items || [] : [],
           shikiRes.status === 'fulfilled' ? shikiRes.value?.items || [] : [],
           libRes.status === 'fulfilled' ? libRes.value?.items || [] : [],
           tmdbRes.status === 'fulfilled' ? tmdbRes.value?.items || [] : []
         ]);
-        fetchedTotal = fetchedItems.length;
+        fetchedTotal = Math.max(fetchedItems.length, 200);
       } else if (normCategory === 'anime-series') {
-        const [anixRes, libRes, shikiRes, tmdbRes] = await Promise.allSettled([
+        const [anixRes, libRes, shikiRes, tmdbRes, liftRes] = await Promise.allSettled([
           getAnixartDiscover('anime-series', page - 1),
           getAniLibriaCatalog('anime-series', page),
           getShikimoriCatalog('anime-series', page),
-          getTmdbCatalog('anime-series', page)
+          getTmdbCatalog('anime-series', page),
+          Promise.race([
+            getLiftCatalog({ category: 'anime-series', page, limit: 20, ...extraFilters }),
+            new Promise(resolve => setTimeout(() => resolve({ items: [] }), 2800))
+          ])
         ]);
+        const liftAnimeSeries = liftRes.status === 'fulfilled' ? (Array.isArray(liftRes.value) ? liftRes.value : (liftRes.value?.items || [])) : [];
         fetchedItems = interleaveSources([
           anixRes.status === 'fulfilled' ? anixRes.value?.items || [] : [],
           libRes.status === 'fulfilled' ? libRes.value?.items || [] : [],
+          liftAnimeSeries,
           shikiRes.status === 'fulfilled' ? shikiRes.value?.items || [] : [],
           tmdbRes.status === 'fulfilled' ? tmdbRes.value?.items || [] : []
         ]);
-        fetchedTotal = fetchedItems.length;
+        fetchedTotal = Math.max(fetchedItems.length, 300);
       } else if (normCategory === 'cartoon-series' || normCategory === 'cartoons') {
         const promises = [
           getTmdbCatalog(normCategory, page * 2 - 1, extraFilters),
@@ -4463,18 +4637,25 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
           Promise.race([
             getFanFilmCatalog(normCategory, page),
             new Promise(resolve => setTimeout(() => resolve({ items: [] }), 2500))
+          ]),
+          Promise.race([
+            getLiftCatalog({ category: normCategory, page, limit: 20, ...extraFilters }),
+            new Promise(resolve => setTimeout(() => resolve({ items: [] }), 2800))
           ])
         ];
         const results = await Promise.allSettled(promises);
         const tmdbRes1 = results[0]?.status === 'fulfilled' ? results[0].value : null;
         const tmdbRes2 = results[1]?.status === 'fulfilled' ? results[1].value : null;
         const fanfilmRes = results[2]?.status === 'fulfilled' ? results[2].value : null;
+        const liftRes = results[3]?.status === 'fulfilled' ? results[3].value : null;
 
         const tmdbItems1 = tmdbRes1?.items || [];
         const tmdbItems2 = tmdbRes2?.items || [];
         const ffItems = fanfilmRes?.items || [];
+        const liftCartoons = Array.isArray(liftRes) ? liftRes : (liftRes?.items || []);
 
         fetchedItems = interleaveSources([
+          liftCartoons,
           ffItems,
           tmdbItems1,
           tmdbItems2
@@ -4482,6 +4663,35 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
 
         const tmdbTotalPages = Math.min(250, Math.ceil((tmdbRes1?.total_pages || 500) / 2));
         fetchedTotal = Math.max(fetchedItems.length, tmdbTotalPages * 20);
+      } else if (normCategory === 'shows' || normCategory === 'tvshows' || normCategory === 'show') {
+        const [liftRes, tmdbRes, ruRes] = await Promise.allSettled([
+          Promise.race([
+            getLiftCatalog({ category: 'tvshows', page, limit: 24, ...extraFilters }),
+            new Promise(resolve => setTimeout(() => resolve({ items: [] }), 2800))
+          ]),
+          Promise.race([
+            getTmdbCatalog('shows', page, extraFilters),
+            new Promise(resolve => setTimeout(() => resolve({ items: [], total_pages: 0, total_items: 0 }), 3000))
+          ]),
+          Promise.race([
+            getRuTubeCatalog('show', page),
+            new Promise(resolve => setTimeout(() => resolve([]), 2500))
+          ])
+        ]);
+        const liftShows = liftRes.status === 'fulfilled' ? (Array.isArray(liftRes.value) ? liftRes.value : (liftRes.value?.items || [])) : [];
+        const tmdbShows = tmdbRes.status === 'fulfilled' ? (tmdbRes.value?.items || []) : [];
+        const ruShows = (ruRes.status === 'fulfilled' && Array.isArray(ruRes.value) ? ruRes.value : []).map(it => ({
+          ...it,
+          media_type: 'show',
+          category: 'Шоу'
+        }));
+        fetchedItems = interleaveSources([
+          liftShows,
+          tmdbShows,
+          ruShows
+        ]);
+        const tmdbShowPages = tmdbRes.status === 'fulfilled' ? (tmdbRes.value?.total_pages || 0) : 0;
+        fetchedTotal = Math.max(fetchedItems.length, (tmdbShowPages || 25) * 20);
       } else if (normCategory === 'movies' || normCategory === 'series') {
         const tmdbP1 = page * 2 - 1;
         const tmdbP2 = page * 2;
@@ -4629,20 +4839,15 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
       items = items.filter(i => !FANFILM_PINNED_CAROUSEL_IDS.has(String(i.id)));
     }
     items = items.filter(i => i && !isTrailerMedia(i)).map(i => {
-      const preType = resolveCanonicalMediaType(i.title, i.link || i.url || '', normCategory, i.genres || '', i);
-      const isAnimeOrSer = preType === 'anime-series' || preType === 'series' || preType === 'cartoon-series';
+      const preType = normalizeCanonicalMediaType(resolveCanonicalMediaType(i.title, i.link || i.url || '', normCategory, i.genres || '', i));
+      const isAnimeOrSer = preType === 'anime-series' || preType === 'series' || preType === 'cartoon-series' || preType === 'show';
       const detectedSeason = isAnimeOrSer ? (i.detected_season || extractSeasonNumberFromTitle(i.raw_release_title || i.title || '', true, i.original_title || '')) : 1;
       const cleanItemTitle = isAnimeOrSer ? (normalizeAnimeFranchiseTitle(i.title, true) || i.title) : i.title;
       const cleanOrigTitle = isAnimeOrSer ? (normalizeAnimeFranchiseTitle(i.original_title || '', true) || i.original_title || '') : (i.original_title || '');
       const yr = resolveCanonicalYear(cleanItemTitle, i.link || i.url || '', i.poster || '', i.premiere || i.release_date, i.year);
       const genres = resolveCanonicalGenres(cleanItemTitle, normCategory, i.description || '', i.genres);
-      const mediaType = resolveCanonicalMediaType(cleanItemTitle, i.link || i.url || '', normCategory, genres, i);
-      const categoryLabel = mediaType === 'series' ? 'Сериал' :
-                           (mediaType === 'anime-series' ? 'Аниме-сериал' :
-                           (mediaType === 'anime-movie' ? 'Аниме-фильм' :
-                           (mediaType === 'cartoon-series' ? 'Мультсериал' :
-                           (mediaType === 'cartoon' ? 'Мультфильм' :
-                           (mediaType === 'show' ? 'Шоу' : 'Фильм')))));
+      const mediaType = normalizeCanonicalMediaType(resolveCanonicalMediaType(cleanItemTitle, i.link || i.url || '', normCategory, genres, i));
+      const categoryLabel = getCategoryLabelForMediaType(mediaType);
 
       return {
         ...i,
@@ -4658,11 +4863,20 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
       };
     });
 
-    // Строгая категоризация для разделов «Фильмы» и «Сериалы»
-    if (normCategory === 'movies') {
-      items = items.filter(i => i.media_type !== 'series' && i.media_type !== 'anime-series' && i.media_type !== 'cartoon-series');
-    } else if (normCategory === 'series') {
-      items = items.filter(i => i.media_type !== 'movie' && i.media_type !== 'anime-movie' && i.media_type !== 'cartoon');
+    const TAB_MEDIA_TYPE_WHITELIST = {
+      movies: new Set(['movie']),
+      series: new Set(['series']),
+      cartoons: new Set(['cartoon']),
+      'cartoon-series': new Set(['cartoon-series']),
+      'anime-movies': new Set(['anime-movie']),
+      'anime-series': new Set(['anime-series']),
+      shows: new Set(['show']),
+      tvshows: new Set(['show']),
+      show: new Set(['show'])
+    };
+    const allowedTabTypes = TAB_MEDIA_TYPE_WHITELIST[normCategory];
+    if (allowedTabTypes) {
+      items = items.filter(i => allowedTabTypes.has(normalizeCanonicalMediaType(i.media_type)));
     }
 
     // Серверная дедупликация карточек из разных источников (FanFilm4K + TMDB + Аниме-источники)
@@ -4729,7 +4943,7 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
         };
         const normKp = item.rating_kp || item.kp_rating || undefined;
         const normImdb = item.rating_imdb || item.imdb_rating || undefined;
-        catalogDedupMap.set(k, {
+        const initCard = {
           ...item,
           tmdb_id: initTmdbId,
           kp_id: initKpId,
@@ -4739,10 +4953,10 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
           ...(normKp ? { rating_kp: normKp, kp_rating: normKp } : {}),
           ...(normImdb ? { rating_imdb: normImdb, imdb_rating: normImdb } : {}),
           stream_verified: itemHasStream ? true : item.stream_verified,
-          is_upcoming: isItemUpcoming,
-          is4K: isItemUpcoming ? false : Boolean(item.is4K || resolved4k),
-          quality: isItemUpcoming ? 'Ожидается' : ((item.is4K || resolved4k) ? '4K Ultra HD' : (item.quality || '1080p FHD'))
-        });
+          is_upcoming: isItemUpcoming
+        };
+        applyHonestQualityToMediaItem(initCard);
+        catalogDedupMap.set(k, initCard);
       } else {
         const prev = catalogDedupMap.get(k);
         const combined4k = prev.fanfilm_4k_url || resolved4k || null;
@@ -4785,10 +4999,11 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
           merged.stream_verified = true;
         }
         const isMergedUpcoming = !mergedHasStream && isMediaUpcomingOrUnreleased(merged);
-        const has4K = !isMergedUpcoming && Boolean(prev.is4K || item.is4K || combined4k);
         merged.is_upcoming = isMergedUpcoming;
-        merged.is4K = has4K;
-        merged.quality = isMergedUpcoming ? 'Ожидается' : (has4K ? '4K Ultra HD' : (merged.quality || '1080p FHD'));
+        merged.raw_quality = prev.raw_quality || item.raw_quality || '';
+        merged.is_cam_or_ts = Boolean(prev.is_cam_or_ts || item.is_cam_or_ts);
+        merged.is_verified_4k = Boolean(!merged.is_cam_or_ts && (prev.is_verified_4k || item.is_verified_4k));
+        applyHonestQualityToMediaItem(merged);
         merged.poster = (prevHasRealPoster ? prev.poster : null)
           || (itemHasRealPoster ? item.poster : null)
           || `/api/media/image-proxy?title=${encodeURIComponent(merged.title || '')}&orig=${encodeURIComponent(merged.original_title || '')}`;
@@ -4797,6 +5012,9 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
       }
     }
     items = Array.from(catalogDedupMap.values());
+    if (allowedTabTypes) {
+      items = items.filter(i => allowedTabTypes.has(normalizeCanonicalMediaType(i.media_type)));
+    }
     await verifyItemsDigitalStreamAvailability(items);
 
     // 1. Фильтрация по жанру
@@ -4880,9 +5098,9 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
       }
     }
 
-    // 5. Фильтрация по 4K
+    // 5. Фильтрация по 4K (только подтверждённый 4K UHD без CAM/TS)
     if (extraFilters.quality === '4k' || extraFilters.only4k) {
-      items = items.filter(it => it.is4K === true || (it.quality && String(it.quality).includes('4K')));
+      items = items.filter(it => it.is_verified_4k === true && !it.is_cam_or_ts);
     }
 
     // 6. Фильтрация по поисковой строке
@@ -5074,9 +5292,13 @@ async function refreshLiftHomeRailsServer(limit = 16) {
                 const candidateFf = match.fanfilm_4k_url || (match.source === 'fanfilm4k' ? (match.link || match.url) : it.fanfilm_4k_url);
                 if (candidateFf && !String(candidateFf).includes('do=search')) {
                   it.fanfilm_4k_url = candidateFf;
-                  it.is4K = true;
-                  it.is_4k = true;
-                  it.quality = '4K Ultra HD';
+                  if (match.is_verified_4k === true && !match.is_cam_or_ts && !it.is_cam_or_ts) {
+                    it.is_verified_4k = true;
+                  }
+                  if (match.raw_quality && !it.raw_quality) {
+                    it.raw_quality = match.raw_quality;
+                  }
+                  applyHonestQualityToMediaItem(it);
                 }
                 const matchedTmdb = match.tmdb_id || (match.source === 'tmdb' ? String(match.id || '').replace(/^tmdb_(?:up_)?/i, '') : '');
                 if (matchedTmdb && !it.tmdb_id) it.tmdb_id = matchedTmdb;
@@ -5215,8 +5437,10 @@ app.get('/api/media/catalog', async (req, res) => {
         return {
           ...item,
           is_upcoming: userWatched ? false : item.is_upcoming,
-          is4K: userWatched && item.is_upcoming ? true : item.is4K,
-          quality: userWatched && item.quality === 'Ожидается' ? '4K Ultra HD' : item.quality,
+          is4K: Boolean(item.is_verified_4k && !item.is_cam_or_ts && !(userWatched ? false : item.is_upcoming)),
+          quality: userWatched && item.quality === 'Ожидается'
+            ? (item.quality_badge && !/ожидается/i.test(item.quality_badge) ? item.quality_badge : '')
+            : item.quality,
           user_status: bStatus,
           progress_percent: bPct,
           episodes_watched: bookmark?.episodes_watched || item.episodes_watched || 0,
@@ -5262,8 +5486,10 @@ app.get('/api/media/catalog', async (req, res) => {
       return {
         ...item,
         is_upcoming: userWatched ? false : item.is_upcoming,
-        is4K: userWatched && item.is_upcoming ? true : item.is4K,
-        quality: userWatched && item.quality === 'Ожидается' ? '4K Ultra HD' : item.quality,
+        is4K: Boolean(item.is_verified_4k && !item.is_cam_or_ts && !(userWatched ? false : item.is_upcoming)),
+        quality: userWatched && item.quality === 'Ожидается'
+          ? (item.quality_badge && !/ожидается/i.test(item.quality_badge) ? item.quality_badge : '')
+          : item.quality,
         user_status: bStatus,
         progress_percent: bPct,
         episodes_watched: bookmark?.episodes_watched || item.episodes_watched || 0,
@@ -5760,13 +5986,13 @@ async function executeUnifiedSearch(query, source = 'all') {
       }
       if (item.source === 'fanfilm4k' || item.fanfilm_4k_url) {
         initial.fanfilm_4k_url = item.link || item.url || item.fanfilm_4k_url;
-        initial.is4K = true;
-        initial.quality = '4K Ultra HD';
       } else if (item.source === 'vkvideo') {
         initial.vk_embed_url = item.embed_url || item.url;
       } else if (item.source === 'rutube') {
         initial.rutube_id = item.id;
       }
+      initial.media_type = normalizeCanonicalMediaType(initial.media_type || detectedType);
+      initial.category = getCategoryLabelForMediaType(initial.media_type);
       mergedMap.set(dedupKey, initial);
     } else {
       const existing = mergedMap.get(dedupKey);
@@ -5810,16 +6036,36 @@ async function executeUnifiedSearch(query, source = 'all') {
         ...(existing.fanfilm_4k_url ? { fanfilm4k: existing.fanfilm_4k_url } : {})
       };
 
-      // Если один из источников опознал как фильм, а другой как сериал без серий - считаем фильмом
-      if (item.media_type === 'movie' || existing.media_type === 'movie') {
-        const hasRealMultiEp = (Array.isArray(item.seasons) && item.seasons.length > 1) ||
-                               (Array.isArray(existing.seasons) && existing.seasons.length > 1) ||
-                               (parseInt(item.total_episodes, 10) > 1) || (parseInt(existing.total_episodes, 10) > 1);
-        if (!hasRealMultiEp) {
-          existing.media_type = 'movie';
-          existing.category = 'Фильм';
+      // Сохраняем более специфичный канонический media_type:
+      // anime-movie / cartoon > movie; anime-series / cartoon-series / show > series
+      const SEARCH_TYPE_SPEC = {
+        'anime-movie': 5,
+        'anime-series': 5,
+        'cartoon-series': 4,
+        'cartoon': 4,
+        'show': 4,
+        'series': 2,
+        'movie': 1
+      };
+      const normExMt = normalizeCanonicalMediaType(existing.media_type || 'movie');
+      const normItMt = normalizeCanonicalMediaType(item.media_type || 'movie');
+      const isExEp = ['series', 'anime-series', 'cartoon-series', 'show'].includes(normExMt);
+      const isItEp = ['series', 'anime-series', 'cartoon-series', 'show'].includes(normItMt);
+      const hasRealMultiEp = (Array.isArray(item.seasons) && item.seasons.length > 1) ||
+                             (Array.isArray(existing.seasons) && existing.seasons.length > 1) ||
+                             (parseInt(item.total_episodes, 10) > 1) || (parseInt(existing.total_episodes, 10) > 1);
+      let resolvedMt = normExMt;
+      if (normExMt !== normItMt) {
+        if (isExEp === isItEp) {
+          resolvedMt = (SEARCH_TYPE_SPEC[normItMt] || 0) > (SEARCH_TYPE_SPEC[normExMt] || 0) ? normItMt : normExMt;
+        } else if (hasRealMultiEp || normExMt === 'show' || normItMt === 'show' || normExMt === 'anime-series' || normItMt === 'anime-series') {
+          resolvedMt = isItEp ? normItMt : normExMt;
+        } else {
+          resolvedMt = isItEp ? normExMt : normItMt;
         }
       }
+      existing.media_type = resolvedMt;
+      existing.category = getCategoryLabelForMediaType(resolvedMt);
 
       // Объединяем источники потоков в единую карточку
       if (item.source === 'lift' || item.lift_id) {
@@ -5832,10 +6078,11 @@ async function executeUnifiedSearch(query, source = 'all') {
       }
       if (item.source === 'fanfilm4k' || item.fanfilm_4k_url) {
         existing.fanfilm_4k_url = existing.fanfilm_4k_url || item.link || item.url || item.fanfilm_4k_url;
-        existing.is4K = true;
-        existing.quality = '4K Ultra HD';
         if (item.kp_id && !existing.kp_id) existing.kp_id = item.kp_id;
       }
+      if (item.raw_quality && !existing.raw_quality) existing.raw_quality = item.raw_quality;
+      if (item.is_cam_or_ts) existing.is_cam_or_ts = true;
+      if (item.is_verified_4k && !existing.is_cam_or_ts) existing.is_verified_4k = true;
       if (item.source === 'vkvideo' || item.vk_embed_url) {
         existing.vk_embed_url = item.embed_url || item.url || item.vk_embed_url || existing.vk_embed_url;
       }
@@ -5868,7 +6115,12 @@ async function executeUnifiedSearch(query, source = 'all') {
         existing.description = item.description || existing.description;
         existing.id = item.id;
         existing.source = 'tmdb';
-        existing.media_type = item.media_type || existing.media_type;
+        const curSpec = SEARCH_TYPE_SPEC[normalizeCanonicalMediaType(existing.media_type)] || 0;
+        const tmdbSpec = SEARCH_TYPE_SPEC[normalizeCanonicalMediaType(item.media_type)] || 0;
+        if (tmdbSpec > curSpec) {
+          existing.media_type = normalizeCanonicalMediaType(item.media_type);
+          existing.category = getCategoryLabelForMediaType(existing.media_type);
+        }
       } else if (item.poster && (!existing.poster || existing.poster.includes('avatar_default') || existing.poster.includes('favicon'))) {
         existing.poster = item.poster;
       }
@@ -5933,8 +6185,7 @@ async function executeUnifiedSearch(query, source = 'all') {
     it.players = unifiedPlayers;
     const isUpSearch = Boolean(!it.stream_verified && isMediaUpcomingOrUnreleased(it));
     it.is_upcoming = isUpSearch;
-    it.is4K = isUpSearch ? false : (it.source === 'anilibria' ? false : true);
-    it.quality = isUpSearch ? 'Ожидается' : (it.source === 'anilibria' ? '1080p FHD' : '4K Ultra HD');
+    applyHonestQualityToMediaItem(it);
     it.fanfilm_4k_url = isUpSearch ? null : (fanfilmUrl && !String(fanfilmUrl).includes('do=search') ? fanfilmUrl : null);
 
     const rawTitle = it.title || '';
@@ -6010,14 +6261,18 @@ app.get('/api/media/search', async (req, res) => {
             original_title: ffDetails.original_title || '',
             link: query,
             poster: ffDetails.poster,
-            quality: ffDetails.quality || '4K Ultra HD',
-            is4K: true,
-            year: ffDetails.year || '2026',
+            raw_quality: ffDetails.raw_quality || '',
+            quality: ffDetails.quality || '',
+            is_verified_4k: Boolean(ffDetails.is_verified_4k),
+            is_cam_or_ts: Boolean(ffDetails.is_cam_or_ts),
+            is4K: Boolean(ffDetails.is_verified_4k && !ffDetails.is_cam_or_ts),
+            year: ffDetails.year || '',
             rating: ffDetails.rating || 8.0,
-            media_type: ffDetails.media_type || 'movie',
+            media_type: normalizeCanonicalMediaType(ffDetails.media_type || 'movie'),
             description: ffDetails.description || '',
             fanfilm_4k_url: query
           };
+          applyHonestQualityToMediaItem(directItem);
           return res.json({ query, total: 1, items: [directItem] });
         }
       }
@@ -6250,6 +6505,7 @@ app.get('/api/player/rutube-embed/:id', async (req, res) => {
 </head>
 <body>
   <iframe src="${directEmbedUrl}" allow="fullscreen; picture-in-picture; encrypted-media" allowfullscreen></iframe>
+  ${buildStormIframeSyncBridgeTag()}
 </body>
 </html>`);
     }
@@ -6536,7 +6792,6 @@ app.get('/api/player/rutube-embed/:id', async (req, res) => {
           video.playbackRate = Number(d.speed) || 1;
         } else if (d.type === 'STORM_SEEK_TO' && d.time !== undefined) {
           video.currentTime = Math.max(0, Number(d.time) || 0);
-          video.play().catch(function(){});
         } else if (d.type === 'STORM_SEEK_DELTA' || d.event === 'seek' || d.action === 'seek') {
           var delta = Number(d.delta !== undefined ? d.delta : (d.val !== undefined ? d.val : d.time)) || 0;
           if (d.event === 'seek' && d.time !== undefined && d.delta === undefined) {
@@ -6548,6 +6803,8 @@ app.get('/api/player/rutube-embed/:id', async (req, res) => {
       });
     })();
   </script>
+  ${buildStormProAudioDspBridgeTag()}
+  ${buildStormIframeSyncBridgeTag()}
 </body>
 </html>`);
   } catch (e) {
@@ -6697,22 +6954,19 @@ app.get('/api/media/item', async (req, res) => {
         }
         if (knownFf) {
           mediaDetails.fanfilm_4k_url = knownFf;
-          mediaDetails.is4K = true;
-          mediaDetails.is_4k = true;
-          mediaDetails.quality = '4K Ultra HD';
           mediaDetails.players = mediaDetails.players || [];
           if (!mediaDetails.players.some(p => p.id === 'fanfilm4k_uhd')) {
             const ffProxied = knownFf.startsWith('/api/player/fanfilm-embed') ? knownFf : `/api/player/fanfilm-embed?url=${encodeURIComponent(knownFf)}&title=${encodeURIComponent(matchTitle)}`;
             mediaDetails.players.push({
               id: 'fanfilm4k_uhd',
-              name: 'FanFilm 4K Ultra HD (HDR)',
+              name: 'FanFilm4K',
               type: 'iframe',
-              quality: '4K UHD',
-              badge: 'FANFILM 4K',
+              quality: mediaDetails.is_verified_4k && !mediaDetails.is_cam_or_ts ? '4K UHD' : (mediaDetails.quality_badge || ''),
+              badge: 'FANFILM4K',
               status: 'working',
               status_label: '🟢 Онлайн',
-              audio_info: 'Многоканальный звук Dolby Digital и 4K Ultra HD',
-              speed: '💎 Премиум 4K CDN',
+              audio_info: 'Многоканальный звук и выбор озвучек',
+              speed: '💎 Премиум CDN',
               url: ffProxied,
               is_recommended: false
             });
@@ -7049,15 +7303,11 @@ app.get('/api/media/item', async (req, res) => {
       const knownFf = resolveFanFilmUrl(mediaDetails.title || req.query.title, mediaDetails.year || req.query.year);
       if (knownFf && !isCarrieUnreleased && !isReleaseUpcoming) {
         mediaDetails.fanfilm_4k_url = knownFf;
-        mediaDetails.is4K = true;
-        mediaDetails.quality = '4K Ultra HD';
       } else if (req.query.fanfilm_4k_url && !isCarrieUnreleased && !isReleaseUpcoming) {
         mediaDetails.fanfilm_4k_url = req.query.fanfilm_4k_url;
-        mediaDetails.is4K = true;
-        mediaDetails.quality = '4K Ultra HD';
       }
 
-      // Если 4K поток еще не прикреплен - выполняем поиск в FanFilm4K для бесшовного 4K воспроизведения (только для уже вышедших релизов)
+      // Если поток FanFilm4K еще не прикреплен - выполняем поиск в FanFilm4K (только для уже вышедших релизов)
       if (!isCarrieUnreleased && !isReleaseUpcoming && !mediaDetails.fanfilm_4k_url && mediaDetails.title) {
         try {
           const ffResults = await searchFanFilm(mediaDetails.title);
@@ -7077,14 +7327,15 @@ app.get('/api/media/item', async (req, res) => {
             });
             if (match) {
               mediaDetails.fanfilm_4k_url = match.link || match.url;
-              mediaDetails.is4K = true;
-              mediaDetails.quality = '4K Ultra HD';
+              if (match.raw_quality && !mediaDetails.raw_quality) mediaDetails.raw_quality = match.raw_quality;
+              if (match.is_cam_or_ts) mediaDetails.is_cam_or_ts = true;
+              if (match.is_verified_4k && !match.is_cam_or_ts) mediaDetails.is_verified_4k = true;
             }
           }
         } catch {}
       }
 
-      // Извлекаем прямые стриминговые плееры и kp_id со страницы FanFilm4K
+      // Извлекаем прямые стриминговые плееры, реальные метаданные качества и kp_id со страницы FanFilm4K
       if (mediaDetails.fanfilm_4k_url && !isCarrieUnreleased && !isReleaseUpcoming) {
         try {
           const ffDetails = await getFanFilmDetails(mediaDetails.fanfilm_4k_url);
@@ -7094,9 +7345,13 @@ app.get('/api/media/item', async (req, res) => {
             }
             if (ffDetails.fanfilm_4k_url) {
               mediaDetails.fanfilm_4k_url = ffDetails.fanfilm_4k_url;
-              mediaDetails.is4K = true;
-              mediaDetails.quality = '4K Ultra HD';
             }
+            if (ffDetails.raw_quality) mediaDetails.raw_quality = ffDetails.raw_quality;
+            if (Array.isArray(ffDetails.translations) && ffDetails.translations.length > 0) {
+              mediaDetails.translations = ffDetails.translations;
+            }
+            if (ffDetails.is_cam_or_ts) mediaDetails.is_cam_or_ts = true;
+            if (ffDetails.is_verified_4k && !ffDetails.is_cam_or_ts) mediaDetails.is_verified_4k = true;
             if (ffDetails.fanfilm_hd_url) {
               mediaDetails.fanfilm_hd_url = ffDetails.fanfilm_hd_url;
             }
@@ -7219,23 +7474,24 @@ app.get('/api/media/item', async (req, res) => {
         year: req.query.year || '',
         rating: 8.0,
         description: req.query.description || 'Просмотр онлайн в высоком качестве.',
-        media_type: req.query.media_type || 'movie',
-        is4K: true,
-        quality: '4K Ultra HD',
+        media_type: normalizeCanonicalMediaType(req.query.media_type || 'movie'),
+        is4K: false,
+        is_verified_4k: false,
+        quality: '',
         fanfilm_4k_url: rawFanfilmUrl,
         players: [{
           id: 'fanfilm4k_uhd',
-          name: '4K Ultra HD плеер (FanFilm4K)',
+          name: 'Плеер FanFilm4K',
           type: 'iframe',
-          quality: '4K UHD',
-          badge: 'FANFILM 4K',
+          quality: '',
+          badge: 'FANFILM4K',
           status: 'working',
           status_label: '🟢 Онлайн',
-          audio_info: 'Многоканальный звук Dolby Digital и 4K Ultra HD',
-          speed: '💎 Премиум 4K CDN',
+          audio_info: 'Многоканальный звук и выбор озвучек',
+          speed: '💎 Премиум CDN',
           url: rawFanfilmUrl.startsWith('/api/player/fanfilm-embed') ? rawFanfilmUrl : `/api/player/fanfilm-embed?url=${encodeURIComponent(rawFanfilmUrl)}&title=${encodeURIComponent(itemTitle)}`,
           is_recommended: true,
-          recommended_badge: '🔥 4K Рекомендуемый'
+          recommended_badge: '🔥 Рекомендуемый'
         }]
       };
     }
@@ -7248,8 +7504,6 @@ app.get('/api/media/item', async (req, res) => {
         mediaDetails.fanfilm_4k_url = req.query.fanfilm_4k_url || (url && String(url).startsWith('http') ? url : (hasNumericId ? `https://v17.fanfilm4k.media/${cleanRawId}-.html` : ''));
       }
       if (mediaDetails.fanfilm_4k_url) {
-        mediaDetails.is4K = true;
-        mediaDetails.quality = '4K Ultra HD';
         mediaDetails.is_upcoming = false;
         if (!mediaDetails.players) mediaDetails.players = [];
         if (!mediaDetails.players.some(p => p.id === 'fanfilm4k_uhd' || p.id === 'fanfilm_4k')) {
@@ -7257,17 +7511,17 @@ app.get('/api/media/item', async (req, res) => {
           const ffProxied = ffRaw.startsWith('/api/player/fanfilm-embed') ? ffRaw : `/api/player/fanfilm-embed?url=${encodeURIComponent(ffRaw)}&title=${encodeURIComponent(mediaDetails.title || '')}`;
           mediaDetails.players.unshift({
             id: 'fanfilm4k_uhd',
-            name: '4K Ultra HD плеер (FanFilm4K)',
+            name: 'Плеер FanFilm4K',
             type: 'iframe',
-            quality: '4K UHD',
-            badge: 'FANFILM 4K',
+            quality: mediaDetails.is_verified_4k && !mediaDetails.is_cam_or_ts ? '4K UHD' : (mediaDetails.quality_badge || ''),
+            badge: 'FANFILM4K',
             status: 'working',
             status_label: '🟢 Онлайн',
-            audio_info: 'Многоканальный звук Dolby Digital и 4K Ultra HD',
-            speed: '💎 Премиум 4K CDN',
+            audio_info: 'Многоканальный звук и выбор озвучек',
+            speed: '💎 Премиум CDN',
             url: ffProxied,
             is_recommended: true,
-            recommended_badge: '🔥 4K Рекомендуемый'
+            recommended_badge: '🔥 Рекомендуемый'
           });
         }
       }
@@ -7513,7 +7767,6 @@ app.get('/api/media/item', async (req, res) => {
       if (mediaDetails.year) {
         uniqueTrivia.push({ type: 'year', label: 'Год премьеры', content: `Официальный мировой релиз ${mediaDetails.year} года.` });
       }
-      uniqueTrivia.push({ type: 'mastering', label: 'Мастеринг релиза', content: `Представлен в кинематографическом оригинальном качестве 4K Ultra HD с объемным звуком.` });
       mediaDetails.trivia = uniqueTrivia;
     }
 
@@ -7620,6 +7873,12 @@ app.get('/api/media/item', async (req, res) => {
             }
             if (ffDetails.fanfilm_hd_url) fanfilmHdStreamUrl = ffDetails.fanfilm_hd_url;
             if (!mediaDetails.kp_id && ffDetails.kp_id) mediaDetails.kp_id = ffDetails.kp_id;
+            if (ffDetails.raw_quality && !mediaDetails.raw_quality) mediaDetails.raw_quality = ffDetails.raw_quality;
+            if (Array.isArray(ffDetails.translations) && ffDetails.translations.length > 0 && !mediaDetails.translations?.length) {
+              mediaDetails.translations = ffDetails.translations;
+            }
+            if (ffDetails.is_cam_or_ts) mediaDetails.is_cam_or_ts = true;
+            if (ffDetails.is_verified_4k && !ffDetails.is_cam_or_ts) mediaDetails.is_verified_4k = true;
             if (ffDetails.players && ffDetails.players.length > 0) {
               mediaDetails.players = mediaDetails.players || [];
               ffDetails.players.forEach(p => {
@@ -7637,8 +7896,6 @@ app.get('/api/media/item', async (req, res) => {
 
     if (fanfilmStreamUrl) {
       mediaDetails.fanfilm_4k_url = fanfilmStreamUrl;
-      mediaDetails.is4K = true;
-      mediaDetails.quality = '4K Ultra HD';
     }
     if (fanfilmHdStreamUrl) {
       mediaDetails.fanfilm_hd_url = fanfilmHdStreamUrl;
@@ -7654,8 +7911,6 @@ app.get('/api/media/item', async (req, res) => {
       mediaDetails.lift_id = mediaDetails.lift_id || '50763';
       mediaDetails.kp_id = mediaDetails.kp_id || '4299270';
       mediaDetails.fanfilm_4k_url = mediaDetails.fanfilm_4k_url || 'https://v17.fanfilm4k.media/80130-zvezdnye-vojny-videnie-anime-serial.html';
-      mediaDetails.is4K = true;
-      mediaDetails.quality = '4K Ultra HD';
       try {
         const swLibria = await getAniLibriaDetails('9095', 'Звёздные Войны: Видения');
         if (swLibria && Array.isArray(swLibria.seasons) && swLibria.seasons.length >= 4) {
@@ -7674,8 +7929,6 @@ app.get('/api/media/item', async (req, res) => {
       mediaDetails.tmdb_id = mediaDetails.tmdb_id || '353686';
       mediaDetails.lift_id = mediaDetails.lift_id || '31648';
       mediaDetails.fanfilm_4k_url = 'https://v17.fanfilm4k.media/19137-videnija-2015.html';
-      mediaDetails.is4K = true;
-      mediaDetails.quality = '4K Ultra HD';
       if (!mediaDetails.poster || isPlaceholderImage(mediaDetails.poster)) {
         mediaDetails.poster = 'https://v17.fanfilm4k.media/uploads/posts/2022-06/770693_1654138922.jpg';
       }
@@ -7756,13 +8009,25 @@ app.get('/api/media/item', async (req, res) => {
             if (liftInfo.countries?.length && (!mediaDetails.countries || mediaDetails.countries.length === 0)) {
               mediaDetails.countries = liftInfo.countries;
             }
+            if (liftInfo.raw_quality && !mediaDetails.raw_quality) {
+              mediaDetails.raw_quality = liftInfo.raw_quality;
+            }
+            if (liftInfo.is_cam_or_ts) {
+              mediaDetails.is_cam_or_ts = true;
+            }
+            if (liftInfo.is_verified_4k && !liftInfo.is_cam_or_ts) {
+              mediaDetails.is_verified_4k = true;
+            }
           }
         }
       } catch (_) {}
     }
 
     // Собираем расширенный список плееров с умным приоритетом по типу контента (P0-107)
-    mediaDetails.media_type = resolveCanonicalMediaType(mediaDetails.title, mediaDetails.fanfilm_4k_url || mediaDetails.link || '', mediaDetails.category || req.query.media_type || '', mediaDetails.genres, mediaDetails);
+    mediaDetails.media_type = normalizeCanonicalMediaType(
+      resolveCanonicalMediaType(mediaDetails.title, mediaDetails.fanfilm_4k_url || mediaDetails.link || '', mediaDetails.category || req.query.media_type || '', mediaDetails.genres, mediaDetails)
+    );
+    mediaDetails.category = getCategoryLabelForMediaType(mediaDetails.media_type);
     const kinoboxPlayers = getAvailablePlayers({
       id: mediaDetails.id || id,
       kp_id: mediaDetails.kp_id,
@@ -7848,13 +8113,13 @@ app.get('/api/media/item', async (req, res) => {
     mediaDetails.is_upcoming = finalUpcomingState;
     if (finalUpcomingState) {
       mediaDetails.is4K = false;
+      mediaDetails.is_verified_4k = false;
       mediaDetails.quality = 'Ожидается';
       mediaDetails.seasons = [];
       mediaDetails.episodes = [];
       allPlayers = [];
-    } else if (mediaDetails.quality === 'Ожидается') {
-      mediaDetails.is4K = Boolean(mediaDetails.is4K || (mediaDetails.fanfilm_4k_url && !String(mediaDetails.fanfilm_4k_url).includes('do=search')) || mediaDetails.lift_id);
-      mediaDetails.quality = mediaDetails.is4K ? '4K Ultra HD' : '1080p FHD';
+    } else {
+      applyHonestQualityToMediaItem(mediaDetails);
     }
     if (mediaDetails.media_type === 'anime-movie' || mediaDetails.media_type === 'movie' || mediaDetails.media_type === 'cartoon' || req.query.media_type === 'anime-movie') {
       if (req.query.media_type === 'anime-movie' || mediaDetails.media_type === 'anime-movie') {
@@ -10448,7 +10713,7 @@ app.get('/api/player/anixart-embed', async (req, res) => {
   }
 });
 
-// Быстрый резолвер реально работающих источников (бюджет <= 2.5 сек, приоритет по типу контента P0-107/P0-108)
+// Быстрый резолвер реально работающих источников с Quality-First оценкой (бюджет <= 2.5 сек, P0-709)
 const _workingSourcesCache = new BoundedLruMap(500);
 app.get('/api/player/resolve-working-sources', async (req, res) => {
   const startedAt = Date.now();
@@ -10465,30 +10730,58 @@ app.get('/api/player/resolve-working-sources', async (req, res) => {
       anixart_id = '',
       shikimori_id = '',
       fanfilm_4k_url = '',
+      release_date = '',
+      countries = '',
+      original_language = '',
       season = '1',
       episode = '1'
     } = req.query;
 
     const cleanTitle = String(title || '').replace(/\s*\(\d{4}\)\s*$/i, '').trim();
+    const rawMt = String(media_type || '').trim();
     const isAnime = Boolean(
-      String(media_type || '').toLowerCase().includes('anime') ||
-      ['anixart', 'anilibria', 'shikimori'].includes(String(source || '').toLowerCase()) ||
+      isCanonicalAnimeItem({
+        title: cleanTitle,
+        original_title,
+        media_type: rawMt,
+        source,
+        anixart_id,
+        shikimori_id,
+        original_language,
+        countries
+      }) ||
       anixart_id ||
       shikimori_id
     );
-    const isSeries = ['series', 'cartoon-series', 'anime-series'].includes(String(media_type || '').toLowerCase());
+    const normalizedMediaType = normalizeCanonicalMediaType(
+      rawMt || (isAnime ? 'anime-series' : 'movie'),
+      isAnime ? 'anime-series' : 'movie'
+    );
+    const isSeries = ['series', 'cartoon-series', 'anime-series', 'show'].includes(normalizedMediaType);
+    const isRussian = Boolean(
+      String(original_language || '').toLowerCase() === 'ru' ||
+      /росси|ссср|russia|ussr/i.test(String(countries || ''))
+    );
+    const inTheatricalWindow = !isSeries && isInTheatricalOnlyWindow({
+      release_date,
+      year,
+      media_type: normalizedMediaType
+    });
+    const releaseWindow = inTheatricalWindow
+      ? { in_theatrical_window: true, has_digital_release: false }
+      : null;
 
-    const cacheKey = `${isAnime ? 'anime' : 'video'}|${cleanTitle.toLowerCase()}|${String(original_title || '').toLowerCase()}|${year}|${kp_id}|${imdb_id}|${lift_id}|${anixart_id}`;
+    const cacheKey = `${normalizedMediaType}|${isRussian ? 'ru' : 'int'}|${cleanTitle.toLowerCase()}|${String(original_title || '').toLowerCase()}|${year}|${kp_id}|${imdb_id}|${lift_id}|${anixart_id}|${shikimori_id}|${fanfilm_4k_url}|${release_date}`;
     const cached = _workingSourcesCache.get(cacheKey);
     if (cached && (Date.now() - cached.ts < 5 * 60 * 1000)) {
       return res.json({ ...cached.payload, cached: true, elapsed_ms: Date.now() - startedAt });
     }
 
     const BUDGET_MS = 2500;
-    const withBudget = (promise, fallbackVal) => {
-      const remaining = Math.max(250, BUDGET_MS - (Date.now() - startedAt));
+    const withBudget = (promise, fallbackVal, maxCapMs = BUDGET_MS) => {
+      const remaining = Math.max(250, Math.min(maxCapMs, BUDGET_MS - (Date.now() - startedAt)));
       return Promise.race([
-        promise.catch(() => fallbackVal),
+        Promise.resolve(promise).catch(() => fallbackVal),
         new Promise(r => setTimeout(() => r(fallbackVal), remaining))
       ]);
     };
@@ -10499,7 +10792,200 @@ app.get('/api/player/resolve-working-sources', async (req, res) => {
     const kpParam = kp_id ? `&kp_id=${encodeURIComponent(kp_id)}` : '';
     const imdbParam = imdb_id ? `&imdb_id=${encodeURIComponent(imdb_id)}` : '';
     const epParam = isSeries ? `&is_series=1&season=${encodeURIComponent(season)}&episode=${encodeURIComponent(episode)}` : '';
-    const mtParam = media_type ? `&media_type=${encodeURIComponent(media_type)}` : '';
+    const mtParam = `&media_type=${encodeURIComponent(normalizedMediaType)}`;
+
+    const inspectLiftQuality = async (resolvedLiftId) => {
+      if (!resolvedLiftId) return { qualityInfo: null, rawQuality: '', translationsCount: 0, maxHeight: 0 };
+      const [liftDet, liftOpts] = await Promise.all([
+        withBudget(getLiftDetails(resolvedLiftId), null, 1100),
+        withBudget(
+          getLiftDownloadAndStreamOptions(resolvedLiftId, {
+            season: isSeries ? season : '',
+            episode: isSeries ? episode : '',
+            userAgent: req.headers['user-agent'] || ''
+          }),
+          null,
+          1200
+        )
+      ]);
+      const audioNames = Array.isArray(liftOpts?.audioTracks) && liftOpts.audioTracks.length > 0
+        ? liftOpts.audioTracks
+        : (Array.isArray(liftDet?.voiceovers) ? liftDet.voiceovers : []);
+      const rawQ = String(liftDet?.raw_quality || '').trim();
+      const qi = classifyMediaQuality({
+        rawQuality: rawQ,
+        title: liftDet?.title || cleanTitle,
+        audioTracks: audioNames,
+        maxWidth: Number(liftOpts?.maxWidth || 0),
+        maxHeight: Number(liftOpts?.maxHeight || 0),
+        maxBandwidth: Number(liftOpts?.maxBandwidth || 0),
+        codec: liftOpts?.primaryCodec || '',
+        uhdFlag: Boolean(liftOpts?.is_verified_4k || liftDet?.is_verified_4k),
+        releaseWindow,
+        isSeries,
+        mediaType: normalizedMediaType,
+        source: 'lift'
+      });
+      return {
+        qualityInfo: qi,
+        rawQuality: rawQ || qi.quality_badge || '',
+        translationsCount: audioNames.length,
+        maxHeight: Number(liftOpts?.maxHeight || qi.max_height || 0)
+      };
+    };
+
+    const inspectFanfilmQuality = async (directUrl) => {
+      if (!directUrl) return { available: false, qualityInfo: null, rawQuality: '', translationsCount: 0, maxHeight: 0 };
+      let available = true;
+      let rawQuality = '';
+      let translations = [];
+      let uhdFlag = false;
+
+      const ffDet = await withBudget(getFanFilmDetails(directUrl), null, 1100);
+      if (ffDet) {
+        if (ffDet.is_upcoming === true) {
+          available = false;
+        }
+        rawQuality = String(ffDet.raw_quality || '').trim();
+        if (Array.isArray(ffDet.translations) && ffDet.translations.length > 0) {
+          translations = ffDet.translations;
+        }
+        if (ffDet.is_verified_4k) uhdFlag = true;
+      }
+
+      if (available && directUrl.includes('stravers.live') && translations.length === 0) {
+        try {
+          const strRes = await withBudget(
+            fetch(directUrl, {
+              headers: {
+                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                'Referer': 'https://v17.fanfilm4k.media/'
+              },
+              signal: AbortSignal.timeout(1000)
+            }),
+            null,
+            1100
+          );
+          if (strRes && strRes.ok) {
+            const html = await strRes.text();
+            const low = html.toLowerCase();
+            if (
+              /["']?id_file["']?\s*[:=]\s*0\b/.test(html) ||
+              low.includes('видео удалено') ||
+              low.includes('файл не найден') ||
+              low.includes('404 not found')
+            ) {
+              available = false;
+            } else {
+              const flMatch = html.match(/fileList\s*=\s*JSON\.parse\('((?:\\.|[^'])*)'\)/);
+              if (flMatch) {
+                try {
+                  const parsed = JSON.parse(flMatch[1].replace(/\\'/g, "'").replace(/\\\\/g, '\\'));
+                  const all = parsed?.all;
+                  if (all && typeof all === 'object') {
+                    const walk = (node) => {
+                      if (!node || typeof node !== 'object') return;
+                      if (node.id_translation && (node.translation || node.quality)) {
+                        translations.push({
+                          translation: node.translation || '',
+                          quality: node.quality || '',
+                          uhd: node.uhd === 1 || node.uhd === true
+                        });
+                        if (node.uhd === 1 || node.uhd === true) uhdFlag = true;
+                        return;
+                      }
+                      for (const v of Object.values(node)) walk(v);
+                    };
+                    walk(all);
+                  }
+                  if (parsed?.active && Number(parsed.active.id_file) === 0 && translations.length === 0) {
+                    available = false;
+                  }
+                } catch (_) {}
+              }
+            }
+          } else if (strRes && (strRes.status === 404 || strRes.status === 410)) {
+            available = false;
+          }
+        } catch (_) {}
+      }
+
+      if (!rawQuality && translations.length > 0) {
+        rawQuality = translations.map(t => t.quality).filter(Boolean).join(', ');
+      }
+
+      const qi = classifyMediaQuality({
+        rawQuality,
+        title: cleanTitle,
+        streamUrl: directUrl,
+        translations,
+        uhdFlag,
+        releaseWindow,
+        isSeries,
+        mediaType: normalizedMediaType,
+        source: 'fanfilm4k'
+      });
+
+      return {
+        available,
+        qualityInfo: qi,
+        rawQuality: rawQuality || qi.quality_badge || '',
+        translationsCount: translations.length,
+        maxHeight: Number(qi.max_height || 0)
+      };
+    };
+
+    const buildScoredEntry = ({
+      id,
+      balancer,
+      available,
+      url = '',
+      direct_iframe = '',
+      raw_quality = '',
+      quality_info = null,
+      max_height = 0,
+      translations_count = 0
+    }) => {
+      const qi = quality_info || (available
+        ? classifyMediaQuality({
+            rawQuality: raw_quality,
+            title: cleanTitle,
+            streamUrl: direct_iframe || url,
+            releaseWindow,
+            isSeries,
+            mediaType: normalizedMediaType,
+            source: balancer
+          })
+        : null);
+      const degraded = isBalancerDegraded(balancer || id);
+      const healthPenalty = getBalancerHealthPenalty(balancer || id);
+      const score = scorePlayerSourceCandidate({
+        id,
+        balancer,
+        available: Boolean(available),
+        qualityInfo: qi,
+        mediaType: normalizedMediaType,
+        isRussian,
+        isDegraded: healthPenalty > 0 ? healthPenalty : degraded
+      });
+      return {
+        id,
+        balancer,
+        available: Boolean(available),
+        url,
+        direct_iframe,
+        raw_quality: raw_quality || qi?.quality_badge || '',
+        quality_tier: qi?.quality_tier || 'unknown',
+        quality_badge: qi?.quality_badge || '',
+        is_cam_or_ts: Boolean(qi?.is_cam_or_ts),
+        is_verified_4k: Boolean(qi?.is_verified_4k),
+        max_height: Number(max_height || qi?.max_height || 0),
+        has_betting_ad_dub: Boolean(qi?.has_betting_ad_dub),
+        translations_count: Number(translations_count || 0),
+        score,
+        degraded
+      };
+    };
 
     const checkedSources = [];
 
@@ -10513,57 +10999,79 @@ app.get('/api/player/resolve-working-sources', async (req, res) => {
           if (!first?.id) return null;
           const det = await getAniLibriaDetails(first.id, first.title || cleanTitle);
           const ep0 = det?.episodes?.[0];
-          return (ep0 && (ep0.hls_1080 || ep0.hls_720)) ? { id: first.id, url: ep0.hls_1080 || ep0.hls_720 } : null;
+          return (ep0 && (ep0.hls_1080 || ep0.hls_720))
+            ? { id: first.id, url: ep0.hls_1080 || ep0.hls_720, height: ep0.hls_1080 ? 1080 : 720 }
+            : null;
         })(), null),
         withBudget(resolveKodikDirectIframe({ cleanTitle, original_title, shikimori_id, season, episode }), ''),
-        withBudget(getKinoboxPlayers({ kp_id, imdb_id, title: cleanTitle, original_title, year, timeoutMs: 2200 }), []),
+        withBudget(getKinoboxPlayers({ kp_id, imdb_id, title: cleanTitle, original_title, year, media_type: normalizedMediaType, release_window: releaseWindow, timeoutMs: 2200 }), []),
         withBudget(lift_id ? Promise.resolve(String(lift_id).replace(/^lift_/i, '')) : resolveLiftMatch({ title: cleanTitle, original_title, year, is_series: isSeries }), '')
       ]);
 
-      checkedSources.push({
+      const liftProbe = matchedLiftId ? await inspectLiftQuality(matchedLiftId) : { qualityInfo: null, rawQuality: '', translationsCount: 0, maxHeight: 0 };
+
+      checkedSources.push(buildScoredEntry({
         id: 'anixart_stream',
         balancer: 'anixart',
         available: Boolean(anixRes && anixRes.url),
         url: `/api/player/anixart-embed?title=${safeTitle}${origParam}${yrParam}${anixRes?.release_id ? `&anixart_id=${encodeURIComponent(anixRes.release_id)}` : ''}${mtParam}${epParam}`,
-        direct_iframe: anixRes?.url || ''
-      });
-      checkedSources.push({
+        direct_iframe: anixRes?.url || '',
+        raw_quality: anixRes?.url ? '1080p' : '',
+        max_height: anixRes?.url ? 1080 : 0
+      }));
+      checkedSources.push(buildScoredEntry({
         id: 'anilibria_hls',
         balancer: 'anilibria',
         available: Boolean(libriaRes && libriaRes.url),
-        url: libriaRes?.url || ''
-      });
+        url: libriaRes?.url || '',
+        raw_quality: libriaRes?.height ? `${libriaRes.height}p` : '',
+        max_height: libriaRes?.height || 0
+      }));
       const kbKodik = (kbPlayers || []).find(p => p.balancer === 'kodik');
-      checkedSources.push({
+      checkedSources.push(buildScoredEntry({
         id: 'kodik_direct',
         balancer: 'kodik',
         available: Boolean(kodikUrl || kbKodik?.iframeUrl),
         url: `/api/player/kinobox-embed?balancer=kodik&title=${safeTitle}${origParam}${yrParam}${kpParam}${imdbParam}${mtParam}${epParam}`,
-        direct_iframe: kodikUrl || kbKodik?.iframeUrl || ''
-      });
-      checkedSources.push({
+        direct_iframe: kodikUrl || kbKodik?.iframeUrl || '',
+        raw_quality: kbKodik?.raw_quality || kbKodik?.quality || '',
+        quality_info: kbKodik?.quality_info || null,
+        translations_count: Array.isArray(kbKodik?.translations) ? kbKodik.translations.length : 0
+      }));
+      const kbBest = (kbPlayers || [])[0] || null;
+      checkedSources.push(buildScoredEntry({
         id: 'kinobox_universal',
         balancer: 'kinobox',
         available: Array.isArray(kbPlayers) && kbPlayers.length > 0,
         url: `/api/player/kinobox-embed?balancer=kinobox&title=${safeTitle}${origParam}${yrParam}${kpParam}${imdbParam}${mtParam}${epParam}`,
-        direct_iframe: kbPlayers?.[0]?.iframeUrl || ''
-      });
-      checkedSources.push({
+        direct_iframe: kbBest?.iframeUrl || '',
+        raw_quality: kbBest?.raw_quality || kbBest?.quality || '',
+        quality_info: kbBest?.quality_info || null,
+        translations_count: Array.isArray(kbBest?.translations) ? kbBest.translations.length : 0
+      }));
+      checkedSources.push(buildScoredEntry({
         id: 'lift_adfree',
         balancer: 'lift',
         available: Boolean(matchedLiftId),
-        url: `/api/player/lift-embed?title=${safeTitle}${origParam}${yrParam}${matchedLiftId ? `&lift_id=${encodeURIComponent(matchedLiftId)}` : ''}${mtParam}${epParam}`
-      });
+        url: `/api/player/lift-embed?title=${safeTitle}${origParam}${yrParam}${matchedLiftId ? `&lift_id=${encodeURIComponent(matchedLiftId)}` : ''}${mtParam}${epParam}`,
+        raw_quality: liftProbe.rawQuality,
+        quality_info: liftProbe.qualityInfo,
+        max_height: liftProbe.maxHeight,
+        translations_count: liftProbe.translationsCount
+      }));
       for (const [kbKey, pid] of [['hdrezka', 'hdrezka_stream'], ['alloha', 'alloha_stream'], ['collaps', 'collaps_stream']]) {
         const hit = (kbPlayers || []).find(p => p.balancer === kbKey);
         if (hit) {
-          checkedSources.push({
+          checkedSources.push(buildScoredEntry({
             id: pid,
             balancer: kbKey,
             available: true,
             url: `/api/player/kinobox-embed?balancer=${kbKey}&title=${safeTitle}${origParam}${yrParam}${kpParam}${imdbParam}${mtParam}${epParam}`,
-            direct_iframe: hit.iframeUrl
-          });
+            direct_iframe: hit.iframeUrl,
+            raw_quality: hit.raw_quality || hit.quality || '',
+            quality_info: hit.quality_info || null,
+            translations_count: Array.isArray(hit.translations) ? hit.translations.length : 0
+          }));
         }
       }
     } else {
@@ -10572,17 +11080,24 @@ app.get('/api/player/resolve-working-sources', async (req, res) => {
         : (resolveFanFilmUrl(cleanTitle, year) || '');
       const validDirectFf = directFfCandidate && !directFfCandidate.includes('do=search') ? directFfCandidate : '';
 
-      const [matchedLiftId, kbPlayers] = await Promise.all([
+      const [matchedLiftId, kbPlayers, ffProbe] = await Promise.all([
         withBudget(lift_id ? Promise.resolve(String(lift_id).replace(/^lift_/i, '')) : resolveLiftMatch({ title: cleanTitle, original_title, year, is_series: isSeries }), ''),
-        withBudget(getKinoboxPlayers({ kp_id, imdb_id, title: cleanTitle, original_title, year, timeoutMs: 2200 }), [])
+        withBudget(getKinoboxPlayers({ kp_id, imdb_id, title: cleanTitle, original_title, year, media_type: normalizedMediaType, release_window: releaseWindow, timeoutMs: 2200 }), []),
+        validDirectFf ? inspectFanfilmQuality(validDirectFf) : Promise.resolve(null)
       ]);
 
-      checkedSources.push({
+      const liftProbe = matchedLiftId ? await inspectLiftQuality(matchedLiftId) : { qualityInfo: null, rawQuality: '', translationsCount: 0, maxHeight: 0 };
+
+      checkedSources.push(buildScoredEntry({
         id: 'lift_adfree',
         balancer: 'lift',
         available: Boolean(matchedLiftId),
-        url: `/api/player/lift-embed?title=${safeTitle}${origParam}${yrParam}${matchedLiftId ? `&lift_id=${encodeURIComponent(matchedLiftId)}` : ''}${kpParam}${imdbParam}${mtParam}${epParam}`
-      });
+        url: `/api/player/lift-embed?title=${safeTitle}${origParam}${yrParam}${matchedLiftId ? `&lift_id=${encodeURIComponent(matchedLiftId)}` : ''}${kpParam}${imdbParam}${mtParam}${epParam}`,
+        raw_quality: liftProbe.rawQuality,
+        quality_info: liftProbe.qualityInfo,
+        max_height: liftProbe.maxHeight,
+        translations_count: liftProbe.translationsCount
+      }));
 
       const kbMap = [
         ['alloha', 'alloha_stream'],
@@ -10592,43 +11107,55 @@ app.get('/api/player/resolve-working-sources', async (req, res) => {
       ];
       for (const [kbKey, pid] of kbMap) {
         const hit = (kbPlayers || []).find(p => p.balancer === kbKey);
-        checkedSources.push({
+        checkedSources.push(buildScoredEntry({
           id: pid,
           balancer: kbKey,
           available: Boolean(hit && hit.iframeUrl),
           url: `/api/player/kinobox-embed?balancer=${kbKey}&title=${safeTitle}${origParam}${yrParam}${kpParam}${imdbParam}${mtParam}${epParam}`,
-          direct_iframe: hit?.iframeUrl || ''
-        });
+          direct_iframe: hit?.iframeUrl || '',
+          raw_quality: hit?.raw_quality || hit?.quality || '',
+          quality_info: hit?.quality_info || null,
+          translations_count: Array.isArray(hit?.translations) ? hit.translations.length : 0
+        }));
       }
 
-      if (validDirectFf) {
-        checkedSources.push({
+      if (validDirectFf && ffProbe) {
+        checkedSources.push(buildScoredEntry({
           id: 'fanfilm4k_uhd',
           balancer: 'fanfilm4k',
-          available: true,
+          available: Boolean(ffProbe.available),
           url: `/api/player/fanfilm-embed?url=${encodeURIComponent(validDirectFf)}&title=${safeTitle}${yrParam}${epParam}`,
-          direct_iframe: validDirectFf
-        });
+          direct_iframe: validDirectFf,
+          raw_quality: ffProbe.rawQuality,
+          quality_info: ffProbe.qualityInfo,
+          max_height: ffProbe.maxHeight,
+          translations_count: ffProbe.translationsCount
+        }));
       }
 
-      checkedSources.push({
+      const kbBest = (kbPlayers || [])[0] || null;
+      checkedSources.push(buildScoredEntry({
         id: 'kinobox_universal',
         balancer: 'kinobox',
         available: Array.isArray(kbPlayers) && kbPlayers.length > 0,
         url: `/api/player/kinobox-embed?balancer=kinobox&title=${safeTitle}${origParam}${yrParam}${kpParam}${imdbParam}${mtParam}${epParam}`,
-        direct_iframe: kbPlayers?.[0]?.iframeUrl || ''
-      });
+        direct_iframe: kbBest?.iframeUrl || '',
+        raw_quality: kbBest?.raw_quality || kbBest?.quality || '',
+        quality_info: kbBest?.quality_info || null,
+        translations_count: Array.isArray(kbBest?.translations) ? kbBest.translations.length : 0
+      }));
     }
 
     checkedSources.forEach(s => {
-      s.priority = getPlayerPriorityRank(s, { isAnime });
+      s.priority = getPlayerPriorityRank(s, { isAnime, mediaType: normalizedMediaType, isRussian });
     });
-    checkedSources.sort((a, b) => a.priority - b.priority);
+    checkedSources.sort((a, b) => (b.score - a.score) || (a.priority - b.priority));
     const workingSources = checkedSources.filter(s => s.available);
 
     const payload = {
       success: true,
       is_anime: isAnime,
+      media_type: normalizedMediaType,
       elapsed_ms: Date.now() - startedAt,
       recommended_source: workingSources[0] || null,
       working_sources: workingSources,
@@ -11960,7 +12487,7 @@ app.get('/api/player/fanfilm-embed', async (req, res) => {
           </style>
         `;
         html = html.replace(/(\b(?:href|src)\s*=\s*["'])\/(?!\/|api\/)/gi, `$1${baseOrigin}/`);
-        html = html.replace('<head>', '<head>' + proAudioInjection);
+        html = html.replace('<head>', '<head>' + proAudioInjection + buildStormIframeSyncBridgeTag());
         const existingEmbedCsp = String(res.getHeader('Content-Security-Policy') || '');
         if (existingEmbedCsp && baseOrigin) {
           res.setHeader('Content-Security-Policy', existingEmbedCsp.replace(/base-uri\s+'self'/i, `base-uri 'self' ${baseOrigin}`));
@@ -12135,10 +12662,13 @@ app.get(['/api/player/kodik-embed', '/api/player/vpn-proxy', '/api/player/adbloc
       return res.status(403).type('text/plain; charset=utf-8').send('Доступ к внутренним адресам запрещён');
     }
 
+    const adblockEnabled = req.query.adblock !== '0' && req.query.adblock !== 'false';
+    const adblockQuerySuffix = adblockEnabled ? '' : '&adblock=0';
+
     // Сохраняем и восстанавливаем параметры сигнатуры балансера (d, d_sign, ref, ref_sign, season, episode и др.)
     const extraParams = new URLSearchParams();
     for (const [k, v] of Object.entries(req.query)) {
-      if (k !== 'url' && k !== 'fallback_title' && k !== 'fallback_year' && v !== undefined && v !== null && v !== '') {
+      if (k !== 'url' && k !== 'fallback_title' && k !== 'fallback_year' && k !== 'adblock' && v !== undefined && v !== null && v !== '') {
         extraParams.append(k, String(v));
       }
     }
@@ -12251,24 +12781,26 @@ app.get(['/api/player/kodik-embed', '/api/player/vpn-proxy', '/api/player/adbloc
         `);
       }
 
-      // 1. STORM AdBlock Engine: вырезание полей конфигурации рекламы Playerjs, VAST и баннеров
-      html = html
-        .replace(/(["']?(?:preroll|midroll|postroll|vast|vast_url|banner|brand|adv|advert|clickunder|popunder)["']?\s*:\s*)(?:\[[^\]]*\]|"[^"]*"|'[^']*'|\{[^\}]*\}|true)/gi, '$1null')
-        .replace(/\b(?:preroll|midroll|vast|vast_url)\s*=\s*[^;,\n]+/gi, '/* storm ad removed */')
-        .replace(/<script[^>]*src=["'][^"']*(?:yandex|adfox|googleads|doubleclick|adsystem|adkernel|redclick|marketgid|casino|1xbet|betting|traff|banner|adv)[^"']*["'][^>]*><\/script>/gi, '');
+      // 1. STORM AdBlock Engine: вырезание полей конфигурации рекламы Playerjs, VAST и баннеров (только если adblock !== '0')
+      if (adblockEnabled) {
+        html = html
+          .replace(/(["']?(?:preroll|midroll|postroll|vast|vast_url|banner|brand|adv|advert|clickunder|popunder)["']?\s*:\s*)(?:\[[^\]]*\]|"[^"]*"|'[^']*'|\{[^\}]*\}|true)/gi, '$1null')
+          .replace(/\b(?:preroll|midroll|vast|vast_url)\s*=\s*[^;,\n]+/gi, '/* storm ad removed */')
+          .replace(/<script[^>]*src=["'][^"']*(?:yandex|adfox|googleads|doubleclick|adsystem|adkernel|redclick|marketgid|casino|1xbet|betting|traff|banner|adv)[^"']*["'][^>]*><\/script>/gi, '');
+      }
 
       // 2. В kodikplayer.com/find-player перенаправляем создаваемый внутренний iframe на наш adblock-proxy с сохранением всех подписей
       html = html.replace(
         /player\.innerHTML\s*=\s*["']<iframe id=\\?["']player-iframe\\?["'] src=\\?["']["']\s*\+\s*link\s*\+\s*paramsSymbol\s*\+\s*["']([^"'\\\\]+)[^<]*<\/iframe>\\?["'];?/g,
         (m, extra) => {
           return `var fullTargetLink = (link.startsWith("//") ? "https:" + link : link) + paramsSymbol + "${extra}";
-var safeInnerLink = "/api/player/adblock-proxy?url=" + encodeURIComponent(fullTargetLink);
+var safeInnerLink = "/api/player/adblock-proxy?url=" + encodeURIComponent(fullTargetLink) + "${adblockQuerySuffix}";
 player.innerHTML = '<iframe id="player-iframe" src="' + safeInnerLink + '" width="100%" height="100%" frameborder="0" allowfullscreen allow="fullscreen *"></iframe>';`;
         }
       );
       html = html.replace(
         /player\.innerHTML\s*=\s*["']<iframe id=\\?["']player-iframe\\?["'] src=\\?["']["']\s*\+\s*link[^<]*<\/iframe>\\?["'];?/g,
-        'var safeInnerLink = "/api/player/adblock-proxy?url=" + encodeURIComponent((link.startsWith("//") ? "https:" + link : link));\nplayer.innerHTML = \'<iframe id="player-iframe" src="\' + safeInnerLink + \'" width="100%" height="100%" frameborder="0" allowfullscreen allow="fullscreen *"></iframe>\';'
+        `var safeInnerLink = "/api/player/adblock-proxy?url=" + encodeURIComponent((link.startsWith("//") ? "https:" + link : link)) + "${adblockQuerySuffix}";\nplayer.innerHTML = '<iframe id="player-iframe" src="' + safeInnerLink + '" width="100%" height="100%" frameborder="0" allowfullscreen allow="fullscreen *"></iframe>';`
       );
 
       // Заменяем вывод "Плеер не найден" на мгновенный переход на рабочий резервный поток внутри фрейма
@@ -12295,80 +12827,8 @@ player.innerHTML = '<iframe id="player-iframe" src="' + safeInnerLink + '" width
       );
 
       const finalOrigin = new URL(proxyRes.finalUrl || proxyRes.url || cleanUrl).origin;
-      const injection = `
-        <base href="${finalOrigin}/">
-        <script>
-        (function() {
-          try {
-            // Блокировка автозапуска видео при открытии до клика пользователя
-            var _userInteracted = false;
-            var markInteracted = function() { _userInteracted = true; };
-            window.addEventListener('pointerdown', markInteracted, true);
-            window.addEventListener('mousedown', markInteracted, true);
-            window.addEventListener('touchstart', markInteracted, true);
-            window.addEventListener('keydown', markInteracted, true);
-            window.addEventListener('click', markInteracted, true);
-            window.addEventListener('message', function(e) {
-              try {
-                var d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
-                if (d && (d.type === 'PLAY' || d.type === 'TOGGLE' || d.action === 'play' || d.action === 'toggle')) {
-                  _userInteracted = true;
-                }
-              } catch(_) {}
-            });
-            try {
-              var origPlay = HTMLMediaElement.prototype.play;
-              HTMLMediaElement.prototype.play = function() {
-                if (!_userInteracted) {
-                  try { this.autoplay = false; this.removeAttribute('autoplay'); } catch(_) {}
-                  return Promise.resolve();
-                }
-                return origPlay.apply(this, arguments);
-              };
-            } catch(_) {}
-
-            // Фильтрация спама ошибок Kodik и рекламных трекеров в консоли
-            var origErr = console.error;
-            console.error = function() {
-              var str = String(arguments[0] || '');
-              if (str.includes('Forward to player') || str.includes('change file error') || str.includes('ERR_BLOCKED_BY_CLIENT') || str.includes('imasdk')) return;
-              return origErr.apply(console, arguments);
-            };
-            var origWarn = console.warn;
-            console.warn = function() {
-              var str = String(arguments[0] || '');
-              if (str.includes('Forward to player') || str.includes('ERR_BLOCKED_BY_CLIENT') || str.includes('imasdk')) return;
-              return origWarn.apply(console, arguments);
-            };
-
-            // Обнаружение ошибки "Плеер не найден" через DOM MutationObserver
-            var reportedNotFound = false;
-            var fbRedirectUrl = ${JSON.stringify(safeFallbackRedirect)};
-            var checkNotFound = function() {
-              if (reportedNotFound) return;
-              var text = (document.body ? document.body.innerText : '') || '';
-              if (text.includes('Плеер не найден') || text.includes('Видео не найдено') || text.includes('Видео удалено') || text.includes('Контент не найден')) {
-                reportedNotFound = true;
-                if (fbRedirectUrl) {
-                  window.location.replace(fbRedirectUrl);
-                  return;
-                }
-                if (document.body) {
-                  document.body.innerHTML = '<div style="height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0a0b10;color:#94a3b8;font-family:sans-serif;font-size:14px;text-align:center;padding:20px;gap:12px;">' +
-                    '<div style="font-size:36px;">🔍</div>' +
-                    '<div style="font-size:16px;font-weight:700;color:#00d2ff;">Поиск активного видеопотока...</div>' +
-                    '<div style="max-width:380px;line-height:1.5;color:#64748b;">Выполняется автоматический переход к альтернативному источнику</div>' +
-                  '</div>';
-                }
-                try {
-                  window.parent.postMessage({ type: 'STORM_SWITCH_NEXT_SOURCE', reason: 'PLAYER_NOT_FOUND', user_initiated: true }, '*');
-                } catch(e) {}
-              }
-            };
-            var obs = new MutationObserver(checkNotFound);
-            obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
-            setInterval(checkNotFound, 600);
-
+      const adblockScriptAndStyle = adblockEnabled
+        ? `
             // Блокировка всплывающих окон, редиректов и кликандеров
             window.open = function() {
               console.warn('🛡️ STORM AdBlock: открытие внешнего окна заблокировано');
@@ -12513,9 +12973,21 @@ player.innerHTML = '<iframe id="player-iframe" src="' + safeInnerLink + '" width
             } else {
               sterilizeAds();
             }
-          } catch (_) {}
-        })();
-        </script>
+        `
+        : `
+            // AdBlock отключён пользователем (adblock=0): сохраняем только безопасную маршрутизацию прокси
+            var origSetAttribute = Element.prototype.setAttribute;
+            Element.prototype.setAttribute = function(name, val) {
+              if (this.tagName === 'IFRAME' && name.toLowerCase() === 'src' && typeof val === 'string') {
+                if (!val.startsWith('/api/player/') && (val.includes('kodik') || val.includes('aniqit') || val.includes('playk') || val.includes('video') || val.includes('player') || val.includes('balancer') || val.includes('collaps') || val.includes('alloha'))) {
+                  val = '/api/player/adblock-proxy?url=' + encodeURIComponent(val.startsWith('//') ? 'https:' + val : val) + '&adblock=0';
+                }
+              }
+              return origSetAttribute.call(this, name, val);
+            };
+        `;
+      const adblockStyleTag = adblockEnabled
+        ? `
         <style>
           [class*="ad-"], [id*="ad-"], .vast-container, [class*="teaser"], [id*="banner"], [class*="clickunder"], [class*="popunder"] {
             display: none !important;
@@ -12524,7 +12996,86 @@ player.innerHTML = '<iframe id="player-iframe" src="' + safeInnerLink + '" width
             width: 0 !important;
             height: 0 !important;
           }
-        </style>
+        </style>`
+        : '';
+      const injection = `
+        <base href="${finalOrigin}/">
+        <script>
+        (function() {
+          try {
+            // Блокировка автозапуска видео при открытии до клика пользователя
+            var _userInteracted = false;
+            var markInteracted = function() { _userInteracted = true; };
+            window.addEventListener('pointerdown', markInteracted, true);
+            window.addEventListener('mousedown', markInteracted, true);
+            window.addEventListener('touchstart', markInteracted, true);
+            window.addEventListener('keydown', markInteracted, true);
+            window.addEventListener('click', markInteracted, true);
+            window.addEventListener('message', function(e) {
+              try {
+                var d = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+                if (d && (d.type === 'PLAY' || d.type === 'TOGGLE' || d.action === 'play' || d.action === 'toggle')) {
+                  _userInteracted = true;
+                }
+              } catch(_) {}
+            });
+            try {
+              var origPlay = HTMLMediaElement.prototype.play;
+              HTMLMediaElement.prototype.play = function() {
+                if (!_userInteracted) {
+                  try { this.autoplay = false; this.removeAttribute('autoplay'); } catch(_) {}
+                  return Promise.resolve();
+                }
+                return origPlay.apply(this, arguments);
+              };
+            } catch(_) {}
+
+            // Фильтрация спама ошибок Kodik и рекламных трекеров в консоли
+            var origErr = console.error;
+            console.error = function() {
+              var str = String(arguments[0] || '');
+              if (str.includes('Forward to player') || str.includes('change file error') || str.includes('ERR_BLOCKED_BY_CLIENT') || str.includes('imasdk')) return;
+              return origErr.apply(console, arguments);
+            };
+            var origWarn = console.warn;
+            console.warn = function() {
+              var str = String(arguments[0] || '');
+              if (str.includes('Forward to player') || str.includes('ERR_BLOCKED_BY_CLIENT') || str.includes('imasdk')) return;
+              return origWarn.apply(console, arguments);
+            };
+
+            // Обнаружение ошибки "Плеер не найден" через DOM MutationObserver
+            var reportedNotFound = false;
+            var fbRedirectUrl = ${JSON.stringify(safeFallbackRedirect)};
+            var checkNotFound = function() {
+              if (reportedNotFound) return;
+              var text = (document.body ? document.body.innerText : '') || '';
+              if (text.includes('Плеер не найден') || text.includes('Видео не найдено') || text.includes('Видео удалено') || text.includes('Контент не найден')) {
+                reportedNotFound = true;
+                if (fbRedirectUrl) {
+                  window.location.replace(fbRedirectUrl);
+                  return;
+                }
+                if (document.body) {
+                  document.body.innerHTML = '<div style="height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0a0b10;color:#94a3b8;font-family:sans-serif;font-size:14px;text-align:center;padding:20px;gap:12px;">' +
+                    '<div style="font-size:36px;">🔍</div>' +
+                    '<div style="font-size:16px;font-weight:700;color:#00d2ff;">Поиск активного видеопотока...</div>' +
+                    '<div style="max-width:380px;line-height:1.5;color:#64748b;">Выполняется автоматический переход к альтернативному источнику</div>' +
+                  '</div>';
+                }
+                try {
+                  window.parent.postMessage({ type: 'STORM_SWITCH_NEXT_SOURCE', reason: 'PLAYER_NOT_FOUND', user_initiated: true }, '*');
+                } catch(e) {}
+              }
+            };
+            var obs = new MutationObserver(checkNotFound);
+            obs.observe(document.documentElement, { childList: true, subtree: true, characterData: true });
+            setInterval(checkNotFound, 600);
+            ${adblockScriptAndStyle}
+          } catch (_) {}
+        })();
+        </script>
+        ${adblockStyleTag}
         <script>
         (function() {
           try {
@@ -12578,6 +13129,7 @@ player.innerHTML = '<iframe id="player-iframe" src="' + safeInnerLink + '" width
           } catch(e) {}
         })();
         </script>
+        ${buildStormIframeSyncBridgeTag()}
       `;
       html = html.replace(/(\b(?:href|src)\s*=\s*["'])\/(?!\/|api\/)/gi, `$1${finalOrigin}/`);
       if (/<head[^>]*>/i.test(html)) {
@@ -12618,6 +13170,100 @@ player.innerHTML = '<iframe id="player-iframe" src="' + safeInnerLink + '" width
       </body>
       </html>
     `);
+  }
+});
+
+// SSRF-безопасный серверный HLS VPN-прокси (.m3u8 + переписывание сегментов и URI="" через прокси, P0-802)
+app.get('/api/player/hls-vpn-proxy', chunkProxyRateLimiter, async (req, res) => {
+  try {
+    const rawUrl = String(req.query.url || '').trim();
+    if (!rawUrl) {
+      return res.status(400).type('text/plain; charset=utf-8').send('URL не указан');
+    }
+    let cleanUrl = rawUrl.startsWith('//') ? `https:${rawUrl}` : rawUrl;
+    if (!isSafeExternalHttpUrl(cleanUrl)) {
+      return res.status(403).type('text/plain; charset=utf-8').send('Доступ к внутренним адресам запрещён');
+    }
+
+    const rawReferer = String(req.query.referer || '').trim();
+    const safeReferer = (rawReferer && isSafeExternalHttpUrl(rawReferer)) ? rawReferer : '';
+    const refSuffix = safeReferer ? `&referer=${encodeURIComponent(safeReferer)}` : '';
+
+    const headers = {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+      'Accept': 'application/vnd.apple.mpegurl, application/x-mpegURL, text/plain, */*'
+    };
+    if (safeReferer) headers['Referer'] = safeReferer;
+
+    const upstream = await safeFetchFollowRedirects(
+      cleanUrl,
+      { headers, signal: AbortSignal.timeout(10000) },
+      isSafeExternalHttpUrl,
+      3
+    );
+
+    if (!upstream.ok) {
+      return res.status(upstream.status || 502).type('text/plain; charset=utf-8').send('Ошибка загрузки HLS плейлиста');
+    }
+
+    const finalBaseUrl = upstream.finalUrl || cleanUrl;
+    const cType = String(upstream.headers.get('content-type') || '').toLowerCase();
+    const looksLikeM3u8 = /\.m3u8(?:$|[?#])/i.test(finalBaseUrl) || cType.includes('mpegurl') || cType.includes('text/plain');
+
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
+
+    if (!looksLikeM3u8) {
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      res.setHeader('Content-Type', cType || 'application/octet-stream');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      return res.send(buf);
+    }
+
+    const bodyText = await upstream.text();
+    if (!bodyText.trim().startsWith('#EXTM3U')) {
+      res.setHeader('Content-Type', cType || 'text/plain; charset=utf-8');
+      return res.send(bodyText);
+    }
+
+    const rewriteUri = (uri) => {
+      const trimmedUri = String(uri || '').trim();
+      if (!trimmedUri) return trimmedUri;
+      let absUrl = '';
+      try {
+        absUrl = new URL(trimmedUri, finalBaseUrl).toString();
+      } catch {
+        return trimmedUri;
+      }
+      if (!isSafeExternalHttpUrl(absUrl)) {
+        return trimmedUri;
+      }
+      if (/\.m3u8(?:$|[?#])/i.test(absUrl)) {
+        return `/api/player/hls-vpn-proxy?url=${encodeURIComponent(absUrl)}${refSuffix}`;
+      }
+      return `/api/stream/chunk-proxy?url=${encodeURIComponent(absUrl)}${refSuffix}`;
+    };
+
+    const rewrittenLines = bodyText.split(/\r?\n/).map((line) => {
+      const trimmed = line.trim();
+      if (!trimmed) return line;
+      if (trimmed.startsWith('#')) {
+        if (trimmed.includes('URI="')) {
+          return line.replace(/URI="([^"]+)"/g, (_, u) => `URI="${rewriteUri(u)}"`);
+        }
+        return line;
+      }
+      return rewriteUri(trimmed);
+    });
+
+    res.setHeader('Content-Type', 'application/vnd.apple.mpegurl; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache');
+    return res.send(rewrittenLines.join('\n'));
+  } catch (err) {
+    if (String(err?.message || '').includes('SSRF_')) {
+      return res.status(403).type('text/plain; charset=utf-8').send('Запрещённый редирект');
+    }
+    return res.status(502).type('text/plain; charset=utf-8').send(`Ошибка HLS VPN-прокси: ${err.message}`);
   }
 });
 
@@ -12807,7 +13453,9 @@ app.get('/api/player/lift-embed', async (req, res) => {
     }
 
     const clientUserAgent = req.headers['user-agent'] || '';
-    const forceHls = req.query.force_hls === '1';
+    const directMode = req.query.direct === '1' || req.query.direct === 'true';
+    const vpnBypass = !directMode && (req.query.vpn_bypass === '1' || req.query.vpn_bypass === 'true');
+    const forceHls = req.query.force_hls === '1' || vpnBypass;
     const isTvClient = req.query.tv === '1' || req.query.tv === 'true' || /AndroidTV|Android\s*TV|AFT[A-Z0-9]|Kickpi|KP1|S905Y4|Amlogic|GoogleTV|BRAVIA|;\s*wv\)/i.test(clientUserAgent);
     const autoplayRequested = req.query.autoplay === '1' || req.query.autoplay === 'true' || isTvClient;
     const liftClientCaps = resolveClientCodecCapabilities({
@@ -13031,17 +13679,25 @@ app.get('/api/player/lift-embed', async (req, res) => {
   var REQ_EPISODE = "${reqEpisode}";
   var REQ_VOICE = ${JSON.stringify(String(voice || '').trim())};
   var FORCE_HLS = ${forceHls ? "true" : "false"};
+  var DIRECT_MODE = ${directMode ? "true" : "false"};
+  var VPN_BYPASS = ${vpnBypass ? "true" : "false"};
   var AUTOPLAY_REQUESTED = ${autoplayRequested ? "true" : "false"};
   var FALLBACK_KINOBOX_URL = ${JSON.stringify(fallbackKinoboxUrl)};
   var activeSections = [];
   var lastSkippedSectionKey = '';
-  var autoSkipEnabled = false;
+  var autoSkipEnabled = true;
   var pendingCommands = [];
   var playbackRequested = AUTOPLAY_REQUESTED;
   var playbackRequestedAt = 0;
   var userExplicitlyPaused = false;
   try {
-    autoSkipEnabled = localStorage.getItem('storm_lift_autoskip') === '1';
+    var unifiedSkipPref = localStorage.getItem('storm_autoskip_intro');
+    if (unifiedSkipPref !== null) {
+      autoSkipEnabled = unifiedSkipPref !== 'false' && unifiedSkipPref !== '0';
+    } else {
+      var legacySkipPref = localStorage.getItem('storm_lift_autoskip');
+      autoSkipEnabled = legacySkipPref !== null ? (legacySkipPref !== '0' && legacySkipPref !== 'false') : (localStorage.getItem('storm_autoskip_intro') !== 'false');
+    }
   } catch (_) {}
 
   var widgetEl = document.getElementById('storm-skip-widget');
@@ -13065,9 +13721,44 @@ app.get('/api/player/lift-embed', async (req, res) => {
     autoSkipBtnEl.addEventListener('click', function(e) {
       e.stopPropagation();
       autoSkipEnabled = !autoSkipEnabled;
-      try { localStorage.setItem('storm_lift_autoskip', autoSkipEnabled ? '1' : '0'); } catch (_) {}
+      try {
+        localStorage.setItem('storm_autoskip_intro', autoSkipEnabled ? 'true' : 'false');
+        localStorage.setItem('storm_lift_autoskip', autoSkipEnabled ? '1' : '0');
+      } catch (_) {}
       updateAutoSkipUi();
+      try { window.parent.postMessage({ type: 'STORM_AUTOSKIP_CHANGED', enabled: autoSkipEnabled }, '*'); } catch (_) {}
     });
+  }
+
+  var _lastMetaSig = '';
+  function postLiftStreamMeta(forceSend) {
+    try {
+      var v = document.querySelector('video');
+      var vw = v ? (Number(v.videoWidth) || 0) : 0;
+      var vh = v ? (Number(v.videoHeight) || 0) : 0;
+      var ctrl = (window.app && app._settings && app._settings.ctrl) ? app._settings.ctrl : null;
+      var availableQualities = (ctrl && ctrl.ls && ctrl.ls.quality && Array.isArray(ctrl.ls.quality.value))
+        ? ctrl.ls.quality.value.slice()
+        : [];
+      var activeQuality = (ctrl && ctrl.quality && ctrl.quality.value !== undefined)
+        ? String(ctrl.quality.value || '')
+        : (vh > 0 ? (vh + 'p') : '');
+      var audioTracks = (ctrl && ctrl.ls && ctrl.ls.sound && Array.isArray(ctrl.ls.sound.value))
+        ? ctrl.ls.sound.value.slice()
+        : [];
+      var sig = vw + 'x' + vh + '|' + activeQuality + '|' + availableQualities.join(',') + '|' + audioTracks.join(',');
+      if (!forceSend && sig === _lastMetaSig) return;
+      _lastMetaSig = sig;
+      window.parent.postMessage({
+        type: 'STORM_LIFT_STREAM_META',
+        liftId: LIFT_ID,
+        videoWidth: vw,
+        videoHeight: vh,
+        availableQualities: availableQualities,
+        activeQuality: activeQuality,
+        audioTracks: audioTracks
+      }, '*');
+    } catch (_) {}
   }
 
   function seekVideoTo(targetSec) {
@@ -13150,6 +13841,13 @@ app.get('/api/player/lift-embed', async (req, res) => {
     });
     vid.addEventListener('playing', function() {
       playbackRequestedAt = 0;
+      postLiftStreamMeta(false);
+    });
+    vid.addEventListener('loadedmetadata', function() {
+      postLiftStreamMeta(true);
+    });
+    vid.addEventListener('resize', function() {
+      postLiftStreamMeta(true);
     });
     vid.addEventListener('error', function() {
       var errCode = vid.error ? vid.error.code : 0;
@@ -13464,6 +14162,15 @@ app.get('/api/player/lift-embed', async (req, res) => {
       }
       return;
     }
+    if (d.type === 'STORM_SET_AUTOSKIP') {
+      autoSkipEnabled = Boolean(d.enabled);
+      try {
+        localStorage.setItem('storm_autoskip_intro', autoSkipEnabled ? 'true' : 'false');
+        localStorage.setItem('storm_lift_autoskip', autoSkipEnabled ? '1' : '0');
+      } catch (_) {}
+      updateAutoSkipUi();
+      return;
+    }
     if (d.type === 'STORM_SET_AUDIO' && (d.name || typeof d.index === 'number')) {
       userChangedAudio = true;
       applyTargetAudio(d.name || '', typeof d.index === 'number' ? d.index : -1);
@@ -13608,9 +14315,16 @@ app.get('/api/player/lift-embed', async (req, res) => {
                 localStorage.setItem('storm_lift_default_audio', v);
               } catch (_) {}
               window.parent.postMessage({ type: 'STORM_LIFT_PREF_CHANGED', liftId: LIFT_ID, audioTitle: v }, '*');
+              postLiftStreamMeta(true);
             }
           });
         }
+        if (ctrl.quality && typeof ctrl.quality.watch === 'function') {
+          ctrl.quality.watch(function() {
+            postLiftStreamMeta(true);
+          });
+        }
+        postLiftStreamMeta(true);
         if (ctrl.cc && typeof ctrl.cc.watch === 'function') {
           ctrl.cc.watch(function(v) {
             try {
@@ -13708,6 +14422,10 @@ app.get('/api/player/lift-embed', async (req, res) => {
           if (forceHlsFlag) {
             if (target.hls || target.dash) delete target.dasha;
             if (target.hls) delete target.dash;
+            if (${vpnBypass ? "true" : "false"} && target.hls && typeof target.hls === 'string' && !target.hls.startsWith('/api/player/')) {
+              var absHls = target.hls.startsWith('//') ? ('https:' + target.hls) : target.hls;
+              target.hls = '/api/player/hls-vpn-proxy?url=' + encodeURIComponent(absHls);
+            }
             return;
           }
           var rawDasha = target.dasha || '';
@@ -13777,7 +14495,7 @@ app.get('/api/player/lift-embed', async (req, res) => {
     const bridgeWithInitialSections = stormBridgeScript.replace(
       'var activeSections = [];',
       'var activeSections = window._initialSections || [];'
-    );
+    ) + '\n' + buildStormProAudioDspBridgeTag() + '\n' + buildStormIframeSyncBridgeTag();
 
     if (/<\/body>/i.test(html)) {
       html = html.replace(/<\/body>/i, `${bridgeWithInitialSections}\n</body>`);
@@ -13836,14 +14554,73 @@ app.get('/api/player/series-options', async (req, res) => {
           is_series: isSeriesParam
         });
         if (matchedLiftId) {
-          const liftStream = await extractLiftStreamData(matchedLiftId, { season: 1, episode: 1, userAgent: req.headers['user-agent'] || '' });
+          const [liftStream, liftDetails, liftStreamOpts] = await Promise.all([
+            extractLiftStreamData(matchedLiftId, { season: 1, episode: 1, userAgent: req.headers['user-agent'] || '' }),
+            getLiftDetails(matchedLiftId).catch(() => null),
+            Promise.race([
+              getLiftDownloadAndStreamOptions(matchedLiftId, {
+                season: isSeriesParam ? 1 : '',
+                episode: isSeriesParam ? 1 : '',
+                userAgent: req.headers['user-agent'] || ''
+              }).catch(() => null),
+              new Promise(r => setTimeout(() => r(null), 2000))
+            ])
+          ]);
           if (liftStream) {
-            const voiceTranslations = (liftStream.audioTracks || []).map((name, idx) => ({
-              id: `lift_vo_${idx}`,
-              name,
-              quality: liftStream.dashStreamUrl ? '4K / 1080p' : '1080p FHD',
-              is_uhd: true
-            }));
+            const rawLiftQuality = String(liftDetails?.raw_quality || '').trim();
+            const streamMaxHeight = Number(liftStreamOpts?.maxHeight || 0);
+            const streamMaxWidth = Number(liftStreamOpts?.maxWidth || 0);
+            const streamMaxBandwidth = Number(liftStreamOpts?.maxBandwidth || 0);
+            const streamCodec = liftStreamOpts?.primaryCodec || '';
+            const liftInTheatrical = !liftStream.isSeries && isInTheatricalOnlyWindow(liftDetails || { year: yearParam });
+            const liftReleaseWin = liftInTheatrical ? { in_theatrical_window: true, has_digital_release: false } : null;
+
+            const buildLiftTranslations = (namesList) => {
+              const list = (Array.isArray(namesList) ? namesList : []).map((voName, idx) => {
+                const nameStr = String(voName || 'Озвучка').trim();
+                const isBetting = isBettingAdDubText(nameStr);
+                const qi = classifyMediaQuality({
+                  rawQuality: rawLiftQuality,
+                  title: liftDetails?.title || mediaTitle || '',
+                  audioTracks: [nameStr],
+                  maxWidth: streamMaxWidth,
+                  maxHeight: streamMaxHeight,
+                  maxBandwidth: streamMaxBandwidth,
+                  codec: streamCodec,
+                  uhdFlag: Boolean(liftStreamOpts?.is_verified_4k || liftDetails?.is_verified_4k),
+                  releaseWindow: liftReleaseWin,
+                  isSeries: Boolean(liftStream.isSeries),
+                  mediaType: liftDetails?.media_type || (liftStream.isSeries ? 'series' : 'movie'),
+                  source: 'lift'
+                });
+                const isCam = Boolean(qi.is_cam_or_ts || isCamOrTsText(nameStr) || isCamOrTsText(rawLiftQuality) || isBetting);
+                const isVerified4k = Boolean(!isCam && !isBetting && qi.is_verified_4k);
+                const qualityLabel = isCam
+                  ? (qi.quality_tier === 'cam_ts' && qi.quality_badge ? qi.quality_badge : 'CAM / Экранка')
+                  : (qi.quality_badge || '');
+                const rank = isCam ? (isBetting ? 10 : 20) : (qi.quality_rank || 50);
+                return {
+                  id: `lift_vo_${idx}`,
+                  name: nameStr,
+                  quality: qualityLabel,
+                  quality_tier: isCam ? 'cam_ts' : qi.quality_tier,
+                  quality_rank: rank,
+                  is_cam_or_ts: isCam,
+                  has_betting_ad_dub: isBetting,
+                  is_verified_4k: isVerified4k,
+                  is_uhd: isVerified4k
+                };
+              });
+              list.sort((a, b) => {
+                if (a.is_cam_or_ts !== b.is_cam_or_ts) return a.is_cam_or_ts ? 1 : -1;
+                if (a.has_betting_ad_dub !== b.has_betting_ad_dub) return a.has_betting_ad_dub ? 1 : -1;
+                if (b.quality_rank !== a.quality_rank) return b.quality_rank - a.quality_rank;
+                return 0;
+              });
+              return list;
+            };
+
+            const voiceTranslations = buildLiftTranslations(liftStream.audioTracks || []);
 
             if (liftStream.isSeries && liftStream.seasons.length > 0) {
               const formattedSeasons = liftStream.seasons
@@ -13856,12 +14633,7 @@ app.get('/api/player/series-options', async (req, res) => {
                       name: e.title || `${e.episode} серия`,
                       duration: e.duration ? `${Math.round(e.duration / 60)} мин.` : '',
                       sections: e.sections || [],
-                      translations: (e.audioNames || liftStream.audioTracks || []).map((voName, idx) => ({
-                        id: `lift_vo_${idx}`,
-                        name: voName,
-                        quality: '1080p / 4K',
-                        is_uhd: true
-                      }))
+                      translations: buildLiftTranslations(e.audioNames || liftStream.audioTracks || [])
                     }));
                   return {
                     season: Number(s.season),
@@ -13871,40 +14643,50 @@ app.get('/api/player/series-options', async (req, res) => {
                   };
                 })
                 .sort((a, b) => (Number(a.season) || 0) - (Number(b.season) || 0));
+              const activeTrans = voiceTranslations[0] || null;
               return res.json({
                 success: true,
                 type: 'series',
                 source: 'lift',
                 lift_id: matchedLiftId,
                 embed_base: targetUrl,
-                audio_tracks: liftStream.audioTracks || [],
+                audio_tracks: voiceTranslations.map(t => t.name),
                 subtitles: liftStream.subtitles || [],
                 sections: liftStream.sections || [],
+                quality_info: liftStreamOpts?.quality_info || liftDetails?.quality_info || null,
                 active: {
                   season: formattedSeasons[0].season,
                   episode: formattedSeasons[0].episodes[0]?.episode || 1,
-                  translation: voiceTranslations[0]?.name || 'Дубляж',
-                  id_translation: voiceTranslations[0]?.id || null,
-                  is_uhd: true
+                  translation: activeTrans?.name || 'Дубляж',
+                  id_translation: activeTrans?.id || null,
+                  quality: activeTrans?.quality || '',
+                  is_uhd: Boolean(activeTrans?.is_uhd),
+                  is_verified_4k: Boolean(activeTrans?.is_verified_4k),
+                  is_cam_or_ts: Boolean(activeTrans?.is_cam_or_ts)
                 },
                 seasons: formattedSeasons
               });
             } else {
+              const activeTrans = voiceTranslations[0] || null;
               return res.json({
                 success: true,
                 type: 'movie',
                 source: 'lift',
                 lift_id: matchedLiftId,
                 embed_base: targetUrl,
-                audio_tracks: liftStream.audioTracks || [],
+                audio_tracks: voiceTranslations.map(t => t.name),
                 subtitles: liftStream.subtitles || [],
                 sections: liftStream.sections || [],
+                quality_info: liftStreamOpts?.quality_info || liftDetails?.quality_info || null,
                 active: {
                   season: 1,
                   episode: 1,
-                  translation: voiceTranslations[0]?.name || 'Дубляж',
-                  id_translation: voiceTranslations[0]?.id || null,
-                  is_uhd: true
+                  translation: activeTrans?.name || 'Дубляж',
+                  id_translation: activeTrans?.id || null,
+                  quality: activeTrans?.quality || '',
+                  is_uhd: Boolean(activeTrans?.is_uhd),
+                  is_verified_4k: Boolean(activeTrans?.is_verified_4k),
+                  is_cam_or_ts: Boolean(activeTrans?.is_cam_or_ts)
                 },
                 seasons: [{
                   season: 1,
@@ -14028,24 +14810,63 @@ app.get('/api/player/series-options', async (req, res) => {
     const rawJson = fileListMatch[1].replace(/\\'/g, "'");
     const parsed = JSON.parse(rawJson);
 
+    const classifyStraversVariant = (item, qKey = '', isSerial = false) => {
+      const rawQual = String(item?.quality || qKey || '').trim();
+      const transName = String(item?.translation || '').trim();
+      const isBetting = isBettingAdDubText(transName) || isBettingAdDubText(rawQual);
+      const qi = classifyMediaQuality({
+        rawQuality: rawQual,
+        title: mediaTitle || '',
+        audioTracks: transName ? [transName] : [],
+        uhdFlag: item?.uhd === 1 || item?.uhd === true,
+        isSeries: isSerial,
+        mediaType: isSerial ? 'series' : 'movie',
+        source: 'fanfilm4k'
+      });
+      const isCam = Boolean(qi.is_cam_or_ts || isCamOrTsText(rawQual) || isCamOrTsText(transName) || isBetting);
+      const isVerified4k = Boolean(!isCam && !isBetting && qi.is_verified_4k);
+      const rank = isCam ? (isBetting ? 10 : 20) : (qi.quality_rank || (isVerified4k ? 100 : 60));
+      return {
+        id: item.id_translation,
+        name: transName || 'Озвучка',
+        raw_quality: rawQual,
+        quality: isCam ? (qi.quality_badge || 'CAM / Экранка') : (qi.quality_badge || rawQual || ''),
+        quality_tier: isCam ? 'cam_ts' : qi.quality_tier,
+        quality_rank: rank,
+        is_cam_or_ts: isCam,
+        has_betting_ad_dub: isBetting,
+        is_verified_4k: isVerified4k,
+        is_uhd: isVerified4k,
+        stream_id: item.id
+      };
+    };
+
+    const sortStraversTranslations = (list) => {
+      list.sort((a, b) => {
+        if (a.is_cam_or_ts !== b.is_cam_or_ts) return a.is_cam_or_ts ? 1 : -1;
+        if (a.has_betting_ad_dub !== b.has_betting_ad_dub) return a.has_betting_ad_dub ? 1 : -1;
+        if (b.quality_rank !== a.quality_rank) return b.quality_rank - a.quality_rank;
+        if (a.is_uhd !== b.is_uhd) return a.is_uhd ? -1 : 1;
+        return String(a.name || '').localeCompare(String(b.name || ''), 'ru');
+      });
+      return list;
+    };
+
     if (parsed.type === 'movie' && parsed.all) {
-      const translations = [];
-      const seenTransIds = new Set();
+      const bestByTransId = new Map();
 
       const processCategory = (categoryObj) => {
         if (!categoryObj || typeof categoryObj !== 'object') return;
         for (const [tKey, qualityObj] of Object.entries(categoryObj)) {
           if (!qualityObj || typeof qualityObj !== 'object') continue;
           for (const [qKey, item] of Object.entries(qualityObj)) {
-            if (item && item.id_translation && !seenTransIds.has(item.id_translation)) {
-              seenTransIds.add(item.id_translation);
-              translations.push({
-                id: item.id_translation,
-                name: item.translation,
-                quality: item.quality || qKey || 'WEB-DL',
-                is_uhd: item.uhd === 1,
-                stream_id: item.id
-              });
+            if (item && item.id_translation) {
+              const cand = classifyStraversVariant(item, qKey, false);
+              const tid = String(item.id_translation);
+              const prev = bestByTransId.get(tid);
+              if (!prev || cand.quality_rank > prev.quality_rank || (cand.is_uhd && !prev.is_uhd)) {
+                bestByTransId.set(tid, cand);
+              }
             }
           }
         }
@@ -14055,11 +14876,9 @@ app.get('/api/player/series-options', async (req, res) => {
       if (parsed.all.directors) processCategory(parsed.all.directors);
       processCategory(parsed.all);
 
-      translations.sort((a, b) => {
-        if (a.is_uhd && !b.is_uhd) return -1;
-        if (!a.is_uhd && b.is_uhd) return 1;
-        return a.name.localeCompare(b.name, 'ru');
-      });
+      const translations = sortStraversTranslations(Array.from(bestByTransId.values()));
+      const bestActive = translations[0] || null;
+      const activeQual = parsed.active ? classifyStraversVariant(parsed.active, '', false) : bestActive;
 
       return res.json({
         success: true,
@@ -14068,9 +14887,12 @@ app.get('/api/player/series-options', async (req, res) => {
         active: {
           season: 1,
           episode: 1,
-          translation: parsed.active?.translation || '',
-          id_translation: parsed.active?.id_translation || null,
-          is_uhd: parsed.active?.uhd === 1
+          translation: parsed.active?.translation || bestActive?.name || '',
+          id_translation: parsed.active?.id_translation || bestActive?.id || null,
+          quality: activeQual?.quality || '',
+          is_uhd: Boolean(activeQual?.is_uhd),
+          is_verified_4k: Boolean(activeQual?.is_verified_4k),
+          is_cam_or_ts: Boolean(activeQual?.is_cam_or_ts)
         },
         seasons: [{
           season: 1,
@@ -14128,22 +14950,17 @@ app.get('/api/player/series-options', async (req, res) => {
         const numEp = Number(epNum);
         const tmdbEp = tmdbEpisodesMap.get(numEp);
 
-        const translations = [];
+        const epBestByTransId = new Map();
         for (const [key, t] of Object.entries(transObj)) {
-          translations.push({
-            id: t.id_translation,
-            name: t.translation,
-            quality: t.quality || 'WEB-DL',
-            is_uhd: t.uhd === 1,
-            stream_id: t.id
-          });
+          if (!t || !t.id_translation) continue;
+          const cand = classifyStraversVariant(t, key, true);
+          const tid = String(t.id_translation);
+          const prev = epBestByTransId.get(tid);
+          if (!prev || cand.quality_rank > prev.quality_rank || (cand.is_uhd && !prev.is_uhd)) {
+            epBestByTransId.set(tid, cand);
+          }
         }
-
-        translations.sort((a, b) => {
-          if (a.is_uhd && !b.is_uhd) return -1;
-          if (!a.is_uhd && b.is_uhd) return 1;
-          return a.name.localeCompare(b.name, 'ru');
-        });
+        const translations = sortStraversTranslations(Array.from(epBestByTransId.values()));
 
         const epTitle = (tmdbEp && tmdbEp.name && tmdbEp.name !== `Серия ${numEp}`)
           ? `${numEp}. ${tmdbEp.name}`
@@ -14168,6 +14985,9 @@ app.get('/api/player/series-options', async (req, res) => {
       });
     }
 
+    const firstEpBest = seasons[0]?.episodes?.[0]?.translations?.[0] || null;
+    const activeSerialQual = parsed.active ? classifyStraversVariant(parsed.active, '', true) : firstEpBest;
+
     res.json({
       success: true,
       type: 'serial',
@@ -14175,9 +14995,12 @@ app.get('/api/player/series-options', async (req, res) => {
       active: {
         season: seasons[0]?.season || 1,
         episode: seasons[0]?.episodes?.[0]?.episode || 1,
-        translation: parsed.active?.translation || '',
-        id_translation: parsed.active?.id_translation || null,
-        is_uhd: parsed.active?.uhd === 1
+        translation: parsed.active?.translation || firstEpBest?.name || '',
+        id_translation: parsed.active?.id_translation || firstEpBest?.id || null,
+        quality: activeSerialQual?.quality || '',
+        is_uhd: Boolean(activeSerialQual?.is_uhd),
+        is_verified_4k: Boolean(activeSerialQual?.is_verified_4k),
+        is_cam_or_ts: Boolean(activeSerialQual?.is_cam_or_ts)
       },
       seasons
     });
@@ -14421,32 +15244,25 @@ app.delete('/api/custom-lists/:id/items/:mediaId', requireAuth, (req, res) => {
 // ==========================================
 app.post('/api/rooms/create', roomCreateRateLimiter, (req, res) => {
   try {
-    const code = generateRoomCode();
-    const newRoom = {
-      code,
-      hostUserId: req.user?.id || null,
-      hostName: req.user?.username || 'Хост',
-      media: req.body.media || null,
-      playback: { isPlaying: false, currentTime: 0, updatedAt: Date.now() },
-      participants: new Map(),
-      messages: []
-    };
-    watchRooms.set(code, newRoom);
-    saveWatchRoomDb({
-      id: code,
-      name: `Комната ${newRoom.hostName}`,
-      hostId: newRoom.hostUserId,
-      hostName: newRoom.hostName,
-      currentMedia: newRoom.media,
-      isPlaying: false,
-      currentTime: 0
+    const { media = null, title = '', isPrivate = false, controlMode = 'host_only' } = req.body || {};
+    const created = watchRoomManager.createRoom({
+      media,
+      user: req.user || null,
+      title,
+      isPrivate: Boolean(isPrivate),
+      controlMode
     });
 
     if (req.user) {
       trackUserAction(req.user.id, 'room_host');
     }
 
-    res.json({ success: true, code, room: { code, hostName: newRoom.hostName, media: newRoom.media } });
+    res.json({
+      success: true,
+      code: created.code,
+      hostSecret: created.hostSecret,
+      room: created.room
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -14454,22 +15270,7 @@ app.post('/api/rooms/create', roomCreateRateLimiter, (req, res) => {
 
 app.get('/api/rooms/list', (req, res) => {
   try {
-    const list = [];
-    for (const [code, room] of watchRooms.entries()) {
-      list.push({
-        code,
-        hostName: room.hostName || 'Хост',
-        media: room.media ? {
-          title: room.media.title,
-          poster: room.media.poster,
-          year: room.media.year,
-          quality: room.media.quality
-        } : null,
-        participantsCount: room.participants ? room.participants.size : 0,
-        isPlaying: room.playback ? room.playback.isPlaying : false,
-        currentTime: room.playback ? room.playback.currentTime : 0
-      });
-    }
+    const list = watchRoomManager.listPublicRooms();
     res.json({ success: true, count: list.length, rooms: list });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message, rooms: [] });
@@ -14478,17 +15279,9 @@ app.get('/api/rooms/list', (req, res) => {
 
 app.get('/api/rooms/:code', (req, res) => {
   try {
-    const code = (req.params.code || '').toUpperCase().trim();
-    const room = watchRooms.get(code);
-    if (!room) return res.status(404).json({ error: 'Комната не найдена' });
-
-    res.json({
-      code: room.code,
-      hostName: room.hostName,
-      media: room.media,
-      participantsCount: room.participants.size,
-      playback: room.playback
-    });
+    const info = watchRoomManager.getRoomPublicInfo(req.params.code);
+    if (!info) return res.status(404).json({ error: 'Комната не найдена' });
+    res.json(info);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -14793,7 +15586,7 @@ app.get('/api/media/skip-times', async (req, res) => {
 // 12. ПРОВЕРКА ОБНОВЛЕНИЙ (STORM GAMES WORLD GIT + GITHUB RELEASES DUAL MIRROR)
 // ==========================================
 app.get('/api/updates/check', async (req, res) => {
-  let currentAppVersion = '1.9.4';
+  let currentAppVersion = APP_VERSION;
   try {
     const pkgPath = path.join(__dirname, 'package.json');
     if (fs.existsSync(pkgPath)) {
@@ -14830,7 +15623,7 @@ app.get('/api/updates/check', async (req, res) => {
     try {
       const sgwRes = await fetch('https://stormgamesworld.ru/api/programs?repo=STORM_MULTIMEDIA', {
         headers: {
-          'User-Agent': 'STORM-Multimedia-Client/1.9.4 (+https://stormgamesworld.ru)',
+          'User-Agent': `STORM-Multimedia-Client/${APP_VERSION} (+https://stormgamesworld.ru)`,
           'Accept': 'application/json'
         },
         signal: AbortSignal.timeout(5000)
@@ -15256,9 +16049,10 @@ app.get('/api/media/airing-tracker', async (req, res) => {
       }
 
       try {
-        const liftMatch = await resolveLiftMatch({ title: cleanT, year: item.year, isSeries: true });
-        if (liftMatch && liftMatch.id) {
-          const det = await getLiftDetails(liftMatch.id);
+        const liftMatch = await resolveLiftMatch({ title: cleanT, year: item.year, is_series: true });
+        const liftMatchId = (liftMatch && typeof liftMatch === 'object') ? (liftMatch.id || liftMatch.lift_id) : liftMatch;
+        if (liftMatchId) {
+          const det = await getLiftDetails(liftMatchId);
           if (det && Array.isArray(det.seasons) && det.seasons.length > 0) {
             const lastS = det.seasons[det.seasons.length - 1];
             latestSeason = Number(lastS.season_number || lastS.season) || latestSeason;
@@ -15530,7 +16324,12 @@ app.get('/api/cast/devices', castRateLimiter, (req, res) => {
 app.post('/api/cast/play', castRateLimiter, async (req, res) => {
   try {
     const { deviceId, roomCode, media, streamUrl, subtitleUrl, season, episode, voiceover } = req.body || {};
-    const targetCode = String(roomCode || '').trim().toUpperCase();
+    let targetCode = String(roomCode || '').trim();
+    if (!targetCode && typeof deviceId === 'string' && deviceId.startsWith('storm_tv_')) {
+      targetCode = deviceId.slice('storm_tv_'.length).trim();
+    }
+    const targetCodeUpper = targetCode.toUpperCase();
+    let delivered = 0;
 
     if (targetCode) {
       const payload = JSON.stringify({
@@ -15545,22 +16344,41 @@ app.post('/api/cast/play', castRateLimiter, async (req, res) => {
         timestamp: Date.now()
       });
 
-      const sessClients = remoteSessions.get(targetCode);
-      if (sessClients) {
-        for (const c of sessClients) {
-          if (c.readyState === 1) c.send(payload);
+      const deliveredSockets = new Set();
+      const deliverToIterable = (sockets) => {
+        if (!sockets) return;
+        for (const c of sockets) {
+          if (c && c.readyState === 1 && !deliveredSockets.has(c)) {
+            try {
+              c.send(payload);
+              deliveredSockets.add(c);
+              delivered++;
+            } catch (_) {}
+          }
         }
+      };
+
+      deliverToIterable(remoteSessions.get(targetCode));
+      if (targetCodeUpper !== targetCode) {
+        deliverToIterable(remoteSessions.get(targetCodeUpper));
       }
-      const wRoom = watchRooms.get(targetCode);
-      if (wRoom) {
-        for (const [c] of wRoom.participants) {
-          if (c.readyState === 1) c.send(payload);
-        }
+      const wRoom = watchRooms.get(targetCodeUpper) || watchRooms.get(targetCode);
+      if (wRoom && wRoom.participants) {
+        deliverToIterable(wRoom.participants.keys());
       }
+    }
+
+    if (delivered === 0) {
+      return res.status(404).json({
+        success: false,
+        delivered: 0,
+        error: 'Устройство с указанным кодом не подключено'
+      });
     }
 
     res.json({
       success: true,
+      delivered,
       deviceId: deviceId || 'smart_tv',
       message: 'Поток успешно отправлен на экран ТВ'
     });
@@ -15852,34 +16670,46 @@ export {
   rewriteLiftCdnUrls
 };
 
-// Запуск сервера с поддержкой WebSockets и фоновых демонов балансеров
-if (!IS_TEST_RUNTIME) server.listen(PORT, () => {
-  logger.info('STORM MULTIMEDIA 1.9.4 Server started', { port: PORT });
-  console.log(`====================================================`);
-  console.log(`🚀 STORM MULTIMEDIA 1.9.4 Сервер запущен на порту ${PORT}`);
-  refreshLiftHomeRailsServer(16).catch(() => {});
-  console.log(`🌐 Адрес портала: http://localhost:${PORT}`);
-  console.log(`====================================================`);
+// Запуск сервера с поддержкой WebSockets, шлюзом первичной синхронизации БД и фоновых демонов балансеров
+async function startServer() {
+  try {
+    await ensureInitialDbSyncReady({ timeoutMs: 5000 });
+  } catch (syncErr) {
+    logger.warn('Initial DB sync gate completed with warning', { error: syncErr?.message });
+  }
 
-  startBalancerDaemons(async () => {
-    try {
-      const fresh = await executeCatalogFetch('popular', 1, 'all', {});
-      if (fresh && fresh.items && fresh.items.length > 0) {
-        setMemoryCatalogEntry('popular_1_all', {
-          items: fresh.items,
-          totalItems: fresh.totalItems,
-          totalPages: Math.max(1, Math.ceil(fresh.totalItems / 24)),
-          timestamp: Date.now(),
-          isRevalidating: false
-        });
-        console.log(`[L1 Pre-Warm] Главный каталог (popular_1_all) успешно загружен в RAM: ${fresh.items.length} тайтлов`);
-      }
-    } catch (_) {}
+  server.listen(PORT, () => {
+    logger.info(`STORM MULTIMEDIA ${APP_VERSION} Server started`, { port: PORT });
+    console.log(`====================================================`);
+    console.log(`🚀 STORM MULTIMEDIA ${APP_VERSION} Сервер запущен на порту ${PORT}`);
+    refreshLiftHomeRailsServer(16).catch(() => {});
+    console.log(`🌐 Адрес портала: http://localhost:${PORT}`);
+    console.log(`====================================================`);
+
+    startBalancerDaemons(async () => {
+      try {
+        const fresh = await executeCatalogFetch('popular', 1, 'all', {});
+        if (fresh && fresh.items && fresh.items.length > 0) {
+          setMemoryCatalogEntry('popular_1_all', {
+            items: fresh.items,
+            totalItems: fresh.totalItems,
+            totalPages: Math.max(1, Math.ceil(fresh.totalItems / 24)),
+            timestamp: Date.now(),
+            isRevalidating: false
+          });
+          console.log(`[L1 Pre-Warm] Главный каталог (popular_1_all) успешно загружен в RAM: ${fresh.items.length} тайтлов`);
+        }
+      } catch (_) {}
+    });
   });
-});
+}
+
+if (!IS_TEST_RUNTIME) {
+  startServer();
+}
 
 // ==========================================
-// САМОВОССТАНОВЛЕНИЕ И GRACEFUL SHUTDOWN (Пункт 6.10)
+// САМОВОССТАНОВЛЕНИЕ И GRACEFUL SHUTDOWN (Пункт 6.10, P0-1004)
 // ==========================================
 process.on('uncaughtException', (err) => {
   logger.error('Uncaught exception', { error: err?.message, stack: err?.stack });
@@ -15891,17 +16721,40 @@ process.on('unhandledRejection', (reason) => {
   logger.warn('Unhandled promise rejection', { reason: String(reason) });
 });
 
+let isShuttingDown = false;
 async function handleGracefulShutdown(signal) {
+  if (isShuttingDown) return;
+  isShuttingDown = true;
   logger.info(`Received ${signal}. Starting graceful shutdown...`);
-  try { stopBalancerDaemons(); } catch (_) {}
-  try { flushWatchProgressBatch(); } catch (_) {}
-  try { checkpointWal(); } catch (_) {}
-  try { notifyAllSocketsServerRestarting(wss); } catch (_) {}
-  try { await closeMariaDbPool(); } catch (_) {}
-  server.close(() => {
+
+  const forceExitTimer = setTimeout(() => {
+    try { flushWatchProgressBatch(); } catch (_) {}
+    try { flushSqliteWalAndClose(); } catch (_) {}
     process.exit(0);
-  });
-  setTimeout(() => process.exit(0), 4000).unref();
+  }, 9000);
+  if (typeof forceExitTimer.unref === 'function') forceExitTimer.unref();
+
+  try { stopBalancerDaemons(); } catch (_) {}
+  try { if (wsHeartbeatTimer) clearInterval(wsHeartbeatTimer); } catch (_) {}
+  try { notifyAllSocketsServerRestarting(wss); } catch (_) {}
+  try {
+    await new Promise((resolve) => {
+      const closeTimeout = setTimeout(resolve, 3000);
+      if (typeof closeTimeout.unref === 'function') closeTimeout.unref();
+      server.close(() => {
+        clearTimeout(closeTimeout);
+        resolve();
+      });
+      if (typeof server.closeIdleConnections === 'function') {
+        try { server.closeIdleConnections(); } catch (_) {}
+      }
+    });
+  } catch (_) {}
+  try { flushWatchProgressBatch(); } catch (_) {}
+  try { await closeMariaDbPool(); } catch (_) {}
+  try { flushSqliteWalAndClose(); } catch (_) {}
+  clearTimeout(forceExitTimer);
+  process.exit(0);
 }
 
 process.on('SIGTERM', () => { handleGracefulShutdown('SIGTERM'); });

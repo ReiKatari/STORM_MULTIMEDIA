@@ -1,5 +1,6 @@
 import { getCache, setCache } from '../db.js';
 import { resolveCanonicalYear, resolveCanonicalGenres, resolveCanonicalMediaType, normalizeAnimeFranchiseTitle, extractSeasonNumberFromTitle } from './canonical-media-intel.js';
+import { classifyMediaQuality, normalizeCanonicalMediaType } from './quality-intel.js';
 
 const ANIXART_API_BASE = 'https://api-s.anixsekai.com';
 const ANIXART_UA = 'AnixartApp/9.0 BETA 19-26073118 (Android 9; SDK 28; x86_64; ROG ASUS AI2201_B; ru)';
@@ -78,7 +79,7 @@ function formatAnimeRelease(rel) {
     rawPoster = rel.screenshot_images[0];
   }
 
-  const isMov = rel.category?.name === 'Фильм';
+  const isMov = rel.category?.id === 2 || rel.category?.name === 'Фильм';
   const cleanTitle = isMov ? title.trim() : (normalizeAnimeFranchiseTitle(title.trim(), true) || title.trim());
   const cleanOrig = isMov ? origTitle.trim() : (normalizeAnimeFranchiseTitle(origTitle.trim(), true) || origTitle.trim());
   const detectedSeason = isMov ? 1 : extractSeasonNumberFromTitle(title, true, origTitle);
@@ -90,7 +91,15 @@ function formatAnimeRelease(rel) {
   if (rawYear === '0') rawYear = '';
   const resolvedYear = resolveCanonicalYear(cleanTitle, '', '', '', rawYear) || rawYear || '';
   const canonicalGenres = resolveCanonicalGenres(cleanTitle, 'anime', rel.description || '', rel.genres);
-  const mediaType = rel.category?.name === 'Фильм' ? 'anime-movie' : resolveCanonicalMediaType(cleanTitle, '', 'anime-series', canonicalGenres);
+  const mediaType = normalizeCanonicalMediaType(
+    isMov
+      ? 'anime-movie'
+      : resolveCanonicalMediaType(cleanTitle, '', 'anime-series', canonicalGenres, {
+          source: 'anixart',
+          episodes_released: rel.episodes_released || 0,
+          episodes_total: rel.episodes_total || 0
+        })
+  );
 
   const rawStatusName = String(rel.status?.name || '').trim();
   const hasReleasedEpisodes = Number(rel.episodes_released || 0) > 0;
@@ -100,6 +109,17 @@ function formatAnimeRelease(rel) {
     /анонс|ожидается|скоро|anons|upcoming/i.test(rawStatusName) ||
     parsedAnixYear > new Date().getFullYear()
   );
+
+  // Не хардкодим HD 1080p на кинотеатральные аниме-фильмы без подтверждения качества
+  const rawQuality = String(rel.quality || '').trim() || (!isMov && hasReleasedEpisodes && !isUpcomingAnix ? '1080p' : '');
+  const qualityInfo = classifyMediaQuality({
+    rawQuality,
+    title: cleanTitle,
+    isUpcoming: isUpcomingAnix,
+    isSeries: mediaType === 'anime-series',
+    mediaType,
+    source: 'anixart'
+  });
 
   return {
     id: String(rel.id),
@@ -113,7 +133,16 @@ function formatAnimeRelease(rel) {
     rating: typeof rel.grade === 'number' ? Math.round(rel.grade * 10) / 10 : (typeof rel.rating === 'number' ? Math.round(rel.rating / 1000) / 10 : 0),
     media_type: mediaType,
     is_upcoming: isUpcomingAnix,
-    quality: isUpcomingAnix ? 'Ожидается' : 'HD 1080p',
+    raw_quality: rawQuality,
+    quality: isUpcomingAnix ? 'Ожидается' : (qualityInfo.quality_badge || ''),
+    quality_tier: qualityInfo.quality_tier,
+    quality_badge: qualityInfo.quality_badge,
+    quality_label: qualityInfo.quality_label,
+    is_cam_or_ts: qualityInfo.is_cam_or_ts,
+    is_verified_4k: qualityInfo.is_verified_4k,
+    is4K: qualityInfo.is_verified_4k,
+    quality_verified: qualityInfo.quality_tier !== 'unknown',
+    quality_info: qualityInfo,
     status: isUpcomingAnix ? 'Анонс' : (rawStatusName || 'Вышел'),
     category: mediaType === 'anime-movie' ? 'Аниме-фильм' : 'Аниме-сериал',
     episodes_released: rel.episodes_released || 0,
@@ -353,27 +382,41 @@ export async function getAnixartEpisodes(releaseId, typeId) {
     const sources = sourcesRes?.sources || [];
     if (!sources.length) return [];
 
-    const primarySource = sources.find(s => s.name?.toLowerCase().includes('kodik')) || sources[0];
-    const episodesRes = await anixartRequest(`/episode/${numReleaseId}/${numTypeId}/${primarySource.id}`);
-    const rawEpisodes = episodesRes?.episodes || [];
+    const orderedSources = [
+      ...sources.filter(s => s?.name?.toLowerCase().includes('kodik')),
+      ...sources.filter(s => !s?.name?.toLowerCase().includes('kodik'))
+    ];
 
-    const episodes = rawEpisodes.map((ep, idx) => {
-      let finalUrl = (ep.url || '').trim();
-      if (finalUrl.startsWith('//')) {
-        finalUrl = 'https:' + finalUrl;
+    for (const candidateSource of orderedSources) {
+      if (!candidateSource || candidateSource.id === undefined || candidateSource.id === null) continue;
+      try {
+        const episodesRes = await anixartRequest(`/episode/${numReleaseId}/${numTypeId}/${candidateSource.id}`);
+        const rawEpisodes = Array.isArray(episodesRes?.episodes) ? episodesRes.episodes : [];
+        if (rawEpisodes.length === 0) continue;
+
+        const episodes = rawEpisodes.map((ep, idx) => {
+          let finalUrl = (ep.url || '').trim();
+          if (finalUrl.startsWith('//')) {
+            finalUrl = 'https:' + finalUrl;
+          }
+          return {
+            position: ep.position || (idx + 1),
+            name: ep.name || `${ep.position || (idx + 1)} серия`,
+            url: finalUrl,
+            is_iframe: !!ep.iframe,
+            quality: ep.quality || 0,
+            source_name: candidateSource.name
+          };
+        });
+
+        setCache('anixart', cacheKey, episodes, 1800); // 30 минут
+        return episodes;
+      } catch (_) {
+        // Пробуем следующий резервный источник AniXart
       }
-      return {
-        position: ep.position || (idx + 1),
-        name: ep.name || `${ep.position || (idx + 1)} серия`,
-        url: finalUrl,
-        is_iframe: !!ep.iframe,
-        quality: ep.quality || 0,
-        source_name: primarySource.name
-      };
-    });
+    }
 
-    setCache('anixart', cacheKey, episodes, 1800); // 30 минут
-    return episodes;
+    return [];
   } catch (err) {
     console.error(`[AniXart] Ошибка получения серий для ${releaseId} (type ${typeId}):`, err.message);
     return [];

@@ -15,6 +15,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioManager
@@ -88,6 +89,7 @@ import java.security.cert.X509Certificate
 import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -106,6 +108,8 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val MAX_IMAGE_DOWNLOAD_BYTES = 2_500_000
         private const val POSTER_DISK_CACHE_MAX_BYTES = 64L * 1024L * 1024L
+        private const val POSTER_DISK_CACHE_LOW_RAM_MAX_BYTES = 32L * 1024L * 1024L
+        private const val POSTER_DISK_BUDGET_CHECK_INTERVAL = 25
         private const val POSTER_DISK_CACHE_DIR = "storm_poster_lru"
         private const val NETWORK_PREFS_NAME = "storm_network_prefs"
         private const val KEY_CUSTOM_LAN_URL = "custom_lan_url"
@@ -203,8 +207,20 @@ class MainActivity : ComponentActivity() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var defaultDisplayModeId: Int = 0
     private var mediaSession: MediaSession? = null
-    private var activeStorageRootDir: File? = null
+    @Volatile private var activeStorageRootDir: File? = null
     private val posterCacheLock = Any()
+    private val posterDiskWriteCount = AtomicInteger(0)
+    private val posterBudgetCheckRunning = AtomicBoolean(false)
+    @Volatile private var webViewTimersPaused = false
+    private var audioDeviceCallback: AudioDeviceCallback? = null
+    @Volatile private var cachedAudioCapabilitiesJson: String? = null
+    private val audioCapsLock = Any()
+    private val bgIoExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "StormBgIo").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY + 1
+        }
+    }
     private val renderProcessCrashCount = AtomicInteger(0)
     @Volatile private var lastRenderCrashTimeMs: Long = 0L
 
@@ -252,6 +268,33 @@ class MainActivity : ComponentActivity() {
             isKickpiOrAmlogicLowRam
     }
 
+    private val is32BitOnly: Boolean by lazy {
+        Build.SUPPORTED_64_BIT_ABIS.isEmpty()
+    }
+
+    private val cpuCores: Int by lazy {
+        try {
+            Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        } catch (_: Throwable) {
+            1
+        }
+    }
+
+    private val perfTier: String by lazy {
+        when {
+            isLowRamDevice || is32BitOnly || totalRamBytes <= 3_300_000_000L || cpuCores <= 4 -> "low"
+            totalRamBytes <= 5_000_000_000L -> "mid"
+            else -> "high"
+        }
+    }
+
+    private val effectivePosterDiskCacheMaxBytes: Long
+        get() = if (isLowRamDevice) POSTER_DISK_CACHE_LOW_RAM_MAX_BYTES else POSTER_DISK_CACHE_MAX_BYTES
+
+    private val cachedVideoCapabilitiesJson: String by lazy {
+        buildVideoCapabilitiesJson().toString()
+    }
+
     private val posterDiskCacheDir: File by lazy {
         File(cacheDir, POSTER_DISK_CACHE_DIR).apply {
             if (!exists()) mkdirs()
@@ -277,9 +320,9 @@ class MainActivity : ComponentActivity() {
 
     private fun getInstalledApkVersion(): String {
         return try {
-            packageManager.getPackageInfo(packageName, 0).versionName?.takeIf { it.isNotBlank() } ?: "1.9.4"
+            packageManager.getPackageInfo(packageName, 0).versionName?.takeIf { it.isNotBlank() } ?: "1.9.5"
         } catch (_: Throwable) {
-            "1.9.4"
+            "1.9.5"
         }
     }
 
@@ -676,6 +719,7 @@ class MainActivity : ComponentActivity() {
         setupClients()
         setupBackNavigation()
         setupMediaSession()
+        registerAudioDeviceChangeListener()
         ensureStormRootStorageAndPermissions()
 
         loadAppContent()
@@ -827,9 +871,16 @@ class MainActivity : ComponentActivity() {
 
     private fun ensureStormRootStorageAndPermissions() {
         try {
-            // Initialize scoped storage directories without prompting runtime dialogs on cold start
-            initStormMultimediaRootDirectory()
             captureDefaultDisplayMode()
+            // Move storage probing (getExternalFilesDirs, usableSpace, mkdirs) and codec cache warm-up off the onCreate UI thread
+            bgIoExecutor.execute {
+                if (isActivityDestroyed.get()) return@execute
+                initStormMultimediaRootDirectory()
+                if (!isActivityDestroyed.get()) {
+                    try { cachedVideoCapabilitiesJson } catch (_: Throwable) {}
+                    try { getCachedAudioCapabilitiesJson() } catch (_: Throwable) {}
+                }
+            }
         } catch (_: Throwable) {}
     }
 
@@ -1192,7 +1243,24 @@ class MainActivity : ComponentActivity() {
                 mimeType.contains("json") ||
                 mimeType.contains("svg")
             ) "UTF-8" else null
-            WebResourceResponse(mimeType, encoding, 200, "OK", corsHeaders(mimeType), stream)
+            val path = if (assetPath.startsWith("/")) assetPath else "/$assetPath"
+            val isImmutableStatic = path.startsWith("/js/") ||
+                path.startsWith("/styles/") ||
+                path.startsWith("/vendor/") ||
+                path.startsWith("/assets/")
+            val cacheControl = if (isImmutableStatic) {
+                "public, max-age=31536000, immutable"
+            } else {
+                "no-cache"
+            }
+            WebResourceResponse(
+                mimeType,
+                encoding,
+                200,
+                "OK",
+                corsHeaders(mimeType, cacheControl),
+                stream
+            )
         } catch (_: Exception) {
             null
         }
@@ -1227,6 +1295,28 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun isOpaqueWebp(bytes: ByteArray): Boolean {
+        if (bytes.size < 21) return false
+        if (bytes[0] != 'R'.code.toByte() || bytes[1] != 'I'.code.toByte() ||
+            bytes[2] != 'F'.code.toByte() || bytes[3] != 'F'.code.toByte() ||
+            bytes[8] != 'W'.code.toByte() || bytes[9] != 'E'.code.toByte() ||
+            bytes[10] != 'B'.code.toByte() || bytes[11] != 'P'.code.toByte()
+        ) {
+            return false
+        }
+        val c0 = bytes[12].toInt().toChar()
+        val c1 = bytes[13].toInt().toChar()
+        val c2 = bytes[14].toInt().toChar()
+        val c3 = bytes[15].toInt().toChar()
+        return when {
+            c0 == 'V' && c1 == 'P' && c2 == '8' && c3 == ' ' -> true
+            c0 == 'V' && c1 == 'P' && c2 == '8' && c3 == 'X' -> (bytes[20].toInt() and 0x10) == 0
+            c0 == 'V' && c1 == 'P' && c2 == '8' && c3 == 'L' ->
+                bytes.size >= 25 && (bytes[20].toInt() and 0xFF) == 0x2F && (bytes[24].toInt() and 0x10) == 0
+            else -> false
+        }
+    }
+
     private fun downscaleToWebp(rawBytes: ByteArray, maxWidth: Int): ByteArray? {
         if (rawBytes.isEmpty()) return null
         var decoded: Bitmap? = null
@@ -1241,9 +1331,13 @@ class MainActivity : ComponentActivity() {
                 sampleSize *= 2
             }
 
+            val mime = bounds.outMimeType?.lowercase(Locale.ROOT) ?: ""
+            val isOpaquePoster = mime == "image/jpeg" ||
+                mime == "image/jpg" ||
+                (mime == "image/webp" && isOpaqueWebp(rawBytes))
             val decodeOpts = BitmapFactory.Options().apply {
                 inSampleSize = sampleSize
-                inPreferredConfig = if (isLowRamDevice && bounds.outMimeType == "image/jpeg") {
+                inPreferredConfig = if (isLowRamDevice && isOpaquePoster) {
                     Bitmap.Config.RGB_565
                 } else {
                     Bitmap.Config.ARGB_8888
@@ -1326,7 +1420,27 @@ class MainActivity : ComponentActivity() {
                 target.setLastModified(System.currentTimeMillis())
             } catch (_: Throwable) {}
         }
-        enforcePosterDiskCacheBudget(POSTER_DISK_CACHE_MAX_BYTES)
+        if (posterDiskWriteCount.incrementAndGet() % POSTER_DISK_BUDGET_CHECK_INTERVAL == 0) {
+            schedulePosterDiskCacheBudgetCheck(effectivePosterDiskCacheMaxBytes)
+        }
+    }
+
+    private fun schedulePosterDiskCacheBudgetCheck(maxBytes: Long) {
+        if (isActivityDestroyed.get()) return
+        if (!posterBudgetCheckRunning.compareAndSet(false, true)) return
+        try {
+            bgIoExecutor.execute {
+                try {
+                    if (!isActivityDestroyed.get()) {
+                        enforcePosterDiskCacheBudget(maxBytes)
+                    }
+                } finally {
+                    posterBudgetCheckRunning.set(false)
+                }
+            }
+        } catch (_: Throwable) {
+            posterBudgetCheckRunning.set(false)
+        }
     }
 
     private fun enforcePosterDiskCacheBudget(maxBytes: Long) {
@@ -1519,7 +1633,9 @@ class MainActivity : ComponentActivity() {
     private fun handleNativeImageProxy(uri: Uri): WebResourceResponse {
         var rawUrl = uri.getQueryParameter("url") ?: ""
         val title = uri.getQueryParameter("title") ?: ""
-        val targetWidth = uri.getQueryParameter("w")?.toIntOrNull()?.coerceIn(120, 960) ?: 420
+        val maxPosterWidth = if (isLowRamDevice) 640 else 960
+        val defaultPosterWidth = if (isLowRamDevice || isTvDevice) 240 else 420
+        val targetWidth = uri.getQueryParameter("w")?.toIntOrNull()?.coerceIn(120, maxPosterWidth) ?: defaultPosterWidth
 
         while (rawUrl.contains("/api/media/image-proxy")) {
             val nested = try {
@@ -3206,6 +3322,56 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun getCachedAudioCapabilitiesJson(): String {
+        cachedAudioCapabilitiesJson?.let { return it }
+        synchronized(audioCapsLock) {
+            cachedAudioCapabilitiesJson?.let { return it }
+            val computed = buildAudioCapabilitiesJson().toString()
+            cachedAudioCapabilitiesJson = computed
+            return computed
+        }
+    }
+
+    private fun registerAudioDeviceChangeListener() {
+        try {
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+            val callback = object : AudioDeviceCallback() {
+                override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+                    invalidateAudioCapabilitiesCache()
+                }
+
+                override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+                    invalidateAudioCapabilitiesCache()
+                }
+            }
+            audioDeviceCallback = callback
+            audioManager.registerAudioDeviceCallback(callback, mainHandler)
+        } catch (_: Throwable) {}
+    }
+
+    private fun unregisterAudioDeviceChangeListener() {
+        val callback = audioDeviceCallback ?: return
+        audioDeviceCallback = null
+        try {
+            val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+            audioManager?.unregisterAudioDeviceCallback(callback)
+        } catch (_: Throwable) {}
+    }
+
+    private fun invalidateAudioCapabilitiesCache() {
+        cachedAudioCapabilitiesJson = null
+        if (isActivityDestroyed.get()) return
+        try {
+            bgIoExecutor.execute {
+                if (!isActivityDestroyed.get()) {
+                    try {
+                        cachedAudioCapabilitiesJson = buildAudioCapabilitiesJson().toString()
+                    } catch (_: Throwable) {}
+                }
+            }
+        } catch (_: Throwable) {}
+    }
+
     private fun buildAudioCapabilitiesJson(): JSONObject {
         var hasHdmiOut = false
         var hasSpdifOut = false
@@ -3430,6 +3596,9 @@ class MainActivity : ComponentActivity() {
         return JSONObject().apply {
             put("isTv", isTvDevice)
             put("isLowRam", isLowRamDevice)
+            put("is32BitOnly", is32BitOnly)
+            put("cpuCores", cpuCores)
+            put("perfTier", perfTier)
             put("totalRamMb", (totalRamBytes / (1024L * 1024L)).toInt())
             put("model", Build.MODEL ?: "")
             put("board", Build.BOARD ?: "")
@@ -3437,8 +3606,8 @@ class MainActivity : ComponentActivity() {
             put("soc", socModel)
             put("androidSdk", Build.VERSION.SDK_INT)
             put("isKickpiKp1", isKickpiOrAmlogicLowRam)
-            put("video", buildVideoCapabilitiesJson())
-            put("audio", buildAudioCapabilitiesJson())
+            put("video", JSONObject(cachedVideoCapabilitiesJson))
+            put("audio", JSONObject(getCachedAudioCapabilitiesJson()))
         }
     }
 
@@ -3696,7 +3865,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun trimMemoryCaches(aggressive: Boolean) {
+    private fun trimMemoryCaches(level: Int, aggressive: Boolean) {
         try {
             posterMemoryCache.evictAll()
         } catch (_: Throwable) {}
@@ -3705,14 +3874,18 @@ class MainActivity : ComponentActivity() {
                 return@runOnUiThread
             }
             try {
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('storm:memory-trim', { detail: { level: $level, aggressive: $aggressive } }));",
+                    null
+                )
+            } catch (_: Throwable) {}
+            try {
                 // Trim WebView RAM cache only (false preserves disk cache)
                 webView.clearCache(false)
             } catch (_: Throwable) {}
         }
         if (aggressive) {
-            Thread {
-                enforcePosterDiskCacheBudget(POSTER_DISK_CACHE_MAX_BYTES / 2L)
-            }.apply { isDaemon = true }.start()
+            schedulePosterDiskCacheBudgetCheck(effectivePosterDiskCacheMaxBytes / 2L)
         }
     }
 
@@ -3720,7 +3893,8 @@ class MainActivity : ComponentActivity() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (isActivityDestroyed.get() || isFinishing || isDestroyed) return
-        if (level == TRIM_MEMORY_RUNNING_LOW ||
+        if (level == TRIM_MEMORY_RUNNING_MODERATE ||
+            level == TRIM_MEMORY_RUNNING_LOW ||
             level == TRIM_MEMORY_RUNNING_CRITICAL ||
             level == TRIM_MEMORY_UI_HIDDEN ||
             level == TRIM_MEMORY_BACKGROUND ||
@@ -3728,7 +3902,7 @@ class MainActivity : ComponentActivity() {
             level == TRIM_MEMORY_COMPLETE
         ) {
             val aggressive = level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_UI_HIDDEN
-            trimMemoryCaches(aggressive)
+            trimMemoryCaches(level, aggressive)
         }
     }
 
@@ -3736,7 +3910,7 @@ class MainActivity : ComponentActivity() {
     override fun onLowMemory() {
         super.onLowMemory()
         if (isActivityDestroyed.get() || isFinishing || isDestroyed) return
-        trimMemoryCaches(aggressive = true)
+        trimMemoryCaches(level = TRIM_MEMORY_COMPLETE, aggressive = true)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -3820,15 +3994,18 @@ class MainActivity : ComponentActivity() {
         fun isLowRamDevice(): Boolean = this@MainActivity.isLowRamDevice
 
         @android.webkit.JavascriptInterface
+        fun getPerfTier(): String = this@MainActivity.perfTier
+
+        @android.webkit.JavascriptInterface
         fun getAudioCapabilities(): String {
             if (lastKnownWebViewUrl != null && !isTrustedOrigin(lastKnownWebViewUrl)) return "{}"
-            return buildAudioCapabilitiesJson().toString()
+            return getCachedAudioCapabilitiesJson()
         }
 
         @android.webkit.JavascriptInterface
         fun getVideoCapabilities(): String {
             if (lastKnownWebViewUrl != null && !isTrustedOrigin(lastKnownWebViewUrl)) return "{}"
-            return buildVideoCapabilitiesJson().toString()
+            return cachedVideoCapabilitiesJson
         }
 
         @android.webkit.JavascriptInterface
@@ -3999,21 +4176,61 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        if (::webView.isInitialized && !isActivityDestroyed.get()) {
+            try {
+                webView.resumeTimers()
+                webViewTimersPaused = false
+            } catch (_: Throwable) {}
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         hideSystemUI()
-        webView.onResume()
+        if (::webView.isInitialized && !isActivityDestroyed.get()) {
+            try {
+                webView.resumeTimers()
+                webViewTimersPaused = false
+                webView.onResume()
+            } catch (_: Throwable) {}
+        }
     }
 
     override fun onPause() {
         super.onPause()
-        webView.onPause()
+        if (::webView.isInitialized && !isInPictureInPictureMode) {
+            try {
+                webView.onPause()
+            } catch (_: Throwable) {}
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!isInPictureInPictureMode && !isChangingConfigurations && ::webView.isInitialized && !isActivityDestroyed.get()) {
+            try {
+                webView.evaluateJavascript(
+                    "window.dispatchEvent(new CustomEvent('storm:android-background', { detail: { background: true } }));",
+                    null
+                )
+            } catch (_: Throwable) {}
+            try {
+                webView.pauseTimers()
+                webViewTimersPaused = true
+            } catch (_: Throwable) {}
+        }
     }
 
     override fun onDestroy() {
         isActivityDestroyed.set(true)
         mainHandler.removeCallbacksAndMessages(null)
         splashOverlay = null
+        unregisterAudioDeviceChangeListener()
+        try {
+            bgIoExecutor.shutdownNow()
+        } catch (_: Throwable) {}
         try {
             mediaSession?.isActive = false
             mediaSession?.release()

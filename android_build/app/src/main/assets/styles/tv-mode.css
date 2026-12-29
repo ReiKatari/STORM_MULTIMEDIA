@@ -17,8 +17,7 @@ body.tv-mode {
 }
 
 /* Поддержка аэромышки (Air Mouse): курсор всегда четко виден на экране ТВ */
-body.tv-mode,
-body.tv-mode * {
+body.tv-mode {
   cursor: default;
 }
 
@@ -181,6 +180,7 @@ body.tv-mode .storm-tab-btn {
   font-weight: 700 !important;
   border-radius: 6px !important;
   border: 1px solid var(--hyp-border) !important;
+  background: var(--hyp-surf-2, var(--bg-tertiary, #1c2238)) !important;
   background: color-mix(in srgb, var(--hyp-surf-2, var(--surface-2)) 88%, transparent) !important;
   color: var(--hyp-fg, var(--text)) !important;
   white-space: nowrap !important;
@@ -202,6 +202,7 @@ body.tv-mode .storm-bottom-nav {
 }
 
 body.tv-mode .storm-tab-btn.active {
+  background: var(--hyp-surf, var(--surface-solid, #141923)) !important;
   background: color-mix(in srgb, var(--accent, #8b5cf6) 20%, var(--hyp-surf, var(--surface))) !important;
   color: var(--hyp-fg, #ffffff) !important;
   border: 1.5px solid var(--accent, #8b5cf6) !important;
@@ -625,6 +626,7 @@ body.tv-mode #cinema-modal #cinema-reviews-container {
   height: auto;
   border-radius: 4px;
   padding: 2px 7px;
+  background: var(--hyp-surf-2, var(--bg-tertiary, #1c2238));
   background: color-mix(in srgb, var(--hyp-surf-2, rgba(255, 255, 255, 0.14)) 90%, transparent);
   color: var(--hyp-fg, var(--text-primary));
   border: 1px solid var(--hyp-border);
@@ -701,6 +703,7 @@ body.tv-mode .profile-tab-link {
 body.tv-mode .profile-tab-link.active,
 body.tv-mode .profile-tab-link:focus,
 body.tv-mode .profile-tab-link.tv-focused {
+  background: var(--hyp-surf, var(--surface-solid, #141923)) !important;
   background: color-mix(in srgb, var(--accent, #8b5cf6) 20%, var(--hyp-surf, var(--surface))) !important;
   color: var(--hyp-fg, #ffffff) !important;
   border: 1.5px solid var(--accent, #8b5cf6) !important;
@@ -932,6 +935,7 @@ body.tv-mode .player-dropdown-item {
 
 body.tv-mode .player-dropdown-item:focus,
 body.tv-mode .player-dropdown-item.tv-focused {
+  background: var(--hyp-surf, var(--surface-solid, #141923)) !important;
   background: color-mix(in srgb, var(--accent, #8b5cf6) 22%, var(--hyp-surf, var(--surface))) !important;
   color: var(--hyp-fg, #ffffff) !important;
   border: 1.5px solid var(--accent, #8b5cf6) !important;
@@ -1073,14 +1077,13 @@ body.tv-mode .rail-carousel {
 }
 
 body.tv-mode .storm-media-rail[data-rail="continue"] .rail-carousel,
-body.tv-mode .rail-carousel:has(.rail-item-wide) {
+body.tv-mode .rail-carousel.is-wide-rail {
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)) !important;
 }
 
 body.tv-mode .rail-carousel[style*="--rail-cols"],
 body.tv-mode .storm-media-rail[data-rail="continue"] .rail-carousel[style*="--rail-cols"],
-body.tv-mode .rail-carousel.is-wide-rail[style*="--rail-cols"],
-body.tv-mode .rail-carousel:has(.rail-item-wide)[style*="--rail-cols"] {
+body.tv-mode .rail-carousel.is-wide-rail[style*="--rail-cols"] {
   grid-template-columns: repeat(var(--rail-cols), minmax(0, 1fr)) !important;
 }
 
@@ -1282,14 +1285,13 @@ body.tv-mode .cinema-actor-role {
   }
 
   body.tv-mode .storm-media-rail[data-rail="continue"] .rail-carousel,
-  body.tv-mode .rail-carousel:has(.rail-item-wide) {
+  body.tv-mode .rail-carousel.is-wide-rail {
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)) !important;
   }
 
   body.tv-mode .rail-carousel[style*="--rail-cols"],
   body.tv-mode .storm-media-rail[data-rail="continue"] .rail-carousel[style*="--rail-cols"],
-  body.tv-mode .rail-carousel.is-wide-rail[style*="--rail-cols"],
-  body.tv-mode .rail-carousel:has(.rail-item-wide)[style*="--rail-cols"] {
+  body.tv-mode .rail-carousel.is-wide-rail[style*="--rail-cols"] {
     grid-template-columns: repeat(var(--rail-cols), minmax(0, 1fr)) !important;
   }
 }
@@ -1297,9 +1299,14 @@ body.tv-mode .cinema-actor-role {
 /* ==========================================================================
    P1-201 + P1-212 + P2-206: MALI-G31 MP2 ZERO-BLUR & KEYBOARD HINT HYGIENE
    ========================================================================== */
-body.tv-mode *,
-body.tv-mode *::before,
-body.tv-mode *::after,
+body.tv-mode .storm-sticky-header-container,
+body.tv-mode .storm-navbar,
+body.tv-mode .storm-dropdown-menu,
+body.tv-mode .storm-search-suggestions,
+body.tv-mode .storm-modal-backdrop,
+body.tv-mode .player-studio-modal-backdrop,
+body.tv-mode .watch-together-sidebar,
+body.tv-mode .watch-chat-stickers-popover,
 body.tv-mode .storm-tv-hud-bar,
 body.tv-mode .hyp-glass,
 body.tv-mode #player-resume-prompt-banner,
@@ -1312,6 +1319,82 @@ body.tv-mode #storm-voice-live-hud,
 body.tv-mode #torrent-loader-overlay {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+/* ==========================================================================
+   P1-905: WATCH TOGETHER (КИНОЗАЛ) 10-FOOT TV LAYOUT & D-PAD FOCUS RINGS
+   ========================================================================== */
+body.tv-mode .rooms-modal-dialog .rooms-modal-card {
+  padding: 14px 16px !important;
+  border-radius: 8px !important;
+}
+
+body.tv-mode .rooms-modal-dialog .rooms-option-check,
+body.tv-mode .rooms-modal-dialog .rooms-option-row label {
+  font-size: 14.5px !important;
+}
+
+body.tv-mode .rooms-modal-dialog .rooms-public-item {
+  padding: 10px 14px !important;
+  font-size: 14px !important;
+}
+
+body.tv-mode .watch-together-sidebar {
+  width: min(360px, 36vw) !important;
+  z-index: 160000 !important;
+  padding: 14px !important;
+  border-radius: 8px !important;
+  font-size: 14px !important;
+}
+
+body.tv-mode #cinema-modal.has-watch-room .cinema-modal-dialog {
+  width: calc(100vw - min(368px, 37vw)) !important;
+  max-width: calc(100vw - min(368px, 37vw)) !important;
+  margin-right: min(368px, 37vw) !important;
+  margin-left: 8px !important;
+}
+
+body.tv-mode .watch-together-mini-pill {
+  bottom: 72px !important;
+  right: 24px !important;
+  z-index: 160010 !important;
+  padding: 10px 16px !important;
+  font-size: 14px !important;
+  border-radius: 6px !important;
+}
+
+body.tv-mode .watch-together-sidebar .watch-chat-msg {
+  font-size: 13.5px !important;
+}
+
+body.tv-mode .watch-together-sidebar .chat-msg-action-btn,
+body.tv-mode .watch-together-sidebar .reaction-trigger-btn,
+body.tv-mode .watch-together-sidebar .chat-format-btn {
+  min-width: 32px !important;
+  min-height: 32px !important;
+}
+
+body.tv-mode .watch-together-mini-pill:focus,
+body.tv-mode .watch-together-mini-pill.tv-focused,
+body.tv-mode .watch-together-sidebar button:focus,
+body.tv-mode .watch-together-sidebar button.tv-focused,
+body.tv-mode .watch-together-sidebar input:focus,
+body.tv-mode .watch-together-sidebar input.tv-focused,
+body.tv-mode .rooms-modal-dialog button:focus,
+body.tv-mode .rooms-modal-dialog button.tv-focused,
+body.tv-mode .rooms-modal-dialog input:focus,
+body.tv-mode .rooms-modal-dialog input.tv-focused,
+body.tv-mode .rooms-modal-dialog select:focus,
+body.tv-mode .rooms-modal-dialog select.tv-focused,
+body.tv-mode .rooms-public-item:focus,
+body.tv-mode .rooms-public-item.tv-focused,
+body.tv-mode .wt-fs-hud-rx-btn:focus,
+body.tv-mode .wt-fs-hud-rx-btn.tv-focused,
+body.tv-mode .wt-fs-hud-chat-btn:focus,
+body.tv-mode .wt-fs-hud-chat-btn.tv-focused {
+  outline: 2.5px solid var(--accent) !important;
+  outline-offset: 2px !important;
+  box-shadow: none !important;
 }
 
 body.tv-mode .hyp-glass,
@@ -1472,7 +1555,7 @@ body.tv-mode .hyp-sidebar-cmd-btn .hyp-kbd {
   }
 
   body.tv-mode .storm-media-rail[data-rail="continue"] .rail-carousel,
-  body.tv-mode .rail-carousel:has(.rail-item-wide) {
+  body.tv-mode .rail-carousel.is-wide-rail {
     grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
     gap: 12px !important;
   }
@@ -1617,5 +1700,32 @@ body.tv-mode .hyp-sidebar-cmd-btn .hyp-kbd {
   body.tv-mode #storm-achievement-toast-container {
     bottom: 44px !important;
     right: 16px !important;
+  }
+
+  /* Kickpi KP1 960x540 Watch Together compact split docking */
+  body.tv-mode .watch-together-sidebar {
+    width: 300px !important;
+    padding: 10px !important;
+    font-size: 12.5px !important;
+  }
+
+  body.tv-mode #cinema-modal.has-watch-room .cinema-modal-dialog {
+    width: calc(100vw - 308px) !important;
+    max-width: calc(100vw - 308px) !important;
+    margin-right: 308px !important;
+    margin-left: 4px !important;
+  }
+
+  body.tv-mode .watch-together-mini-pill {
+    bottom: 44px !important;
+    right: 14px !important;
+    padding: 6px 12px !important;
+    font-size: 12px !important;
+  }
+
+  body.tv-mode .rooms-modal-dialog {
+    max-width: 92vw !important;
+    width: 92vw !important;
+    padding: 12px 16px !important;
   }
 }

@@ -3,33 +3,86 @@
    (ADAPTIVE FORM FACTOR ENGINE: DESKTOP, MOBILE TOUCH, 10-FOOT TV)
    ========================================================================== */
 
-import { toggleTvMode } from './gamepad-tv.js?v=1.9.4';
-import { showToast } from './auth.js?v=1.9.4';
-import { t } from './i18n.js?v=1.9.4';
+import { showToast } from './auth.js?v=1.9.5';
+import { t } from './i18n.js?v=1.9.5';
 
 let currentProfile = 'auto'; // 'auto', 'desktop', 'mobile', 'tv'
 let activeEffectiveProfile = 'desktop';
+let _gamepadTvModPromise = null;
+let _gamepadTvLoaded = false;
+let _cachedNativeBridgeState = null;
 
-export function detectNativeDeviceType() {
-  // 0. Приоритет нативного Android TV / Kickpi KP1 моста (работает даже при подключенной аэромышке)
+function loadGamepadTvModule() {
+  if (!_gamepadTvModPromise) {
+    _gamepadTvModPromise = import('./gamepad-tv.js?v=1.9.5').then(mod => {
+      _gamepadTvLoaded = true;
+      return mod;
+    });
+  }
+  return _gamepadTvModPromise;
+}
+
+export function getCachedDeviceProfile() {
+  return getCachedNativeBridgeState().profile;
+}
+
+function getCachedNativeBridgeState() {
+  if (_cachedNativeBridgeState !== null) return _cachedNativeBridgeState;
+  const state = {
+    hasBridge: false,
+    isTv: null,
+    isLowRam: null,
+    profile: null,
+    perfTier: null
+  };
   try {
     if (typeof window !== 'undefined') {
-      if (typeof window.StormAndroidBridge?.isTvDevice === 'function' && window.StormAndroidBridge.isTvDevice()) {
-        return 'tv';
-      }
-      if (typeof window.StormNativeApp?.isTvDevice === 'function' && window.StormNativeApp.isTvDevice()) {
-        return 'tv';
-      }
-      const bridge = window.StormAndroidBridge || window.StormNativeApp || window.StormAndroid;
-      if (bridge && typeof bridge.getDeviceProfile === 'function') {
-        const rawProfile = bridge.getDeviceProfile();
-        const parsedProfile = typeof rawProfile === 'string' ? JSON.parse(rawProfile) : rawProfile;
-        if (parsedProfile && parsedProfile.isTv === true) {
-          return 'tv';
+      const bridge = window.StormAndroidBridge || window.StormNativeApp || window.StormAndroid || null;
+      if (bridge) {
+        state.hasBridge = true;
+        if (typeof bridge.getDeviceProfile === 'function') {
+          const rawProfile = bridge.getDeviceProfile();
+          const parsedProfile = typeof rawProfile === 'string' ? JSON.parse(rawProfile) : rawProfile;
+          if (parsedProfile && typeof parsedProfile === 'object') {
+            state.profile = parsedProfile;
+            if (parsedProfile.isTv !== undefined) state.isTv = Boolean(parsedProfile.isTv);
+            if (parsedProfile.isLowRam !== undefined) state.isLowRam = Boolean(parsedProfile.isLowRam);
+            if (typeof parsedProfile.perfTier === 'string') {
+              const tier = parsedProfile.perfTier.toLowerCase().trim();
+              if (tier === 'low' || tier === 'mid' || tier === 'high') {
+                state.perfTier = tier;
+              }
+            }
+          }
+        }
+        if (state.isTv === null && typeof bridge.isTvDevice === 'function') {
+          state.isTv = Boolean(bridge.isTvDevice());
+        }
+        if (state.isLowRam === null && typeof bridge.isLowRamDevice === 'function') {
+          state.isLowRam = Boolean(bridge.isLowRamDevice());
         }
       }
     }
   } catch (_) {}
+  _cachedNativeBridgeState = state;
+  return _cachedNativeBridgeState;
+}
+
+function getExplicitLowPowerPref() {
+  try {
+    const v = localStorage.getItem('storm_hyp_low_power');
+    if (v === '1') return true;
+    if (v === '0') return false;
+  } catch (_) {}
+  return null;
+}
+
+export function detectNativeDeviceType() {
+  // 0. Приоритет нативного Android TV / Kickpi KP1 моста (однократный кэшированный JNI вызов)
+  const nativeState = getCachedNativeBridgeState();
+  if (nativeState.isTv === true) {
+    return 'tv';
+  }
 
   const ua = (navigator.userAgent || '').toLowerCase();
 
@@ -58,45 +111,39 @@ export function detectNativeDeviceType() {
   return 'desktop';
 }
 
-function applyLowRamTvDocumentFlags(effectiveProfile) {
-  let nativeIsTv = false;
-  let nativeIsLowRam = false;
-  try {
-    if (typeof window !== 'undefined') {
-      const bridge = window.StormAndroidBridge || window.StormNativeApp || window.StormAndroid;
-      if (typeof window.StormAndroidBridge?.isTvDevice === 'function') {
-        nativeIsTv = Boolean(window.StormAndroidBridge.isTvDevice());
-      } else if (typeof window.StormNativeApp?.isTvDevice === 'function') {
-        nativeIsTv = Boolean(window.StormNativeApp.isTvDevice());
-      }
-      if (typeof window.StormAndroidBridge?.isLowRamDevice === 'function') {
-        nativeIsLowRam = Boolean(window.StormAndroidBridge.isLowRamDevice());
-      } else if (typeof window.StormNativeApp?.isLowRamDevice === 'function') {
-        nativeIsLowRam = Boolean(window.StormNativeApp.isLowRamDevice());
-      }
-      if ((!nativeIsTv || !nativeIsLowRam) && bridge && typeof bridge.getDeviceProfile === 'function') {
-        const raw = bridge.getDeviceProfile();
-        const prof = typeof raw === 'string' ? JSON.parse(raw) : raw;
-        if (prof) {
-          if (prof.isTv) nativeIsTv = true;
-          if (prof.isLowRam) nativeIsLowRam = true;
-        }
-      }
-    }
-  } catch (_) {}
+function resolvePerfTier(nativeState, effectiveProfile) {
+  if (nativeState.perfTier) return nativeState.perfTier;
+  const memGb = typeof navigator !== 'undefined' && Number(navigator.deviceMemory) > 0 ? Number(navigator.deviceMemory) : 0;
+  const cores = typeof navigator !== 'undefined' && Number(navigator.hardwareConcurrency) > 0 ? Number(navigator.hardwareConcurrency) : 0;
+  if (nativeState.isLowRam === true || (memGb > 0 && memGb <= 2) || ((nativeState.isTv === true || effectiveProfile === 'tv') && cores > 0 && cores <= 4)) {
+    return 'low';
+  }
+  if ((memGb > 0 && memGb <= 4) || (cores > 0 && cores <= 4)) {
+    return 'mid';
+  }
+  return 'high';
+}
 
+function applyLowRamTvDocumentFlags(effectiveProfile) {
+  const nativeState = getCachedNativeBridgeState();
+  const nativeIsTv = nativeState.isTv === true;
+  const nativeIsLowRam = nativeState.isLowRam === true;
   const memLow = typeof navigator !== 'undefined' && Boolean(navigator.deviceMemory && navigator.deviceMemory <= 2);
-  const enableLowPowerTv = Boolean(nativeIsLowRam || nativeIsTv || memLow || effectiveProfile === 'tv');
+  const perfTier = resolvePerfTier(nativeState, effectiveProfile);
+  const autoLowPower = Boolean(perfTier === 'low' || nativeIsLowRam || nativeIsTv || memLow || effectiveProfile === 'tv');
+  const explicitEcoPref = getExplicitLowPowerPref();
 
   if (document.documentElement) {
-    if (enableLowPowerTv) {
+    document.documentElement.dataset.perfTier = perfTier;
+    const shouldSetLowPower = explicitEcoPref !== null ? explicitEcoPref : autoLowPower;
+    if (shouldSetLowPower) {
       document.documentElement.dataset.lowPowerPref = 'true';
     } else if (document.documentElement.dataset.lowPowerPref === 'true') {
       delete document.documentElement.dataset.lowPowerPref;
     }
   }
   if (document.body) {
-    document.body.classList.toggle('storm-low-ram-tv', enableLowPowerTv);
+    document.body.classList.toggle('storm-low-ram-tv', autoLowPower);
   }
 }
 
@@ -123,9 +170,31 @@ function applyEffectiveProfile(effective, notify = false) {
   document.body.classList.add(`form-factor-${normalized}`);
   applyLowRamTvDocumentFlags(normalized);
 
-  // Синхронизируем состояние ТВ-режима (10-foot Leanback) без лишних уведомлений при инициализации
+  // Ленивая загрузка gamepad-tv.js строго при включении ТВ-режима (P1-1108)
   const silent = !notify;
-  toggleTvMode(normalized === 'tv', silent);
+  if (normalized === 'tv') {
+    loadGamepadTvModule()
+      .then(mod => {
+        if (typeof mod?.toggleTvMode === 'function') {
+          mod.toggleTvMode(true, silent);
+        }
+      })
+      .catch(() => {});
+  } else {
+    document.body.classList.remove('tv-mode');
+    localStorage.setItem('storm_tv_mode', 'false');
+    if (_gamepadTvLoaded && _gamepadTvModPromise) {
+      _gamepadTvModPromise
+        .then(mod => {
+          if (typeof mod?.toggleTvMode === 'function') {
+            mod.toggleTvMode(false, silent);
+          }
+        })
+        .catch(() => {});
+    } else if (typeof window !== 'undefined' && typeof window.toggleTvMode === 'function') {
+      window.toggleTvMode(false, silent);
+    }
+  }
 
   // Обновляем бейджи и кнопки в интерфейсе
   updateSwitcherButtonUI(normalized);
@@ -256,12 +325,7 @@ export function initFormFactorEngine() {
   const native = detectNativeDeviceType();
   const saved = localStorage.getItem('storm_form_factor') || 'auto';
   const isExplicitUserChoice = localStorage.getItem('storm_form_factor_user_explicit') === 'true';
-  const nativeBridgeIsTv = Boolean(
-    typeof window !== 'undefined' && (
-      (typeof window.StormAndroidBridge?.isTvDevice === 'function' && window.StormAndroidBridge.isTvDevice()) ||
-      (typeof window.StormNativeApp?.isTvDevice === 'function' && window.StormNativeApp.isTvDevice())
-    )
-  );
+  const nativeBridgeIsTv = getCachedNativeBridgeState().isTv === true;
 
   // На Android TV / Kickpi KP1 всегда включаем профиль 'tv', даже если в localStorage остался устаревший 'desktop'/'mobile'
   if (nativeBridgeIsTv || (native === 'tv' && !isExplicitUserChoice)) {

@@ -1,5 +1,6 @@
 import { db } from "../db.js";
 import { normalizeAnimeFranchiseTitle, extractSeasonNumberFromTitle } from "./canonical-media-intel.js";
+import { normalizeCanonicalMediaType } from "./quality-intel.js";
 
 export const VERIFIED_CATALOG_FALLBACK = {
   "popular": [
@@ -10,8 +11,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/pK8CH9JxrgX2ZIq3WclTwnX0cCL.jpg",
       "year": "2026",
       "rating": 8.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -21,7 +22,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       ],
       "source": "fanfilm4k",
       "url": "https://v17.fanfilm4k.media/82529-chelovek-pauk-novyj-den-film.html",
-      "description": "Питер Паркер сталкивается с последствиями стертой памяти мира и новыми угрозами Нью-Йорка в новой эре."
+      "description": "Питер Паркер сталкивается с последствиями стертой памяти мира и новыми угрозами Нью-Йорка в новой эре.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_dune2",
@@ -30,8 +33,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/8b8R8l88Qje9dn9OE8PY05Nxl1X.jpg",
       "year": "2024",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -40,7 +43,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "tmdb",
-      "description": "Пол Атрейдес объединяется с Чани и фременами, чтобы отомстить заговорщикам, уничтожившим его семью."
+      "description": "Пол Атрейдес объединяется с Чани и фременами, чтобы отомстить заговорщикам, уничтожившим его семью.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_penguin",
@@ -49,8 +54,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/25dj85s5VtirRWF6rmO8TpZXHJV.jpg",
       "year": "2024",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -58,7 +63,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "lostfilm",
-      "description": "Освальд Кобблпот стремится захватить власть в криминальном мире Готэма после событий фильма «Бэтмен»."
+      "description": "Освальд Кобблпот стремится захватить власть в криминальном мире Готэма после событий фильма «Бэтмен».",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_deadpool_wolverine",
@@ -67,8 +74,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/4Li3gy8Ga6q0bAz2odg7ZFoRqLy.jpg",
       "year": "2024",
       "rating": 8.1,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -77,7 +84,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фантастика"
       ],
       "source": "tmdb",
-      "description": "Уэйд Уилсон объединяется с угрюмым Росомахой из альтернативной вселенной для спасения мультивселенной."
+      "description": "Уэйд Уилсон объединяется с угрюмым Росомахой из альтернативной вселенной для спасения мультивселенной.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_shogun",
@@ -86,8 +95,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/cOKLRblbdBtcuf4TkAzsyJpZr23.jpg",
       "year": "2024",
       "rating": 8.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -96,7 +105,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Военный"
       ],
       "source": "lostfilm",
-      "description": "В Японии начала XVII века английский штурман Джон Блэкторн оказывается втянут в смертельную борьбу феодальных кланов."
+      "description": "В Японии начала XVII века английский штурман Джон Блэкторн оказывается втянут в смертельную борьбу феодальных кланов.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "rhs_arcane2",
@@ -107,8 +118,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/kVioUjk1SXGWblJNaKsIJcBqUcY.jpg",
       "year": "2024",
       "rating": 9.1,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -117,7 +128,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "redheadsound",
-      "description": "Кульминация противостояния городов-близнецов Пилтовера и Зауна и сестер Вай и Джинкс."
+      "description": "Кульминация противостояния городов-близнецов Пилтовера и Зауна и сестер Вай и Джинкс.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_fallout",
@@ -126,8 +139,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/7o3XRf31lEtAaRNtgupOGTDD3sP.jpg",
       "year": "2024",
       "rating": 8.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -136,7 +149,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "lostfilm",
-      "description": "Выходцы из безопасных подземных Убежищ сталкиваются с жестоким и причудливым миром постапокалиптической Пустоши."
+      "description": "Выходцы из безопасных подземных Убежищ сталкиваются с жестоким и причудливым миром постапокалиптической Пустоши.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_wild_robot",
@@ -145,9 +160,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/sDTumQBxhIyYbZ9acsTtoLfb5ZG.jpg",
       "year": "2024",
       "rating": 8.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -155,7 +170,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Семейный"
       ],
       "source": "tmdb",
-      "description": "Робот ROZZUM 7134 терпит крушение на необитаемом острове и учится дружить с дикими животными."
+      "description": "Робот ROZZUM 7134 терпит крушение на необитаемом острове и учится дружить с дикими животными.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_solo_leveling2",
@@ -174,7 +191,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фэнтези"
       ],
       "source": "anilibria",
-      "description": "Путь слабейшего охотника человечества к вершине могущества."
+      "description": "Путь слабейшего охотника человечества к вершине могущества.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_gladiator2",
@@ -183,8 +202,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/6N7F1Ga9m0CTHziA2Fs7BQczaKZ.jpg",
       "year": "2024",
       "rating": 7.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -193,7 +212,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "tmdb",
-      "description": "Спустя годы после гибели Максимуса повзрослевший Луций вынужден выйти на арену Колизея во имя свободы Рима."
+      "description": "Спустя годы после гибели Максимуса повзрослевший Луций вынужден выйти на арену Колизея во имя свободы Рима.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_oppenheimer",
@@ -202,8 +223,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/8OQzw8keE6sDNH25sOqPRTxhFTO.jpg",
       "year": "2023",
       "rating": 8.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -212,7 +233,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Биография"
       ],
       "source": "tmdb",
-      "description": "История жизни американского физика Роберта Оппенгеймера и создания первой атомной бомбы."
+      "description": "История жизни американского физика Роберта Оппенгеймера и создания первой атомной бомбы.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_gentlemen",
@@ -221,8 +244,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/bpy9uaV0oOlKnEoPzodwrSSUFXg.jpg",
       "year": "2024",
       "rating": 8.2,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -231,7 +254,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "lostfilm",
-      "description": "Эдди Холстед наследует крупное поместье отца и неожиданно узнает, что оно является частью масштабной каннабис-империи."
+      "description": "Эдди Холстед наследует крупное поместье отца и неожиданно узнает, что оно является частью масштабной каннабис-империи.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_interstellar",
@@ -240,8 +265,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/vReLRjDV9XPhiOSEW7QWow4DXwf.jpg",
       "year": "2014",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -250,7 +275,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "tmdb",
-      "description": "Команда исследователей отправляется сквозь червоточину в поисках нового дома для человечества."
+      "description": "Команда исследователей отправляется сквозь червоточину в поисках нового дома для человечества.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_the_boys",
@@ -259,8 +286,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/3NqlBDpWI83TgQ9nmeFwTVxEmtZ.jpg",
       "year": "2024",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -269,7 +296,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Комедия"
       ],
       "source": "lostfilm",
-      "description": "Отряд мстителей противостоит зарвавшимся корпоративным супергероям с сомнительной моралью."
+      "description": "Отряд мстителей противостоит зарвавшимся корпоративным супергероям с сомнительной моралью.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_inside_out_2",
@@ -278,9 +307,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/5fXrqBIvatwSuph7nTuSETBQYxm.jpg",
       "year": "2024",
       "rating": 8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -288,7 +317,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Семейный"
       ],
       "source": "tmdb",
-      "description": "В голове взрослеющей Райли появляются новые эмоции - Тревожность, Зависть, Стыд и Хандра."
+      "description": "В голове взрослеющей Райли появляются новые эмоции - Тревожность, Зависть, Стыд и Хандра.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_demon_slayer",
@@ -297,8 +328,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/zg3GrU3jAoTGxmlGGhkfNYMOHlb.jpg",
       "year": "2024",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -307,7 +338,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Сёнэн"
       ],
       "source": "anilibria",
-      "description": "Танджиро Камадо сражается с высшими демонами ради исцеления своей сестры."
+      "description": "Танджиро Камадо сражается с высшими демонами ради исцеления своей сестры.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_substance",
@@ -316,8 +349,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/x3yhBGbTqlAjxM450BANUNCHpOO.jpg",
       "year": "2024",
       "rating": 8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -326,7 +359,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фантастика"
       ],
       "source": "tmdb",
-      "description": "Угасающая голливудская звезда принимает экспериментальный препарат, порождающий ее молодую и совершенную версию."
+      "description": "Угасающая голливудская звезда принимает экспериментальный препарат, порождающий ее молодую и совершенную версию.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_breaking_bad",
@@ -335,8 +370,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg",
       "year": "2008",
       "rating": 9.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -345,7 +380,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Триллер"
       ],
       "source": "lostfilm",
-      "description": "Смертельно больной школьный учитель химии Уолтер Уайт начинает варить кристаллический метамфетамин."
+      "description": "Смертельно больной школьный учитель химии Уолтер Уайт начинает варить кристаллический метамфетамин.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_attack_on_titan",
@@ -354,8 +391,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/9whSxgqSW7dPIIMJyM4WG3BYVo7.jpg",
       "year": "2023",
       "rating": 9.2,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -364,7 +401,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "anixart",
-      "description": "Эпическая борьба остатков человечества за свободу против гигантских титанов."
+      "description": "Эпическая борьба остатков человечества за свободу против гигантских титанов.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "fanfilm_rick_morty",
@@ -373,8 +412,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/6D1NA4IMUFI8lBNuCBUlp7eLYDP.jpg",
       "year": "2023",
       "rating": 8.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -383,7 +422,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "fanfilm4k",
-      "description": "Безумные межгалактические приключения дедушки-гения и его неуверенного внука."
+      "description": "Безумные межгалактические приключения дедушки-гения и его неуверенного внука.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_dark_knight",
@@ -392,8 +433,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg",
       "year": "2008",
       "rating": 9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -402,7 +443,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "tmdb",
-      "description": "Бэтмен поднимает ставки в войне с криминалом Готэма, когда на арену выходит гений хаоса - Джокер."
+      "description": "Бэтмен поднимает ставки в войне с криминалом Готэма, когда на арену выходит гений хаоса - Джокер.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_spider_verse",
@@ -411,9 +454,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/wH0kbTvbrvtlCygso7Ye2ZfGfM1.jpg",
       "year": "2023",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -421,7 +464,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "tmdb",
-      "description": "Майлз Моралес отправляется в путешествие по мультивселенной, где сталкивается с Обществом пауков."
+      "description": "Майлз Моралес отправляется в путешествие по мультивселенной, где сталкивается с Обществом пауков.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_boy_heron",
@@ -430,8 +475,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/oTmSnrE9MuQMhZkosZRE5bYvstK.jpg",
       "year": "2023",
       "rating": 8.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -440,7 +485,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фэнтези"
       ],
       "source": "shikimori",
-      "description": "Оскароносная анимационная картина Хаяо Миядзаки о путешествии в волшебный мир."
+      "description": "Оскароносная анимационная картина Хаяо Миядзаки о путешествии в волшебный мир.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_your_name",
@@ -449,8 +496,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/iH2WDCYLIUjc7oPWRT7Kxgxza6k.jpg",
       "year": "2016",
       "rating": 8.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -459,7 +506,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "shikimori",
-      "description": "Шедевр Макото Синкая о связи двух душ сквозь время и пространство."
+      "description": "Шедевр Макото Синкая о связи двух душ сквозь время и пространство.",
+      "is_verified_4k": false,
+      "quality_verified": false
     }
   ],
   "new": [
@@ -470,8 +519,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/pK8CH9JxrgX2ZIq3WclTwnX0cCL.jpg",
       "year": "2026",
       "rating": 8.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -481,7 +530,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       ],
       "source": "fanfilm4k",
       "url": "https://v17.fanfilm4k.media/82529-chelovek-pauk-novyj-den-film.html",
-      "description": "Питер Паркер сталкивается с последствиями стертой памяти мира и новыми угрозами Нью-Йорка в новой эре."
+      "description": "Питер Паркер сталкивается с последствиями стертой памяти мира и новыми угрозами Нью-Йорка в новой эре.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_gentlemen",
@@ -490,8 +541,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/bpy9uaV0oOlKnEoPzodwrSSUFXg.jpg",
       "year": "2024",
       "rating": 8.2,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -500,7 +551,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "lostfilm",
-      "description": "Эдди Холстед наследует крупное поместье отца и неожиданно узнает, что оно является частью масштабной каннабис-империи."
+      "description": "Эдди Холстед наследует крупное поместье отца и неожиданно узнает, что оно является частью масштабной каннабис-империи.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_dune2",
@@ -509,8 +562,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/8b8R8l88Qje9dn9OE8PY05Nxl1X.jpg",
       "year": "2024",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -519,7 +572,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "tmdb",
-      "description": "Пол Атрейдес объединяется с Чани и фременами, чтобы отомстить заговорщикам, уничтожившим его семью."
+      "description": "Пол Атрейдес объединяется с Чани и фременами, чтобы отомстить заговорщикам, уничтожившим его семью.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_penguin",
@@ -528,8 +583,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/25dj85s5VtirRWF6rmO8TpZXHJV.jpg",
       "year": "2024",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -537,7 +592,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "lostfilm",
-      "description": "Освальд Кобблпот стремится захватить власть в криминальном мире Готэма после событий фильма «Бэтмен»."
+      "description": "Освальд Кобблпот стремится захватить власть в криминальном мире Готэма после событий фильма «Бэтмен».",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_gladiator2",
@@ -546,8 +603,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/6N7F1Ga9m0CTHziA2Fs7BQczaKZ.jpg",
       "year": "2024",
       "rating": 7.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -556,7 +613,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "tmdb",
-      "description": "Спустя годы после гибели Максимуса повзрослевший Луций вынужден выйти на арену Колизея во имя свободы Рима."
+      "description": "Спустя годы после гибели Максимуса повзрослевший Луций вынужден выйти на арену Колизея во имя свободы Рима.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_shogun",
@@ -565,8 +624,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/cOKLRblbdBtcuf4TkAzsyJpZr23.jpg",
       "year": "2024",
       "rating": 8.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -575,7 +634,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Военный"
       ],
       "source": "lostfilm",
-      "description": "В Японии начала XVII века английский штурман Джон Блэкторн оказывается втянут в смертельную борьбу феодальных кланов."
+      "description": "В Японии начала XVII века английский штурман Джон Блэкторн оказывается втянут в смертельную борьбу феодальных кланов.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "rhs_arcane2",
@@ -586,8 +647,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/kVioUjk1SXGWblJNaKsIJcBqUcY.jpg",
       "year": "2024",
       "rating": 9.1,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -596,7 +657,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "redheadsound",
-      "description": "Кульминация противостояния городов-близнецов Пилтовера и Зауна и сестер Вай и Джинкс."
+      "description": "Кульминация противостояния городов-близнецов Пилтовера и Зауна и сестер Вай и Джинкс.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_solo_leveling2",
@@ -615,7 +678,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фэнтези"
       ],
       "source": "anilibria",
-      "description": "Путь слабейшего охотника человечества к вершине могущества."
+      "description": "Путь слабейшего охотника человечества к вершине могущества.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_deadpool_wolverine",
@@ -624,8 +689,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/4Li3gy8Ga6q0bAz2odg7ZFoRqLy.jpg",
       "year": "2024",
       "rating": 8.1,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -634,7 +699,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фантастика"
       ],
       "source": "tmdb",
-      "description": "Уэйд Уилсон объединяется с угрюмым Росомахой из альтернативной вселенной для спасения мультивселенной."
+      "description": "Уэйд Уилсон объединяется с угрюмым Росомахой из альтернативной вселенной для спасения мультивселенной.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_fallout",
@@ -643,8 +710,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/7o3XRf31lEtAaRNtgupOGTDD3sP.jpg",
       "year": "2024",
       "rating": 8.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -653,7 +720,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "lostfilm",
-      "description": "Выходцы из безопасных подземных Убежищ сталкиваются с жестоким и причудливым миром постапокалиптической Пустоши."
+      "description": "Выходцы из безопасных подземных Убежищ сталкиваются с жестоким и причудливым миром постапокалиптической Пустоши.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_wild_robot",
@@ -662,9 +731,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/sDTumQBxhIyYbZ9acsTtoLfb5ZG.jpg",
       "year": "2024",
       "rating": 8.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -672,7 +741,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Семейный"
       ],
       "source": "tmdb",
-      "description": "Робот ROZZUM 7134 терпит крушение на необитаемом острове и учится дружить с дикими животными."
+      "description": "Робот ROZZUM 7134 терпит крушение на необитаемом острове и учится дружить с дикими животными.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_silo2",
@@ -681,8 +752,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/gRkvq6FgiGRdtCwhVIozaUqhoDL.jpg",
       "year": "2024",
       "rating": 8.3,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -691,7 +762,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Триллер"
       ],
       "source": "lostfilm",
-      "description": "Тысячи людей живут в 144-этажном подземном бункере, где никто не помнит, почему внешний мир смертельно опасен."
+      "description": "Тысячи людей живут в 144-этажном подземном бункере, где никто не помнит, почему внешний мир смертельно опасен.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_substance",
@@ -700,8 +773,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/x3yhBGbTqlAjxM450BANUNCHpOO.jpg",
       "year": "2024",
       "rating": 8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -710,7 +783,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фантастика"
       ],
       "source": "tmdb",
-      "description": "Угасающая голливудская звезда принимает экспериментальный препарат, порождающий ее молодую и совершенную версию."
+      "description": "Угасающая голливудская звезда принимает экспериментальный препарат, порождающий ее молодую и совершенную версию.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_alien_romulus",
@@ -719,8 +794,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/A2CU4WbCZlkYbz9gEFIpchlIGpq.jpg",
       "year": "2024",
       "rating": 7.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -729,7 +804,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "tmdb",
-      "description": "Группа молодых колонистов исследует заброшенную космическую станцию и сталкивается с самой смертоносной формой жизни."
+      "description": "Группа молодых колонистов исследует заброшенную космическую станцию и сталкивается с самой смертоносной формой жизни.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_the_boys",
@@ -738,8 +815,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/3NqlBDpWI83TgQ9nmeFwTVxEmtZ.jpg",
       "year": "2024",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -748,7 +825,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Комедия"
       ],
       "source": "lostfilm",
-      "description": "Отряд мстителей противостоит зарвавшимся корпоративным супергероям с сомнительной моралью."
+      "description": "Отряд мстителей противостоит зарвавшимся корпоративным супергероям с сомнительной моралью.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_inside_out_2",
@@ -757,9 +836,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/5fXrqBIvatwSuph7nTuSETBQYxm.jpg",
       "year": "2024",
       "rating": 8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -767,7 +846,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Семейный"
       ],
       "source": "tmdb",
-      "description": "В голове взрослеющей Райли появляются новые эмоции - Тревожность, Зависть, Стыд и Хандра."
+      "description": "В голове взрослеющей Райли появляются новые эмоции - Тревожность, Зависть, Стыд и Хандра.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_house_dragon",
@@ -776,8 +857,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/7QMsOTMUswlwxJP0rTTZfmz2tX2.jpg",
       "year": "2024",
       "rating": 8.4,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -786,7 +867,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "lostfilm",
-      "description": "Кровопролитная гражданская война «Танец драконов» за Железный трон между ветвями дома Таргариенов."
+      "description": "Кровопролитная гражданская война «Танец драконов» за Железный трон между ветвями дома Таргариенов.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_furiosa",
@@ -795,8 +878,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/23oJFM6z4sGPgyIfPyJjcIGMsCz.jpg",
       "year": "2024",
       "rating": 7.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -805,7 +888,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фантастика"
       ],
       "source": "tmdb",
-      "description": "История юной воительницы Фуриосы, похищенной ордой байкеров Дементуса в постапокалиптической Пустоши."
+      "description": "История юной воительницы Фуриосы, похищенной ордой байкеров Дементуса в постапокалиптической Пустоши.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_frieren",
@@ -814,8 +899,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/bxWVzZ6oq5SdUBOcG74IavUlHGd.jpg",
       "year": "2024",
       "rating": 9.1,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -824,7 +909,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "anilibria",
-      "description": "Философское странствие эльфийки Фрирен после победы над Королём демонов."
+      "description": "Философское странствие эльфийки Фрирен после победы над Королём демонов.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_invincible",
@@ -833,8 +920,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/jz968bMurZtNJr1kGNdnqVgqmrJ.jpg",
       "year": "2024",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -843,7 +930,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "tmdb",
-      "description": "Марк Грейсон открывает свои суперспособности и узнает мрачную тайну своего отца Омни-мэна."
+      "description": "Марк Грейсон открывает свои суперспособности и узнает мрачную тайну своего отца Омни-мэна.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_slow_horses",
@@ -852,8 +941,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/u3bZgnGQ9T01sWNhyveQz0wH0Hl.jpg",
       "year": "2024",
       "rating": 8.4,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -862,7 +951,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Комедия"
       ],
       "source": "lostfilm",
-      "description": "Опальные агенты британской разведки MI5 под руководством невыносимого Джексона Лэма расследуют заговоры."
+      "description": "Опальные агенты британской разведки MI5 под руководством невыносимого Джексона Лэма расследуют заговоры.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_civil_war",
@@ -871,8 +962,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/sh7Rg8Er3tFcN9BpKIPOMvALgZd.jpg",
       "year": "2024",
       "rating": 7.6,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -881,7 +972,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Триллер"
       ],
       "source": "tmdb",
-      "description": "Группа военных журналистов пробирается через охваченные гражданской войной США к Вашингтону."
+      "description": "Группа военных журналистов пробирается через охваченные гражданской войной США к Вашингтону.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_despicable_me_4",
@@ -890,9 +983,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/tHqeQqruCLFA0CO7gzyyHoZlZgo.jpg",
       "year": "2024",
       "rating": 7.4,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -900,7 +993,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Семейный"
       ],
       "source": "tmdb",
-      "description": "Грю и его семья сталкиваются с новым мстительным врагом Максимом Ле Малем и супер-минонами."
+      "description": "Грю и его семья сталкиваются с новым мстительным врагом Максимом Ле Малем и супер-минонами.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_look_back",
@@ -909,8 +1004,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/6YkQu9TRAsZhGGh0t7U7DP1BuhQ.jpg",
       "year": "2024",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -918,7 +1013,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "shikimori",
-      "description": "История дружбы двух школьниц-мангак и их общего творческого пути от автора «Человека-бензопилы»."
+      "description": "История дружбы двух школьниц-мангак и их общего творческого пути от автора «Человека-бензопилы».",
+      "is_verified_4k": false,
+      "quality_verified": false
     }
   ],
   "movies": [
@@ -929,8 +1026,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/pK8CH9JxrgX2ZIq3WclTwnX0cCL.jpg",
       "year": "2026",
       "rating": 8.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -940,7 +1037,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       ],
       "source": "fanfilm4k",
       "url": "https://v17.fanfilm4k.media/82529-chelovek-pauk-novyj-den-film.html",
-      "description": "Питер Паркер сталкивается с последствиями стертой памяти мира и новыми угрозами Нью-Йорка в новой эре."
+      "description": "Питер Паркер сталкивается с последствиями стертой памяти мира и новыми угрозами Нью-Йорка в новой эре.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_dune2",
@@ -949,8 +1048,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/8b8R8l88Qje9dn9OE8PY05Nxl1X.jpg",
       "year": "2024",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -959,7 +1058,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "tmdb",
-      "description": "Пол Атрейдес объединяется с Чани и фременами, чтобы отомстить заговорщикам, уничтожившим его семью."
+      "description": "Пол Атрейдес объединяется с Чани и фременами, чтобы отомстить заговорщикам, уничтожившим его семью.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_oppenheimer",
@@ -968,8 +1069,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/8OQzw8keE6sDNH25sOqPRTxhFTO.jpg",
       "year": "2023",
       "rating": 8.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -978,7 +1079,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Биография"
       ],
       "source": "tmdb",
-      "description": "История жизни американского физика Роберта Оппенгеймера и создания первой атомной бомбы."
+      "description": "История жизни американского физика Роберта Оппенгеймера и создания первой атомной бомбы.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_deadpool_wolverine",
@@ -987,8 +1090,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/4Li3gy8Ga6q0bAz2odg7ZFoRqLy.jpg",
       "year": "2024",
       "rating": 8.1,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -997,7 +1100,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фантастика"
       ],
       "source": "tmdb",
-      "description": "Уэйд Уилсон объединяется с угрюмым Росомахой из альтернативной вселенной для спасения мультивселенной."
+      "description": "Уэйд Уилсон объединяется с угрюмым Росомахой из альтернативной вселенной для спасения мультивселенной.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_gladiator2",
@@ -1006,8 +1111,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/6N7F1Ga9m0CTHziA2Fs7BQczaKZ.jpg",
       "year": "2024",
       "rating": 7.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -1016,7 +1121,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "tmdb",
-      "description": "Спустя годы после гибели Максимуса повзрослевший Луций вынужден выйти на арену Колизея во имя свободы Рима."
+      "description": "Спустя годы после гибели Максимуса повзрослевший Луций вынужден выйти на арену Колизея во имя свободы Рима.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_interstellar",
@@ -1025,8 +1132,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/vReLRjDV9XPhiOSEW7QWow4DXwf.jpg",
       "year": "2014",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -1035,7 +1142,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "tmdb",
-      "description": "Команда исследователей отправляется сквозь червоточину в поисках нового дома для человечества."
+      "description": "Команда исследователей отправляется сквозь червоточину в поисках нового дома для человечества.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_substance",
@@ -1044,8 +1153,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/x3yhBGbTqlAjxM450BANUNCHpOO.jpg",
       "year": "2024",
       "rating": 8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -1054,7 +1163,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фантастика"
       ],
       "source": "tmdb",
-      "description": "Угасающая голливудская звезда принимает экспериментальный препарат, порождающий ее молодую и совершенную версию."
+      "description": "Угасающая голливудская звезда принимает экспериментальный препарат, порождающий ее молодую и совершенную версию.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_alien_romulus",
@@ -1063,8 +1174,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/A2CU4WbCZlkYbz9gEFIpchlIGpq.jpg",
       "year": "2024",
       "rating": 7.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -1073,7 +1184,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "tmdb",
-      "description": "Группа молодых колонистов исследует заброшенную космическую станцию и сталкивается с самой смертоносной формой жизни."
+      "description": "Группа молодых колонистов исследует заброшенную космическую станцию и сталкивается с самой смертоносной формой жизни.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_furiosa",
@@ -1082,8 +1195,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/23oJFM6z4sGPgyIfPyJjcIGMsCz.jpg",
       "year": "2024",
       "rating": 7.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -1092,7 +1205,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фантастика"
       ],
       "source": "tmdb",
-      "description": "История юной воительницы Фуриосы, похищенной ордой байкеров Дементуса в постапокалиптической Пустоши."
+      "description": "История юной воительницы Фуриосы, похищенной ордой байкеров Дементуса в постапокалиптической Пустоши.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_civil_war",
@@ -1101,8 +1216,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/sh7Rg8Er3tFcN9BpKIPOMvALgZd.jpg",
       "year": "2024",
       "rating": 7.6,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -1111,7 +1226,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Триллер"
       ],
       "source": "tmdb",
-      "description": "Группа военных журналистов пробирается через охваченные гражданской войной США к Вашингтону."
+      "description": "Группа военных журналистов пробирается через охваченные гражданской войной США к Вашингтону.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_dark_knight",
@@ -1120,8 +1237,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg",
       "year": "2008",
       "rating": 9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -1130,7 +1247,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "tmdb",
-      "description": "Бэтмен поднимает ставки в войне с криминалом Готэма, когда на арену выходит гений хаоса - Джокер."
+      "description": "Бэтмен поднимает ставки в войне с криминалом Готэма, когда на арену выходит гений хаоса - Джокер.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_inception",
@@ -1139,8 +1258,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/edv5CZvWj09upOsy2Y6IwDhK8bt.jpg",
       "year": "2010",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -1149,7 +1268,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "tmdb",
-      "description": "Мастер проникновения в сны получает сложнейшее задание: не украсть мысль, а внедрить новую."
+      "description": "Мастер проникновения в сны получает сложнейшее задание: не украсть мысль, а внедрить новую.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_matrix",
@@ -1158,8 +1279,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg",
       "year": "1999",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -1167,7 +1288,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фантастика"
       ],
       "source": "tmdb",
-      "description": "Хакер Нео узнает, что весь окружающий его мир - иллюзия, созданная разумными машинами."
+      "description": "Хакер Нео узнает, что весь окружающий его мир - иллюзия, созданная разумными машинами.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_fight_club",
@@ -1176,8 +1299,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg",
       "year": "1999",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -1185,7 +1308,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Триллер"
       ],
       "source": "tmdb",
-      "description": "Страдающий бессонницей клерк и харизматичный торговец мылом создают подпольный бойцовский клуб."
+      "description": "Страдающий бессонницей клерк и харизматичный торговец мылом создают подпольный бойцовский клуб.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_pulp_fiction",
@@ -1194,8 +1319,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/qvbfoyW2zaI15c0quUfF6CRGH4H.jpg",
       "year": "1994",
       "rating": 8.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -1203,7 +1328,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "tmdb",
-      "description": "Культовые философские диалоги и переплетенные криминальные истории Лос-Анджелеса от Квентина Тарантино."
+      "description": "Культовые философские диалоги и переплетенные криминальные истории Лос-Анджелеса от Квентина Тарантино.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_blade_runner_2049",
@@ -1212,8 +1339,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/gajva2L0rPYkEWjzgFlBXCAVBE5.jpg",
       "year": "2017",
       "rating": 8.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -1222,7 +1349,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Детектив"
       ],
       "source": "tmdb",
-      "description": "Офицер полиции К раскапывает давно погребенную тайну, способную повергнуть остатки общества в хаос."
+      "description": "Офицер полиции К раскапывает давно погребенную тайну, способную повергнуть остатки общества в хаос.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_avatar_way_water",
@@ -1231,8 +1360,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/t6HIqrRAclMCA60NsSmeqe9RmNV.jpg",
       "year": "2022",
       "rating": 8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -1241,7 +1370,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "tmdb",
-      "description": "Джейк Салли и Нейтири защищают свою семью и океанские рифы Пандоры от вернувшихся людей."
+      "description": "Джейк Салли и Нейтири защищают свою семью и океанские рифы Пандоры от вернувшихся людей.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_poor_things",
@@ -1250,8 +1381,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/kCGlIMHnOm8JPXq3rXM6c5wMxcT.jpg",
       "year": "2023",
       "rating": 8.2,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -1260,7 +1391,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Романтика"
       ],
       "source": "tmdb",
-      "description": "Невероятная эволюция Беллы Бакстер, молодой женщины, возвращенной к жизни гениальным ученым."
+      "description": "Невероятная эволюция Беллы Бакстер, молодой женщины, возвращенной к жизни гениальным ученым.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_monkey_man",
@@ -1269,8 +1402,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/Akljl9PvgSchO5p4ton4SDz0zzo.jpg",
       "year": "2024",
       "rating": 7.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -1278,7 +1411,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Триллер"
       ],
       "source": "tmdb",
-      "description": "Парень в маске обезьяны выходит на тропу беспощадной мести продажным лидерам индийского мегаполиса."
+      "description": "Парень в маске обезьяны выходит на тропу беспощадной мести продажным лидерам индийского мегаполиса.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_batman_2022",
@@ -1287,8 +1422,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/74xTEgt7R36Fpooo50r9T25onhq.jpg",
       "year": "2022",
       "rating": 8.1,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -1297,7 +1432,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "tmdb",
-      "description": "Брюс Уэйн во второй год своей борьбы с преступностью расследует серию убийств чиновников Готэма Загадочником."
+      "description": "Брюс Уэйн во второй год своей борьбы с преступностью расследует серию убийств чиновников Готэма Загадочником.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_top_gun_maverick",
@@ -1306,8 +1443,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/62HCnUTziyWcpDaBO2i1DX17ljH.jpg",
       "year": "2022",
       "rating": 8.3,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -1315,7 +1452,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "tmdb",
-      "description": "Пит Митчелл обучает выпускников элитной летной школы для выполнения смертельно опасной секретной миссии."
+      "description": "Пит Митчелл обучает выпускников элитной летной школы для выполнения смертельно опасной секретной миссии.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_spider_no_way_home",
@@ -1324,8 +1463,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/uJYYizSuA9Y3DCs0qS4qWvHfZg4.jpg",
       "year": "2021",
       "rating": 8.2,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -1334,7 +1473,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фантастика"
       ],
       "source": "tmdb",
-      "description": "Личность Человека-паука раскрыта, и заклинание Доктора Стрэнджа открывает проход злодеям из других вселенных."
+      "description": "Личность Человека-паука раскрыта, и заклинание Доктора Стрэнджа открывает проход злодеям из других вселенных.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_godzilla_minus_one",
@@ -1343,8 +1484,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/hkxxMIGaiCTmrEArK7J56JTKUlB.jpg",
       "year": "2023",
       "rating": 8.3,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -1353,7 +1494,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "tmdb",
-      "description": "В послевоенной разрушенной Японии внезапно появляется гигантский монстр Годзилла, повергая страну в минус."
+      "description": "В послевоенной разрушенной Японии внезапно появляется гигантский монстр Годзилла, повергая страну в минус.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_challengers",
@@ -1362,8 +1505,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/9ze8vGFNZVy5ZWxHMeil79KntqK.jpg",
       "year": "2024",
       "rating": 7.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "movie",
       "category": "Фильм",
       "genres": [
@@ -1372,7 +1515,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Спорт"
       ],
       "source": "tmdb",
-      "description": "Напряженный любовный треугольник и ожесточенное соперничество трех теннисистов на корте и в жизни."
+      "description": "Напряженный любовный треугольник и ожесточенное соперничество трех теннисистов на корте и в жизни.",
+      "is_verified_4k": false,
+      "quality_verified": false
     }
   ],
   "series": [
@@ -1383,8 +1528,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/bpy9uaV0oOlKnEoPzodwrSSUFXg.jpg",
       "year": "2024",
       "rating": 8.2,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1393,7 +1538,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "lostfilm",
-      "description": "Эдди Холстед наследует крупное поместье отца и неожиданно узнает, что оно является частью масштабной каннабис-империи."
+      "description": "Эдди Холстед наследует крупное поместье отца и неожиданно узнает, что оно является частью масштабной каннабис-империи.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_penguin",
@@ -1402,8 +1549,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/25dj85s5VtirRWF6rmO8TpZXHJV.jpg",
       "year": "2024",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1411,7 +1558,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "lostfilm",
-      "description": "Освальд Кобблпот стремится захватить власть в криминальном мире Готэма после событий фильма «Бэтмен»."
+      "description": "Освальд Кобблпот стремится захватить власть в криминальном мире Готэма после событий фильма «Бэтмен».",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_shogun",
@@ -1420,8 +1569,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/cOKLRblbdBtcuf4TkAzsyJpZr23.jpg",
       "year": "2024",
       "rating": 8.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1430,7 +1579,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Военный"
       ],
       "source": "lostfilm",
-      "description": "В Японии начала XVII века английский штурман Джон Блэкторн оказывается втянут в смертельную борьбу феодальных кланов."
+      "description": "В Японии начала XVII века английский штурман Джон Блэкторн оказывается втянут в смертельную борьбу феодальных кланов.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_fallout",
@@ -1439,8 +1590,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/7o3XRf31lEtAaRNtgupOGTDD3sP.jpg",
       "year": "2024",
       "rating": 8.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1449,7 +1600,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "lostfilm",
-      "description": "Выходцы из безопасных подземных Убежищ сталкиваются с жестоким и причудливым миром постапокалиптической Пустоши."
+      "description": "Выходцы из безопасных подземных Убежищ сталкиваются с жестоким и причудливым миром постапокалиптической Пустоши.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_the_boys",
@@ -1458,8 +1611,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/3NqlBDpWI83TgQ9nmeFwTVxEmtZ.jpg",
       "year": "2024",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1468,7 +1621,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Комедия"
       ],
       "source": "lostfilm",
-      "description": "Отряд мстителей противостоит зарвавшимся корпоративным супергероям с сомнительной моралью."
+      "description": "Отряд мстителей противостоит зарвавшимся корпоративным супергероям с сомнительной моралью.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_house_dragon",
@@ -1477,8 +1632,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/7QMsOTMUswlwxJP0rTTZfmz2tX2.jpg",
       "year": "2024",
       "rating": 8.4,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1487,7 +1642,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "lostfilm",
-      "description": "Кровопролитная гражданская война «Танец драконов» за Железный трон между ветвями дома Таргариенов."
+      "description": "Кровопролитная гражданская война «Танец драконов» за Железный трон между ветвями дома Таргариенов.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_last_of_us",
@@ -1496,8 +1653,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/69loIrm9JPpPRE3Akw4yRoitSYn.jpg",
       "year": "2023",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1506,7 +1663,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фантастика"
       ],
       "source": "lostfilm",
-      "description": "Закаленный контрабандист Джоэл сопровождает 14-летнюю Элли через разрушенные США с надеждой спасти мир."
+      "description": "Закаленный контрабандист Джоэл сопровождает 14-летнюю Элли через разрушенные США с надеждой спасти мир.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_breaking_bad",
@@ -1515,8 +1674,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg",
       "year": "2008",
       "rating": 9.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1525,7 +1684,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Триллер"
       ],
       "source": "lostfilm",
-      "description": "Смертельно больной школьный учитель химии Уолтер Уайт начинает варить кристаллический метамфетамин."
+      "description": "Смертельно больной школьный учитель химии Уолтер Уайт начинает варить кристаллический метамфетамин.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_game_thrones",
@@ -1534,8 +1695,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/1XS1oqL89opfnbLl8WnZY1O1uJx.jpg",
       "year": "2011",
       "rating": 9.2,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1544,7 +1705,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "lostfilm",
-      "description": "Благородные семьи Вестероса ведут смертельную борьбу за контроль над Семью Королевствами."
+      "description": "Благородные семьи Вестероса ведут смертельную борьбу за контроль над Семью Королевствами.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_stranger_things",
@@ -1553,8 +1716,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/49WJfeN0moxb9IPfGn8AIqMGskD.jpg",
       "year": "2022",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1563,7 +1726,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "lostfilm",
-      "description": "В тихом городке Хоукинс исчезает мальчик, а его друзья встречают девочку с невероятными способностями."
+      "description": "В тихом городке Хоукинс исчезает мальчик, а его друзья встречают девочку с невероятными способностями.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_dark",
@@ -1572,8 +1737,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/apbrbWs8M9lyOpJYU5WXrpFbk1Z.jpg",
       "year": "2017",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1582,7 +1747,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Детектив"
       ],
       "source": "lostfilm",
-      "description": "Исчезновение двух детей в немецком городке Винден обнажает запутанные связи и тайну путешествий во времени."
+      "description": "Исчезновение двух детей в немецком городке Винден обнажает запутанные связи и тайну путешествий во времени.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_true_detective",
@@ -1591,8 +1758,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/1emiXFyZ4XmQuzcPUmdXgJracrw.jpg",
       "year": "2024",
       "rating": 8.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1601,7 +1768,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Криминал"
       ],
       "source": "lostfilm",
-      "description": "Антология глубоких психологических и философских расследований запутанных ритуальных преступлений."
+      "description": "Антология глубоких психологических и философских расследований запутанных ритуальных преступлений.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_severance",
@@ -1610,8 +1779,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/Ag7gBPnh8Cpn5xvCdPPA4RJRN1L.jpg",
       "year": "2022",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1620,7 +1789,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Детектив"
       ],
       "source": "lostfilm",
-      "description": "Сотрудники корпорации соглашаются на операцию, разделяющую рабочие воспоминания и личную жизнь."
+      "description": "Сотрудники корпорации соглашаются на операцию, разделяющую рабочие воспоминания и личную жизнь.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_silo2",
@@ -1629,8 +1800,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/gRkvq6FgiGRdtCwhVIozaUqhoDL.jpg",
       "year": "2024",
       "rating": 8.3,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1639,7 +1810,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Триллер"
       ],
       "source": "lostfilm",
-      "description": "Тысячи людей живут в 144-этажном подземном бункере, где никто не помнит, почему внешний мир смертельно опасен."
+      "description": "Тысячи людей живут в 144-этажном подземном бункере, где никто не помнит, почему внешний мир смертельно опасен.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_slow_horses",
@@ -1648,8 +1821,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/u3bZgnGQ9T01sWNhyveQz0wH0Hl.jpg",
       "year": "2024",
       "rating": 8.4,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1658,7 +1831,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Комедия"
       ],
       "source": "lostfilm",
-      "description": "Опальные агенты британской разведки MI5 под руководством невыносимого Джексона Лэма расследуют заговоры."
+      "description": "Опальные агенты британской разведки MI5 под руководством невыносимого Джексона Лэма расследуют заговоры.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_fargo",
@@ -1667,8 +1842,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/r8HpRhKl5q0kiNehdjVOmTC7K7p.jpg",
       "year": "2024",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1677,7 +1852,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Комедия"
       ],
       "source": "lostfilm",
-      "description": "Криминальная антология, полная черного юмора, эксцентричных персонажей и смертельных случайностей на Среднем Западе."
+      "description": "Криминальная антология, полная черного юмора, эксцентричных персонажей и смертельных случайностей на Среднем Западе.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_chernobyl",
@@ -1686,8 +1863,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/hlLXt2tOPT6RRnjiUmoxyG1LTFi.jpg",
       "year": "2019",
       "rating": 9.4,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1695,7 +1872,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "История"
       ],
       "source": "lostfilm",
-      "description": "Хроника катастрофы на Чернобыльской АЭС в 1986 году и подвиг людей, боровшихся за предотвращение худшего."
+      "description": "Хроника катастрофы на Чернобыльской АЭС в 1986 году и подвиг людей, боровшихся за предотвращение худшего.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_sherlock",
@@ -1704,8 +1883,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/j1OzoewUK3fA7bjMX8oB1mwyG1P.jpg",
       "year": "2010",
       "rating": 9.1,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1714,7 +1893,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Криминал"
       ],
       "source": "lostfilm",
-      "description": "Современная версия приключений легендарного сыщика Шерлока Холмса и доктора Джона Ватсона в Лондоне XXI века."
+      "description": "Современная версия приключений легендарного сыщика Шерлока Холмса и доктора Джона Ватсона в Лондоне XXI века.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_peaky_blinders",
@@ -1723,8 +1904,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/vUUqzWa2LnHIVqkaKVlVGkVcZIW.jpg",
       "year": "2013",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1732,7 +1913,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "lostfilm",
-      "description": "Британская криминальная династия Шелби в Бирмингеме 1920-х годов стремится к вершинам власти."
+      "description": "Британская криминальная династия Шелби в Бирмингеме 1920-х годов стремится к вершинам власти.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_better_call_saul",
@@ -1741,8 +1924,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/o2jgxiP6PNaZQzlql8DgouwTBvz.jpg",
       "year": "2015",
       "rating": 9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1750,7 +1933,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Криминал"
       ],
       "source": "lostfilm",
-      "description": "Превращение мелкого адвоката Джимми Макгилла в беспринципного защитника криминального мира Сола Гудмана."
+      "description": "Превращение мелкого адвоката Джимми Макгилла в беспринципного защитника криминального мира Сола Гудмана.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_succession",
@@ -1759,15 +1944,17 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/5vZjUwl2NxNJY2cH7e8tmXdIjBA.jpg",
       "year": "2023",
       "rating": 8.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
         "Драма"
       ],
       "source": "lostfilm",
-      "description": "Безжалостная борьба за власть и контроль над глобальным медиаконгломератом внутри влиятельной семьи Рой."
+      "description": "Безжалостная борьба за власть и контроль над глобальным медиаконгломератом внутри влиятельной семьи Рой.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_vikings",
@@ -1776,8 +1963,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/1de3R902B5EEMmohBQsExd5V87Y.jpg",
       "year": "2013",
       "rating": 8.6,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1786,7 +1973,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "История"
       ],
       "source": "lostfilm",
-      "description": "Восхождение легендарного вождя викингов Рагнара Лодброка от простого фермера до короля."
+      "description": "Восхождение легендарного вождя викингов Рагнара Лодброка от простого фермера до короля.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_bear",
@@ -1795,8 +1984,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/5kPSIxxZ98rA93XRHEwn8V0r4OB.jpg",
       "year": "2024",
       "rating": 8.6,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1804,7 +1993,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Комедия"
       ],
       "source": "lostfilm",
-      "description": "Талантливый шеф-повар возвращается в Чикаго, чтобы спасти семейную забегаловку после трагедии."
+      "description": "Талантливый шеф-повар возвращается в Чикаго, чтобы спасти семейную забегаловку после трагедии.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "lostfilm_from",
@@ -1813,8 +2004,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/dFJ8exnjJoEfTlHoR58L4OlTSEu.jpg",
       "year": "2024",
       "rating": 8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "series",
       "category": "Сериал",
       "genres": [
@@ -1823,7 +2014,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "lostfilm",
-      "description": "Загадочный город-ловушка посреди леса, пленники которого каждую ночь спасаются от жутких ночных существ."
+      "description": "Загадочный город-ловушка посреди леса, пленники которого каждую ночь спасаются от жутких ночных существ.",
+      "is_verified_4k": false,
+      "quality_verified": false
     }
   ],
   "cartoons": [
@@ -1834,9 +2027,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/sDTumQBxhIyYbZ9acsTtoLfb5ZG.jpg",
       "year": "2024",
       "rating": 8.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -1844,7 +2037,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Семейный"
       ],
       "source": "tmdb",
-      "description": "Робот ROZZUM 7134 терпит крушение на необитаемом острове и учится дружить с дикими животными."
+      "description": "Робот ROZZUM 7134 терпит крушение на необитаемом острове и учится дружить с дикими животными.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_inside_out_2",
@@ -1853,9 +2048,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/5fXrqBIvatwSuph7nTuSETBQYxm.jpg",
       "year": "2024",
       "rating": 8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -1863,7 +2058,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Семейный"
       ],
       "source": "tmdb",
-      "description": "В голове взрослеющей Райли появляются новые эмоции - Тревожность, Зависть, Стыд и Хандра."
+      "description": "В голове взрослеющей Райли появляются новые эмоции - Тревожность, Зависть, Стыд и Хандра.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_spider_verse",
@@ -1872,9 +2069,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/wH0kbTvbrvtlCygso7Ye2ZfGfM1.jpg",
       "year": "2023",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -1882,7 +2079,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "tmdb",
-      "description": "Майлз Моралес отправляется в путешествие по мультивселенной, где сталкивается с Обществом пауков."
+      "description": "Майлз Моралес отправляется в путешествие по мультивселенной, где сталкивается с Обществом пауков.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_despicable_me_4",
@@ -1891,9 +2090,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/tHqeQqruCLFA0CO7gzyyHoZlZgo.jpg",
       "year": "2024",
       "rating": 7.4,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -1901,7 +2100,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Семейный"
       ],
       "source": "tmdb",
-      "description": "Грю и его семья сталкиваются с новым мстительным врагом Максимом Ле Малем и супер-минонами."
+      "description": "Грю и его семья сталкиваются с новым мстительным врагом Максимом Ле Малем и супер-минонами.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_kung_fu_panda_4",
@@ -1910,9 +2111,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/kDp1vUBnMpe8ak4rjgl3cLELqjU.jpg",
       "year": "2024",
       "rating": 7.3,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -1920,7 +2121,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Комедия"
       ],
       "source": "tmdb",
-      "description": "По готовится стать Духовным лидером Долины Мира и находит преемницу в лице хитрой лисицы Чжэнь."
+      "description": "По готовится стать Духовным лидером Долины Мира и находит преемницу в лице хитрой лисицы Чжэнь.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_puss_in_boots_2",
@@ -1929,9 +2132,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/kuf6dutpsT0vSVehic3EZIqkOBt.jpg",
       "year": "2022",
       "rating": 8.4,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -1939,7 +2142,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Комедия"
       ],
       "source": "tmdb",
-      "description": "Потратив восемь из девяти жизней, легендарный Кот в сапогах отправляется на поиски Звезды Желаний."
+      "description": "Потратив восемь из девяти жизней, легендарный Кот в сапогах отправляется на поиски Звезды Желаний.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_moana_2",
@@ -1948,9 +2153,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/wrg0C7sw1T1ogXvS8P4kiawY9xv.jpg",
       "year": "2024",
       "rating": 7.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -1958,7 +2163,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Семейный"
       ],
       "source": "tmdb",
-      "description": "Моана получает зов от предков и вместе с Мауи отправляется в опасные дальние воды Океании."
+      "description": "Моана получает зов от предков и вместе с Мауи отправляется в опасные дальние воды Океании.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_wall_e",
@@ -1967,9 +2174,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/uR79KoBwDMz1qbxwmuY0bpcDYtf.jpg",
       "year": "2008",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -1977,7 +2184,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Семейный"
       ],
       "source": "tmdb",
-      "description": "Трогательный робот-мусорщик ВАЛЛ-И отправляется в космос вслед за прекрасной Евой."
+      "description": "Трогательный робот-мусорщик ВАЛЛ-И отправляется в космос вслед за прекрасной Евой.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_up",
@@ -1986,9 +2195,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/47DEnHvvLCOPLPG7QpM8mXLCJG5.jpg",
       "year": "2009",
       "rating": 8.6,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -1996,7 +2205,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "tmdb",
-      "description": "78-летний Карл Фредриксен привязывает тысячи воздушных шаров к дому и улетает в Южную Америку."
+      "description": "78-летний Карл Фредриксен привязывает тысячи воздушных шаров к дому и улетает в Южную Америку.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_coco",
@@ -2005,9 +2216,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/eKi8dIrr8voobbaGzDpe8w0PVbC.jpg",
       "year": "2017",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -2015,7 +2226,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фэнтези"
       ],
       "source": "tmdb",
-      "description": "Юный музыкант Мигель случайно попадает в красочный Мир Мертвых, чтобы разгадать семейную тайну."
+      "description": "Юный музыкант Мигель случайно попадает в красочный Мир Мертвых, чтобы разгадать семейную тайну.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_ratatouille",
@@ -2024,9 +2237,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/ojJnDAWLy656Lx9ksj6nP7ubQjq.jpg",
       "year": "2007",
       "rating": 8.6,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -2034,7 +2247,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Семейный"
       ],
       "source": "tmdb",
-      "description": "Крыс Реми с утонченным вкусом мечтает стать великим шеф-поваром лучшего ресторана Парижа."
+      "description": "Крыс Реми с утонченным вкусом мечтает стать великим шеф-поваром лучшего ресторана Парижа.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_lion_king",
@@ -2043,9 +2258,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/4pnTGyQqccNYmjmr8aAS8lvDvBy.jpg",
       "year": "1994",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -2053,7 +2268,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Семейный"
       ],
       "source": "tmdb",
-      "description": "Львенок Симба проходит тернистый путь изгнания и взросления, чтобы вернуть трон Земель Прайда."
+      "description": "Львенок Симба проходит тернистый путь изгнания и взросления, чтобы вернуть трон Земель Прайда.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_how_to_train_dragon",
@@ -2062,9 +2279,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/hiLwtS68fCx9rd5GFK0QDqu4uBV.jpg",
       "year": "2010",
       "rating": 8.6,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -2072,7 +2289,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "tmdb",
-      "description": "Юный викинг Иккинг находит общий язык с самым грозным драконом - Ночной Фурией по имени Беззубик."
+      "description": "Юный викинг Иккинг находит общий язык с самым грозным драконом - Ночной Фурией по имени Беззубик.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_zootopia",
@@ -2081,9 +2300,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/5qcww3ZqlpCqPrUessuFkdwsDL2.jpg",
       "year": "2016",
       "rating": 8.3,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -2091,7 +2310,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Детектив"
       ],
       "source": "tmdb",
-      "description": "Крольчиха-полицейский Джуди Хоппс и хитрый лис Ник Уайлд расследуют заговор в мегаполисе животных."
+      "description": "Крольчиха-полицейский Джуди Хоппс и хитрый лис Ник Уайлд расследуют заговор в мегаполисе животных.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_shrek",
@@ -2100,9 +2321,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/o2uojIx8bgL7Bxs4PGXbKStMz2o.jpg",
       "year": "2001",
       "rating": 8.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -2110,7 +2331,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фэнтези"
       ],
       "source": "tmdb",
-      "description": "Зеленый великан Шрэк и болтливый Осел отправляются спасать принцессу Фиону из башни дракона."
+      "description": "Зеленый великан Шрэк и болтливый Осел отправляются спасать принцессу Фиону из башни дракона.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_soul",
@@ -2119,9 +2342,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/jZkksyMZdTYw7fIVKyA95nFEPnt.jpg",
       "year": "2020",
       "rating": 8.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -2129,7 +2352,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фэнтези"
       ],
       "source": "tmdb",
-      "description": "Школьный учитель музыки попадает в мир до-жизни и учит молодую душу Двадцать Два ценить земные радости."
+      "description": "Школьный учитель музыки попадает в мир до-жизни и учит молодую душу Двадцать Два ценить земные радости.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_monsters_inc",
@@ -2138,9 +2363,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/pPKeBydksLVIyJSNYnVDLV23kSJ.jpg",
       "year": "2001",
       "rating": 8.4,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -2148,7 +2373,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Семейный"
       ],
       "source": "tmdb",
-      "description": "Монстры Салли и Майк Вазовски случайно впускают в свой город человеческую девочку Бу."
+      "description": "Монстры Салли и Майк Вазовски случайно впускают в свой город человеческую девочку Бу.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_finding_nemo",
@@ -2157,9 +2384,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/wwUYKw29xtFLk5PIZV9iDAs6zlW.jpg",
       "year": "2003",
       "rating": 8.4,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -2167,7 +2394,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Семейный"
       ],
       "source": "tmdb",
-      "description": "Рыбка-клоун Марлин вместе с забывчивой Дори преодолевает океан ради спасения своего сына Немо."
+      "description": "Рыбка-клоун Марлин вместе с забывчивой Дори преодолевает океан ради спасения своего сына Немо.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_toy_story",
@@ -2176,9 +2405,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/uXDfjJbdP4ijW5hWSBrPrlKpxab.jpg",
       "year": "1995",
       "rating": 8.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -2186,7 +2415,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Семейный"
       ],
       "source": "tmdb",
-      "description": "Игрушечный ковбой Вуди ревнует хозяина к новейшему астронавту Баззу Лайтеру."
+      "description": "Игрушечный ковбой Вуди ревнует хозяина к новейшему астронавту Баззу Лайтеру.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_incredibles",
@@ -2195,9 +2426,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/2LqaLgk4Z226KkgPJuiOQ58wvrm.jpg",
       "year": "2004",
       "rating": 8.3,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -2205,7 +2436,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Семейный"
       ],
       "source": "tmdb",
-      "description": "Семья скрывающихся супергероев вынуждена вновь надеть костюмы для борьбы со зловещим Синдромом."
+      "description": "Семья скрывающихся супергероев вынуждена вновь надеть костюмы для борьбы со зловещим Синдромом.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_cars",
@@ -2214,9 +2447,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/fnM322LJHBPFiwYLHe5KHSdYKfZ.jpg",
       "year": "2006",
       "rating": 8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -2224,7 +2457,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "tmdb",
-      "description": "Самовлюбленный гоночный болид Молния Маккуин застревает в забытом городке Радиатор-Спрингс."
+      "description": "Самовлюбленный гоночный болид Молния Маккуин застревает в забытом городке Радиатор-Спрингс.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_aladdin",
@@ -2233,9 +2468,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/faTIP0dG6tSWfGYHjEyYw3JeBT2.jpg",
       "year": "1992",
       "rating": 8.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -2243,7 +2478,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фэнтези"
       ],
       "source": "tmdb",
-      "description": "Бедный юноша Аладдин находит волшебную лампу с Джинном и борется за любовь принцессы Жасмин."
+      "description": "Бедный юноша Аладдин находит волшебную лампу с Джинном и борется за любовь принцессы Жасмин.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_spirited_away_cart",
@@ -2252,9 +2489,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/txaVo4whnSduKuczZiJexhLDVQC.jpg",
       "year": "2001",
       "rating": 9.1,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -2262,7 +2499,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фэнтези"
       ],
       "source": "tmdb",
-      "description": "Девочка Тихиро попадает в волшебный мир духов и колдуньи Юбабы, чтобы спасти своих родителей."
+      "description": "Девочка Тихиро попадает в волшебный мир духов и колдуньи Юбабы, чтобы спасти своих родителей.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_mulan",
@@ -2271,9 +2510,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/wLB0VhC2FafMr6QEVH9ReX0Id3j.jpg",
       "year": "1998",
       "rating": 8.2,
-      "quality": "4K Ultra HD",
-      "is4K": true,
-      "media_type": "cartoons",
+      "quality": "1080p FHD",
+      "is4K": false,
+      "media_type": "cartoon",
       "category": "Мультфильм",
       "genres": [
         "Мультфильм",
@@ -2281,7 +2520,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Семейный"
       ],
       "source": "tmdb",
-      "description": "Храбрая китайская девушка маскируется под мужчину и отправляется на войну вместо пожилого отца."
+      "description": "Храбрая китайская девушка маскируется под мужчину и отправляется на войну вместо пожилого отца.",
+      "is_verified_4k": false,
+      "quality_verified": false
     }
   ],
   "cartoon-series": [
@@ -2294,8 +2535,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/kVioUjk1SXGWblJNaKsIJcBqUcY.jpg",
       "year": "2024",
       "rating": 9.1,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -2304,7 +2545,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "redheadsound",
-      "description": "Кульминация противостояния городов-близнецов Пилтовера и Зауна и сестер Вай и Джинкс."
+      "description": "Кульминация противостояния городов-близнецов Пилтовера и Зауна и сестер Вай и Джинкс.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "fanfilm_rick_morty",
@@ -2313,8 +2556,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/6D1NA4IMUFI8lBNuCBUlp7eLYDP.jpg",
       "year": "2023",
       "rating": 8.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -2323,7 +2566,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "fanfilm4k",
-      "description": "Безумные межгалактические приключения дедушки-гения и его неуверенного внука."
+      "description": "Безумные межгалактические приключения дедушки-гения и его неуверенного внука.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_gravity_falls",
@@ -2332,8 +2577,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/iHaIPGGPxMFUprrjLkNXFvjj0ky.jpg",
       "year": "2012",
       "rating": 9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -2342,7 +2587,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Детектив"
       ],
       "source": "tmdb",
-      "description": "Близнецы Диппер и Мэйбл проводят каникулы у дяди Стэна и исследуют аномалии городка Гравити Фолз."
+      "description": "Близнецы Диппер и Мэйбл проводят каникулы у дяди Стэна и исследуют аномалии городка Гравити Фолз.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_invincible",
@@ -2351,8 +2598,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/jz968bMurZtNJr1kGNdnqVgqmrJ.jpg",
       "year": "2024",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -2361,7 +2608,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "tmdb",
-      "description": "Марк Грейсон открывает свои суперспособности и узнает мрачную тайну своего отца Омни-мэна."
+      "description": "Марк Грейсон открывает свои суперспособности и узнает мрачную тайну своего отца Омни-мэна.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_avatar_airbender",
@@ -2370,8 +2619,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/RItCQzeGgdJsqWfIpXwSrWLQiP.jpg",
       "year": "2005",
       "rating": 9.3,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -2380,7 +2629,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "tmdb",
-      "description": "Аанг, последний маг воздуха, должен овладеть четырьмя стихиями и остановить войну Народа Огня."
+      "description": "Аанг, последний маг воздуха, должен овладеть четырьмя стихиями и остановить войну Народа Огня.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_xmen_97",
@@ -2389,8 +2640,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/dboSanhToCuyjNHYvJLCRc39Koe.jpg",
       "year": "2024",
       "rating": 8.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -2399,7 +2650,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "tmdb",
-      "description": "Команда мутантов профессора Ксавье продолжает защищать мир, который их боится и ненавидит."
+      "description": "Команда мутантов профессора Ксавье продолжает защищать мир, который их боится и ненавидит.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_love_death_robots",
@@ -2408,8 +2661,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/iHpKDOHKpN0mjk73BhClMFubw0N.jpg",
       "year": "2022",
       "rating": 8.6,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -2418,7 +2671,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Ужасы"
       ],
       "source": "tmdb",
-      "description": "Антология смелых и визуально потрясающих короткометражных анимационных историй."
+      "description": "Антология смелых и визуально потрясающих короткометражных анимационных историй.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_cyberpunk_edgerunners",
@@ -2427,8 +2682,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/w15qxusZtam6ipBGEWBcwg9WQNN.jpg",
       "year": "2022",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -2437,7 +2692,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "tmdb",
-      "description": "Уличный парень Дэвид в футуристическом Найт-Сити решает стать наемником-эджраннером."
+      "description": "Уличный парень Дэвид в футуристическом Найт-Сити решает стать наемником-эджраннером.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_batman_tas",
@@ -2446,8 +2703,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/l1xXi5wrZkrEogTRqN7Gmlb4vUR.jpg",
       "year": "1992",
       "rating": 9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -2456,7 +2713,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "tmdb",
-      "description": "Культовый нео-нуарный анимационный сериал о Тёмном рыцаре Готэма."
+      "description": "Культовый нео-нуарный анимационный сериал о Тёмном рыцаре Готэма.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_star_wars_clone_wars",
@@ -2465,8 +2724,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/o9XEd15zRzef9SlOuJYPdS5HCdK.jpg",
       "year": "2008",
       "rating": 8.6,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -2475,7 +2734,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "tmdb",
-      "description": "Грандиозная галактическая война рыцарей-джедаев и Великой армии Республики против сепаратистов."
+      "description": "Грандиозная галактическая война рыцарей-джедаев и Великой армии Республики против сепаратистов.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_blue_eye_samurai",
@@ -2484,8 +2745,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/lO3ZWFH7EKHadZayhwiYEgigL5.jpg",
       "year": "2023",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -2494,7 +2755,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "История"
       ],
       "source": "tmdb",
-      "description": "В Японии эпохи Эдо мастер меча смешанной крови Мизу встает на путь беспощадной мести."
+      "description": "В Японии эпохи Эдо мастер меча смешанной крови Мизу встает на путь беспощадной мести.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_spider_man_94",
@@ -2503,8 +2766,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/xEJaSQaNqWUd0JQjKRhMFcc4TuA.jpg",
       "year": "1994",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -2513,7 +2776,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "tmdb",
-      "description": "Легендарный мультсериал о Питере Паркере и его непримиримой борьбе со злодеями."
+      "description": "Легендарный мультсериал о Питере Паркере и его непримиримой борьбе со злодеями.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_castlevania",
@@ -2522,8 +2787,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/1y74WH7RU7Rgdf8DGJNFLi7ebpU.jpg",
       "year": "2021",
       "rating": 8.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -2532,7 +2797,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "tmdb",
-      "description": "Охотник на чудовищ Тревор Бельмонт сражается за спасение Валахии от ярости Дракулы."
+      "description": "Охотник на чудовищ Тревор Бельмонт сражается за спасение Валахии от ярости Дракулы.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_bojack_horseman",
@@ -2541,8 +2808,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/t4on3Lm3thEIOHVBJdb6T637mbT.jpg",
       "year": "2014",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -2550,7 +2817,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "tmdb",
-      "description": "Забытая звезда ситкома 90-х конь БоДжек пытается справиться с депрессией и кризисом среднего возраста."
+      "description": "Забытая звезда ситкома 90-х конь БоДжек пытается справиться с депрессией и кризисом среднего возраста.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_samurai_jack",
@@ -2559,8 +2828,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/7VcdVqfUY3wObWGjM7aVQcdkJY4.jpg",
       "year": "2001",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -2569,7 +2838,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "tmdb",
-      "description": "Самурай из феодальной Японии заброшен в далекое дистопическое будущее коварным демоном Аку."
+      "description": "Самурай из феодальной Японии заброшен в далекое дистопическое будущее коварным демоном Аку.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_futurama",
@@ -2578,8 +2849,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/sbjCH9Ed1G97Z0ESawKbOamJi5y.jpg",
       "year": "2023",
       "rating": 8.6,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -2587,7 +2858,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фантастика"
       ],
       "source": "tmdb",
-      "description": "Разносчик пиццы Фрай случайно замораживается на тысячу лет и просыпается в XXXI веке."
+      "description": "Разносчик пиццы Фрай случайно замораживается на тысячу лет и просыпается в XXXI веке.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_adventure_time",
@@ -2596,8 +2869,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/wq2n0OLK4dL1eZBORliFMvIR6qf.jpg",
       "year": "2010",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -2606,7 +2879,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "tmdb",
-      "description": "Мальчик Финн и его волшебная собака Джейк исследуют постапокалиптические Земли Ууу."
+      "description": "Мальчик Финн и его волшебная собака Джейк исследуют постапокалиптические Земли Ууу.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_over_the_garden_wall",
@@ -2615,8 +2890,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/j1FIjPMuKjv3UdtnpX4MzChkPwW.jpg",
       "year": "2014",
       "rating": 8.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -2625,7 +2900,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Детектив"
       ],
       "source": "tmdb",
-      "description": "Два брата Варт и Грегори блуждают по таинственному лесу Неизведанное в поисках дороги домой."
+      "description": "Два брата Варт и Грегори блуждают по таинственному лесу Неизведанное в поисках дороги домой.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_harley_quinn",
@@ -2634,8 +2911,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/4jNimEp4AJgPMDDKUWBZaE9CXkq.jpg",
       "year": "2023",
       "rating": 8.4,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -2644,7 +2921,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Криминал"
       ],
       "source": "tmdb",
-      "description": "Харли Квинн расстается с Джокером и пытается стать королевой преступного мира Готэма."
+      "description": "Харли Квинн расстается с Джокером и пытается стать королевой преступного мира Готэма.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_scavengers_reign",
@@ -2653,8 +2932,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/uHUjIul2J5HQQlPRgSczcNtJwdf.jpg",
       "year": "2023",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -2663,7 +2942,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "tmdb",
-      "description": "Экипаж поврежденного космического корабля борется за выживание на прекрасной, но смертоносной планете."
+      "description": "Экипаж поврежденного космического корабля борется за выживание на прекрасной, но смертоносной планете.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_primal",
@@ -2672,8 +2953,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/im9BS6yx0V7eNTTLg6oV02jl2S.jpg",
       "year": "2022",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
@@ -2682,7 +2963,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "tmdb",
-      "description": "Пещерный человек и тираннозавр объединяются ради выживания в жестоком доисторическом мире."
+      "description": "Пещерный человек и тираннозавр объединяются ради выживания в жестоком доисторическом мире.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_south_park",
@@ -2691,15 +2974,17 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/69lJGPmFoUplHWoVnCbCcXKRqOl.jpg",
       "year": "2024",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
         "Комедия"
       ],
       "source": "tmdb",
-      "description": "Острая социальная сатира на события современности через призму жизни четырех четвероклассников."
+      "description": "Острая социальная сатира на события современности через призму жизни четырех четвероклассников.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_simpsons",
@@ -2708,15 +2993,17 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/171yRAHGCziNjtO53sEil1PH64v.jpg",
       "year": "2024",
       "rating": 8.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
         "Комедия"
       ],
       "source": "tmdb",
-      "description": "Культовая американская семейка Симпсонов из Спрингфилда в водовороте бесконечных приключений."
+      "description": "Культовая американская семейка Симпсонов из Спрингфилда в водовороте бесконечных приключений.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "tmdb_family_guy",
@@ -2725,15 +3012,17 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/9zdZeAxt7Xxu5omPufFu1TMl8BP.jpg",
       "year": "2024",
       "rating": 8.2,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "cartoon-series",
       "category": "Мультсериал",
       "genres": [
         "Комедия"
       ],
       "source": "tmdb",
-      "description": "Безумная жизнь эксцентричной семьи Питера Гриффина в городе Куахог."
+      "description": "Безумная жизнь эксцентричной семьи Питера Гриффина в городе Куахог.",
+      "is_verified_4k": false,
+      "quality_verified": false
     }
   ],
   "anime-movies": [
@@ -2744,8 +3033,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/oTmSnrE9MuQMhZkosZRE5bYvstK.jpg",
       "year": "2023",
       "rating": 8.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -2754,7 +3043,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фэнтези"
       ],
       "source": "shikimori",
-      "description": "Оскароносная анимационная картина Хаяо Миядзаки о путешествии в волшебный мир."
+      "description": "Оскароносная анимационная картина Хаяо Миядзаки о путешествии в волшебный мир.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_your_name",
@@ -2763,8 +3054,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/iH2WDCYLIUjc7oPWRT7Kxgxza6k.jpg",
       "year": "2016",
       "rating": 8.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -2773,7 +3064,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "shikimori",
-      "description": "Шедевр Макото Синкая о связи двух душ сквозь время и пространство."
+      "description": "Шедевр Макото Синкая о связи двух душ сквозь время и пространство.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_spirited_away",
@@ -2782,8 +3075,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/txaVo4whnSduKuczZiJexhLDVQC.jpg",
       "year": "2001",
       "rating": 9.1,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -2792,7 +3085,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "shikimori",
-      "description": "Легендарная сказка Хаяо Миядзаки о девочке Тихиро в таинственном царстве духов."
+      "description": "Легендарная сказка Хаяо Миядзаки о девочке Тихиро в таинственном царстве духов.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_howls_castle",
@@ -2801,8 +3096,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/oQvAlVSjYsJZPg9raiQRYE0aVrv.jpg",
       "year": "2004",
       "rating": 9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -2811,7 +3106,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Мелодрама"
       ],
       "source": "shikimori",
-      "description": "История любви заколдованной шляпницы Софи и могущественного волшебника Хаула."
+      "description": "История любви заколдованной шляпницы Софи и могущественного волшебника Хаула.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_silent_voice",
@@ -2820,8 +3117,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/c0Gv8xTSEmIcQPxbhINKvkbJO8s.jpg",
       "year": "2016",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -2830,7 +3127,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Повседневность"
       ],
       "source": "shikimori",
-      "description": "Трогательная история искупления, дружбы и взаимопонимания без слов."
+      "description": "Трогательная история искупления, дружбы и взаимопонимания без слов.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_suzume",
@@ -2839,8 +3138,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/ynCt7v5VVKSwaA3EEq9quFaKFct.jpg",
       "year": "2022",
       "rating": 8.4,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -2849,7 +3148,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "shikimori",
-      "description": "Путешествие юной Судзумэ по всей Японии для закрытия таинственных врат бедствий."
+      "description": "Путешествие юной Судзумэ по всей Японии для закрытия таинственных врат бедствий.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_demon_slayer_train",
@@ -2858,8 +3159,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/sFXMvI0I5GEiXRCJDIuzBBXpkiZ.jpg",
       "year": "2020",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -2868,7 +3169,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Сёнэн"
       ],
       "source": "anixart",
-      "description": "Битва Пламенного столпа Кёдзюро Рэнгоку против высших демонов на борту ночного поезда."
+      "description": "Битва Пламенного столпа Кёдзюро Рэнгоку против высших демонов на борту ночного поезда.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_totoro",
@@ -2877,8 +3180,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/hTiDmJh24P7sKVEmtTZQU46f1LB.jpg",
       "year": "1988",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -2887,7 +3190,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Семейный"
       ],
       "source": "shikimori",
-      "description": "Знакомство сестёр Сацуки и Мэй с добрым лесным духом Тоторо."
+      "description": "Знакомство сестёр Сацуки и Мэй с добрым лесным духом Тоторо.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_princess_mononoke",
@@ -2896,8 +3201,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/8rQhVh5Dn3RQpCIuLC5Ee7Klzo5.jpg",
       "year": "1997",
       "rating": 8.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -2906,7 +3211,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "shikimori",
-      "description": "Юный принц Аситака оказывается в центре войны между духами древнего леса и людьми."
+      "description": "Юный принц Аситака оказывается в центре войны между духами древнего леса и людьми.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_weathering",
@@ -2915,8 +3222,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/1xJxXW8SoX5weacFcRU2PNMwNfi.jpg",
       "year": "2019",
       "rating": 8.3,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -2925,7 +3232,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фэнтези"
       ],
       "source": "shikimori",
-      "description": "Сбежавший в дождливый Токио юноша встречает девушку, способную разгонять тучи силой мысли."
+      "description": "Сбежавший в дождливый Токио юноша встречает девушку, способную разгонять тучи силой мысли.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_grave_fireflies",
@@ -2934,8 +3243,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/r25pROjJSaORRtyCkbbrEp9kMaL.jpg",
       "year": "1988",
       "rating": 9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -2944,7 +3253,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Военный"
       ],
       "source": "shikimori",
-      "description": "Трагическая история брата и маленькой сестры в Японии конца Второй мировой войны."
+      "description": "Трагическая история брата и маленькой сестры в Японии конца Второй мировой войны.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_akira",
@@ -2953,8 +3264,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/T37u3QdoPlVDzO9G91nzCwBfVs.jpg",
       "year": "1988",
       "rating": 8.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -2963,7 +3274,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "shikimori",
-      "description": "Культовый киберпанк-шедевр о байкере Тэцуо, обретающем разрушительные телекинетические силы."
+      "description": "Культовый киберпанк-шедевр о байкере Тэцуо, обретающем разрушительные телекинетические силы.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_ghost_shell",
@@ -2972,8 +3285,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/q1rLN197K4faderh0YT5YLx13IQ.jpg",
       "year": "1995",
       "rating": 8.6,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -2982,7 +3295,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "shikimori",
-      "description": "Майор Мотоко Кусанаги охотится на таинственного хакера Кукловода в кибернетическом будущем."
+      "description": "Майор Мотоко Кусанаги охотится на таинственного хакера Кукловода в кибернетическом будущем.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_perfect_blue",
@@ -2991,8 +3306,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/d2FkkyKzihw9UbS1bCZorpZ0YSg.jpg",
       "year": "1997",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -3001,7 +3316,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Детектив"
       ],
       "source": "shikimori",
-      "description": "Психологический триллер Сатоси Кона о поп-идоле Миме, теряющей грань между реальностью и ролью."
+      "description": "Психологический триллер Сатоси Кона о поп-идоле Миме, теряющей грань между реальностью и ролью.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_wind_rises",
@@ -3010,8 +3327,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/hHzIDZUnhgsmNgbZlrH92fe5mWG.jpg",
       "year": "2013",
       "rating": 8.4,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -3020,7 +3337,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Биография"
       ],
       "source": "shikimori",
-      "description": "История гениального авиаконструктора Дзиро Хорикоси и его мечты о прекрасных самолетах."
+      "description": "История гениального авиаконструктора Дзиро Хорикоси и его мечты о прекрасных самолетах.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_nausicaa",
@@ -3029,8 +3348,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/tEPKp9uUEepiTvSsews2kcJQqsP.jpg",
       "year": "1984",
       "rating": 8.6,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -3039,7 +3358,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фантастика"
       ],
       "source": "shikimori",
-      "description": "Принцесса Навсикая пытается примирить человечество и гигантских насекомых Ому в отравленном мире."
+      "description": "Принцесса Навсикая пытается примирить человечество и гигантских насекомых Ому в отравленном мире.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_i_want_eat_pancreas",
@@ -3048,8 +3369,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/avj8X4mamOl9Co9rARHwivaP2Td.jpg",
       "year": "2018",
       "rating": 8.6,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -3058,7 +3379,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Романтика"
       ],
       "source": "shikimori",
-      "description": "Замкнутый старшеклассник узнает о смертельной болезни одноклассницы и проводит с ней ее последние дни."
+      "description": "Замкнутый старшеклассник узнает о смертельной болезни одноклассницы и проводит с ней ее последние дни.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_jujutsu_kaisen_0",
@@ -3067,8 +3390,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/gsBwgwaW1YWHrQYbVymarruw1yN.jpg",
       "year": "2021",
       "rating": 8.6,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -3077,7 +3400,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фэнтези"
       ],
       "source": "shikimori",
-      "description": "Юта Оккоцу учится контролировать проклятого духа подруги детства в Токийском магическом колледже."
+      "description": "Юта Оккоцу учится контролировать проклятого духа подруги детства в Токийском магическом колледже.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_castle_sky",
@@ -3086,8 +3411,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/hVcKHYcJv9nYjzkZOKcA7gCrpg1.jpg",
       "year": "1986",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -3096,7 +3421,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фэнтези"
       ],
       "source": "shikimori",
-      "description": "Мальчик Падзу и девочка Сита с летающим камнем ищут легендарный парящий остров Лапуту."
+      "description": "Мальчик Падзу и девочка Сита с летающим камнем ищут легендарный парящий остров Лапуту.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_kikis_delivery",
@@ -3105,8 +3432,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/ufr0XB3QSLZCwrrIyQSVATp9jCU.jpg",
       "year": "1989",
       "rating": 8.5,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -3115,7 +3442,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Семейный"
       ],
       "source": "shikimori",
-      "description": "13-летняя ведьмочка Кики переезжает в приморский город и открывает службу доставки на метле."
+      "description": "13-летняя ведьмочка Кики переезжает в приморский город и открывает службу доставки на метле.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_look_back",
@@ -3124,8 +3453,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/6YkQu9TRAsZhGGh0t7U7DP1BuhQ.jpg",
       "year": "2024",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -3133,7 +3462,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "shikimori",
-      "description": "История дружбы двух школьниц-мангак и их общего творческого пути от автора «Человека-бензопилы»."
+      "description": "История дружбы двух школьниц-мангак и их общего творческого пути от автора «Человека-бензопилы».",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_paprika",
@@ -3142,8 +3473,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/hg3uIIlFyUxv5twSN0UpooL3Odl.jpg",
       "year": "2006",
       "rating": 8.4,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -3152,7 +3483,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Детектив"
       ],
       "source": "shikimori",
-      "description": "Психотерапевт Ацуко Тиба проникает в сны пациентов в образе альтер-эго Паприки, пока прибор не похищают."
+      "description": "Психотерапевт Ацуко Тиба проникает в сны пациентов в образе альтер-эго Паприки, пока прибор не похищают.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_redline",
@@ -3161,8 +3494,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/1OlvOUB4SOxqGf6lKrX79Nb2I23.jpg",
       "year": "2009",
       "rating": 8.4,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -3171,7 +3504,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фантастика"
       ],
       "source": "shikimori",
-      "description": "Безумная гонка на выживание во вселенной, нарисованная вручную более чем за семь лет работы."
+      "description": "Безумная гонка на выживание во вселенной, нарисованная вручную более чем за семь лет работы.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "shiki_evangelion_3",
@@ -3180,8 +3515,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/op8963o0zcm0L8VzEEdlnxaZXpf.jpg",
       "year": "2021",
       "rating": 8.6,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-movie",
       "category": "Аниме",
       "genres": [
@@ -3190,7 +3525,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Драма"
       ],
       "source": "shikimori",
-      "description": "Финал грандиозного ребилда культовой эпопеи Хидэаки Анно о Синдзи Икари и Евангелионах."
+      "description": "Финал грандиозного ребилда культовой эпопеи Хидэаки Анно о Синдзи Икари и Евангелионах.",
+      "is_verified_4k": false,
+      "quality_verified": false
     }
   ],
   "anime-series": [
@@ -3211,7 +3548,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фэнтези"
       ],
       "source": "anilibria",
-      "description": "Путь слабейшего охотника человечества к вершине могущества."
+      "description": "Путь слабейшего охотника человечества к вершине могущества.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_demon_slayer",
@@ -3220,8 +3559,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/zg3GrU3jAoTGxmlGGhkfNYMOHlb.jpg",
       "year": "2024",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3230,7 +3569,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Сёнэн"
       ],
       "source": "anilibria",
-      "description": "Танджиро Камадо сражается с высшими демонами ради исцеления своей сестры."
+      "description": "Танджиро Камадо сражается с высшими демонами ради исцеления своей сестры.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_jujutsu_kaisen",
@@ -3239,8 +3580,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/6qQzMJG27XOJsyAEEIisoJB45j2.jpg",
       "year": "2023",
       "rating": 8.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3249,7 +3590,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "anilibria",
-      "description": "Борьба магов Токийского колледжа против проклятий высшего ранга."
+      "description": "Борьба магов Токийского колледжа против проклятий высшего ранга.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_attack_on_titan",
@@ -3258,8 +3601,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/9whSxgqSW7dPIIMJyM4WG3BYVo7.jpg",
       "year": "2023",
       "rating": 9.2,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3268,7 +3611,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "anixart",
-      "description": "Эпическая борьба остатков человечества за свободу против гигантских титанов."
+      "description": "Эпическая борьба остатков человечества за свободу против гигантских титанов.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_frieren",
@@ -3277,8 +3622,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/bxWVzZ6oq5SdUBOcG74IavUlHGd.jpg",
       "year": "2024",
       "rating": 9.1,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3287,7 +3632,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "anilibria",
-      "description": "Философское странствие эльфийки Фрирен после победы над Королём демонов."
+      "description": "Философское странствие эльфийки Фрирен после победы над Королём демонов.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_chainsaw_man",
@@ -3296,8 +3643,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/92Ds0hOHObvZBekqneimrGpxyXh.jpg",
       "year": "2022",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3306,7 +3653,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Ужасы"
       ],
       "source": "anixart",
-      "description": "Дэндзи заключает договор с демоном Почитой и вступает в ряды охотников общественной безопасности."
+      "description": "Дэндзи заключает договор с демоном Почитой и вступает в ряды охотников общественной безопасности.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_death_note",
@@ -3315,8 +3664,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/yzTD7P7dmZRxAQjoNxC1GxOLRiH.jpg",
       "year": "2006",
       "rating": 9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3325,7 +3674,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Триллер"
       ],
       "source": "anilibria",
-      "description": "Противостояние школьника Лайта Ягами с тетрадью бога смерти и гениального детектива L."
+      "description": "Противостояние школьника Лайта Ягами с тетрадью бога смерти и гениального детектива L.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_one_piece",
@@ -3334,8 +3685,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/osRT8GsND3PfhvevsS5DK9px0LI.jpg",
       "year": "2024",
       "rating": 9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3344,7 +3695,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "anilibria",
-      "description": "Манки Д. Луффи и пираты Соломенной Шляпы ищут легендарное сокровище Ван-Пис."
+      "description": "Манки Д. Луффи и пираты Соломенной Шляпы ищут легендарное сокровище Ван-Пис.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_naruto_shippuden",
@@ -3353,8 +3706,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/d43i3GyHhEHmANAXoxkRcjAeK6f.jpg",
       "year": "2007",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3363,7 +3716,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Сёнэн"
       ],
       "source": "anilibria",
-      "description": "Повзрослевший Наруто Узумаки защищает Деревню Скрытого Листа от организации Акацуки."
+      "description": "Повзрослевший Наруто Узумаки защищает Деревню Скрытого Листа от организации Акацуки.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_bleach_tybw",
@@ -3372,8 +3727,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/67es5yof4jfDUPYkOmUhcVd5ASl.jpg",
       "year": "2024",
       "rating": 9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3382,7 +3737,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Сверхъестественное"
       ],
       "source": "anilibria",
-      "description": "Куросаки Ичиго и Общество Душ сталкиваются с армией квинси под предводительством Яхве."
+      "description": "Куросаки Ичиго и Общество Душ сталкиваются с армией квинси под предводительством Яхве.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_fullmetal_alchemist",
@@ -3391,8 +3748,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/n2M0BslYmciTcxHc0SpwSljujUG.jpg",
       "year": "2009",
       "rating": 9.3,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3401,7 +3758,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Приключения"
       ],
       "source": "anilibria",
-      "description": "Братья Элрики ищут философский камень, чтобы вернуть утраченные тела после неудачной трансмутации."
+      "description": "Братья Элрики ищут философский камень, чтобы вернуть утраченные тела после неудачной трансмутации.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_hunter_hunter",
@@ -3410,8 +3769,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/hAoNFUYu3tOrEDgwx7OcSVMLseP.jpg",
       "year": "2011",
       "rating": 9.1,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3420,7 +3779,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "anilibria",
-      "description": "Гон Фрикс сдает смертельный экзамен на охотника, чтобы найти своего отца Джина."
+      "description": "Гон Фрикс сдает смертельный экзамен на охотника, чтобы найти своего отца Джина.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_vinland_saga",
@@ -3429,8 +3790,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/aFJf2FeSFSGGBFUm4L97tUw1nQe.jpg",
       "year": "2023",
       "rating": 8.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3439,7 +3800,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "anilibria",
-      "description": "Торфинн жаждет отомстить убийце своего отца и проходит путь от воина до искателя мира."
+      "description": "Торфинн жаждет отомстить убийце своего отца и проходит путь от воина до искателя мира.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_oshi_no_ko",
@@ -3448,8 +3811,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/nFR6uUdk6hDWhgTZ8bgFfOYeS6X.jpg",
       "year": "2024",
       "rating": 8.6,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3458,7 +3821,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Детектив"
       ],
       "source": "anilibria",
-      "description": "Реинкарнированный сын популярного айдола расследует темные тайны японского шоу-бизнеса."
+      "description": "Реинкарнированный сын популярного айдола расследует темные тайны японского шоу-бизнеса.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_dandadan",
@@ -3467,8 +3832,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/9PwQYncRgFiPidLWeZYJqOrEKg8.jpg",
       "year": "2024",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3477,7 +3842,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "anilibria",
-      "description": "Школьники Момо и Окарун сталкиваются с пришельцами и призраками в безумном водовороте битв."
+      "description": "Школьники Момо и Окарун сталкиваются с пришельцами и призраками в безумном водовороте битв.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_spy_family",
@@ -3486,8 +3853,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/xMqGSPjjnc4awD4R8JrRTW0IGOt.jpg",
       "year": "2023",
       "rating": 8.6,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3496,7 +3863,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "anilibria",
-      "description": "Шпион, наемная убийца и девочка-телепат создают фиктивную семью ради секретной миссии."
+      "description": "Шпион, наемная убийца и девочка-телепат создают фиктивную семью ради секретной миссии.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_steins_gate",
@@ -3505,8 +3874,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/bWu6vWi3QPAvILVFKx8kG8ij3Kw.jpg",
       "year": "2011",
       "rating": 9.1,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3515,7 +3884,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Триллер"
       ],
       "source": "anilibria",
-      "description": "Безумный ученый Окабэ Ринтаро изобретает способ отправлять текстовые сообщения в прошлое."
+      "description": "Безумный ученый Окабэ Ринтаро изобретает способ отправлять текстовые сообщения в прошлое.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_code_geass",
@@ -3524,8 +3895,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/gnFH0nFU1Sjab0v2KchJhs3rzCJ.jpg",
       "year": "2006",
       "rating": 8.9,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3534,7 +3905,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "anilibria",
-      "description": "Опальный принц Лелуш получает силу абсолютного подчинения и начинает восстание против Британской Империи."
+      "description": "Опальный принц Лелуш получает силу абсолютного подчинения и начинает восстание против Британской Империи.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_mob_psycho",
@@ -3543,8 +3916,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/4HJKaviTLn1incPtSZKAJZ6NJrv.jpg",
       "year": "2022",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3553,7 +3926,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "anilibria",
-      "description": "Восьмиклассник Сигэо обладает сильнейшими экстрасенсорными способностями, но мечтает о нормальной жизни."
+      "description": "Восьмиклассник Сигэо обладает сильнейшими экстрасенсорными способностями, но мечтает о нормальной жизни.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_evangelion_series",
@@ -3562,8 +3937,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/hqi15xMrQKWBOmYvEKcDIl59SgP.jpg",
       "year": "1995",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3572,7 +3947,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Психология"
       ],
       "source": "anilibria",
-      "description": "Подростки пилотируют биомеханических роботов «Евангелион» для защиты Токио-3 от Ангелов."
+      "description": "Подростки пилотируют биомеханических роботов «Евангелион» для защиты Токио-3 от Ангелов.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_hells_paradise",
@@ -3581,8 +3958,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/75OaIA4S8ZKFVNmKnTCgAcNqwlC.jpg",
       "year": "2023",
       "rating": 8.4,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3591,7 +3968,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Фэнтези"
       ],
       "source": "anilibria",
-      "description": "Ниндзя Габимару отправляется на загадочный райский остров в поисках эликсира бессмертия."
+      "description": "Ниндзя Габимару отправляется на загадочный райский остров в поисках эликсира бессмертия.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_cyberpunk_anime",
@@ -3600,8 +3979,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/w15qxusZtam6ipBGEWBcwg9WQNN.jpg",
       "year": "2022",
       "rating": 8.8,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3610,7 +3989,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "anilibria",
-      "description": "Дэвид теряет всё в Найт-Сити и имплантирует себе военный экзоскелет, став эджраннером."
+      "description": "Дэвид теряет всё в Найт-Сити и имплантирует себе военный экзоскелет, став эджраннером.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_bleach",
@@ -3619,8 +4000,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/ldLzOgDlAeoX3NgyhFQI1H3MXGk.jpg",
       "year": "2004",
       "rating": 8.7,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3629,7 +4010,9 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Сверхъестественное"
       ],
       "source": "anilibria",
-      "description": "Куросаки Ичиго случайно получает силу проводника душ и защищает мир живых от Пустых."
+      "description": "Куросаки Ичиго случайно получает силу проводника душ и защищает мир живых от Пустых.",
+      "is_verified_4k": false,
+      "quality_verified": false
     },
     {
       "id": "anilibria_berserk",
@@ -3638,8 +4021,8 @@ export const VERIFIED_CATALOG_FALLBACK = {
       "poster": "https://image.tmdb.org/t/p/w500/rKCYDYqbta7ubmRLWPEiZmx9bPh.jpg",
       "year": "1997",
       "rating": 9.1,
-      "quality": "4K Ultra HD",
-      "is4K": true,
+      "quality": "1080p FHD",
+      "is4K": false,
       "media_type": "anime-series",
       "category": "Аниме",
       "genres": [
@@ -3648,16 +4031,18 @@ export const VERIFIED_CATALOG_FALLBACK = {
         "Боевик"
       ],
       "source": "anilibria",
-      "description": "Одинокий мечник Гатс вступает в отряд наемников «Банда Ястреба» под началом харизматичного Гриффита."
+      "description": "Одинокий мечник Гатс вступает в отряд наемников «Банда Ястреба» под началом харизматичного Гриффита.",
+      "is_verified_4k": false,
+      "quality_verified": false
     }
   ]
 };
 
 function normalizeFallbackFranchiseItem(item) {
   if (!item || typeof item !== "object") return item;
-  const mt = String(item.media_type || "").toLowerCase();
+  const mt = normalizeCanonicalMediaType(item.media_type, "movie");
   const isSeriesType = mt === "series" || mt === "anime-series" || mt === "cartoon-series";
-  if (!isSeriesType) return { ...item };
+  if (!isSeriesType) return { ...item, media_type: mt };
   const rawTitle = String(item.title || "").trim();
   const rawOrig = String(item.original_title || "").trim();
   const cleanTitle = normalizeAnimeFranchiseTitle(rawTitle, true) || rawTitle;
@@ -3665,6 +4050,7 @@ function normalizeFallbackFranchiseItem(item) {
   const detectedSeason = Number(item.season || item.detected_season) || extractSeasonNumberFromTitle(rawTitle, true, rawOrig);
   return {
     ...item,
+    media_type: mt,
     title: cleanTitle,
     original_title: cleanOrig,
     ...(detectedSeason > 1 ? { season: detectedSeason, seasons_count: Math.max(Number(item.seasons_count || 0), detectedSeason) } : {})

@@ -3,11 +3,13 @@
  * и интерактивным живым словарем (STORM Subtitles Studio 2.0)
  */
 
-import { showToast } from './auth.js?v=1.9.4';
+import { showToast } from './auth.js?v=1.9.5';
 
 let currentVideo = null;
 let parsedCues = [];
 let secondaryCues = [];
+let primaryCueCursor = { idx: 0 };
+let secondaryCueCursor = { idx: 0 };
 let subtitleOffsetSec = 0; // Сдвиг тайминга в секундах (например, +0.5 или -1.0)
 let overlayElement = null;
 let dictPopupElement = null;
@@ -20,12 +22,147 @@ let liveDictEnabled = localStorage.getItem('storm_live_dict') !== 'false';
 let autoPauseOnHover = localStorage.getItem('storm_sub_autopause') !== 'false';
 let wasPlayingBeforeHover = false;
 
+const DICT_CLOSE_ICON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-orange, #fb923c)"/></svg>';
+
 let subtitleStyle = {
   fontSize: parseInt(localStorage.getItem('storm_sub_size') || '22', 10),
   color: localStorage.getItem('storm_sub_color') || '#ffffff',
   bgOpacity: parseFloat(localStorage.getItem('storm_sub_bg') || '0.65'),
   bottomOffset: parseInt(localStorage.getItem('storm_sub_bottom') || '45', 10)
 };
+
+function formatSubtitleOffsetLabel(sec) {
+  const num = Number(sec) || 0;
+  const sign = num > 0 ? '+' : '';
+  return `${sign}${num.toFixed(1)}с`;
+}
+
+function postIframePlaybackCommand(action) {
+  const norm = action === 'pause' ? 'pause' : 'play';
+  const upper = norm.toUpperCase();
+  const iframes = document.querySelectorAll('.cinema-player-iframe, #cinema-player-wrapper iframe');
+  const wtMsg = { type: 'STORM_WT_CMD', action: norm };
+  const directMsg = { type: upper, action: norm, event: norm };
+  const wtJson = JSON.stringify(wtMsg);
+  const directJson = JSON.stringify(directMsg);
+  iframes.forEach(iframe => {
+    try {
+      if (iframe && iframe.contentWindow) {
+        iframe.contentWindow.postMessage(wtMsg, '*');
+        iframe.contentWindow.postMessage(wtJson, '*');
+        iframe.contentWindow.postMessage(directMsg, '*');
+        iframe.contentWindow.postMessage(directJson, '*');
+      }
+    } catch (_) {}
+  });
+}
+
+function findActiveCueFast(cues, time, cursorObj) {
+  const n = cues ? cues.length : 0;
+  if (n === 0) return null;
+
+  let idx = cursorObj && Number.isInteger(cursorObj.idx) ? cursorObj.idx : 0;
+  if (idx < 0) idx = 0;
+  if (idx >= n) idx = n - 1;
+
+  // O(1) fast path: still inside current cue
+  const cur = cues[idx];
+  if (time >= cur.start && time <= cur.end) {
+    return cur;
+  }
+
+  // O(1) sequential forward step (normal playback)
+  if (time > cur.end) {
+    if (idx + 1 < n) {
+      const next = cues[idx + 1];
+      if (time < next.start) {
+        return null;
+      }
+      if (time >= next.start && time <= next.end) {
+        if (cursorObj) cursorObj.idx = idx + 1;
+        return next;
+      }
+      if (idx + 2 < n) {
+        const next2 = cues[idx + 2];
+        if (time >= next2.start && time <= next2.end) {
+          if (cursorObj) cursorObj.idx = idx + 2;
+          return next2;
+        }
+      }
+    } else {
+      return null;
+    }
+  }
+
+  // O(log N) binary search fallback (seek forward/backward)
+  let lo = 0;
+  let hi = n - 1;
+  let best = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    if (cues[mid].start <= time) {
+      best = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+
+  if (best < 0) {
+    if (cursorObj) cursorObj.idx = 0;
+    return null;
+  }
+
+  if (cursorObj) cursorObj.idx = best;
+  if (time <= cues[best].end) {
+    return cues[best];
+  }
+
+  // Check small backward window in case of overlapping multi-speaker cues
+  for (let back = best - 1; back >= Math.max(0, best - 4); back--) {
+    if (time >= cues[back].start && time <= cues[back].end) {
+      if (cursorObj) cursorObj.idx = back;
+      return cues[back];
+    }
+  }
+  return null;
+}
+
+function ensureDictPopupElement(targetContainer = null) {
+  if (dictPopupElement && dictPopupElement.isConnected) return dictPopupElement;
+  const container = targetContainer
+    || document.querySelector('.player-video-box')
+    || document.getElementById('cinema-player-wrapper')
+    || document.body;
+  if (!container) return null;
+
+  if (!dictPopupElement) {
+    dictPopupElement = document.createElement('div');
+    dictPopupElement.className = 'storm-sub-dict-popup';
+  }
+  dictPopupElement.style.cssText = `
+    position: absolute;
+    bottom: ${subtitleStyle.bottomOffset + 64}px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--hyp-surf, rgba(10, 14, 24, 0.96));
+    border: 1px solid var(--accent, #00d2ff);
+    border-radius: 12px;
+    padding: 12px 16px;
+    color: var(--hyp-fg, var(--text-primary));
+    z-index: 60;
+    min-width: 260px;
+    max-width: 420px;
+    box-shadow: var(--hyp-shadow, 0 12px 32px rgba(0, 0, 0, 0.45));
+    backdrop-filter: blur(12px);
+    display: none;
+    pointer-events: auto;
+    font-size: 13px;
+    line-height: 1.45;
+  `;
+  container.appendChild(dictPopupElement);
+  return dictPopupElement;
+}
 
 export function initSubtitlesManager(videoElement, playerContainer) {
   detachSubtitleVideoListeners();
@@ -34,6 +171,8 @@ export function initSubtitlesManager(videoElement, playerContainer) {
   currentVideo = videoElement;
   parsedCues = [];
   secondaryCues = [];
+  primaryCueCursor.idx = 0;
+  secondaryCueCursor.idx = 0;
   subtitleOffsetSec = 0;
   lastRenderedPrimaryText = '';
   lastRenderedSecondaryText = '';
@@ -43,6 +182,7 @@ export function initSubtitlesManager(videoElement, playerContainer) {
   }
   if (dictPopupElement) {
     dictPopupElement.remove();
+    dictPopupElement = null;
   }
 
   overlayElement = document.createElement('div');
@@ -50,29 +190,7 @@ export function initSubtitlesManager(videoElement, playerContainer) {
   applyOverlayStyles();
   playerContainer.appendChild(overlayElement);
 
-  dictPopupElement = document.createElement('div');
-  dictPopupElement.className = 'storm-sub-dict-popup';
-  dictPopupElement.style.cssText = `
-    position: absolute;
-    bottom: ${subtitleStyle.bottomOffset + 64}px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: rgba(10, 14, 24, 0.96);
-    border: 1px solid var(--accent, #00d2ff);
-    border-radius: 12px;
-    padding: 12px 16px;
-    color: #fff;
-    z-index: 60;
-    min-width: 260px;
-    max-width: 420px;
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
-    backdrop-filter: blur(12px);
-    display: none;
-    pointer-events: auto;
-    font-size: 13px;
-    line-height: 1.45;
-  `;
-  playerContainer.appendChild(dictPopupElement);
+  ensureDictPopupElement(playerContainer);
 
   attachSubtitleVideoListeners(currentVideo);
   syncSubtitleScheduler();
@@ -114,47 +232,55 @@ function tokenizeCueHtml(text, isSecondary = false) {
 }
 
 async function showWordTranslationPopup(word, contextSentence) {
-  if (!dictPopupElement) return;
-  dictPopupElement.style.display = 'block';
-  dictPopupElement.innerHTML = `
+  const popup = ensureDictPopupElement();
+  if (!popup) return;
+  popup.style.display = 'block';
+  popup.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
       <strong style="color:var(--accent,#00d2ff);font-size:15px;">📖 ${word}</strong>
-      <button type="button" id="storm-dict-close-btn" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:14px;">✕</button>
+      <button type="button" id="storm-dict-close-btn" aria-label="Закрыть" style="background:none;border:none;color:var(--text-muted,#94a3b8);cursor:pointer;display:inline-flex;align-items:center;">${DICT_CLOSE_ICON_SVG}</button>
     </div>
-    <div style="color:#94a3b8;font-size:12px;">⏳ Перевод слова в контексте сцены...</div>
+    <div style="color:var(--text-muted,#94a3b8);font-size:12px;">⏳ Перевод слова в контексте сцены...</div>
   `;
-  const closeBtn = dictPopupElement.querySelector('#storm-dict-close-btn');
-  if (closeBtn) {
-    closeBtn.onclick = () => {
-      dictPopupElement.style.display = 'none';
-    };
-  }
+  const closePopup = () => {
+    popup.style.display = 'none';
+    if (autoPauseOnHover && wasPlayingBeforeHover) {
+      wasPlayingBeforeHover = false;
+      if (currentVideo && currentVideo.paused) {
+        currentVideo.play().catch(() => {});
+      } else if (!currentVideo) {
+        postIframePlaybackCommand('play');
+      }
+    }
+  };
+  const closeBtn = popup.querySelector('#storm-dict-close-btn');
+  if (closeBtn) closeBtn.onclick = closePopup;
 
   try {
     const res = await fetch(`/api/subtitles/translate-word?word=${encodeURIComponent(word)}&context=${encodeURIComponent(contextSentence || '')}`);
     const data = await res.json();
     if (!data || !data.success) throw new Error('Не удалось перевести');
 
-    dictPopupElement.innerHTML = `
+    popup.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
         <div>
           <strong style="color:var(--accent,#00d2ff);font-size:15px;">📖 ${data.word}</strong>
-          <span style="font-size:11px;color:#94a3b8;margin-left:6px;">${data.partOfSpeech || ''}</span>
+          <span style="font-size:11px;color:var(--text-muted,#94a3b8);margin-left:6px;">${data.partOfSpeech || ''}</span>
         </div>
-        <button type="button" id="storm-dict-close-btn" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:14px;">✕</button>
+        <button type="button" id="storm-dict-close-btn" aria-label="Закрыть" style="background:none;border:none;color:var(--text-muted,#94a3b8);cursor:pointer;display:inline-flex;align-items:center;">${DICT_CLOSE_ICON_SVG}</button>
       </div>
       <div style="font-size:14px;font-weight:700;color:#10b981;margin-bottom:6px;">${data.translation}</div>
-      ${data.contextTranslation ? `<div style="font-size:11.5px;color:#cbd5e1;background:rgba(255,255,255,0.05);padding:6px 8px;border-radius:6px;margin-bottom:6px;">💬 <i>${data.contextTranslation}</i></div>` : ''}
-      ${data.example ? `<div style="font-size:11px;color:#94a3b8;">💡 ${data.example}</div>` : ''}
+      ${data.contextTranslation ? `<div style="font-size:11.5px;color:var(--hyp-fg,var(--text-primary));background:var(--hyp-surf-2,var(--bg-tertiary));border:1px solid var(--hyp-border,var(--border-subtle));padding:6px 8px;border-radius:6px;margin-bottom:6px;">💬 <i>${data.contextTranslation}</i></div>` : ''}
+      ${data.example ? `<div style="font-size:11px;color:var(--text-muted,#94a3b8);">💡 ${data.example}</div>` : ''}
       <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:8px;">
         <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="storm-dict-speak-btn" style="padding:3px 8px;font-size:11px;">🔊 Произношение</button>
         <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="storm-dict-save-btn" style="padding:3px 8px;font-size:11px;">⭐ В словарь</button>
       </div>
     `;
-    const cBtn = dictPopupElement.querySelector('#storm-dict-close-btn');
-    if (cBtn) cBtn.onclick = () => { dictPopupElement.style.display = 'none'; };
+    const cBtn = popup.querySelector('#storm-dict-close-btn');
+    if (cBtn) cBtn.onclick = closePopup;
 
-    const speakBtn = dictPopupElement.querySelector('#storm-dict-speak-btn');
+    const speakBtn = popup.querySelector('#storm-dict-speak-btn');
     if (speakBtn && 'speechSynthesis' in window) {
       speakBtn.onclick = () => {
         const u = new SpeechSynthesisUtterance(data.cleanWord || word);
@@ -163,7 +289,7 @@ async function showWordTranslationPopup(word, contextSentence) {
       };
     }
 
-    const saveBtn = dictPopupElement.querySelector('#storm-dict-save-btn');
+    const saveBtn = popup.querySelector('#storm-dict-save-btn');
     if (saveBtn) {
       saveBtn.onclick = () => {
         try {
@@ -175,7 +301,7 @@ async function showWordTranslationPopup(word, contextSentence) {
       };
     }
   } catch (err) {
-    dictPopupElement.innerHTML = `<div style="color:#f87171;font-size:12px;">Ошибка перевода: ${err.message}</div>`;
+    popup.innerHTML = `<div style="color:#f87171;font-size:12px;">Ошибка перевода: ${err.message}</div>`;
   }
 }
 
@@ -265,9 +391,9 @@ function renderSubtitleCueAtCurrentTime() {
 
   const rawTime = currentVideo ? currentVideo.currentTime : (Number(window.currentWatchProgressSec) || 0);
   const adjustedTime = rawTime - subtitleOffsetSec;
-  const activePrimary = parsedCues.find(c => adjustedTime >= c.start && adjustedTime <= c.end);
+  const activePrimary = findActiveCueFast(parsedCues, adjustedTime, primaryCueCursor);
   const activeSecondary = dualSubtitlesEnabled
-    ? secondaryCues.find(c => adjustedTime >= c.start && adjustedTime <= c.end)
+    ? findActiveCueFast(secondaryCues, adjustedTime, secondaryCueCursor)
     : null;
 
   const pText = activePrimary ? activePrimary.text : '';
@@ -291,9 +417,16 @@ function renderSubtitleCueAtCurrentTime() {
         overlayElement.querySelectorAll('.storm-sub-word').forEach(span => {
           span.onmouseenter = () => {
             span.style.background = 'rgba(0, 210, 255, 0.28)';
-            if (autoPauseOnHover && currentVideo && !currentVideo.paused) {
-              wasPlayingBeforeHover = true;
-              currentVideo.pause();
+            if (autoPauseOnHover) {
+              if (currentVideo) {
+                if (!currentVideo.paused) {
+                  wasPlayingBeforeHover = true;
+                  currentVideo.pause();
+                }
+              } else if (!wasPlayingBeforeHover) {
+                wasPlayingBeforeHover = true;
+                postIframePlaybackCommand('pause');
+              }
             }
           };
           span.onmouseleave = () => {
@@ -308,9 +441,15 @@ function renderSubtitleCueAtCurrentTime() {
         });
 
         overlayElement.onmouseleave = () => {
-          if (autoPauseOnHover && wasPlayingBeforeHover && currentVideo && currentVideo.paused && (!dictPopupElement || dictPopupElement.style.display === 'none')) {
+          if (autoPauseOnHover && wasPlayingBeforeHover && (!dictPopupElement || dictPopupElement.style.display === 'none')) {
             wasPlayingBeforeHover = false;
-            currentVideo.play().catch(() => {});
+            if (currentVideo) {
+              if (currentVideo.paused) {
+                currentVideo.play().catch(() => {});
+              }
+            } else {
+              postIframePlaybackCommand('play');
+            }
           }
         };
       }
@@ -375,11 +514,13 @@ export function loadExternalSubtitleFile(file, isSecondary = false) {
     }
     if (isSecondary) {
       secondaryCues = cues;
+      secondaryCueCursor.idx = 0;
       dualSubtitlesEnabled = true;
       localStorage.setItem('storm_dual_subtitles', 'true');
       showToast(`Вторая дорожка субтитров загружена (${cues.length} фраз)`, 'success');
     } else {
       parsedCues = cues;
+      primaryCueCursor.idx = 0;
       showToast(`Субтитры «${file.name}» загружены (${cues.length} фраз)`, 'success');
     }
     syncSubtitleScheduler();
@@ -398,11 +539,13 @@ export async function loadSubtitleFromUrl(url, label = 'Субтитры', isSec
     const cues = parseSrtOrVtt(text);
     if (isSecondary) {
       secondaryCues = cues;
+      secondaryCueCursor.idx = 0;
       dualSubtitlesEnabled = true;
       localStorage.setItem('storm_dual_subtitles', 'true');
       showToast(`Вторая дорожка «${label}» подключена (${cues.length} фраз)`, 'success');
     } else {
       parsedCues = cues;
+      primaryCueCursor.idx = 0;
       showToast(`Субтитры «${label}» подключены (${cues.length} фраз)`, 'success');
     }
     syncSubtitleScheduler();
@@ -431,6 +574,7 @@ function parseSrtOrVtt(text) {
       cues.push({ start, end, text: cueText });
     }
   }
+  cues.sort((a, b) => a.start - b.start);
   return cues;
 }
 
@@ -455,6 +599,7 @@ function parseAssContent(text) {
       }
     }
   }
+  cues.sort((a, b) => a.start - b.start);
   return cues;
 }
 
@@ -512,27 +657,27 @@ export function renderSubtitlesControls(container) {
       </div>
 
       <!-- Тумблеры Dual Subtitles и Live Dictionary -->
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; background: rgba(15,23,42,0.55); padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.06);">
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;font-weight:700;">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 8px; background: var(--hyp-surf-2, var(--bg-tertiary)); padding: 10px 12px; border-radius: 10px; border: 1px solid var(--hyp-border, var(--border-subtle)); color: var(--hyp-fg, var(--text-primary));">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;font-weight:700;color:var(--hyp-fg, var(--text-primary));">
           <input type="checkbox" id="toggle-dual-subs" ${dualSubtitlesEnabled ? 'checked' : ''}>
           <span>🌐 Двойные субтитры (RU + EN)</span>
         </label>
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;font-weight:700;">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;font-weight:700;color:var(--hyp-fg, var(--text-primary));">
           <input type="checkbox" id="toggle-live-dict" ${liveDictEnabled ? 'checked' : ''}>
           <span>📖 Живой перевод слов по клику</span>
         </label>
-        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;font-weight:700;">
+        <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;font-weight:700;color:var(--hyp-fg, var(--text-primary));">
           <input type="checkbox" id="toggle-sub-autopause" ${autoPauseOnHover ? 'checked' : ''}>
           <span>⏸️ Авто-пауза при наведении</span>
         </label>
       </div>
 
       <!-- Сдвиг тайминга и стиль -->
-      <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between;">
+      <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between; color: var(--hyp-fg, var(--text-primary));">
         <div style="display: flex; gap: 6px; align-items: center;">
           <span style="font-size: 12px; color: var(--text-secondary);">Синхронизация:</span>
           <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="sub-delay-minus">-0.5с</button>
-          <span id="sub-offset-val" style="font-size: 12px; font-weight: 800; min-width: 48px; text-align: center;">0.0с</span>
+          <span id="sub-offset-val" style="font-size: 12px; font-weight: 800; min-width: 48px; text-align: center; color: var(--hyp-fg, var(--text-primary));">${formatSubtitleOffsetLabel(subtitleOffsetSec)}</span>
           <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="sub-delay-plus">+0.5с</button>
         </div>
 
@@ -612,14 +757,14 @@ export function renderSubtitlesControls(container) {
   if (minusBtn && offsetVal) {
     minusBtn.onclick = () => {
       const val = adjustSubtitleOffset(-0.5);
-      offsetVal.textContent = `${val > 0 ? '+' : ''}${val}с`;
+      offsetVal.textContent = formatSubtitleOffsetLabel(val);
     };
   }
 
   if (plusBtn && offsetVal) {
     plusBtn.onclick = () => {
       const val = adjustSubtitleOffset(0.5);
-      offsetVal.textContent = `${val > 0 ? '+' : ''}${val}с`;
+      offsetVal.textContent = formatSubtitleOffsetLabel(val);
     };
   }
 
@@ -642,7 +787,7 @@ export function getActiveSubtitleText() {
   try {
     if (currentVideo && Array.isArray(parsedCues) && parsedCues.length > 0) {
       const t = (currentVideo.currentTime || 0) - subtitleOffsetSec;
-      const cue = parsedCues.find(c => t >= c.start && t <= c.end);
+      const cue = findActiveCueFast(parsedCues, t, primaryCueCursor);
       if (cue && cue.text) return String(cue.text).replace(/<[^>]+>/g, '').trim();
     }
     if (currentVideo && currentVideo.textTracks) {

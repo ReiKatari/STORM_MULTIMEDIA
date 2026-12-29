@@ -4,22 +4,21 @@
    Ambilight эффекта, пропуска интро/аутро, PiP, субтитров и совместного просмотра
    ========================================================================== */
 
-import { saveBookmarkStatus, deleteBookmark, syncWatchProgress, fetchCustomLists, addItemToCollection, createCustomCollection, detectClientMediaType, detectClientYear, resolveMediaUserStatus, saveSeriesCompletedMeta } from './bookmarks.js?v=1.9.4';
-import { getUser, showToast } from './auth.js?v=1.9.4';
-import { t } from './i18n.js?v=1.9.4';
-import { trackClientAction } from './achievements.js?v=1.9.4';
-import { renderReviewsSection } from './reviews.js?v=1.9.4';
-import { attachPlayerToRoom, createWatchRoom, joinWatchRoom, leaveWatchRoom, getActiveRoom, renderRoomUi, broadcastEpisodeSync } from './watch-together.js?v=1.9.4';
-import { initSubtitlesManager, renderSubtitlesControls } from './subtitles-manager.js?v=1.9.4';
-import { initSmartSkip, renderChaptersOnTrack, setSmartSkipIntervals } from './smart-skip.js?v=1.9.4';
-import { sendSmartLightsFrame, renderSmartLightsSettings } from './smart-lights.js?v=1.9.4';
-import { toggleWhisperAiSubtitles } from './whisper-subtitles.js?v=1.9.4';
-import { saveMediaForOffline } from './offline-storage.js?v=1.9.4';
-import { renderTorrServerSettings } from './torrserver-client.js?v=1.9.4';
-import { applyProVideoSettings, initProAudioEngine, initVideoUpscalerShaders, stopVideoUpscalerShaders, renderProVideoPanel, renderProAudioPanel, setProAudioNightMode, getProAudioNightMode, applyProAudioSettings, getStormNativeDeviceProfile, isAudioPassthroughEnabled, hasActiveProAudioDsp, getVideoUpscalerShader, isLowPowerGpuDevice } from './pro-media-engine.js?v=1.9.4';
-import { getStatusIconSvg, getStatusLabel, STATUS_LIST } from './status-icons.js?v=1.9.4';
-import { mountCleanViewOverlay, toggleCleanViewModal, initAdSkipper, applyMaskSettings } from './ad-shield.js?v=1.9.4';
-import { resolveFanFilmUrl } from './fanfilm-catalog-intel.js?v=1.9.4';
+import { saveBookmarkStatus, deleteBookmark, syncWatchProgress, fetchCustomLists, addItemToCollection, createCustomCollection, detectClientMediaType, detectClientYear, resolveMediaUserStatus, saveSeriesCompletedMeta } from './bookmarks.js?v=1.9.5';
+import { getUser, showToast } from './auth.js?v=1.9.5';
+import { t } from './i18n.js?v=1.9.5';
+import { trackClientAction } from './achievements.js?v=1.9.5';
+import { renderReviewsSection } from './reviews.js?v=1.9.5';
+import { attachPlayerToRoom, detachPlayerFromRoom, handleIframeSyncTelemetry, isApplyingRemoteWatchSync, isUserHost, createWatchRoom, joinWatchRoom, leaveWatchRoom, getActiveRoom, broadcastEpisodeSync, broadcastMediaChange, openOrFocusWatchRoomPanel } from './watch-together.js?v=1.9.5';
+import { initSubtitlesManager, renderSubtitlesControls } from './subtitles-manager.js?v=1.9.5';
+import { initSmartSkip, renderChaptersOnTrack, setSmartSkipIntervals } from './smart-skip.js?v=1.9.5';
+import { getSmartLightsConfig, sendSmartLightsFrame, renderSmartLightsSettings } from './smart-lights.js?v=1.9.5';
+import { saveMediaForOffline } from './offline-storage.js?v=1.9.5';
+import { renderTorrServerSettings } from './torrserver-client.js?v=1.9.5';
+import { applyProVideoSettings, initProAudioEngine, initVideoUpscalerShaders, stopVideoUpscalerShaders, renderProVideoPanel, renderProAudioPanel, setProAudioNightMode, getProAudioNightMode, applyProAudioSettings, getStormNativeDeviceProfile, isAudioPassthroughEnabled, hasActiveProAudioDsp, getVideoUpscalerShader, isLowPowerGpuDevice } from './pro-media-engine.js?v=1.9.5';
+import { getStatusIconSvg, getStatusLabel, STATUS_LIST } from './status-icons.js?v=1.9.5';
+import { mountCleanViewOverlay, toggleCleanViewModal, initAdSkipper, applyMaskSettings } from './ad-shield.js?v=1.9.5';
+import { resolveFanFilmUrl } from './fanfilm-catalog-intel.js?v=1.9.5';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -40,6 +39,376 @@ function formatSeconds(totalSeconds) {
     return `${hrs}:${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
   }
   return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+}
+
+// ============================================================================
+// HONEST QUALITY INTEL & CLIENT HELPERS (STORM MULTIMEDIA 1.9.5)
+// ============================================================================
+const CLIENT_CAM_OR_TS_REGEX =
+  /\b(cam|camrip|cam-?rip|hdcam|hd-?cam|ts|hdts|hd-?ts|telesync|tele-?sync|tc|telecine|tele-?cine|scr|screener|dvdscr|dvd-?scr|r5|wp|workprint|line\s*audio)\b|экранк|камрип|телесинк|звук\s*с\s*(?:ts|тс|cam|кам)|(?<![а-яё])тс(?![а-яё])/i;
+
+const CLIENT_TS_SPECIFIC_REGEX =
+  /\b(ts|hdts|hd-?ts|telesync|tele-?sync|tc|telecine|tele-?cine)\b|телесинк|звук\s*с\s*(?:ts|тс)|(?<![а-яё])тс(?![а-яё])/i;
+
+const CLIENT_BETTING_AD_DUB_REGEX =
+  /dragon\s*money|1x\s*bet|1\s*win|mel\s*bet|line\s*bet|most\s*bet|pin[\s-]*up|azino|vavada|bet\s*boom|fon\s*bet|winline|pari\s*match|joy\s*casino|vulkan|казино|букмекер|ставки|реклам[аы]\s*(?:бк|казино)/i;
+
+let activeLiftStreamMeta = null;
+let activeStudioDrawerApi = null;
+
+function isCamOrTsClient(text) {
+  if (!text) return false;
+  const cleaned = String(text).replace(/\.ts(?=$|[?#])/gi, '').trim();
+  if (!cleaned) return false;
+  return CLIENT_CAM_OR_TS_REGEX.test(cleaned);
+}
+
+function isBettingAdDubClient(text) {
+  if (!text) return false;
+  return CLIENT_BETTING_AD_DUB_REGEX.test(String(text));
+}
+
+function parseClientHeightFromText(text) {
+  const s = String(text || '').trim();
+  if (!s) return 0;
+  if (/\b2160p?\b|\b4k\b|\b4к\b|\buhd\b|ultra\s*hd/i.test(s)) return 2160;
+  if (/\b1440p?\b|\b2k\b|\bqhd\b/i.test(s)) return 1440;
+  if (/\b1080p?\b|\bfhd\b|full\s*hd/i.test(s)) return 1080;
+  if (/\b720p?\b/i.test(s)) return 720;
+  if (/\b480p?\b|\bdvdrip\b|\bsd\b/i.test(s)) return 480;
+  if (/\b360p?\b/i.test(s)) return 360;
+  return 0;
+}
+
+function formatPlayerQualityState(meta = {}) {
+  const src = meta && typeof meta === 'object' ? meta : {};
+  const media = src.media || null;
+  const player = src.player || null;
+  const streamMeta = src.streamMeta || null;
+
+  const isUpcoming = Boolean(src.isUpcoming === true || src.is_upcoming === true);
+  if (isUpcoming) {
+    return {
+      tier: 'upcoming',
+      badgeClass: 'storm-badge storm-badge-upcoming',
+      badgeStyle: 'background:rgba(245,158,11,0.20);border:1px solid #f59e0b;color:#f59e0b;font-weight:800;text-transform:uppercase;border-radius:6px;',
+      label: 'ОЖИДАЕТСЯ',
+      isUpcoming: true,
+      isCamOrTs: false,
+      isVerified4k: false,
+      showBadge: true
+    };
+  }
+
+  const rawTextParts = [
+    src.activeQuality,
+    src.quality_badge,
+    src.quality,
+    streamMeta?.activeQuality,
+    player?.quality_badge,
+    player?.quality,
+    media?.quality_badge,
+    media?.quality
+  ].filter(Boolean).map(v => String(v).trim());
+  const combinedText = rawTextParts.join(' ');
+
+  const isCamOrTs = Boolean(
+    src.is_cam_or_ts === true ||
+    src.quality_tier === 'cam_ts' ||
+    streamMeta?.is_cam_or_ts === true ||
+    player?.is_cam_or_ts === true ||
+    player?.quality_tier === 'cam_ts' ||
+    media?.is_cam_or_ts === true ||
+    media?.quality_tier === 'cam_ts' ||
+    isCamOrTsClient(src.activeQuality) ||
+    isCamOrTsClient(src.quality_badge) ||
+    isCamOrTsClient(src.quality) ||
+    isCamOrTsClient(streamMeta?.activeQuality) ||
+    isCamOrTsClient(player?.quality_badge) ||
+    isCamOrTsClient(player?.quality) ||
+    isCamOrTsClient(media?.quality_badge) ||
+    isCamOrTsClient(media?.quality)
+  );
+
+  if (isCamOrTs) {
+    const isTs = CLIENT_TS_SPECIFIC_REGEX.test(combinedText);
+    return {
+      tier: 'cam_ts',
+      badgeClass: 'storm-badge storm-badge-cam',
+      badgeStyle: 'background:rgba(245,158,11,0.22);border:1px solid #f59e0b;color:#fbbf24;font-weight:800;border-radius:6px;',
+      label: isTs ? 'TS / Экранка' : 'CAM / Экранка',
+      isUpcoming: false,
+      isCamOrTs: true,
+      isVerified4k: false,
+      showBadge: true
+    };
+  }
+
+  const measuredW = Number(src.measuredWidth || src.videoWidth || streamMeta?.videoWidth || 0);
+  const measuredH = Number(src.measuredHeight || src.videoHeight || streamMeta?.videoHeight || 0);
+  const activeQualH = parseClientHeightFromText(src.activeQuality || streamMeta?.activeQuality || '');
+
+  const explicitTier = String(
+    src.quality_tier ||
+    streamMeta?.quality_tier ||
+    player?.quality_tier ||
+    media?.quality_tier ||
+    ''
+  ).toLowerCase().trim();
+
+  const explicitVerified4k = Boolean(
+    src.is_verified_4k === true ||
+    streamMeta?.is_verified_4k === true ||
+    player?.is_verified_4k === true ||
+    media?.is_verified_4k === true ||
+    explicitTier === '4k_uhd' ||
+    measuredH >= 1800 ||
+    measuredW >= 3200 ||
+    activeQualH >= 2160
+  );
+
+  if (explicitVerified4k) {
+    return {
+      tier: '4k_uhd',
+      badgeClass: 'storm-badge storm-badge-4k',
+      badgeStyle: '',
+      label: '4K UHD',
+      isUpcoming: false,
+      isCamOrTs: false,
+      isVerified4k: true,
+      showBadge: true
+    };
+  }
+
+  const primaryQualityStr = String(
+    src.activeQuality ||
+    src.quality_badge ||
+    src.quality ||
+    streamMeta?.activeQuality ||
+    player?.quality_badge ||
+    player?.quality ||
+    media?.quality_badge ||
+    media?.quality ||
+    ''
+  ).trim();
+  const parsedH = Math.max(measuredH, activeQualH, parseClientHeightFromText(primaryQualityStr));
+
+  if (measuredH >= 1300 || measuredW >= 2400 || explicitTier === '2k_qhd' || parsedH === 1440) {
+    return {
+      tier: '2k_qhd',
+      badgeClass: 'storm-badge storm-badge-hd',
+      badgeStyle: '',
+      label: '2K QHD',
+      isUpcoming: false,
+      isCamOrTs: false,
+      isVerified4k: false,
+      showBadge: true
+    };
+  }
+
+  if (measuredH >= 950 || measuredW >= 1750 || explicitTier === '1080p_fhd' || parsedH === 1080) {
+    return {
+      tier: '1080p_fhd',
+      badgeClass: 'storm-badge storm-badge-hd',
+      badgeStyle: '',
+      label: '1080p FHD',
+      isUpcoming: false,
+      isCamOrTs: false,
+      isVerified4k: false,
+      showBadge: true
+    };
+  }
+
+  if (measuredH >= 640 || measuredW >= 1150 || explicitTier === '720p_hd' || parsedH === 720) {
+    return {
+      tier: '720p_hd',
+      badgeClass: 'storm-badge storm-badge-hd',
+      badgeStyle: '',
+      label: '720p HD',
+      isUpcoming: false,
+      isCamOrTs: false,
+      isVerified4k: false,
+      showBadge: true
+    };
+  }
+
+  if (measuredH >= 360 || measuredW >= 640 || explicitTier === '480p_sd' || parsedH === 480) {
+    return {
+      tier: '480p_sd',
+      badgeClass: 'storm-badge',
+      badgeStyle: '',
+      label: '480p SD',
+      isUpcoming: false,
+      isCamOrTs: false,
+      isVerified4k: false,
+      showBadge: true
+    };
+  }
+
+  return {
+    tier: 'unknown',
+    badgeClass: 'storm-badge',
+    badgeStyle: '',
+    label: '',
+    isUpcoming: false,
+    isCamOrTs: false,
+    isVerified4k: false,
+    showBadge: false
+  };
+}
+
+function isWatchHistoryEnabled() {
+  try {
+    return localStorage.getItem('storm_save_history') !== 'false';
+  } catch (_) {
+    return true;
+  }
+}
+
+function isLowPowerAmbilightDevice() {
+  if (isLowRamTvDevice()) return true;
+  try {
+    if (typeof document !== 'undefined') {
+      if (document.documentElement?.getAttribute('data-low-power-pref') === 'true') return true;
+      if (document.body?.getAttribute('data-low-power-pref') === 'true') return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
+function unwrapProxyStreamUrl(rawUrl) {
+  let out = String(rawUrl || '').trim();
+  if (!out) return '';
+  const proxyPrefixes = [
+    '/api/player/adblock-proxy',
+    '/api/player/vpn-proxy',
+    '/api/player/hls-vpn-proxy',
+    '/api/stream/chunk-proxy'
+  ];
+  for (let depth = 0; depth < 3; depth++) {
+    const matched = proxyPrefixes.some(p => out.includes(p));
+    if (!matched) break;
+    try {
+      const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost';
+      const parsed = new URL(out, origin);
+      const inner = parsed.searchParams.get('url');
+      if (inner && inner !== out) {
+        out = inner;
+      } else {
+        break;
+      }
+    } catch (_) {
+      break;
+    }
+  }
+  return out;
+}
+
+function setQueryParam(rawUrl, key, value) {
+  if (typeof rawUrl !== 'string' || !rawUrl) return rawUrl;
+  const encKey = encodeURIComponent(key);
+  const encVal = encodeURIComponent(String(value));
+  const re = new RegExp(`([?&])${encKey}=[^&]*`, 'i');
+  if (re.test(rawUrl)) {
+    return rawUrl.replace(re, `$1${encKey}=${encVal}`);
+  }
+  return rawUrl + (rawUrl.includes('?') ? '&' : '?') + `${encKey}=${encVal}`;
+}
+
+function removeQueryParam(rawUrl, key) {
+  if (typeof rawUrl !== 'string' || !rawUrl) return rawUrl;
+  const encKey = encodeURIComponent(key);
+  let out = rawUrl.replace(new RegExp(`([?&])${encKey}=[^&]*(&?)`, 'ig'), (_, sep, tail) => {
+    if (sep === '?') return tail ? '?' : '';
+    return tail ? '&' : '';
+  });
+  out = out.replace(/[?&]$/, '');
+  return out;
+}
+
+function renderCamQualityInfoBanner(show, customMessage = '') {
+  if (typeof document === 'undefined') return;
+  const existing = document.getElementById('player-cam-quality-banner');
+  if (!show) {
+    if (existing) existing.style.display = 'none';
+    return;
+  }
+  const msg = customMessage || 'Театральная запись (Экранка / CAM) - цифровой релиз 4K/FHD ещё ожидается';
+  if (existing) {
+    const textEl = existing.querySelector('.cam-banner-text');
+    if (textEl) textEl.textContent = msg;
+    existing.style.display = 'flex';
+    return;
+  }
+  const fallbackBar = document.getElementById('player-fallback-bar');
+  const playerContainer = document.getElementById('cinema-player-container');
+  const mountParent = fallbackBar?.parentElement || playerContainer?.parentElement;
+  if (!mountParent) return;
+
+  const banner = document.createElement('div');
+  banner.id = 'player-cam-quality-banner';
+  banner.setAttribute('role', 'status');
+  banner.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 12px;margin:6px 0;border-radius:8px;background:color-mix(in srgb, var(--ico-amber, #f59e0b) 16%, var(--hyp-surf, var(--bg-secondary)));border:1px solid color-mix(in srgb, var(--ico-amber, #f59e0b) 50%, var(--hyp-border, rgba(245,158,11,0.45)));color:var(--hyp-fg, var(--text-primary));font-size:12px;font-weight:700;line-height:1.35;';
+  banner.innerHTML = `
+    <span style="display:inline-flex;align-items:center;gap:8px;min-width:0;">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;" xmlns="http://www.w3.org/2000/svg"><path d="M12 3L21.5 19.5H2.5L12 3Z" fill="var(--ico-amber, #fbbf24)" fill-opacity="0.22" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linejoin="round"/><line x1="12" y1="9.5" x2="12" y2="14" stroke="var(--ico-orange, #fb923c)" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="17.2" r="1.2" fill="var(--ico-orange, #fb923c)"/></svg>
+      <span class="cam-banner-text">${escapeHtml(msg)}</span>
+    </span>
+    <button type="button" class="storm-btn storm-btn-sm" id="player-cam-banner-dismiss" title="Скрыть уведомление" style="padding:2px 7px;min-width:auto;font-size:11px;line-height:1;">OK</button>
+  `;
+  const dismissBtn = banner.querySelector('#player-cam-banner-dismiss');
+  if (dismissBtn) {
+    dismissBtn.onclick = (e) => {
+      e.stopPropagation();
+      banner.style.display = 'none';
+    };
+  }
+  if (fallbackBar && fallbackBar.parentElement === mountParent) {
+    mountParent.insertBefore(banner, fallbackBar);
+  } else {
+    mountParent.appendChild(banner);
+  }
+}
+
+function getStudioDockIconSvg(name, size = 16) {
+  const s = Number(size) || 16;
+  switch (name) {
+    case 'video':
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="2.5" y="4.5" width="19" height="15" rx="2.5" fill="var(--ico-indigo, #818cf8)" fill-opacity="0.18" stroke="var(--ico-indigo, #818cf8)" stroke-width="2"/><line x1="7" y1="9.5" x2="17" y2="9.5" stroke="var(--ico-cyan, #22d3ee)" stroke-width="1.9" stroke-linecap="round"/><circle cx="10.5" cy="9.5" r="1.8" fill="var(--ico-cyan, #22d3ee)"/><line x1="7" y1="14.5" x2="17" y2="14.5" stroke="var(--ico-violet, #c084fc)" stroke-width="1.9" stroke-linecap="round"/><circle cx="14.5" cy="14.5" r="1.8" fill="var(--ico-violet, #c084fc)"/></svg>`;
+    case 'audio':
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M11 5L6 9H3V15H6L11 19V5Z" fill="var(--ico-sky, #38bdf8)" fill-opacity="0.25" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linejoin="round"/><path d="M15.2 8.8A4.6 4.6 0 0 1 15.2 15.2" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linecap="round"/><path d="M18.3 6.2A8.2 8.2 0 0 1 18.3 17.8" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linecap="round"/></svg>`;
+    case 'ambilight':
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M4 16A8 8 0 0 1 20 16" stroke="var(--ico-rose, #fb7185)" stroke-width="2.2" stroke-linecap="round"/><path d="M7 16A5 5 0 0 1 17 16" stroke="var(--ico-amber, #fbbf24)" stroke-width="2.2" stroke-linecap="round"/><path d="M10 16A2 2 0 0 1 14 16" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="18.5" r="1.6" fill="var(--ico-violet, #c084fc)"/></svg>`;
+    case 'night-audio':
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M19.5 14.2A7.8 7.8 0 0 1 9.8 4.5A8.2 8.2 0 1 0 19.5 14.2Z" fill="var(--ico-violet, #c084fc)" fill-opacity="0.24" stroke="var(--ico-violet, #c084fc)" stroke-width="2" stroke-linejoin="round"/><circle cx="17.5" cy="6.5" r="1.4" fill="var(--ico-amber, #fbbf24)"/></svg>`;
+    case 'subtitles':
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="2.5" y="4.5" width="19" height="14" rx="3" fill="var(--ico-sky, #38bdf8)" fill-opacity="0.18" stroke="var(--ico-sky, #38bdf8)" stroke-width="2"/><line x1="6.5" y1="10.5" x2="12.5" y2="10.5" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linecap="round"/><line x1="15" y1="10.5" x2="17.5" y2="10.5" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round"/><line x1="6.5" y1="14.5" x2="17.5" y2="14.5" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linecap="round"/></svg>`;
+    case 'cleanview':
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 3L4.5 6.2V11.8C4.5 16.5 7.7 20.1 12 21.5C16.3 20.1 19.5 16.5 19.5 11.8V6.2L12 3Z" fill="var(--ico-emerald, #34d399)" fill-opacity="0.20" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linejoin="round"/><path d="M9 12.2L11.2 14.4L15.4 9.8" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    case 'franchise':
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="6" cy="6" r="2.6" fill="var(--ico-violet, #c084fc)"/><circle cx="18" cy="6" r="2.6" fill="var(--ico-cyan, #22d3ee)"/><circle cx="12" cy="18" r="2.6" fill="var(--ico-emerald, #34d399)"/><path d="M8.3 7.3L10.8 15.6M15.7 7.3L13.2 15.6M8.6 6H15.4" stroke="var(--ico-indigo, #818cf8)" stroke-width="1.9" stroke-linecap="round"/></svg>`;
+    case 'xray':
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="10.8" cy="10.8" r="6.8" fill="var(--ico-cyan, #22d3ee)" fill-opacity="0.18" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2"/><circle cx="10.8" cy="10.8" r="2.3" stroke="var(--ico-violet, #c084fc)" stroke-width="1.8"/><line x1="15.9" y1="15.9" x2="20.5" y2="20.5" stroke="var(--ico-indigo, #818cf8)" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+    case 'bookmarks':
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M6.5 3.5H17.5C18.3 3.5 19 4.2 19 5V20.5L12 16.2L5 20.5V5C5 4.2 5.7 3.5 6.5 3.5Z" fill="var(--ico-amber, #fbbf24)" fill-opacity="0.24" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linejoin="round"/><line x1="9" y1="8.8" x2="15" y2="8.8" stroke="var(--ico-orange, #fb923c)" stroke-width="2" stroke-linecap="round"/></svg>`;
+    case 'cast-tv':
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><rect x="3" y="4.5" width="18" height="13" rx="2.2" fill="var(--ico-sky, #38bdf8)" fill-opacity="0.16" stroke="var(--ico-sky, #38bdf8)" stroke-width="2"/><path d="M3 15.5A4.5 4.5 0 0 1 7.5 20M3 11.8A8.2 8.2 0 0 1 11.2 20" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linecap="round"/><circle cx="4.2" cy="19.2" r="1.4" fill="var(--ico-emerald, #34d399)"/></svg>`;
+    case 'airing':
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M18 15.5V10.5A6 6 0 1 0 6 10.5V15.5L4 17.5H20L18 15.5Z" fill="var(--ico-amber, #fbbf24)" fill-opacity="0.22" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linejoin="round"/><path d="M9.8 19.5A2.4 2.4 0 0 0 14.2 19.5" stroke="var(--ico-orange, #fb923c)" stroke-width="2" stroke-linecap="round"/><circle cx="18.2" cy="6" r="2.2" fill="var(--ico-rose, #fb7185)"/></svg>`;
+    case 'direct-stream':
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><polygon points="13.2,2.5 5.5,13.2 11.6,13.2 10.6,21.5 18.5,10.6 12.4,10.6" fill="var(--ico-amber, #fbbf24)" fill-opacity="0.28" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linejoin="round"/></svg>`;
+    case 'vpn-bypass':
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 3L4.5 6.2V11.8C4.5 16.5 7.7 20.1 12 21.5C16.3 20.1 19.5 16.5 19.5 11.8V6.2L12 3Z" fill="var(--ico-indigo, #818cf8)" fill-opacity="0.22" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="11.5" r="2.5" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2"/></svg>`;
+    case 'adblock':
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="9" fill="var(--ico-rose, #fb7185)" fill-opacity="0.20" stroke="var(--ico-rose, #fb7185)" stroke-width="2"/><line x1="6.3" y1="6.3" x2="17.7" y2="17.7" stroke="var(--ico-orange, #fb923c)" stroke-width="2.2" stroke-linecap="round"/></svg>`;
+    case 'room':
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="9" cy="8.5" r="3.2" fill="var(--ico-cyan, #22d3ee)" fill-opacity="0.24" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2"/><path d="M3.5 19A5.5 5.5 0 0 1 14.5 19" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-linecap="round"/><circle cx="16.5" cy="9.5" r="2.4" stroke="var(--ico-violet, #c084fc)" stroke-width="1.9"/><path d="M15.8 19A4.2 4.2 0 0 1 20.5 19" stroke="var(--ico-violet, #c084fc)" stroke-width="1.9" stroke-linecap="round"/></svg>`;
+    case 'torrserver':
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 3C16.2 4.5 18.8 8.3 19 13L15.2 16.8L12 15.2L8.8 16.8L5 13C5.2 8.3 7.8 4.5 12 3Z" fill="var(--ico-emerald, #34d399)" fill-opacity="0.22" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="10" r="2" fill="var(--ico-cyan, #22d3ee)"/></svg>`;
+    case 'close':
+    default:
+      return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round"/><line x1="18" y1="6" x2="6" y2="18" stroke="var(--ico-orange, #fb923c)" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+  }
 }
 
 function appendLiftPlaybackParams(rawUrl) {
@@ -354,6 +723,7 @@ function normalizeResumeTitleKey(title) {
 }
 
 function saveMediaResumeSnapshot(override = {}) {
+  if (!isWatchHistoryEnabled()) return;
   if (!currentMedia || !currentMedia.id) return;
   const mediaId = String(override.media_id || currentMedia.id || activeTrackingMediaId || '').trim();
   const cleanT = cleanVideoTitle(override.title || currentMedia.title || '');
@@ -1042,7 +1412,6 @@ let lastAutoSwitchMessageAt = 0;
 let mediaOpenSequence = 0;
 let currentMediaSessionToken = 0;
 let activeWorkingSourceMap = new Map();
-let openPlayerWatchRoomDrawerRef = null;
 
 export function isAnimeMediaItem(item) {
   if (!item || typeof item !== 'object') return false;
@@ -1059,16 +1428,37 @@ export function isAnimeMediaItem(item) {
     return true;
   }
   const genres = item.genres;
+  let hasAnimationMarker = false;
   if (Array.isArray(genres)) {
-    const hasAnimeGenre = genres.some(g => {
+    for (const g of genres) {
+      const id = typeof g === 'object' && g ? Number(g.id || 0) : Number(g || 0);
       const name = typeof g === 'string' ? g : (g?.name || g?.title || '');
       const low = String(name).toLowerCase();
-      return low.includes('аниме') || low.includes('anime');
-    });
-    if (hasAnimeGenre) return true;
+      if (low.includes('аниме') || low.includes('anime')) return true;
+      if (id === 16 || low.includes('анимац') || low.includes('мультфильм') || low.includes('animation')) {
+        hasAnimationMarker = true;
+      }
+    }
   } else if (typeof genres === 'string') {
     const low = genres.toLowerCase();
     if (low.includes('аниме') || low.includes('anime')) return true;
+    if (low.includes('анимац') || low.includes('мультфильм') || low.includes('animation')) {
+      hasAnimationMarker = true;
+    }
+  }
+  if (Array.isArray(item.genre_ids) && item.genre_ids.map(Number).includes(16)) {
+    hasAnimationMarker = true;
+  }
+  // Never misclassify live-action Japanese/Chinese/Korean films: require explicit animation marker before CJK origin
+  if (hasAnimationMarker) {
+    const origLang = String(item.original_language || '').toLowerCase().trim();
+    const rawCountries = Array.isArray(item.countries)
+      ? item.countries.map(c => (typeof c === 'string' ? c : (c?.iso_3166_1 || c?.name || ''))).join(' ')
+      : String(item.countries || item.country || '');
+    const countriesLow = rawCountries.toLowerCase();
+    if (origLang === 'ja' || /\bjp\b|япони|japan/i.test(countriesLow)) {
+      return true;
+    }
   }
   return false;
 }
@@ -1150,11 +1540,24 @@ export function syncPlayerStatusIndicators(input = {}) {
   const telText = typeof document !== 'undefined' ? document.getElementById('telemetry-text') : null;
   const curQuality = typeof document !== 'undefined' ? document.getElementById('player-current-quality') : null;
 
-  if (isUpcoming) {
+  const qState = formatPlayerQualityState({
+    media: currentMedia,
+    player,
+    streamMeta: activeLiftStreamMeta,
+    isUpcoming,
+    quality: opts.quality,
+    activeQuality: opts.activeQuality,
+    measuredWidth: opts.measuredWidth,
+    measuredHeight: opts.measuredHeight,
+    is_cam_or_ts: opts.is_cam_or_ts,
+    is_verified_4k: opts.is_verified_4k
+  });
+
+  if (qState.isUpcoming) {
     if (sideBadge) {
-      sideBadge.className = 'storm-badge storm-badge-upcoming';
-      sideBadge.setAttribute('style', 'background:rgba(245,158,11,0.20);border:1px solid #f59e0b;color:#f59e0b;font-weight:800;text-transform:uppercase;border-radius:6px;');
-      sideBadge.textContent = 'ОЖИДАЕТСЯ';
+      sideBadge.className = qState.badgeClass;
+      sideBadge.setAttribute('style', qState.badgeStyle);
+      sideBadge.textContent = qState.label;
     }
     if (inpBadge) {
       inpBadge.textContent = '🕒 ОЖИДАЕТСЯ';
@@ -1168,35 +1571,37 @@ export function syncPlayerStatusIndicators(input = {}) {
     return;
   }
 
-  const sanitizeQuality = (q) => {
-    const s = String(q || '').trim();
-    if (!s || /ожидает/i.test(s) || s === '-') return '';
-    return s;
-  };
-  const fullQuality = sanitizeQuality(opts.quality)
-    || sanitizeQuality(player?.quality)
-    || sanitizeQuality(currentMedia?.quality)
-    || (currentMedia?.is4K || currentMedia?.is_4k ? '4K UHD' : '1080p FHD');
-  const shortQuality = fullQuality.replace(/\s*\/.*$/, '').trim() || '1080p FHD';
+  const displayQuality = qState.label || '';
 
   if (sideBadge) {
-    sideBadge.className = shortQuality.includes('4K') ? 'storm-badge storm-badge-4k' : 'storm-badge';
-    sideBadge.removeAttribute('style');
-    sideBadge.textContent = shortQuality;
+    if (qState.showBadge && displayQuality) {
+      sideBadge.className = qState.badgeClass;
+      if (qState.badgeStyle) {
+        sideBadge.setAttribute('style', qState.badgeStyle);
+      } else {
+        sideBadge.removeAttribute('style');
+      }
+      sideBadge.textContent = displayQuality;
+    } else {
+      sideBadge.className = 'storm-badge';
+      sideBadge.style.display = 'none';
+      sideBadge.textContent = '';
+    }
   }
 
   if (inpBadge) {
     const isSeries = quickBarSeriesData?.type !== 'movie' && checkIfMediaIsSeries(currentMedia);
     if (opts.inplayerBadgeText) {
       inpBadge.textContent = opts.inplayerBadgeText;
+    } else if (qState.isCamOrTs && !isSeries) {
+      inpBadge.textContent = displayQuality;
     } else if (isSeries) {
-      if (quickBarSeriesData && Array.isArray(quickBarSeriesData.seasons) && quickBarSeriesData.seasons.length > 0) {
-        inpBadge.textContent = `📺 С${quickBarActiveSeason || 1} - Э${quickBarActiveEpisode || 1}`;
-      } else {
-        inpBadge.textContent = `📺 Серия ${currentEpisodeIndex || 1}`;
-      }
+      const seriesLabel = (quickBarSeriesData && Array.isArray(quickBarSeriesData.seasons) && quickBarSeriesData.seasons.length > 0)
+        ? `📺 С${quickBarActiveSeason || 1} - Э${quickBarActiveEpisode || 1}`
+        : `📺 Серия ${currentEpisodeIndex || 1}`;
+      inpBadge.textContent = qState.isCamOrTs ? `${seriesLabel} (${displayQuality})` : seriesLabel;
     } else {
-      inpBadge.textContent = shortQuality;
+      inpBadge.textContent = displayQuality || '🎬 Фильм';
     }
   }
 
@@ -1209,12 +1614,14 @@ export function syncPlayerStatusIndicators(input = {}) {
       telText.textContent = 'Трейлер - Поток активен';
     } else {
       const sourceModeLabel = player?.id === 'lift_adfree' ? 'Без рекламы' : 'Прямой поток';
-      telText.textContent = `${shortQuality} - ${sourceModeLabel} - OK`;
+      telText.textContent = displayQuality
+        ? `${displayQuality} - ${sourceModeLabel} - OK`
+        : `${sourceModeLabel} - OK`;
     }
   }
 
   if (curQuality) {
-    curQuality.textContent = fullQuality;
+    curQuality.textContent = displayQuality || 'Auto';
   }
 }
 
@@ -1298,11 +1705,11 @@ function getShortPlayerDisplayName(player) {
     anilibria_hls: 'AniLibria',
     kodik_direct: 'Kodik',
     kinobox_universal: 'Kinobox',
-    lift_adfree: 'Lift 4K',
+    lift_adfree: 'Lift',
     alloha_stream: 'Alloha',
     collaps_stream: 'Collaps',
     hdrezka_stream: 'HDRezka',
-    fanfilm4k_uhd: 'FanFilm 4K',
+    fanfilm4k_uhd: 'FanFilm',
     videocdn_stream: 'VideoCDN',
     rhs_stream: 'RHS / LostFilm',
     bazon_stream: 'Bazon',
@@ -1314,6 +1721,48 @@ function getShortPlayerDisplayName(player) {
     webtorrent: 'WebTorrent'
   };
   return map[key] || player.badge || player.name || 'Резерв';
+}
+
+function computeClientQualityFirstScore(player, blockDolbyVision, lowRamTv) {
+  if (!player) return -10000;
+  if (player.status === 'broken' || player.status_label?.includes('Недоступен') || player.precheck_unavailable) {
+    return -10000;
+  }
+  const hasBackendScore = typeof player.score === 'number' && Number.isFinite(player.score);
+  let score;
+  if (hasBackendScore) {
+    score = player.score;
+  } else {
+    const isCam = Boolean(
+      player.is_cam_or_ts === true ||
+      player.quality_tier === 'cam_ts' ||
+      isCamOrTsClient(player.quality_badge || player.quality || '')
+    );
+    const hasBetDub = Boolean(player.has_betting_ad_dub === true);
+    if (isCam) {
+      score = hasBetDub ? -900 : -500;
+    } else if (player.is_verified_4k === true || player.quality_tier === '4k_uhd') {
+      score = 1000;
+    } else if (player.quality_tier === '2k_qhd' || player.quality_tier === '1080p_fhd') {
+      score = 850;
+    } else if (player.quality_tier === '720p_hd') {
+      score = 700;
+    } else if (player.quality_tier === '480p_sd') {
+      score = 100;
+    } else {
+      score = player.verified_working ? 550 : 500;
+    }
+    if (player.degraded) {
+      score -= 200;
+    }
+  }
+  if (blockDolbyVision && isDolbyVisionSourceOrRelease(player)) {
+    score -= 300;
+  }
+  if (lowRamTv && normalizeSourcePriorityKey(player.id) === 'webtorrent') {
+    score -= 40;
+  }
+  return score;
 }
 
 function sortPlayersByContentPriority(players, mediaItem = currentMedia) {
@@ -1328,32 +1777,27 @@ function sortPlayersByContentPriority(players, mediaItem = currentMedia) {
     if (aWork && !bWork) return -1;
     if (!aWork && bWork) return 1;
 
-    // P0-203: На Kickpi KP1 / устройствах без Dolby Vision понижаем DV-источники и отдаем приоритет AV1/HEVC/HDR10+
-    if (blockDolbyVision) {
-      const aDv = isDolbyVisionSourceOrRelease(a);
-      const bDv = isDolbyVisionSourceOrRelease(b);
-      if (aDv !== bDv) return aDv ? 1 : -1;
-    }
-
-    // P0-204: На устройствах с 2 ГБ ОЗУ / ТВ понижаем тяжелый браузерный WebTorrent P2P
-    if (lowRamTv) {
-      const aWt = normalizeSourcePriorityKey(a.id) === 'webtorrent';
-      const bWt = normalizeSourcePriorityKey(b.id) === 'webtorrent';
-      if (aWt !== bWt) return aWt ? 1 : -1;
-    }
-
-    const aVerified = Boolean(a.verified_working) && !a.precheck_unavailable;
-    const bVerified = Boolean(b.verified_working) && !b.precheck_unavailable;
     const aUnavail = Boolean(a.precheck_unavailable);
     const bUnavail = Boolean(b.precheck_unavailable);
     if (aUnavail !== bUnavail) return aUnavail ? 1 : -1;
+
+    // P0-709: Quality-First backend/client score ALWAYS dominates (verified 4K/1080p/720p ALWAYS beats CAM/TS)
+    const aScore = computeClientQualityFirstScore(a, blockDolbyVision, lowRamTv);
+    const bScore = computeClientQualityFirstScore(b, blockDolbyVision, lowRamTv);
+    const aCam = Boolean(a.is_cam_or_ts || a.quality_tier === 'cam_ts');
+    const bCam = Boolean(b.is_cam_or_ts || b.quality_tier === 'cam_ts');
+    if (aCam !== bCam) return aCam ? 1 : -1;
+    if (aScore !== bScore) return bScore - aScore;
+
+    const aVerified = Boolean(a.verified_working) && !a.precheck_unavailable;
+    const bVerified = Boolean(b.verified_working) && !b.precheck_unavailable;
     if (aVerified && !bVerified) return -1;
     if (!aVerified && bVerified) return 1;
 
     const aRank = getSourcePriorityRank(a, mediaItem);
     const bRank = getSourcePriorityRank(b, mediaItem);
-    const aPref = aWork && matchesPreferredPlayer(a, prefPlayerId);
-    const bPref = bWork && matchesPreferredPlayer(b, prefPlayerId);
+    const aPref = aWork && !aCam && matchesPreferredPlayer(a, prefPlayerId);
+    const bPref = bWork && !bCam && matchesPreferredPlayer(b, prefPlayerId);
     if (aPref && !bPref && aRank < 900) return -1;
     if (!aPref && bPref && bRank < 900) return 1;
 
@@ -1396,18 +1840,34 @@ function pickNextAnimeFallbackPlayer(excludeIds = []) {
 async function resolveWorkingSourcesPreflight(mediaItem, cleanTitle) {
   if (!mediaItem || !cleanTitle) return [];
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 1600);
+  const timeoutId = setTimeout(() => controller.abort(), 2400);
   try {
     const isAnime = isAnimeMediaItem(mediaItem);
     const isSeries = checkIfMediaIsSeries(mediaItem);
+    const rawLiftId = mediaItem.lift_id || (String(mediaItem.id || '').startsWith('lift_') ? String(mediaItem.id).replace(/^lift_/i, '') : '');
+    const rawAnixartId = mediaItem.anixart_id || mediaItem.anixart_release_id || (String(mediaItem.source || '').toLowerCase() === 'anixart' ? String(mediaItem.id || '').replace(/^anixart_/i, '') : '');
+    const rawShikimoriId = mediaItem.shikimori_id || (String(mediaItem.source || '').toLowerCase() === 'shikimori' ? String(mediaItem.id || '').replace(/^shiki_/i, '') : '');
+    const rawFanfilmUrl = mediaItem.fanfilm_4k_url || (String(mediaItem.source || '').toLowerCase() === 'fanfilm4k' ? (mediaItem.link || mediaItem.url || '') : '');
+    const rawCountries = Array.isArray(mediaItem.countries)
+      ? mediaItem.countries.map(c => (typeof c === 'string' ? c : (c?.iso_3166_1 || c?.name || ''))).filter(Boolean).join(',')
+      : String(mediaItem.countries || mediaItem.country || '');
+    const resolvedMediaType = String(mediaItem.media_type || mediaItem.type || (isAnime ? (isSeries ? 'anime-series' : 'anime-movie') : (isSeries ? 'series' : 'movie')));
+
     const params = new URLSearchParams({
       title: cleanTitle,
       original_title: String(mediaItem.original_title || ''),
       year: String(mediaItem.year || detectClientYear(mediaItem) || ''),
-      media_type: String(mediaItem.media_type || mediaItem.type || (isAnime ? 'anime-series' : (isSeries ? 'series' : 'movie'))),
+      media_type: resolvedMediaType,
       source: String(mediaItem.source || ''),
-      kp_id: String(mediaItem.kp_id || ''),
+      kp_id: String(mediaItem.kp_id || mediaItem.kinopoisk_id || ''),
       imdb_id: String(mediaItem.imdb_id || ''),
+      lift_id: String(rawLiftId || ''),
+      anixart_id: String(rawAnixartId || ''),
+      shikimori_id: String(rawShikimoriId || ''),
+      fanfilm_4k_url: String(rawFanfilmUrl || ''),
+      release_date: String(mediaItem.release_date || mediaItem.first_air_date || ''),
+      countries: rawCountries,
+      original_language: String(mediaItem.original_language || ''),
       is_anime: isAnime ? '1' : '0',
       is_series: isSeries ? '1' : '0'
     });
@@ -1443,7 +1903,16 @@ function applyPreflightWorkingSources(players, preflightSources, mediaItem = cur
       available: isAvail,
       unavailable: isExplicitlyUnavailable,
       url: verifiedUrl,
-      order: idx
+      order: idx,
+      quality_tier: srcItem.quality_tier || '',
+      quality_badge: srcItem.quality_badge || '',
+      quality: srcItem.quality_badge || srcItem.quality || '',
+      is_cam_or_ts: typeof srcItem.is_cam_or_ts === 'boolean' ? srcItem.is_cam_or_ts : undefined,
+      is_verified_4k: typeof srcItem.is_verified_4k === 'boolean' ? srcItem.is_verified_4k : undefined,
+      has_betting_ad_dub: typeof srcItem.has_betting_ad_dub === 'boolean' ? srcItem.has_betting_ad_dub : undefined,
+      score: typeof srcItem.score === 'number' && Number.isFinite(srcItem.score) ? srcItem.score : undefined,
+      degraded: typeof srcItem.degraded === 'boolean' ? srcItem.degraded : undefined,
+      warning: srcItem.warning || ''
     });
   });
 
@@ -1452,6 +1921,20 @@ function applyPreflightWorkingSources(players, preflightSources, mediaItem = cur
     const key = normalizeSourcePriorityKey(p.id);
     const info = activeWorkingSourceMap.get(key);
     if (!info) return;
+    if (info.quality_tier) p.quality_tier = info.quality_tier;
+    if (info.quality_badge) {
+      p.quality_badge = info.quality_badge;
+      p.quality = info.quality_badge;
+    } else if (info.quality) {
+      p.quality = info.quality;
+    }
+    if (typeof info.is_cam_or_ts === 'boolean') p.is_cam_or_ts = info.is_cam_or_ts;
+    if (typeof info.is_verified_4k === 'boolean') p.is_verified_4k = info.is_verified_4k;
+    if (typeof info.has_betting_ad_dub === 'boolean') p.has_betting_ad_dub = info.has_betting_ad_dub;
+    if (typeof info.score === 'number') p.score = info.score;
+    if (typeof info.degraded === 'boolean') p.degraded = info.degraded;
+    if (info.warning) p.warning = info.warning;
+
     if (info.available) {
       p.verified_working = true;
       p.precheck_unavailable = false;
@@ -1511,7 +1994,9 @@ export function isAmbilightEnabled() {
   return ambilightEnabled;
 }
 
-export function setAmbilightEnabled(val) {
+let _isDispatchingAmbilightSetting = false;
+
+export function setAmbilightEnabled(val, { dispatch = true } = {}) {
   ambilightEnabled = Boolean(val);
   try {
     localStorage.setItem('storm_ambilight', ambilightEnabled ? 'true' : 'false');
@@ -1520,10 +2005,13 @@ export function setAmbilightEnabled(val) {
   if (profileToggle && profileToggle.checked !== ambilightEnabled) {
     profileToggle.checked = ambilightEnabled;
   }
-  const btn = document.getElementById('toggle-ambilight-btn');
-  if (btn) btn.classList.toggle('active', ambilightEnabled);
   const studioTab = document.getElementById('studio-tab-ambilight');
   if (studioTab) studioTab.classList.toggle('active-glow', ambilightEnabled);
+  const masterBtn = document.getElementById('ambilight-master-toggle-btn');
+  if (masterBtn) {
+    masterBtn.className = `storm-btn storm-btn-sm ${ambilightEnabled ? 'storm-btn-primary' : 'storm-btn-secondary'}`;
+    masterBtn.textContent = ambilightEnabled ? '🟢 Включен' : '⚪ Выключен';
+  }
 
   const aura = document.getElementById('player-ambilight-aura');
   if (ambilightEnabled) {
@@ -1537,6 +2025,17 @@ export function setAmbilightEnabled(val) {
       aura.style.opacity = '0';
       aura.style.boxShadow = 'none';
       aura.style.background = 'none';
+    }
+  }
+
+  if (dispatch && typeof window !== 'undefined' && !_isDispatchingAmbilightSetting) {
+    _isDispatchingAmbilightSetting = true;
+    try {
+      window.dispatchEvent(new CustomEvent('storm:setting-changed', {
+        detail: { key: 'ambilight', value: ambilightEnabled, source: 'player' }
+      }));
+    } finally {
+      _isDispatchingAmbilightSetting = false;
     }
   }
 }
@@ -1580,24 +2079,66 @@ export function isAdblockEnabled() {
   return adblockEnabled;
 }
 
-export function setAdblockEnabled(val) {
+let _isDispatchingAdblockSetting = false;
+
+export function setAdblockEnabled(val, { reload = true, dispatch = true } = {}) {
   adblockEnabled = Boolean(val);
-  localStorage.setItem('storm_adblock_enabled', adblockEnabled ? 'true' : 'false');
   try {
+    localStorage.setItem('storm_adblock_enabled', adblockEnabled ? 'true' : 'false');
     const rawClean = localStorage.getItem('storm_cleanview_settings');
     const cleanObj = rawClean ? JSON.parse(rawClean) : {};
     cleanObj.adblockEnabled = adblockEnabled;
     cleanObj.adSkipperEnabled = adblockEnabled;
     localStorage.setItem('storm_cleanview_settings', JSON.stringify(cleanObj));
   } catch (_) {}
+
+  const studioAdToggle = document.getElementById('toggle-adblock');
+  if (studioAdToggle && studioAdToggle.checked !== adblockEnabled) {
+    studioAdToggle.checked = adblockEnabled;
+  }
   const profileAdToggle = document.getElementById('profile-adblock-toggle');
   if (profileAdToggle && profileAdToggle.checked !== adblockEnabled) {
     profileAdToggle.checked = adblockEnabled;
   }
-  const cinemaModal = document.getElementById('cinema-modal');
-  if (cinemaModal && cinemaModal.classList.contains('is-open') && currentActivePlayer?.url && !currentActivePlayer.url.includes('.m3u8')) {
-    playStreamUrl(currentActivePlayer.url);
+  const cleanviewSkipToggle = document.getElementById('cleanview-ad-skipper-toggle');
+  if (cleanviewSkipToggle && cleanviewSkipToggle.checked !== adblockEnabled) {
+    cleanviewSkipToggle.checked = adblockEnabled;
   }
+  const adblockChipSub = document.getElementById('adblock-chip-sub');
+  if (adblockChipSub) {
+    adblockChipSub.textContent = adblockEnabled ? 'Активна (Zero Ads)' : 'Выключена';
+  }
+
+  if (dispatch && typeof window !== 'undefined' && !_isDispatchingAdblockSetting) {
+    _isDispatchingAdblockSetting = true;
+    try {
+      window.dispatchEvent(new CustomEvent('storm:setting-changed', {
+        detail: { key: 'adblock', value: adblockEnabled, source: 'player' }
+      }));
+    } finally {
+      _isDispatchingAdblockSetting = false;
+    }
+  }
+
+  if (reload) {
+    const cinemaModal = document.getElementById('cinema-modal');
+    if (cinemaModal && cinemaModal.classList.contains('is-open') && currentActivePlayer?.url && !currentActivePlayer.url.includes('.m3u8')) {
+      playStreamUrl(currentActivePlayer.url);
+    }
+  }
+}
+
+if (typeof window !== 'undefined' && !window._stormPlayerSettingListenerAttached) {
+  window._stormPlayerSettingListenerAttached = true;
+  window.addEventListener('storm:setting-changed', (e) => {
+    const key = e?.detail?.key;
+    if (!key || e?.detail?.source === 'player') return;
+    if (key === 'adblock' && !_isDispatchingAdblockSetting) {
+      setAdblockEnabled(Boolean(e.detail.value), { reload: true, dispatch: false });
+    } else if (key === 'ambilight' && !_isDispatchingAmbilightSetting) {
+      setAmbilightEnabled(Boolean(e.detail.value), { dispatch: false });
+    }
+  });
 }
 
 // Однократная миграция плеера по умолчанию на «Lift 4K и FHD (Без рекламы - Все озвучки)» (lift_adfree)
@@ -1714,10 +2255,79 @@ export function getSafeCleanStreamUrl(rawUrl) {
   }
 
   const currentAdblock = isAdblockEnabled();
+  const directStream = isForceDirectStream();
   vpnBypassEnabled = localStorage.getItem('storm_vpn_bypass') === 'true';
 
+  // P0-801: Прямой поток (Force Direct Stream) - разворачиваем прокси и передаем direct=1 на Lift
+  if (directStream) {
+    streamUrl = unwrapProxyStreamUrl(streamUrl);
+    if (streamUrl.includes('/api/player/lift-embed')) {
+      streamUrl = removeQueryParam(streamUrl, 'vpn_bypass');
+      streamUrl = setQueryParam(streamUrl, 'direct', '1');
+      if (!currentAdblock) {
+        streamUrl = setQueryParam(streamUrl, 'adblock', '0');
+      } else {
+        streamUrl = removeQueryParam(streamUrl, 'adblock');
+      }
+    }
+    return streamUrl;
+  }
+
+  // P0-802: Обработка .m3u8 / HLS потоков с независимым Обходом VPN
+  const unwrappedBase = unwrapProxyStreamUrl(streamUrl);
+  if (unwrappedBase.includes('.m3u8') || streamUrl.includes('/api/player/hls-vpn-proxy')) {
+    if (vpnBypassEnabled) {
+      if (streamUrl.includes('/api/player/hls-vpn-proxy')) return streamUrl;
+      return `/api/player/hls-vpn-proxy?url=${encodeURIComponent(unwrappedBase)}`;
+    }
+    return unwrappedBase;
+  }
+
+  // P0-802 & P0-805: Lift embed поддерживает &vpn_bypass=1 и &adblock=0 независимо
+  if (streamUrl.includes('/api/player/lift-embed')) {
+    streamUrl = removeQueryParam(streamUrl, 'direct');
+    if (vpnBypassEnabled) {
+      streamUrl = setQueryParam(streamUrl, 'vpn_bypass', '1');
+    } else {
+      streamUrl = removeQueryParam(streamUrl, 'vpn_bypass');
+    }
+    if (!currentAdblock) {
+      streamUrl = setQueryParam(streamUrl, 'adblock', '0');
+    } else {
+      streamUrl = removeQueryParam(streamUrl, 'adblock');
+    }
+    return streamUrl;
+  }
+
+  // Разворачиваем adblock-proxy если AdBlock выключен
+  if (!currentAdblock && streamUrl.includes('/api/player/adblock-proxy')) {
+    streamUrl = unwrapProxyStreamUrl(streamUrl);
+  }
+
+  // Если включен Обход VPN для внешнего HTML-эмбеда - маршрутизируем через /api/player/vpn-proxy (независимо от AdBlock!)
+  if (vpnBypassEnabled && !streamUrl.startsWith('/api/')) {
+    const adblockParam = currentAdblock ? '' : '&adblock=0';
+    return `/api/player/vpn-proxy?url=${encodeURIComponent(streamUrl)}&vpn_bypass=1${adblockParam}`;
+  }
+
+  // Если это внутренний /api/player/* шлюз - пробрасываем vpn_bypass и adblock флаги
+  if (streamUrl.startsWith('/api/player/')) {
+    if (vpnBypassEnabled) {
+      streamUrl = setQueryParam(streamUrl, 'vpn_bypass', '1');
+    } else {
+      streamUrl = removeQueryParam(streamUrl, 'vpn_bypass');
+    }
+    if (!currentAdblock) {
+      streamUrl = setQueryParam(streamUrl, 'adblock', '0');
+    } else {
+      streamUrl = removeQueryParam(streamUrl, 'adblock');
+    }
+    return streamUrl;
+  }
+
+  // Стандартный AdBlock для внешних эмбедов (при выключенном Direct Stream и VPN Bypass)
   if (currentAdblock) {
-    if (!streamUrl.startsWith('/api/') && !streamUrl.includes('.m3u8')) {
+    if (!streamUrl.startsWith('/api/')) {
       if (streamUrl.includes('fanfilm4k') || streamUrl.includes('stravers')) {
         const titleParam = currentMedia?.title ? `&title=${encodeURIComponent(currentMedia.title)}` : '';
         const yearParam = currentMedia?.year ? `&year=${encodeURIComponent(currentMedia.year)}` : '';
@@ -1740,16 +2350,7 @@ export function getSafeCleanStreamUrl(rawUrl) {
       }
     }
   } else {
-    if (streamUrl.includes('/api/player/adblock-proxy?url=')) {
-      try {
-        const parsed = new URL(streamUrl, window.location.origin);
-        const inner = parsed.searchParams.get('url');
-        if (inner) streamUrl = inner;
-      } catch {}
-    }
-    if (vpnBypassEnabled && !streamUrl.startsWith('/api/player/')) {
-      streamUrl = `/api/player/vpn-proxy?url=${encodeURIComponent(streamUrl)}`;
-    }
+    streamUrl = unwrapProxyStreamUrl(streamUrl);
   }
 
   return streamUrl;
@@ -1993,6 +2594,11 @@ function initFullscreenControls() {
         if (data.type === 'STORM_IFRAME_ACTIVITY') {
           showInPlayerControls();
         }
+        if (data.type === 'STORM_IFRAME_TIME' || data.type === 'STORM_IFRAME_STATE') {
+          if (typeof handleIframeSyncTelemetry === 'function') {
+            handleIframeSyncTelemetry(data);
+          }
+        }
         if (data.type === 'STORM_IFRAME_TIME' && typeof data.currentTime === 'number') {
           if (pendingResumeSeekSeconds > 0 && Date.now() < pendingResumeSeekUntil) {
             if (Math.abs(data.currentTime - pendingResumeSeekSeconds) > 5) {
@@ -2012,7 +2618,7 @@ function initFullscreenControls() {
           }
           if (currentWatchTimeSeconds >= 5 && !pendingResumeSeekSeconds) {
             activeTrackingWatchedSeconds = currentWatchTimeSeconds;
-            if (currentWatchTimeSeconds % 5 === 0) {
+            if (currentWatchTimeSeconds % 15 === 0) {
               saveMediaResumeSnapshot({
                 time_seconds: currentWatchTimeSeconds,
                 duration_seconds: activeTrackingDurationSeconds
@@ -2020,19 +2626,124 @@ function initFullscreenControls() {
             }
           }
         }
+        if (data.type === 'STORM_LIFT_STREAM_META') {
+          activeIframeIsLift = true;
+          const vW = Number(data.videoWidth || 0);
+          const vH = Number(data.videoHeight || 0);
+          const availQ = Array.isArray(data.availableQualities) ? data.availableQualities.map(String) : [];
+          const actQ = String(data.activeQuality || '').trim();
+          const metaTracks = Array.isArray(data.audioTracks) ? data.audioTracks : [];
+          const metaTrackText = metaTracks.map(tr => (typeof tr === 'string' ? tr : (tr?.name || tr?.title || ''))).join(' ');
+          const allTracksCam = metaTracks.length > 0 && metaTracks.every(tr => {
+            const tn = typeof tr === 'string' ? tr : `${tr?.name || ''} ${tr?.quality || ''}`;
+            return isCamOrTsClient(tn) || isBettingAdDubClient(tn);
+          });
+          const metaIsCam = Boolean(
+            data.is_cam_or_ts === true ||
+            isCamOrTsClient(actQ) ||
+            availQ.some(q => isCamOrTsClient(q)) ||
+            allTracksCam ||
+            currentActivePlayer?.is_cam_or_ts === true
+          );
+          const metaIsVerified4k = Boolean(
+            !metaIsCam &&
+            (vH >= 1800 || vW >= 3200 || parseClientHeightFromText(actQ) >= 2160 || data.is_verified_4k === true)
+          );
+          activeLiftStreamMeta = {
+            videoWidth: vW,
+            videoHeight: vH,
+            availableQualities: availQ,
+            activeQuality: actQ,
+            audioTracks: metaTracks,
+            is_cam_or_ts: metaIsCam,
+            is_verified_4k: metaIsVerified4k,
+            updatedAt: Date.now()
+          };
+          const resolvedQState = formatPlayerQualityState({
+            media: currentMedia,
+            player: currentActivePlayer,
+            streamMeta: activeLiftStreamMeta,
+            measuredWidth: vW,
+            measuredHeight: vH,
+            activeQuality: actQ,
+            is_cam_or_ts: metaIsCam,
+            is_verified_4k: metaIsVerified4k
+          });
+          if (currentActivePlayer) {
+            currentActivePlayer.is_cam_or_ts = resolvedQState.isCamOrTs;
+            currentActivePlayer.is_verified_4k = resolvedQState.isVerified4k;
+            currentActivePlayer.quality_tier = resolvedQState.tier;
+            if (resolvedQState.label) {
+              currentActivePlayer.quality_badge = resolvedQState.label;
+              currentActivePlayer.quality = resolvedQState.label;
+            }
+          }
+          if (currentMedia) {
+            currentMedia.stream_verified = true;
+            currentMedia.is_upcoming = false;
+            currentMedia.is_cam_or_ts = resolvedQState.isCamOrTs;
+            currentMedia.is_verified_4k = resolvedQState.isVerified4k;
+            currentMedia.quality_tier = resolvedQState.tier;
+            if (resolvedQState.label) {
+              currentMedia.quality_badge = resolvedQState.label;
+              currentMedia.quality = resolvedQState.label;
+            }
+          }
+          syncPlayerStatusIndicators({
+            state: 'playing',
+            player: currentActivePlayer,
+            measuredWidth: vW,
+            measuredHeight: vH,
+            activeQuality: actQ,
+            is_cam_or_ts: resolvedQState.isCamOrTs,
+            is_verified_4k: resolvedQState.isVerified4k
+          });
+          renderCamQualityInfoBanner(resolvedQState.isCamOrTs);
+        }
         if (data.type === 'STORM_LIFT_AUDIO_TRACKS' && Array.isArray(data.tracks) && data.tracks.length > 0) {
           activeIframeIsLift = true;
-          const isUhdMedia = Boolean(currentMedia?.is4K || currentMedia?.is_4k);
-          const liftTracks = data.tracks.map((name, idx) => ({
-            id: `lift_vo_${idx}`,
-            name: String(name),
-            quality: isUhdMedia ? '4K UHD' : '1080p FHD',
-            is_uhd: isUhdMedia
-          }));
+          const liftTracks = data.tracks.map((rawTrack, idx) => {
+            const isObj = rawTrack && typeof rawTrack === 'object';
+            const trName = isObj ? String(rawTrack.name || rawTrack.translation || rawTrack.title || `Дорожка ${idx + 1}`) : String(rawTrack);
+            const trQualRaw = isObj ? String(rawTrack.quality || rawTrack.quality_badge || '') : '';
+            const trIsCam = Boolean(
+              (isObj && (rawTrack.is_cam_or_ts === true || rawTrack.quality_tier === 'cam_ts')) ||
+              isCamOrTsClient(trName) ||
+              isCamOrTsClient(trQualRaw) ||
+              isBettingAdDubClient(trName) ||
+              activeLiftStreamMeta?.is_cam_or_ts === true ||
+              currentActivePlayer?.is_cam_or_ts === true
+            );
+            const trIsVerified4k = Boolean(
+              !trIsCam &&
+              (
+                (isObj && rawTrack.is_verified_4k === true) ||
+                activeLiftStreamMeta?.is_verified_4k === true ||
+                (currentActivePlayer?.is_verified_4k === true && !currentActivePlayer?.is_cam_or_ts)
+              )
+            );
+            const trQualLabel = trIsCam
+              ? (CLIENT_TS_SPECIFIC_REGEX.test(`${trName} ${trQualRaw}`) ? 'TS / Экранка' : 'CAM / Экранка')
+              : (trIsVerified4k ? '4K UHD' : (trQualRaw && !/4k|uhd/i.test(trQualRaw) ? trQualRaw : (activeLiftStreamMeta?.activeQuality || '')));
+            return {
+              id: isObj && rawTrack.id ? String(rawTrack.id) : `lift_vo_${idx}`,
+              name: trName,
+              quality: trQualLabel,
+              is_cam_or_ts: trIsCam,
+              is_verified_4k: trIsVerified4k,
+              is_uhd: trIsVerified4k
+            };
+          });
           if (currentMedia) {
             currentMedia.realAudioTracks = liftTracks;
             currentMedia.stream_verified = true;
             currentMedia.is_upcoming = false;
+            if (liftTracks.length > 0 && liftTracks.every(tr => tr.is_cam_or_ts)) {
+              currentMedia.is_cam_or_ts = true;
+              currentMedia.is_verified_4k = false;
+              currentMedia.quality_tier = 'cam_ts';
+              renderCamQualityInfoBanner(true);
+            }
             if (typeof window.unmarkMediaIdAsUpcoming === 'function') {
               window.unmarkMediaIdAsUpcoming(currentMedia.id || currentMedia.tmdb_id);
             }
@@ -2131,7 +2842,7 @@ function initFullscreenControls() {
             if (currentMedia) {
               currentMedia.is_upcoming = false;
               if (/ожидает/i.test(String(currentMedia.quality || ''))) {
-                currentMedia.quality = currentMedia.is4K || currentMedia.is_4k ? '4K UHD' : '1080p FHD';
+                currentMedia.quality = currentMedia.is_verified_4k && !currentMedia.is_cam_or_ts ? '4K UHD' : '';
               }
             }
             syncPlayerStatusIndicators({ state: 'switching', player: currentActivePlayer });
@@ -2603,6 +3314,26 @@ export function sendSeekDelta(secondsDelta) {
 // -------------------------------------------------------------
 let currentAspectRatioMode = 'default';
 let isPlayerScreenLocked = false;
+let _isDispatchingPlayerAspectEvent = false;
+
+if (typeof window !== 'undefined' && !window._stormPlayerAspectListenerAttached) {
+  window._stormPlayerAspectListenerAttached = true;
+  window.addEventListener('storm:aspect-ratio-changed', (e) => {
+    if (_isDispatchingPlayerAspectEvent || !e?.detail || e.detail.source === 'player') return;
+    const ar = String(e.detail.aspectRatio || e.detail.mode || '16:9');
+    if (ar === '21:9' || ar === 'fill') currentAspectRatioMode = 'fill';
+    else if (ar === 'fit' || ar === 'original') currentAspectRatioMode = 'original';
+    else currentAspectRatioMode = 'default';
+    const playerContainer = document.getElementById('cinema-player-container');
+    if (playerContainer) {
+      playerContainer.classList.remove('aspect-fill', 'aspect-original');
+    }
+    const aspectBtn = document.getElementById('player-aspect-btn');
+    if (aspectBtn) {
+      aspectBtn.classList.toggle('active', currentAspectRatioMode !== 'default');
+    }
+  });
+}
 
 export function applySavedAspectRatioMode() {
   const savedMode = localStorage.getItem('storm_aspect_ratio_mode') || 'default';
@@ -2638,6 +3369,12 @@ function initMobilePlayerControls() {
         try { navigator.vibrate(12); } catch (_) {}
       }
 
+      // P1-801: Сбрасываем inline transform от Pro Video, чтобы исключить двойной зум
+      const activeVideoEl = document.getElementById('storm-video-player');
+      const activeIframeEl = document.querySelector('.cinema-player-iframe');
+      if (activeVideoEl) activeVideoEl.style.transform = '';
+      if (activeIframeEl) activeIframeEl.style.transform = '';
+
       if (currentAspectRatioMode === 'default') {
         currentAspectRatioMode = 'fill';
         playerContainer.classList.remove('aspect-original');
@@ -2658,6 +3395,18 @@ function initMobilePlayerControls() {
         aspectBtn.classList.remove('active');
         localStorage.setItem('storm_aspect_ratio_mode', 'default');
         showToast('📐 Масштаб: Стандартный 16:9');
+      }
+
+      if (typeof window !== 'undefined' && !_isDispatchingPlayerAspectEvent) {
+        _isDispatchingPlayerAspectEvent = true;
+        try {
+          const arVal = currentAspectRatioMode === 'fill' ? '21:9' : (currentAspectRatioMode === 'original' ? 'fit' : '16:9');
+          window.dispatchEvent(new CustomEvent('storm:aspect-ratio-changed', {
+            detail: { mode: currentAspectRatioMode, aspectRatio: arVal, source: 'player' }
+          }));
+        } finally {
+          _isDispatchingPlayerAspectEvent = false;
+        }
       }
     };
   }
@@ -2686,19 +3435,17 @@ function initMobilePlayerControls() {
       e.stopPropagation();
       const active = typeof getActiveRoom === 'function' ? getActiveRoom() : null;
       if (active) {
-        if (typeof window.toggleWatchRoomMinimize === 'function') {
-          window.toggleWatchRoomMinimize();
-        } else {
-          const sb = document.getElementById('watch-together-sidebar');
-          if (sb) sb.style.display = sb.style.display === 'none' ? 'flex' : 'none';
+        const sb = document.getElementById('watch-together-sidebar');
+        if (sb && sb.style.display !== 'none' && typeof window.toggleWatchRoomMinimize === 'function') {
+          window.toggleWatchRoomMinimize(true);
+        } else if (typeof openOrFocusWatchRoomPanel === 'function') {
+          openOrFocusWatchRoomPanel();
+        } else if (typeof window.toggleWatchRoomMinimize === 'function') {
+          window.toggleWatchRoomMinimize(false);
         }
         return;
       }
-      if (typeof openPlayerWatchRoomDrawerRef === 'function') {
-        openPlayerWatchRoomDrawerRef();
-      } else {
-        document.getElementById('rooms-modal')?.classList.add('is-open');
-      }
+      openWatchRoomStudioDrawer();
     };
   }
 
@@ -2996,19 +3743,24 @@ export function buildUniversalPlayerSuite(mediaItem = {}, cleanTitle = '') {
     : '';
 
   const rawLiftId = mediaItem.lift_id || (String(mediaItem.id || '').startsWith('lift_') ? String(mediaItem.id).replace(/^lift_/i, '') : (isLandyshiItem ? '79849' : ''));
+  const suiteMediaQ = formatPlayerQualityState({ media: mediaItem });
+  const honestDefaultQuality = suiteMediaQ.isCamOrTs ? suiteMediaQ.label : (suiteMediaQ.isVerified4k ? '4K UHD' : (suiteMediaQ.label || 'HD / Auto'));
   const liftPlayerEntry = {
     id: 'lift_adfree',
-    name: 'Lift 4K и FHD плеер (Без рекламы - Все озвучки)',
+    name: 'Lift плеер (Без рекламы - Все озвучки)',
     type: 'iframe',
-    quality: '4K UHD / 1080p',
+    quality: honestDefaultQuality,
+    quality_tier: suiteMediaQ.tier,
+    is_cam_or_ts: suiteMediaQ.isCamOrTs,
+    is_verified_4k: suiteMediaQ.isVerified4k,
     badge: 'LIFT БЕЗ РЕКЛАМЫ',
     status: 'working',
     status_label: '🟢 Без рекламы',
-    audio_info: 'Прямой поток 4K VP9/AV1 и 1080p, все озвучки СНГ (RHS, Дубляж, TVShows, HDRezka, LostFilm) + субтитры и превью таймлайна',
+    audio_info: 'Прямой поток VP9/AV1/H.264, все озвучки СНГ (RHS, Дубляж, TVShows, HDRezka, LostFilm) + субтитры и превью таймлайна',
     speed: '🚀 Прямой CDN без рекламы',
     url: appendLiftPlaybackParams(`/api/player/lift-embed?title=${safeTitle}&original_title=${encodeURIComponent(mediaItem.original_title || '')}${yearQuery}${kpParam}${imdbParam}&lift_id=${encodeURIComponent(rawLiftId)}&is_series=${isSeries ? '1' : '0'}${episodeParam}`),
     is_recommended: !isAnime,
-    recommended_badge: !isAnime ? '🔥 Без рекламы 4K' : ''
+    recommended_badge: !isAnime ? '🔥 Без рекламы' : ''
   };
 
   suite.push(liftPlayerEntry);
@@ -3016,14 +3768,17 @@ export function buildUniversalPlayerSuite(mediaItem = {}, cleanTitle = '') {
   if (effective4kUrl && !isLandyshiItem) {
     suite.push({
       id: 'fanfilm4k_uhd',
-      name: '4K Ultra HD Плеер (FanFilm4K)',
+      name: 'FanFilm Плеер (HD / UHD)',
       type: 'iframe',
-      quality: '4K UHD',
-      badge: 'FANFILM 4K',
+      quality: suiteMediaQ.isCamOrTs ? suiteMediaQ.label : (suiteMediaQ.isVerified4k ? '4K UHD' : '1080p / Auto'),
+      quality_tier: suiteMediaQ.isCamOrTs ? 'cam_ts' : (suiteMediaQ.isVerified4k ? '4k_uhd' : 'unknown'),
+      is_cam_or_ts: suiteMediaQ.isCamOrTs,
+      is_verified_4k: suiteMediaQ.isVerified4k && !suiteMediaQ.isCamOrTs,
+      badge: 'FANFILM',
       status: 'working',
       status_label: '🟢 Онлайн',
-      audio_info: 'Многоканальный звук Dolby Digital и 4K Ultra HD',
-      speed: '💎 Премиум 4K CDN',
+      audio_info: 'Многоканальный звук и высокий битрейт потока',
+      speed: '💎 Премиум CDN',
       url: effective4kUrl,
       is_recommended: false,
       recommended_badge: ''
@@ -3036,7 +3791,7 @@ export function buildUniversalPlayerSuite(mediaItem = {}, cleanTitle = '') {
       id: 'kinobox_universal',
       name: 'Kinobox Мультиплеер (Alloha, Collaps, Kodik, HDRezka, Videocdn)',
       type: 'iframe',
-      quality: '1080p FHD / 4K',
+      quality: 'HD / Auto',
       badge: 'KINOBOX',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -3050,7 +3805,7 @@ export function buildUniversalPlayerSuite(mediaItem = {}, cleanTitle = '') {
       id: 'hdrezka_stream',
       name: 'HDRezka Studio (Дубляж и авторские озвучки)',
       type: 'iframe',
-      quality: '1080p FHD / 4K',
+      quality: 'HD / Auto',
       badge: 'HDREZKA',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -3062,9 +3817,9 @@ export function buildUniversalPlayerSuite(mediaItem = {}, cleanTitle = '') {
     // 4. Collaps и AllPlay
     suite.push({
       id: 'collaps_stream',
-      name: 'Collaps и AllPlay (Full HD и 4K балансер)',
+      name: 'Collaps и AllPlay (Балансер HD / FHD)',
       type: 'iframe',
-      quality: '1080p FHD / 4K',
+      quality: 'HD / Auto',
       badge: 'COLLAPS',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -3078,7 +3833,7 @@ export function buildUniversalPlayerSuite(mediaItem = {}, cleanTitle = '') {
       id: 'alloha_stream',
       name: 'Alloha Плеер (Скоростной CDN новинок)',
       type: 'iframe',
-      quality: '1080p FHD / 4K',
+      quality: 'HD / Auto',
       badge: 'ALLOHA',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -3092,7 +3847,7 @@ export function buildUniversalPlayerSuite(mediaItem = {}, cleanTitle = '') {
       id: 'kodik_direct',
       name: isAnime ? 'Kodik Аниме Плеер (Все озвучки)' : 'Kodik Плеер (Сериалы, кино и озвучки)',
       type: 'iframe',
-      quality: '1080p FHD',
+      quality: 'HD / Auto',
       badge: 'KODIK',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -3107,11 +3862,11 @@ export function buildUniversalPlayerSuite(mediaItem = {}, cleanTitle = '') {
       id: 'videocdn_stream',
       name: 'VideoCDN и Lumex (Кинопрокат и сериалы)',
       type: 'iframe',
-      quality: '1080p FHD',
+      quality: 'HD / Auto',
       badge: 'VIDEOCDN',
       status: 'working',
       status_label: '🟢 Онлайн',
-      audio_info: 'База кинопроката, сериалов и классики в Full HD',
+      audio_info: 'База кинопроката, сериалов и классики',
       speed: '⚡ Мульти-поток',
       url: `/api/player/kinobox-embed?balancer=videocdn&title=${safeTitle}${origTitleParam}${yearQuery}${kpParam}${imdbParam}${episodeParam}`
     });
@@ -3121,7 +3876,7 @@ export function buildUniversalPlayerSuite(mediaItem = {}, cleanTitle = '') {
       id: 'rhs_stream',
       name: 'Red Head Sound и LostFilm (Студийный дубляж)',
       type: 'iframe',
-      quality: '1080p FHD / 4K',
+      quality: 'HD / Auto',
       badge: 'RHS / LOSTFILM',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -3133,9 +3888,9 @@ export function buildUniversalPlayerSuite(mediaItem = {}, cleanTitle = '') {
     // 9. Bazon и CDNMovies
     suite.push({
       id: 'bazon_stream',
-      name: 'Bazon и CDNMovies (Резервный 1080p поток)',
+      name: 'Bazon и CDNMovies (Резервный поток)',
       type: 'iframe',
-      quality: '1080p FHD',
+      quality: 'HD / Auto',
       badge: 'BAZON',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -3181,7 +3936,7 @@ export function buildUniversalPlayerSuite(mediaItem = {}, cleanTitle = '') {
       id: 'vk_video_stream',
       name: isLandyshiItem ? 'VK Видео (Официальный плеер)' : 'VK Видео (Фильмы, сериалы и дубляж)',
       type: 'iframe',
-      quality: '1080p FHD / 4K',
+      quality: 'HD / Auto',
       badge: 'VK ВИДЕО',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -3205,7 +3960,7 @@ export function buildUniversalPlayerSuite(mediaItem = {}, cleanTitle = '') {
       id: 'rutube_direct_hls',
       name: 'RuTube HLS (Прямой поток без рекламы)',
       type: 'hls',
-      quality: '1080p FHD',
+      quality: 'HD / Auto',
       badge: 'RUTUBE HLS',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -3232,7 +3987,7 @@ export function buildUniversalPlayerSuite(mediaItem = {}, cleanTitle = '') {
       id: 'rutube_stream',
       name: 'RuTube и Wink (Лицензионный поток)',
       type: 'iframe',
-      quality: '1080p FHD',
+      quality: 'HD / Auto',
       badge: 'RUTUBE',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -3249,7 +4004,7 @@ export function buildUniversalPlayerSuite(mediaItem = {}, cleanTitle = '') {
       id: 'vidsrc_player',
       name: 'Vidsrc Cinema (Original и субтитры)',
       type: 'iframe',
-      quality: '1080p FHD',
+      quality: 'HD / Auto',
       badge: 'VIDSRC',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -3265,7 +4020,7 @@ export function buildUniversalPlayerSuite(mediaItem = {}, cleanTitle = '') {
       id: 'anixart_stream',
       name: 'AniXart Stream (Аниме-релизы и фандаб)',
       type: 'iframe',
-      quality: '1080p FHD',
+      quality: 'HD / Auto',
       badge: 'ANIXART',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -3280,7 +4035,7 @@ export function buildUniversalPlayerSuite(mediaItem = {}, cleanTitle = '') {
       id: 'shikimori_stream',
       name: 'Shikimori и AnimeGO Плеер',
       type: 'iframe',
-      quality: '1080p FHD',
+      quality: 'HD / Auto',
       badge: 'SHIKIMORI',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -3293,15 +4048,15 @@ export function buildUniversalPlayerSuite(mediaItem = {}, cleanTitle = '') {
   // 14. P2P WebTorrent и TorrServer (Торрент-стриминг для всех релизов)
   suite.push({
     id: 'webtorrent',
-    name: 'P2P WebTorrent и TorrServer (4K UHD / 1080p)',
+    name: 'P2P WebTorrent и TorrServer',
     type: 'webtorrent',
     url: 'webtorrent://direct',
-    badge: 'TORRENT 4K',
-    quality: '4K UHD / 1080p',
+    badge: 'TORRENT P2P',
+    quality: 'P2P / Auto',
     status: 'working',
     status_label: '🟢 P2P Поток',
     audio_info: 'Максимальный битрейт без сжатия напрямую из P2P-сети',
-    speed: '🚀 BitTorrent 4K'
+    speed: '🚀 BitTorrent P2P'
   });
 
   const sortedSuite = sortPlayersByContentPriority(suite, mediaItem);
@@ -3381,11 +4136,16 @@ export function adjustCinemaModalScale() {
 }
 
 if (typeof window !== 'undefined') {
+  let _resizeScaleRaf = null;
   window.addEventListener('resize', () => {
-    const modal = document.getElementById('cinema-modal');
-    if (modal && modal.classList.contains('is-open')) {
-      adjustCinemaModalScale();
-    }
+    if (_resizeScaleRaf) return;
+    _resizeScaleRaf = requestAnimationFrame(() => {
+      _resizeScaleRaf = null;
+      const modal = document.getElementById('cinema-modal');
+      if (modal && modal.classList.contains('is-open')) {
+        adjustCinemaModalScale();
+      }
+    });
   }, { passive: true });
   window.addEventListener('orientationchange', () => {
     const modal = document.getElementById('cinema-modal');
@@ -3401,6 +4161,32 @@ if (typeof window !== 'undefined') {
 export const prefetchedItemDetailsCache = new Map();
 export const inFlightItemDetailsPromises = new Map();
 let liftPreconnectInjected = false;
+
+function getPrefetchCacheLimit() {
+  return isLowPowerAmbilightDevice() ? 6 : 15;
+}
+
+function setPrefetchedItemDetails(key, data) {
+  if (!key || !data) return;
+  if (prefetchedItemDetailsCache.has(key)) {
+    prefetchedItemDetailsCache.delete(key);
+  }
+  const limit = getPrefetchCacheLimit();
+  while (prefetchedItemDetailsCache.size >= limit) {
+    const oldestKey = prefetchedItemDetailsCache.keys().next().value;
+    if (oldestKey === undefined) break;
+    prefetchedItemDetailsCache.delete(oldestKey);
+  }
+  prefetchedItemDetailsCache.set(key, { time: Date.now(), data });
+}
+
+if (typeof window !== 'undefined' && !window._stormPlayerMemoryTrimAttached) {
+  window._stormPlayerMemoryTrimAttached = true;
+  window.addEventListener('storm:memory-trim', () => {
+    prefetchedItemDetailsCache.clear();
+    inFlightItemDetailsPromises.clear();
+  });
+}
 
 export function ensureLiftPreconnect() {
   if (liftPreconnectInjected || typeof document === 'undefined') return;
@@ -3433,6 +4219,8 @@ export async function prefetchMediaItemDetails(mediaItem) {
 
   const cached = prefetchedItemDetailsCache.get(itemUrl);
   if (cached && (Date.now() - cached.time < 10 * 60 * 1000)) {
+    prefetchedItemDetailsCache.delete(itemUrl);
+    prefetchedItemDetailsCache.set(itemUrl, cached);
     return cached.data;
   }
   if (inFlightItemDetailsPromises.has(itemUrl)) {
@@ -3452,11 +4240,7 @@ export async function prefetchMediaItemDetails(mediaItem) {
       if (!res.ok) return null;
       const data = await res.json();
       if (data) {
-        if (prefetchedItemDetailsCache.size >= 60) {
-          const oldestKey = prefetchedItemDetailsCache.keys().next().value;
-          if (oldestKey) prefetchedItemDetailsCache.delete(oldestKey);
-        }
-        prefetchedItemDetailsCache.set(itemUrl, { time: Date.now(), data });
+        setPrefetchedItemDetails(itemUrl, data);
       }
       return data;
     } catch (_) {
@@ -3488,12 +4272,23 @@ export async function openPlayerModal(mediaItem, options = {}) {
     }
   }
   currentMedia = { ...mediaItem, title: cleanTitle, media_type: detectedType || mediaItem?.media_type || 'movie', year: initialYr || mediaItem?.year || '' };
+  activeLiftStreamMeta = null;
+  renderCamQualityInfoBanner(false);
   try {
     sessionStorage.setItem('storm_active_cinema_media', JSON.stringify(currentMedia));
-    if (typeof window.recordStormWatchHistoryItem === 'function') {
+    if (isWatchHistoryEnabled() && typeof window.recordStormWatchHistoryItem === 'function') {
       window.recordStormWatchHistoryItem(currentMedia);
     }
   } catch (e) {}
+  try {
+    const activeWtRoom = typeof getActiveRoom === 'function' ? getActiveRoom() : null;
+    if (!options?.fromWatchRoom && activeWtRoom && typeof isUserHost === 'function' && isUserHost() && typeof broadcastMediaChange === 'function') {
+      const roomMediaId = String(activeWtRoom.media?.id || activeWtRoom.mediaId || '');
+      if (currentMedia?.id && String(currentMedia.id) !== roomMediaId) {
+        broadcastMediaChange(currentMedia);
+      }
+    }
+  } catch (_) {}
   quickBarSeriesData = null;
   quickBarActiveTranslationId = null;
   activeIframeIsLift = false;
@@ -3682,6 +4477,8 @@ export async function openPlayerModal(mediaItem, options = {}) {
     let details = null;
     const prefetched = prefetchedItemDetailsCache.get(itemUrl);
     if (prefetched && (Date.now() - prefetched.time < 10 * 60 * 1000) && prefetched.data) {
+      prefetchedItemDetailsCache.delete(itemUrl);
+      prefetchedItemDetailsCache.set(itemUrl, prefetched);
       details = typeof structuredClone === 'function' ? structuredClone(prefetched.data) : JSON.parse(JSON.stringify(prefetched.data));
     } else if (inFlightItemDetailsPromises.has(itemUrl)) {
       try {
@@ -3703,11 +4500,7 @@ export async function openPlayerModal(mediaItem, options = {}) {
         if (res.ok) {
           details = await res.json();
           if (details) {
-            if (prefetchedItemDetailsCache.size >= 60) {
-              const oldestKey = prefetchedItemDetailsCache.keys().next().value;
-              if (oldestKey) prefetchedItemDetailsCache.delete(oldestKey);
-            }
-            prefetchedItemDetailsCache.set(itemUrl, { time: Date.now(), data: details });
+            setPrefetchedItemDetails(itemUrl, details);
           }
         }
       } catch {
@@ -3892,8 +4685,46 @@ export async function openPlayerModal(mediaItem, options = {}) {
             .catch(() => {});
         }
 
-        if (defaultPlayer && (!initialStartedPlayerId || defaultPlayer.id !== initialStartedPlayerId || defaultPlayer.url !== initialStartedPlayerUrl)) {
+        // P0-709: Авто-апгрейд с CAM/TS на подтвержденный цифровой HD/4K источник и честный баннер если все источники CAM/TS
+        const activeMatchedInPreflight = currentActivePlayer
+          ? currentPlayers.find(p => p && p.id === currentActivePlayer.id)
+          : null;
+        if (activeMatchedInPreflight && currentActivePlayer) {
+          Object.assign(currentActivePlayer, activeMatchedInPreflight);
+        }
+        const activeIsCam = Boolean(
+          currentActivePlayer?.is_cam_or_ts ||
+          currentActivePlayer?.quality_tier === 'cam_ts' ||
+          isCamOrTsClient(currentActivePlayer?.quality_badge || currentActivePlayer?.quality || '')
+        );
+        const verifiedDigitalSources = currentPlayers.filter(p => (
+          p &&
+          p.url &&
+          p.id !== 'webtorrent' &&
+          !p.is_trailer &&
+          p.status !== 'broken' &&
+          !p.precheck_unavailable &&
+          !p.is_cam_or_ts &&
+          p.quality_tier !== 'cam_ts' &&
+          !isCamOrTsClient(p.quality_badge || p.quality || '') &&
+          (p.verified_working || p.is_verified_4k || ['4k_uhd', '2k_qhd', '1080p_fhd', '720p_hd'].includes(p.quality_tier) || (typeof p.score === 'number' && p.score >= 700))
+        ));
+        const availableNonTorrentSources = currentPlayers.filter(p => p && p.url && p.id !== 'webtorrent' && !p.is_trailer && p.status !== 'broken' && !p.precheck_unavailable);
+        const allSourcesCam = availableNonTorrentSources.length > 0 && availableNonTorrentSources.every(p => (
+          p.is_cam_or_ts || p.quality_tier === 'cam_ts' || isCamOrTsClient(p.quality_badge || p.quality || '')
+        ));
+
+        if (activeIsCam && verifiedDigitalSources.length > 0 && (Date.now() - lastUserManualSelectionTime > 10000)) {
+          const upgradedSource = verifiedDigitalSources[0];
+          selectPlayer(upgradedSource, false);
+          renderCamQualityInfoBanner(false);
+          showToast(`✨ Найден цифровой источник (${upgradedSource.quality_badge || upgradedSource.quality || 'HD'}): ${upgradedSource.name}`, 'success');
+        } else if (defaultPlayer && (!initialStartedPlayerId || defaultPlayer.id !== initialStartedPlayerId || defaultPlayer.url !== initialStartedPlayerUrl)) {
           selectPlayer(defaultPlayer);
+          renderCamQualityInfoBanner(Boolean(allSourcesCam || defaultPlayer.is_cam_or_ts || defaultPlayer.quality_tier === 'cam_ts'));
+        } else {
+          syncPlayerStatusIndicators({ state: currentActivePlayer?.is_upcoming ? 'upcoming' : 'playing', player: currentActivePlayer });
+          renderCamQualityInfoBanner(Boolean(allSourcesCam || activeIsCam));
         }
       } else {
         const isUpcomingMedia = !isMediaItemGenuinelyReleased(currentMedia) && Boolean(
@@ -3958,6 +4789,11 @@ export function closePlayerModal(options = {}) {
     }
     const fBtn = document.getElementById('inplayer-focus-btn');
     if (fBtn) fBtn.classList.remove('active');
+    if (typeof detachPlayerFromRoom === 'function') {
+      detachPlayerFromRoom();
+    }
+    activeLiftStreamMeta = null;
+    renderCamQualityInfoBanner(false);
     stopAmbilight();
     resetNativeAutoFrameRate();
     syncAndroidMediaSession(null, false);
@@ -4142,7 +4978,15 @@ function renderPlayerSources(players) {
               ? `<span class="storm-badge" style="background:rgba(16,185,129,0.2);border:1px solid rgba(16,185,129,0.5);color:#6ee7b7;font-weight:700;padding:2px 6px;border-radius:4px;font-size:10px;margin-left:auto;flex-shrink:0;">AV1 / HEVC / HDR10+</span>`
               : ''));
     const badgeKey = p.badge ? p.badge.toLowerCase().replace(/[^a-z0-9]/g, '') : 'default';
-    const is4k = (p.quality || '').includes('4K');
+    const pQualityState = formatPlayerQualityState({ player: p });
+    const pIsCam = pQualityState.isCamOrTs;
+    const pIs4k = pQualityState.isVerified4k && !pIsCam;
+    const pQualText = pQualityState.label || p.quality || 'Auto';
+    const pQualPillStyle = pIsCam ? ' style="background:rgba(245,158,11,0.22);border:1px solid #f59e0b;color:#fbbf24;"' : '';
+    const pQualPillClass = pIsCam ? 'pill-cam' : (pIs4k ? 'pill-4k' : 'pill-fhd');
+    const degradedTag = p.degraded
+      ? '<span class="storm-badge" style="background:rgba(245,158,11,0.16);border:1px solid rgba(245,158,11,0.45);color:#fbbf24;font-weight:700;padding:1px 5px;border-radius:4px;font-size:10px;margin-left:4px;">Нестабильный</span>'
+      : '';
 
     return `
       <div class="player-dropdown-item ${isAct ? 'active' : ''}" data-idx="${idx}">
@@ -4150,10 +4994,10 @@ function renderPlayerSources(players) {
           <div class="player-item-title-row">
             <span class="player-source-badge badge-${badgeKey}">${p.badge || 'ПЛЕЕР'}</span>
             <span class="player-item-name" title="${p.name}">${p.name}</span>
-            ${recBadge}
+            ${recBadge}${degradedTag}
           </div>
           <div class="player-item-sub-row">
-            <span class="player-item-quality-pill ${is4k ? 'pill-4k' : 'pill-fhd'}">${p.quality || '1080p FHD'}</span>
+            <span class="player-item-quality-pill ${pQualPillClass}"${pQualPillStyle}>${escapeHtml(pQualText)}</span>
             <span class="player-item-dot">-</span>
             <span class="player-item-audio">${p.audio_info || 'Оригинал / дубляж'}</span>
           </div>
@@ -4340,7 +5184,9 @@ function selectPlayer(player, isUserManual = false) {
   }
 
   currentActivePlayer = player;
+  activeLiftStreamMeta = null;
   activeIframeIsLift = Boolean(player.id === 'lift_adfree' || (typeof player.url === 'string' && player.url.includes('/api/player/lift-embed')));
+  renderCamQualityInfoBanner(Boolean(player.is_cam_or_ts || player.quality_tier === 'cam_ts' || isCamOrTsClient(player.quality_badge || player.quality || '')));
   updatePlayerTriggerInfo(player);
 
   // Синхронизируем активный элемент в выпадающем списке выбора плееров
@@ -4485,7 +5331,7 @@ if (typeof window !== 'undefined') {
       if (curBadge) curBadge.textContent = 'ТРЕЙЛЕР';
       const curName = document.getElementById('player-current-name');
       if (curName) curName.textContent = 'Официальный трейлер';
-      syncPlayerStatusIndicators({ state: 'trailer', quality: '4K UHD / 1080p' });
+      syncPlayerStatusIndicators({ state: 'trailer', quality: '1080p FHD' });
       showToast('🎬 Воспроизведение официального трейлера', 'info');
     } else {
       showToast('Официальный трейлер недоступен', 'warning');
@@ -4741,8 +5587,19 @@ async function initSeriesQuickBar(playerUrl) {
     // Синхронизируем список сезонов и гидрируем просмотренные серии ДО отрисовки выпадающего списка QuickBar
     if (data.type !== 'movie' && data.seasons && data.seasons.length > 0) {
       if (currentMedia) {
-        currentMedia.media_type = 'series';
-        currentMedia.category = 'Сериал';
+        const existingMediaType = String(currentMedia.media_type || '').toLowerCase().trim();
+        if (!['anime-series', 'cartoon-series', 'show'].includes(existingMediaType)) {
+          if (existingMediaType === 'anime-movie' || isAnimeMediaItem(currentMedia)) {
+            currentMedia.media_type = 'anime-series';
+            if (!currentMedia.category) currentMedia.category = 'Аниме-сериал';
+          } else if (existingMediaType === 'cartoon') {
+            currentMedia.media_type = 'cartoon-series';
+            if (!currentMedia.category) currentMedia.category = 'Мультсериал';
+          } else {
+            currentMedia.media_type = 'series';
+            if (!currentMedia.category) currentMedia.category = 'Сериал';
+          }
+        }
         if (!currentMedia.seasons || currentMedia.seasons.length < data.seasons.length) {
           currentMedia.seasons = data.seasons.map(s => ({
             season_number: s.season,
@@ -5327,18 +6184,55 @@ function renderQuickBarDropdowns() {
       voiceVal.title = activeTrans.name;
     }
     if (voiceBadge) {
-      voiceBadge.style.display = activeTrans.is_uhd ? 'inline-block' : 'none';
-      voiceBadge.textContent = '4K UHD';
+      const actIsCam = Boolean(
+        activeTrans.is_cam_or_ts === true ||
+        isCamOrTsClient(activeTrans.name) ||
+        isCamOrTsClient(activeTrans.quality) ||
+        isBettingAdDubClient(activeTrans.name)
+      );
+      const actIsVerified4k = Boolean(activeTrans.is_verified_4k === true && !actIsCam);
+      if (actIsCam) {
+        voiceBadge.style.display = 'inline-block';
+        voiceBadge.style.background = 'rgba(245,158,11,0.22)';
+        voiceBadge.style.borderColor = '#f59e0b';
+        voiceBadge.style.color = '#fbbf24';
+        voiceBadge.textContent = CLIENT_TS_SPECIFIC_REGEX.test(`${activeTrans.name} ${activeTrans.quality || ''}`) ? 'TS / Экранка' : 'CAM / Экранка';
+      } else if (actIsVerified4k) {
+        voiceBadge.style.display = 'inline-block';
+        voiceBadge.style.background = '';
+        voiceBadge.style.borderColor = '';
+        voiceBadge.style.color = '';
+        voiceBadge.textContent = '4K UHD';
+      } else {
+        voiceBadge.style.display = 'none';
+        voiceBadge.textContent = '';
+      }
     }
   }
 
   if (voiceList) {
     voiceList.innerHTML = translations.map(t => {
       const isAct = String(t.id) === String(quickBarActiveTranslationId);
+      const tIsCam = Boolean(
+        t.is_cam_or_ts === true ||
+        isCamOrTsClient(t.name) ||
+        isCamOrTsClient(t.quality) ||
+        isBettingAdDubClient(t.name)
+      );
+      const tIsVerified4k = Boolean(t.is_verified_4k === true && !tIsCam);
+      let pillHtml = '';
+      if (tIsCam) {
+        const camLbl = CLIENT_TS_SPECIFIC_REGEX.test(`${t.name} ${t.quality || ''}`) ? 'TS / Экранка' : 'CAM / Экранка';
+        pillHtml = `<span class="cam-pill" style="background:rgba(245,158,11,0.22);border:1px solid #f59e0b;color:#fbbf24;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:800;">${camLbl}</span>`;
+      } else if (tIsVerified4k) {
+        pillHtml = '<span class="uhd-pill">4K UHD</span>';
+      } else if (t.quality && !/4k|uhd/i.test(String(t.quality))) {
+        pillHtml = `<span class="fhd-pill">${escapeHtml(t.quality)}</span>`;
+      }
       return `
         <div class="quick-dropdown-item ${isAct ? 'active' : ''}" data-trans-id="${escapeHtml(String(t.id))}" title="${escapeHtml(t.name)}">
           <span class="quick-voice-title">${escapeHtml(t.name)}</span>
-          ${t.is_uhd ? '<span class="uhd-pill">4K UHD</span>' : '<span class="fhd-pill">' + (t.quality || 'FHD') + '</span>'}
+          ${pillHtml}
         </div>
       `;
     }).join('');
@@ -6188,9 +7082,10 @@ async function selectQuickSeason(seasonNum) {
   trackClientAction('watch_series_episode', { season: seasonNum, episode: 1 });
 }
 
-function selectQuickEpisode(episodeNum) {
+function selectQuickEpisode(episodeNum, options = {}) {
   const ep = Number(episodeNum);
   if (!ep || isNaN(ep)) return;
+  const fromRemoteSync = Boolean(options?.fromRemoteSync);
   quickBarActiveEpisode = ep;
   currentEpisodeIndex = ep;
   renderQuickBarDropdowns();
@@ -6210,7 +7105,7 @@ function selectQuickEpisode(episodeNum) {
   }
 
   showToast(`🎬 Сезон ${quickBarActiveSeason} - Серия ${ep}`, 'info');
-  if (typeof broadcastEpisodeSync === 'function') {
+  if (!fromRemoteSync && !(typeof isApplyingRemoteWatchSync === 'function' && isApplyingRemoteWatchSync()) && typeof broadcastEpisodeSync === 'function') {
     const voiceVal = document.getElementById('quick-voiceover-val')?.textContent || '';
     broadcastEpisodeSync(quickBarActiveSeason, ep, quickBarActiveTranslationId || '', voiceVal);
   }
@@ -6291,8 +7186,10 @@ async function selectQuickVoiceover(translationId) {
   const transObj = transPool.find(t => String(t.id) === String(translationId));
   if (transObj) {
     savePreferredVoiceover(transObj.name);
-    voiceName = `🎙️ ${transObj.name}${transObj.is_uhd ? ' (4K UHD)' : ''}`;
-    if (transObj.is_uhd) {
+    const trackIsCam = Boolean(transObj.is_cam_or_ts || isCamOrTsClient(transObj.name) || isCamOrTsClient(transObj.quality) || isBettingAdDubClient(transObj.name));
+    const trackVerified4k = Boolean(transObj.is_verified_4k === true && !trackIsCam);
+    voiceName = `🎙️ ${transObj.name}${trackVerified4k ? ' (4K UHD)' : (trackIsCam ? ' (CAM / Экранка)' : '')}`;
+    if (trackVerified4k) {
       trackClientAction('use_4k');
       const cur4k = parseInt(localStorage.getItem('storm_4k_count') || '0', 10);
       localStorage.setItem('storm_4k_count', String(cur4k + 1));
@@ -6390,7 +7287,13 @@ function playStreamUrl(url) {
   }
   url = cleanStreamUrl;
 
-  if (currentMedia?.source === 'fanfilm4k') {
+  const isVerified4kStream = Boolean(
+    (currentActivePlayer?.is_verified_4k === true || currentMedia?.is_verified_4k === true) &&
+    !currentActivePlayer?.is_cam_or_ts &&
+    !currentMedia?.is_cam_or_ts &&
+    !isCamOrTsClient(currentActivePlayer?.quality_badge || currentActivePlayer?.quality || currentMedia?.quality || '')
+  );
+  if (isVerified4kStream) {
     trackClientAction('use_4k');
   }
 
@@ -6403,7 +7306,9 @@ function playStreamUrl(url) {
     startInvisibleEpisodeWatchTracker(currentMedia, quickBarActiveSeason || 1, quickBarActiveEpisode || currentEpisodeIndex || 1);
   }
 
-  if (url.includes('.m3u8')) {
+  const unwrappedForHlsCheck = unwrapProxyStreamUrl(url);
+  if (unwrappedForHlsCheck.includes('.m3u8')) {
+    url = getSafeCleanStreamUrl(url);
     const quickBar = document.getElementById('player-series-quick-bar');
     if (quickBar) {
       if (quickBarSeriesData && quickBarSeriesData.seasons && quickBarSeriesData.seasons.length > 0) {
@@ -6649,12 +7554,20 @@ function playStreamUrl(url) {
           } catch (_) {}
 
           if (Array.isArray(hls.audioTracks) && hls.audioTracks.length > 1 && currentMedia) {
-            currentMedia.realAudioTracks = hls.audioTracks.map((tr, i) => ({
-              id: `hls_vo_${i}`,
-              name: tr.name || tr.lang || `Аудиодорожка ${i + 1}`,
-              quality: 'HLS Audio',
-              is_uhd: Boolean(currentMedia.is4K || currentMedia.is_4k)
-            }));
+            const maxHlsHeight = (Array.isArray(hls.levels) ? hls.levels : []).reduce((acc, lvl) => Math.max(acc, Number(lvl?.height || 0)), 0);
+            const hlsHasVerified4k = maxHlsHeight >= 1800 && !currentMedia.is_cam_or_ts && !currentActivePlayer?.is_cam_or_ts;
+            currentMedia.realAudioTracks = hls.audioTracks.map((tr, i) => {
+              const tName = tr.name || tr.lang || `Аудиодорожка ${i + 1}`;
+              const tCam = isCamOrTsClient(tName) || isBettingAdDubClient(tName) || Boolean(currentMedia.is_cam_or_ts);
+              return {
+                id: `hls_vo_${i}`,
+                name: tName,
+                quality: tCam ? 'CAM / Экранка' : (hlsHasVerified4k ? '4K UHD' : (maxHlsHeight >= 950 ? '1080p FHD' : 'HLS Audio')),
+                is_cam_or_ts: tCam,
+                is_verified_4k: hlsHasVerified4k && !tCam,
+                is_uhd: hlsHasVerified4k && !tCam
+              };
+            });
           }
         });
 
@@ -6759,6 +7672,10 @@ function playStreamUrl(url) {
     }
   }
   if (iframeEl) {
+    // P0-902: Подключаем iframe к активной комнате Watch Together для синхронизации воспроизведения
+    if (typeof getActiveRoom === 'function' && getActiveRoom() && typeof attachPlayerToRoom === 'function') {
+      attachPlayerToRoom(iframeEl);
+    }
     if (isVkPlayer) {
       const unmuteAll = () => {
         try {
@@ -6883,6 +7800,20 @@ function setupVideoFeatures(video, wrapper) {
   video.addEventListener('canplay', () => { syncStreamDuration(); checkVideoPendingSeek(); });
   video.addEventListener('pause', () => {
     if (video.currentTime >= 5) {
+      saveMediaResumeSnapshot({
+        time_seconds: Math.round(video.currentTime),
+        duration_seconds: Math.round(video.duration || 0),
+        forceSync: true
+      });
+    }
+  });
+  video.addEventListener('seeked', () => {
+    if (video.currentTime >= 5) {
+      if (isWatchHistoryEnabled() && activeTrackingStorageKey) {
+        try {
+          localStorage.setItem(activeTrackingStorageKey, String(Math.round(video.currentTime)));
+        } catch (_) {}
+      }
       saveMediaResumeSnapshot({
         time_seconds: Math.round(video.currentTime),
         duration_seconds: Math.round(video.duration || 0),
@@ -7100,6 +8031,22 @@ export function applyNightModeAudio(video) {
   }
 }
 
+if (typeof window !== 'undefined' && !window._stormNightAudioSyncListenerAttached) {
+  window._stormNightAudioSyncListenerAttached = true;
+  window.addEventListener('storm:night-audio-changed', (e) => {
+    nightAudioModeEnabled = Boolean(e?.detail?.enabled);
+    const btn = document.getElementById('toggle-night-audio-btn');
+    if (btn) {
+      btn.classList.toggle('active', nightAudioModeEnabled);
+      const badge = btn.querySelector('.night-audio-badge');
+      if (badge) {
+        badge.textContent = nightAudioModeEnabled ? 'ВКЛ' : 'ВЫКЛ';
+        badge.style.color = nightAudioModeEnabled ? 'var(--storm-accent-green, #10b981)' : 'var(--text-muted)';
+      }
+    }
+  });
+}
+
 // ==========================================
 // X-RAY РЕЖИМ (АКТЕРЫ И САУНДТРЕКИ НА ПАУЗЕ)
 // ==========================================
@@ -7260,8 +8207,8 @@ function showXRayPanel(wrapper) {
   };
 
   const triviaList = currentMedia.trivia && currentMedia.trivia.length > 0 ? currentMedia.trivia : [
-    { label: 'Мастеринг', content: 'Релиз представлен в оригинальном кинематографическом качестве 4K UHD с объемным многоканальным звуком.' },
-    { label: 'Премьера', content: `Официальный мировой релиз ${currentMedia.release_date || currentMedia.year || ''} года.` }
+    ...(currentMedia.release_date || currentMedia.year ? [{ label: 'Премьера', content: `Официальный релиз ${currentMedia.release_date || currentMedia.year} года.` }] : []),
+    ...(currentMedia.countries && currentMedia.countries.length > 0 ? [{ label: 'Производство', content: Array.isArray(currentMedia.countries) ? currentMedia.countries.map(c => (typeof c === 'string' ? c : c?.name)).filter(Boolean).join(', ') : String(currentMedia.countries) }] : [])
   ];
 
   const crewList = [
@@ -7575,10 +8522,14 @@ export function toggleAmbilight() {
     profileToggle.checked = ambilightEnabled;
   }
   const aura = document.getElementById('player-ambilight-aura');
-  const btn = document.getElementById('toggle-ambilight-btn');
-
-  if (btn) {
-    btn.classList.toggle('active', ambilightEnabled);
+  const studioTab = document.getElementById('studio-tab-ambilight');
+  if (studioTab) {
+    studioTab.classList.toggle('active-glow', ambilightEnabled);
+  }
+  const masterBtn = document.getElementById('ambilight-master-toggle-btn');
+  if (masterBtn) {
+    masterBtn.className = `storm-btn storm-btn-sm ${ambilightEnabled ? 'storm-btn-primary' : 'storm-btn-secondary'}`;
+    masterBtn.textContent = ambilightEnabled ? '🟢 Включен' : '⚪ Выключен';
   }
 
   if (ambilightEnabled) {
@@ -7602,6 +8553,17 @@ export function toggleAmbilight() {
     }
     showToast('Подсветка Ambilight выключена', 'info');
   }
+
+  if (typeof window !== 'undefined' && !_isDispatchingAmbilightSetting) {
+    _isDispatchingAmbilightSetting = true;
+    try {
+      window.dispatchEvent(new CustomEvent('storm:setting-changed', {
+        detail: { key: 'ambilight', value: ambilightEnabled, source: 'player' }
+      }));
+    } finally {
+      _isDispatchingAmbilightSetting = false;
+    }
+  }
 }
 
 export function toggleAmbilightSettings() {
@@ -7615,9 +8577,20 @@ export function toggleAmbilightSettings() {
   }
 }
 
-function renderAmbilightSettings(host) {
+function renderAmbilightSettings(host, options = {}) {
+  const inDrawer = Boolean(options?.inDrawer || host?.closest?.('#player-studio-drawer'));
+  const onClose = typeof options?.onClose === 'function' ? options.onClose : null;
+  const closePanel = () => {
+    if (onClose) {
+      onClose();
+    } else {
+      host.innerHTML = '';
+    }
+  };
+
   host.innerHTML = `
     <div class="ambilight-settings-panel">
+      ${inDrawer ? '' : `
       <div class="ambilight-settings-header">
         <div class="ambilight-settings-title">
           <span>🎨</span>
@@ -7625,9 +8598,10 @@ function renderAmbilightSettings(host) {
         </div>
         <button type="button" class="storm-btn storm-btn-sm" id="close-ambilight-settings-btn" style="padding: 2px 8px;">✕</button>
       </div>
+      `}
 
       <!-- Главный переключатель состояния Ambilight -->
-      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding: 8px 12px; background: rgba(255,255,255,0.03); border-radius: 8px; border: 1px solid var(--border-subtle);">
+      <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; padding: 8px 12px; background: var(--hyp-surf-2, var(--bg-tertiary)); border-radius: 8px; border: 1px solid var(--hyp-border, var(--border-subtle)); color: var(--hyp-fg, var(--text-primary));">
         <span style="font-size: 12px; font-weight: 700;">Состояние подсветки:</span>
         <button type="button" class="storm-btn storm-btn-sm ${ambilightEnabled ? 'storm-btn-primary' : 'storm-btn-secondary'}" id="ambilight-master-toggle-btn">
           ${ambilightEnabled ? '🟢 Включен' : '⚪ Выключен'}
@@ -7693,7 +8667,7 @@ function renderAmbilightSettings(host) {
   `;
 
   const closeBtn = host.querySelector('#close-ambilight-settings-btn');
-  if (closeBtn) closeBtn.onclick = () => { host.innerHTML = ''; };
+  if (closeBtn) closeBtn.onclick = closePanel;
 
   const masterToggleBtn = host.querySelector('#ambilight-master-toggle-btn');
   if (masterToggleBtn) {
@@ -7710,16 +8684,14 @@ function renderAmbilightSettings(host) {
     saveCloseBtn.onclick = () => {
       saveAmbilightSettings();
       applyAmbilightInstantGlow();
-      host.innerHTML = '';
+      closePanel();
       showToast('✨ Настройки Ambilight сохранены', 'success');
     };
   }
 
   const cancelPanelBtn = host.querySelector('#ambilight-cancel-panel-btn');
   if (cancelPanelBtn) {
-    cancelPanelBtn.onclick = () => {
-      host.innerHTML = '';
-    };
+    cancelPanelBtn.onclick = closePanel;
   }
 
   // Монтируем панель умной подсветки
@@ -7729,13 +8701,11 @@ function renderAmbilightSettings(host) {
   const modeAuto = host.querySelector('#mode-auto-btn');
   const modePreset = host.querySelector('#mode-preset-btn');
   const modeCustom = host.querySelector('#mode-custom-btn');
-  const presetsBlock = host.querySelector('#ambilight-presets-block');
-  const customBlock = host.querySelector('#ambilight-custom-color-block');
 
   const updateModeButtons = (activeMode) => {
     ambilightSettings.mode = activeMode;
     applyAmbilightInstantGlow();
-    renderAmbilightSettings(host);
+    renderAmbilightSettings(host, options);
   };
 
   if (modeAuto) modeAuto.onclick = () => updateModeButtons('auto');
@@ -7748,7 +8718,7 @@ function renderAmbilightSettings(host) {
       ambilightSettings.color = btn.dataset.color;
       ambilightSettings.mode = 'preset';
       applyAmbilightInstantGlow();
-      renderAmbilightSettings(host);
+      renderAmbilightSettings(host, options);
     };
   });
 
@@ -7811,11 +8781,15 @@ function applyAmbilightInstantGlow() {
     const alpha = ambilightSettings.intensity / 100;
     const blur = ambilightSettings.blur;
     aura.classList.add('active');
-    if (isLowRamTvDevice()) {
+    if (isLowPowerAmbilightDevice()) {
+      aura.style.filter = 'none';
+      aura.style.mixBlendMode = 'normal';
       aura.style.opacity = `${Math.min(0.85, alpha)}`;
       aura.style.boxShadow = 'none';
       aura.style.background = `radial-gradient(ellipse at center, rgba(${r}, ${g}, ${b}, 0.42) 0%, rgba(${r}, ${g}, ${b}, 0.14) 55%, transparent 78%)`;
     } else {
+      aura.style.filter = '';
+      aura.style.mixBlendMode = '';
       aura.style.background = 'none';
       aura.style.opacity = `${alpha}`;
       aura.style.boxShadow = `0 0 ${blur}px rgba(${r}, ${g}, ${b}, 0.9), 0 0 ${Math.round(blur * 1.5)}px rgba(${r}, ${g}, ${b}, 0.55), inset 0 0 ${Math.round(blur * 0.5)}px rgba(${r}, ${g}, ${b}, 0.35)`;
@@ -7830,30 +8804,36 @@ function startAmbilightLoop(video) {
   stopAmbilight();
   if (!ambilightEnabled) return;
 
-  const lowPowerGpu = isLowRamTvDevice();
-  const sampleIntervalMs = lowPowerGpu ? 200 : 0; // <= 5 Hz на ТВ / Mali-G31 MP2 (P0-205)
+  const lowPowerGpu = isLowPowerAmbilightDevice();
+  // P0-1107: Ограничиваем частоту сэмплирования <= 10 Hz на всех устройствах (5 Hz на ТВ / Mali-G31)
+  const sampleIntervalMs = lowPowerGpu ? 200 : 100;
   let lastSampleTime = 0;
   let cachedR = 0, cachedG = 210, cachedB = 255;
 
-  const scheduleNextFrame = () => {
+  const scheduleNextFrame = (delayMs = sampleIntervalMs) => {
     if (!ambilightEnabled) return;
-    if (lowPowerGpu) {
-      ambilightTimer = setTimeout(loop, sampleIntervalMs);
-    } else {
-      ambilightRaf = requestAnimationFrame(loop);
-    }
+    ambilightTimer = setTimeout(loop, delayMs);
   };
 
   function loop() {
     if (!ambilightEnabled) return;
+    if (typeof document !== 'undefined' && document.hidden) {
+      scheduleNextFrame(500);
+      return;
+    }
 
     const modal = document.getElementById('cinema-modal');
     const isFs = !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || (modal && modal.classList.contains('is-fullscreen')));
 
-    // В полноэкранном режиме видео закрывает экран на 100%.
-    // Чтобы исключить GPU-to-CPU pipeline stall (drawImage + getImageData на 4K/1080p),
-    // полностью отключаем рендеринг внутренней ауры.
+    // P0-1107: В полноэкранном режиме ПОЛНОСТЬЮ пропускаем drawImage/getImageData,
+    // если не настроены внешние Smart Lights (WLED / Hyperion / Hue)
     if (isFs) {
+      const slCfg = typeof getSmartLightsConfig === 'function' ? getSmartLightsConfig() : null;
+      const hasSmartLights = Boolean(slCfg && slCfg.enabled && String(slCfg.ip || '').trim());
+      if (!hasSmartLights) {
+        scheduleNextFrame(500);
+        return;
+      }
       const now = Date.now();
       if (now - lastSampleTime >= 200) {
         lastSampleTime = now;
@@ -7882,18 +8862,16 @@ function startAmbilightLoop(video) {
         }
         sendSmartLightsFrame(cachedR, cachedG, cachedB);
       }
-      scheduleNextFrame();
+      scheduleNextFrame(200);
       return;
     }
 
-    if (lowPowerGpu) {
-      const now = Date.now();
-      if (now - lastSampleTime < sampleIntervalMs) {
-        scheduleNextFrame();
-        return;
-      }
-      lastSampleTime = now;
+    const now = Date.now();
+    if (now - lastSampleTime < sampleIntervalMs) {
+      scheduleNextFrame(sampleIntervalMs);
+      return;
     }
+    lastSampleTime = now;
 
     let r = 0, g = 210, b = 255;
 
@@ -7956,11 +8934,15 @@ function startAmbilightLoop(video) {
       const blur = ambilightSettings.blur;
       aura.classList.add('active');
       if (lowPowerGpu) {
-        // P0-205: Одиночный легкий радиальный фон + opacity вместо 5 наложенных 135px box-shadow на Mali-G31 MP2
+        // P0-205 & P0-1107: Отключаем blur(40px) и mixBlendMode на ТВ / low-power GPU (Mali-G31 MP2)
+        aura.style.filter = 'none';
+        aura.style.mixBlendMode = 'normal';
         aura.style.boxShadow = 'none';
         aura.style.opacity = `${Math.min(0.85, alpha)}`;
         aura.style.background = `radial-gradient(ellipse at center, rgba(${r}, ${g}, ${b}, 0.42) 0%, rgba(${r}, ${g}, ${b}, 0.14) 55%, transparent 78%)`;
       } else {
+        aura.style.filter = '';
+        aura.style.mixBlendMode = '';
         aura.style.background = 'none';
         aura.style.opacity = `${alpha}`;
         aura.style.boxShadow = `
@@ -7973,11 +8955,14 @@ function startAmbilightLoop(video) {
       }
     }
 
-    sendSmartLightsFrame(r, g, b);
-    scheduleNextFrame();
+    const slCfg = typeof getSmartLightsConfig === 'function' ? getSmartLightsConfig() : null;
+    if (slCfg && slCfg.enabled && String(slCfg.ip || '').trim()) {
+      sendSmartLightsFrame(r, g, b);
+    }
+    scheduleNextFrame(sampleIntervalMs);
   }
 
-  scheduleNextFrame();
+  scheduleNextFrame(0);
 }
 
 function stopAmbilight() {
@@ -8541,12 +9526,12 @@ export function renderInPlayerVoiceSheet(sheet) {
     }));
   }
 
-  // Если серверный список пуст (например, одиночный релиз / 4K UHD FanFilm / прямое видео),
+  // Если серверный список пуст (например, одиночный релиз / прямое видео),
   // предоставляем выбор эталонных студийных дорожек с мгновенным запоминанием
   if (!translations.length) {
     const savedPreferred = localStorage.getItem('storm_preferred_voiceover') || 'Дубляж';
     const fallbackTracks = [
-      { id: 'orig_51', name: 'Оригинальный дубляж (5.1 / 4K UHD)', quality: 'Dolby Digital 5.1' },
+      { id: 'orig_51', name: 'Оригинальный дубляж', quality: 'Оригинал / Дубляж' },
       { id: 'rhs', name: 'Дубляж Red Head Sound', quality: 'Студийный дубляж' },
       { id: 'lostfilm', name: 'Студия LostFilm', quality: 'Многоголосый закадровый' },
       { id: 'hdrezka', name: 'Студия HDRezka', quality: 'Многоголосый закадровый' },
@@ -8599,13 +9584,18 @@ export function renderInPlayerVoiceSheet(sheet) {
   // Если есть реальные translations
   listEl.innerHTML = translations.map(t => {
     const isAct = String(t.id) === String(quickBarActiveTranslationId) || String(t.id) === String(currentVoiceoverId);
+    const tIsCam = Boolean(t.is_cam_or_ts || isCamOrTsClient(t.name) || isCamOrTsClient(t.quality) || isBettingAdDubClient(t.name));
+    const tIsVerified4k = Boolean(t.is_verified_4k === true && !tIsCam);
+    const subLabel = tIsCam
+      ? (CLIENT_TS_SPECIFIC_REGEX.test(`${t.name} ${t.quality || ''}`) ? 'TS / Экранка' : 'CAM / Экранка')
+      : (tIsVerified4k ? '4K UHD' : (t.quality && !/4k|uhd/i.test(String(t.quality)) ? t.quality : 'Студийный дубляж'));
     return `
       <div class="inplayer-voice-item ${isAct ? 'active' : ''}" data-voice-id="${escapeHtml(String(t.id))}" data-voice-name="${escapeHtml(t.name || 'Озвучка')}">
         <div style="display: flex; align-items: center; gap: 10px;">
           <span style="font-size: 16px;">🎙️</span>
           <div>
             <div style="font-weight: 700; font-size: 13px;">${escapeHtml(t.name || 'Озвучка')}</div>
-            <div style="font-size: 11px; color: var(--text-muted);">${t.quality || (t.is_uhd ? '4K UHD' : 'Студийный дубляж')}</div>
+            <div style="font-size: 11px; color: ${tIsCam ? '#fbbf24' : 'var(--text-muted)'}; font-weight: ${tIsCam ? '700' : '400'};">${escapeHtml(subLabel)}</div>
           </div>
         </div>
         ${isAct ? '<span class="inplayer-voice-check">✓ Активна</span>' : ''}
@@ -8810,9 +9800,10 @@ export function updateInPlayerEpisodeInfo() {
   }
 }
 
-export function playEpisodeByNumber(epNum, seasonNum = null) {
+export function playEpisodeByNumber(epNum, seasonNum = null, options = {}) {
   const ep = Number(epNum);
   if (!ep || isNaN(ep)) return false;
+  const fromRemoteSync = Boolean(options?.fromRemoteSync);
   const sNum = seasonNum !== null && seasonNum !== undefined ? Number(seasonNum) : Number(quickBarActiveSeason || currentMedia?.season || 1);
 
   currentEpisodeIndex = ep;
@@ -8828,7 +9819,7 @@ export function playEpisodeByNumber(epNum, seasonNum = null) {
     if (quickBarActiveSeason !== sNum) {
       quickBarActiveSeason = sNum;
     }
-    selectQuickEpisode(ep);
+    selectQuickEpisode(ep, { fromRemoteSync });
     updateInPlayerEpisodeInfo();
     highlightActiveEpisodeInGrid(ep);
     return true;
@@ -8837,7 +9828,7 @@ export function playEpisodeByNumber(epNum, seasonNum = null) {
   // Если панель еще не инициализирована, но медиа является сериалом
   if (checkIfMediaIsSeries(currentMedia)) {
     initUniversalSeriesQuickBar(sNum, ep);
-    selectQuickEpisode(ep);
+    selectQuickEpisode(ep, { fromRemoteSync });
     updateInPlayerEpisodeInfo();
     highlightActiveEpisodeInGrid(ep);
     return true;
@@ -9379,6 +10370,22 @@ export function mountInPlayerOverlay(videoBox) {
   overlay.className = 'storm-inplayer-overlay';
   overlay.id = 'storm-inplayer-overlay';
   attachCinemaDblClick(overlay);
+  const hudIsUpcoming = !isMediaItemGenuinelyReleased(currentMedia) && Boolean(
+    currentMedia?.is_upcoming ||
+    (typeof window.isUpcomingMediaItem === 'function' && window.isUpcomingMediaItem(currentMedia))
+  );
+  const hudQualityState = formatPlayerQualityState({
+    media: currentMedia,
+    player: currentActivePlayer,
+    streamMeta: activeLiftStreamMeta,
+    isUpcoming: hudIsUpcoming
+  });
+  const hudBadgeInit = isSeries
+    ? (hudQualityState.isCamOrTs ? `📺 Серия 1 (${hudQualityState.label})` : '📺 Серия 1')
+    : (hudQualityState.isUpcoming ? '🕒 ОЖИДАЕТСЯ' : (hudQualityState.label || '🎬 Фильм'));
+  const hudTelemetryInit = hudQualityState.isUpcoming
+    ? 'Ожидается цифровой релиз'
+    : (hudQualityState.label ? `${hudQualityState.label} - Поток активен` : 'Поток активен');
   overlay.innerHTML = `
     <!-- Прозрачная зона улавливания курсора мыши в верхней части плеера -->
     <div class="inplayer-top-sensor" id="inplayer-top-sensor"></div>
@@ -9386,11 +10393,11 @@ export function mountInPlayerOverlay(videoBox) {
     <!-- Верхняя полоса управления Progressive Disclosure HUD -->
     <div class="inplayer-top-bar">
       <div class="inplayer-title-info">
-        <span class="inplayer-badge" id="inplayer-badge">${isSeries ? '📺 Серия 1' : ((currentMedia?.is_upcoming || (typeof window.isUpcomingMediaItem === 'function' && window.isUpcomingMediaItem(currentMedia))) ? '🕒 ОЖИДАЕТСЯ' : (currentMedia?.quality || '🎬 Фильм'))}</span>
+        <span class="inplayer-badge" id="inplayer-badge">${escapeHtml(hudBadgeInit)}</span>
         <span class="inplayer-series-name" id="inplayer-series-name">${escapeHtml(currentMedia?.title || '')}</span>
         <div class="inplayer-telemetry-pill" id="inplayer-telemetry-pill" title="Телеметрия потока и статистика буфера">
           <span class="telemetry-dot"></span>
-          <span id="telemetry-text">${(currentMedia?.is_upcoming || (typeof window.isUpcomingMediaItem === 'function' && window.isUpcomingMediaItem(currentMedia))) ? 'Ожидается цифровой релиз' : `${escapeHtml((currentActivePlayer?.quality || currentMedia?.quality || '1080p FHD').replace(/\s*\/.*$/, ''))} - Поток активен`}</span>
+          <span id="telemetry-text">${escapeHtml(hudTelemetryInit)}</span>
         </div>
       </div>
       <div class="inplayer-top-actions">
@@ -9812,21 +10819,69 @@ export function mountInPlayerOverlay(videoBox) {
     };
   }
 
-  // Периодическое обновление телеметрии (каждые 2 сек)
+  // Периодическое обновление телеметрии (каждые 2 сек; ставится на паузу если скрыто или вкладка в фоне - P2-1102)
+  let prevTelemetryFrames = 0;
+  let prevTelemetryTs = 0;
   const telemetryInterval = setInterval(() => {
     if (!overlay.isConnected) {
       clearInterval(telemetryInterval);
       return;
     }
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (!telemetryPill || telemetryPill.offsetParent === null) return;
+    try {
+      const pillCs = window.getComputedStyle(telemetryPill);
+      if (pillCs.display === 'none' || pillCs.visibility === 'hidden' || parseFloat(pillCs.opacity || '1') < 0.05) {
+        return;
+      }
+    } catch (_) {}
+
     const tText = overlay.querySelector('#telemetry-text');
     const v = document.getElementById('storm-video-player') || document.querySelector('#cinema-player-wrapper video');
     if (tText) {
-      if (v && v.videoWidth) {
-        let resLabel = `${v.videoWidth}p`;
-        if (v.videoWidth >= 3800) resLabel = '4K HDR';
-        else if (v.videoWidth >= 2500) resLabel = '2K QHD';
-        else if (v.videoWidth >= 1900) resLabel = '1080p FHD';
-        else if (v.videoWidth >= 1200) resLabel = '720p HD';
+      const qMeta = formatPlayerQualityState({
+        media: currentMedia,
+        player: currentActivePlayer,
+        streamMeta: activeLiftStreamMeta,
+        measuredWidth: v?.videoWidth || 0,
+        measuredHeight: v?.videoHeight || 0
+      });
+      if (v && v.videoWidth > 0 && v.videoHeight > 0) {
+        let resLabel = `${v.videoHeight}p`;
+        if (qMeta.isCamOrTs) {
+          resLabel = `${qMeta.label} (${v.videoHeight}p)`;
+        } else if (v.videoHeight >= 1800 || v.videoWidth >= 3200) {
+          resLabel = '4K UHD';
+        } else if (v.videoHeight >= 1300 || v.videoWidth >= 2400) {
+          resLabel = '2K QHD';
+        } else if (v.videoHeight >= 950 || v.videoWidth >= 1750) {
+          resLabel = '1080p FHD';
+        } else if (v.videoHeight >= 640 || v.videoWidth >= 1150) {
+          resLabel = '720p HD';
+        }
+
+        let measuredFpsText = '';
+        if (!v.paused && typeof v.getVideoPlaybackQuality === 'function') {
+          try {
+            const pq = v.getVideoPlaybackQuality();
+            const curFrames = Number(pq?.totalVideoFrames || 0);
+            const nowTs = performance.now();
+            if (prevTelemetryTs > 0 && curFrames > prevTelemetryFrames && nowTs > prevTelemetryTs) {
+              const dtSec = (nowTs - prevTelemetryTs) / 1000;
+              if (dtSec >= 0.5 && dtSec <= 5) {
+                const fps = Math.round((curFrames - prevTelemetryFrames) / dtSec);
+                if (fps >= 12 && fps <= 125) {
+                  measuredFpsText = ` - ${fps} FPS`;
+                }
+              }
+            }
+            prevTelemetryFrames = curFrames;
+            prevTelemetryTs = nowTs;
+          } catch (_) {}
+        } else {
+          prevTelemetryFrames = 0;
+          prevTelemetryTs = 0;
+        }
 
         let bufSec = 0;
         if (v.buffered && v.buffered.length > 0) {
@@ -9838,11 +10893,12 @@ export function mountInPlayerOverlay(videoBox) {
             }
           }
         }
-        tText.textContent = `${resLabel} - 60 FPS - Буфер ${bufSec}с`;
+        tText.textContent = `${resLabel}${measuredFpsText} - Буфер ${bufSec}с`;
       } else {
-        const activeQual = String(currentActivePlayer?.quality || currentMedia?.quality || '1080p FHD').replace(/\s*\/.*$/, '').trim();
         const activeBadge = currentActivePlayer?.id === 'lift_adfree' ? 'Без рекламы' : 'Прямой поток';
-        tText.textContent = `${activeQual} - ${activeBadge} - OK`;
+        tText.textContent = qMeta.label
+          ? `${qMeta.label} - ${activeBadge} - OK`
+          : `${activeBadge} - OK`;
       }
     }
   }, 2000);
@@ -10133,8 +11189,7 @@ function routeLowRamWebTorrentFallback(container = null) {
     const torrBtn = targetContainer.querySelector('#lowram-open-torrserver-btn');
     if (torrBtn) {
       torrBtn.onclick = () => {
-        const tabServices = document.getElementById('studio-tab-services');
-        if (tabServices) tabServices.click();
+        openTorrServerStudioDrawer();
       };
     }
     const retryBtn = targetContainer.querySelector('#lowram-retry-http-btn');
@@ -10327,8 +11382,7 @@ function renderWebTorrentPlayer() {
   const speedupBtn = container.querySelector('#torrent-speedup-torr-btn');
   if (speedupBtn) {
     speedupBtn.onclick = () => {
-      const tabServices = document.getElementById('studio-tab-services');
-      if (tabServices) tabServices.click();
+      openTorrServerStudioDrawer();
       showToast('Открыта панель TorrServer для максимальной скорости', 'info');
     };
   }
@@ -10508,13 +11562,51 @@ async function startWebTorrentStream(torrentIdentifier) {
 let forceDirectStream = localStorage.getItem('storm_force_direct_stream') === 'true';
 
 export function isForceDirectStream() {
+  try {
+    forceDirectStream = localStorage.getItem('storm_force_direct_stream') === 'true';
+  } catch (_) {}
   return forceDirectStream;
 }
 
 export function setForceDirectStream(val) {
   forceDirectStream = Boolean(val);
-  localStorage.setItem('storm_force_direct_stream', forceDirectStream ? 'true' : 'false');
-  showToast(forceDirectStream ? '⚡ Прямой поток активирован' : '🛡️ Стандартный режим (проксирование)', 'info');
+  try {
+    localStorage.setItem('storm_force_direct_stream', forceDirectStream ? 'true' : 'false');
+  } catch (_) {}
+
+  const directToggle = document.getElementById('toggle-direct-stream');
+  if (directToggle && directToggle.checked !== forceDirectStream) {
+    directToggle.checked = forceDirectStream;
+  }
+
+  let disabledVpnNotice = false;
+  if (forceDirectStream && vpnBypassEnabled) {
+    vpnBypassEnabled = false;
+    try {
+      localStorage.setItem('storm_vpn_bypass', 'false');
+    } catch (_) {}
+    const vpnToggle = document.getElementById('toggle-vpn-bypass');
+    if (vpnToggle && vpnToggle.checked) {
+      vpnToggle.checked = false;
+    }
+    disabledVpnNotice = true;
+  }
+
+  if (forceDirectStream) {
+    showToast(
+      disabledVpnNotice
+        ? '⚡ Прямой поток активирован (Обход VPN отключен - режимы взаимоисключающие)'
+        : '⚡ Прямой поток активирован (без прокси-оберток)',
+      'info'
+    );
+  } else {
+    showToast('🛡️ Стандартный режим (проксирование)', 'info');
+  }
+
+  const cinemaModal = document.getElementById('cinema-modal');
+  if (cinemaModal && cinemaModal.classList.contains('is-open') && currentActivePlayer?.url) {
+    playStreamUrl(currentActivePlayer.url);
+  }
 }
 
 // ==========================================
@@ -11163,8 +12255,8 @@ function renderDrawerXRayView(body, onBack) {
   };
 
   const triviaList = currentMedia.trivia && currentMedia.trivia.length > 0 ? currentMedia.trivia : [
-    { label: 'Мастеринг', content: 'Релиз представлен в оригинальном кинематографическом качестве 4K UHD с объемным многоканальным звуком.' },
-    { label: 'Премьера', content: `Официальный мировой релиз ${currentMedia.release_date || currentMedia.year || ''} года.` }
+    ...(currentMedia.release_date || currentMedia.year ? [{ label: 'Премьера', content: `Официальный релиз ${currentMedia.release_date || currentMedia.year} года.` }] : []),
+    ...(currentMedia.countries && currentMedia.countries.length > 0 ? [{ label: 'Производство', content: Array.isArray(currentMedia.countries) ? currentMedia.countries.map(c => (typeof c === 'string' ? c : c?.name)).filter(Boolean).join(', ') : String(currentMedia.countries) }] : [])
   ];
 
   const crewList = [
@@ -11227,9 +12319,11 @@ function renderDrawerXRayView(body, onBack) {
     backBtn.onclick = () => {
       if (typeof onBack === 'function') {
         onBack();
+      } else if (activeStudioDrawerApi && typeof activeStudioDrawerApi.closeDrawer === 'function') {
+        activeStudioDrawerApi.closeDrawer();
       } else {
-        const tabServices = document.getElementById('studio-tab-services');
-        if (tabServices) tabServices.click();
+        const bd = document.getElementById('player-studio-modal-backdrop');
+        if (bd) bd.style.display = 'none';
       }
     };
   }
@@ -11318,6 +12412,142 @@ export function applyAmbientBackdropGlow(mediaItem) {
   modal.style.setProperty('--ambient-backdrop-color', picked);
 }
 
+function openWatchRoomStudioDrawer() {
+  if (!activeStudioDrawerApi) {
+    renderPlayerUtilityButtons();
+  }
+  if (!activeStudioDrawerApi || typeof activeStudioDrawerApi.openDrawerTab !== 'function') {
+    document.getElementById('rooms-modal')?.classList.add('is-open');
+    return;
+  }
+  activeStudioDrawerApi.openDrawerTab('watch-room', 'room', 'Кинокомната и синхронный просмотр с друзьями', (body) => {
+    body.innerHTML = `
+      <div style="display: flex; flex-direction: column; gap: 14px;">
+        <div style="background: var(--hyp-surf-2, var(--bg-tertiary)); padding: 14px 18px; border-radius: 8px; border: 1px solid var(--hyp-border, var(--border-subtle)); color: var(--hyp-fg, var(--text-primary));">
+          <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
+            <div>
+              <div style="font-weight: 800; font-size: 13.5px; color: var(--hyp-fg, var(--text-primary));">Синхронный просмотр с друзьями</div>
+              <div style="font-size: 11px; color: var(--text-muted);">Сквозная синхронизация таймкода, онлайн-чат, стикеры и реакции</div>
+            </div>
+            <div style="display: flex; gap: 8px;">
+              <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="drawer-create-room-btn">
+                👥 Создать кинокомнату
+              </button>
+              <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="drawer-share-media-btn">
+                🔗 Поделиться ссылкой
+              </button>
+            </div>
+          </div>
+
+          <!-- Форма входа по коду комнаты -->
+          <div style="border-top: 1px solid var(--hyp-border, var(--border-subtle)); padding-top: 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <div style="flex: 1; min-width: 200px;">
+              <input type="text" class="storm-input" id="drawer-join-room-input" placeholder="Введите код комнаты (например, STORM-JTNY)" style="width: 100%; text-transform: uppercase; font-weight: 700; letter-spacing: 1px; padding: 7px 12px; font-size: 13px;">
+            </div>
+            <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="drawer-join-room-btn" style="white-space: nowrap; padding: 7px 16px;">
+              🔑 Войти по коду
+            </button>
+          </div>
+        </div>
+
+        <!-- Плашка активной комнаты (если подключен) -->
+        <div id="drawer-active-room-card" style="display: none; background: color-mix(in srgb, var(--accent, #00d2ff) 12%, var(--hyp-surf-2, var(--bg-tertiary))); border: 1px solid var(--accent); border-radius: 12px; padding: 12px 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+          <div>
+            <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: var(--accent); letter-spacing: 1px;">🟢 Вы в кинокомнате</div>
+            <div style="font-size: 14px; font-weight: 800; color: var(--hyp-fg, var(--text-primary)); margin-top: 2px;">Код: <span id="drawer-active-room-code" style="color: var(--accent);"></span></div>
+          </div>
+          <div style="display: flex; gap: 8px;">
+            <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="drawer-open-chat-btn">
+              💬 Чат комнаты
+            </button>
+            <button type="button" class="storm-btn storm-btn-danger storm-btn-sm" id="drawer-leave-room-btn">
+              ✕ Выйти
+            </button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    const roomBtn = body.querySelector('#drawer-create-room-btn');
+    const joinInput = body.querySelector('#drawer-join-room-input');
+    const joinBtn = body.querySelector('#drawer-join-room-btn');
+    const shareBtn = body.querySelector('#drawer-share-media-btn');
+    const activeCard = body.querySelector('#drawer-active-room-card');
+    const activeCodeEl = body.querySelector('#drawer-active-room-code');
+    const openChatBtn = body.querySelector('#drawer-open-chat-btn');
+    const leaveBtn = body.querySelector('#drawer-leave-room-btn');
+
+    const updateActiveRoomDisplay = () => {
+      const room = getActiveRoom();
+      if (room && activeCard && activeCodeEl) {
+        activeCard.style.display = 'flex';
+        activeCodeEl.textContent = room.code;
+      } else if (activeCard) {
+        activeCard.style.display = 'none';
+      }
+    };
+
+    updateActiveRoomDisplay();
+
+    if (roomBtn) {
+      roomBtn.onclick = async () => {
+        const code = await createWatchRoom(currentMedia);
+        if (code) {
+          showToast(`Кинокомната создана! Код: ${code}`, 'success');
+          updateActiveRoomDisplay();
+        }
+      };
+    }
+
+    const doJoin = () => {
+      const code = (joinInput?.value || '').trim().toUpperCase();
+      if (!code) {
+        showToast('Введите код комнаты', 'warning');
+        return;
+      }
+      joinWatchRoom(code, currentMedia);
+      setTimeout(updateActiveRoomDisplay, 600);
+    };
+
+    if (joinBtn) joinBtn.onclick = doJoin;
+    if (joinInput) {
+      joinInput.onkeydown = (e) => {
+        if (e.key === 'Enter') doJoin();
+      };
+    }
+
+    if (openChatBtn) {
+      openChatBtn.onclick = () => {
+        if (typeof openOrFocusWatchRoomPanel === 'function') {
+          openOrFocusWatchRoomPanel();
+        }
+        activeStudioDrawerApi?.closeDrawer?.();
+      };
+    }
+
+    if (leaveBtn) {
+      leaveBtn.onclick = () => {
+        leaveWatchRoom();
+        updateActiveRoomDisplay();
+      };
+    }
+
+    if (shareBtn) {
+      shareBtn.onclick = () => copyMediaShareLink();
+    }
+  });
+}
+
+function openTorrServerStudioDrawer() {
+  if (!activeStudioDrawerApi) {
+    renderPlayerUtilityButtons();
+  }
+  if (!activeStudioDrawerApi || typeof activeStudioDrawerApi.openDrawerTab !== 'function') return;
+  activeStudioDrawerApi.openDrawerTab('torrserver', 'torrserver', 'TorrServer - скоростной торрент-стриминг', (body) => {
+    renderTorrServerSettings(body);
+  });
+}
+
 function renderPlayerUtilityButtons() {
   const container = document.getElementById('player-utility-actions');
   if (!container) return;
@@ -11327,58 +12557,58 @@ function renderPlayerUtilityButtons() {
       <div class="player-studio-sections">
         <!-- 1. Студия звука и видео -->
         <div class="player-studio-section">
-          <div class="player-studio-section-label">🎬 Студия звука и видео</div>
+          <div class="player-studio-section-label">Студия звука и видео</div>
           <div class="player-studio-btn-grid">
             <button type="button" class="studio-tab-btn" id="studio-tab-video" title="Профессиональные настройки изображения (HDR10, Dolby Vision, FSR CAS, 21:9 Cinemascope)">
-              <span class="studio-tab-icon">🎛️</span>
+              <span class="studio-tab-icon">${getStudioDockIconSvg('video', 16)}</span>
               <span class="studio-tab-text">Pro Видео</span>
             </button>
             <button type="button" class="studio-tab-btn" id="studio-tab-audio" title="Профессиональная студия звука (Dolby Atmos 3D, 10-Band EQ, AI Voice)">
-              <span class="studio-tab-icon">🔊</span>
+              <span class="studio-tab-icon">${getStudioDockIconSvg('audio', 16)}</span>
               <span class="studio-tab-text">Pro Звук</span>
             </button>
             <button type="button" class="studio-tab-btn ${ambilightEnabled ? 'active-glow' : ''}" id="studio-tab-ambilight" title="Динамическая фоновая подсветка Ambilight и настройки">
-              <span class="studio-tab-icon">🌈</span>
+              <span class="studio-tab-icon">${getStudioDockIconSvg('ambilight', 16)}</span>
               <span class="studio-tab-text">Ambilight</span>
             </button>
             <button type="button" class="studio-tab-btn ${nightAudioModeEnabled ? 'active' : ''}" id="toggle-night-audio-btn" title="Ночной режим звука (компрессор динамического диапазона)">
-              <span class="studio-tab-icon">🌙</span>
+              <span class="studio-tab-icon">${getStudioDockIconSvg('night-audio', 16)}</span>
               <span class="studio-tab-text">Ночной звук</span>
-              <span class="studio-tab-badge night-audio-badge" style="font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 4px; margin-left: 4px; background: rgba(0,0,0,0.4); color: ${nightAudioModeEnabled ? 'var(--storm-accent-green, #10b981)' : 'var(--text-muted)'};">${nightAudioModeEnabled ? 'ВКЛ' : 'ВЫКЛ'}</span>
+              <span class="studio-tab-badge night-audio-badge" style="font-size: 10px; font-weight: 800; padding: 1px 5px; border-radius: 4px; margin-left: 4px; background: var(--hyp-surf-2, rgba(0,0,0,0.35)); color: ${nightAudioModeEnabled ? 'var(--storm-accent-green, #10b981)' : 'var(--text-muted)'};">${nightAudioModeEnabled ? 'ВКЛ' : 'ВЫКЛ'}</span>
             </button>
           </div>
         </div>
 
         <!-- 2. Сервисы и инструменты -->
         <div class="player-studio-section">
-          <div class="player-studio-section-label">⚡ Сервисы и просмотр</div>
+          <div class="player-studio-section-label">Сервисы и просмотр</div>
           <div class="player-studio-btn-grid">
             <button type="button" class="studio-tab-btn" id="studio-tab-subtitles" title="Внешние дорожки и пользовательские субтитры">
-              <span class="studio-tab-icon">💬</span>
+              <span class="studio-tab-icon">${getStudioDockIconSvg('subtitles', 16)}</span>
               <span class="studio-tab-text">Субтитры</span>
             </button>
             <button type="button" class="studio-tab-btn" id="studio-tab-cleanview" title="STORM CleanView: автоматический пропуск рекламы и вырезание водяных знаков">
-              <span class="studio-tab-icon">🛡️</span>
+              <span class="studio-tab-icon">${getStudioDockIconSvg('cleanview', 16)}</span>
               <span class="studio-tab-text">CleanView</span>
             </button>
             <button type="button" class="studio-tab-btn" id="studio-tab-franchise" title="Хронология франшизы, сиквелы, приквелы и связанные фильмы">
-              <span class="studio-tab-icon">🧬</span>
+              <span class="studio-tab-icon">${getStudioDockIconSvg('franchise', 16)}</span>
               <span class="studio-tab-text">Франшиза</span>
             </button>
             <button type="button" class="studio-tab-btn" id="studio-tab-xray" title="STORM X-Ray 2.0: распознавание актеров в кадре, саундтрека сцены и интересных фактов">
-              <span class="studio-tab-icon">🔍</span>
+              <span class="studio-tab-icon">${getStudioDockIconSvg('xray', 16)}</span>
               <span class="studio-tab-text">X-Ray Сцены</span>
             </button>
-            <button type="button" class="studio-tab-btn" id="studio-tab-bookmarks" title="Метки любимых сцен с таймкодами и сохранение стоп-кадра в 4K">
-              <span class="studio-tab-icon">📌</span>
+            <button type="button" class="studio-tab-btn" id="studio-tab-bookmarks" title="Метки любимых сцен с таймкодами и сохранение стоп-кадра">
+              <span class="studio-tab-icon">${getStudioDockIconSvg('bookmarks', 16)}</span>
               <span class="studio-tab-text">Метки сцен</span>
             </button>
             <button type="button" class="studio-tab-btn" id="studio-tab-cast-tv" title="Беспроводная трансляция на Smart TV (Chromecast, AirPlay, DLNA и STORM TV Bridge)">
-              <span class="studio-tab-icon">📺</span>
+              <span class="studio-tab-icon">${getStudioDockIconSvg('cast-tv', 16)}</span>
               <span class="studio-tab-text">На ТВ (Cast)</span>
             </button>
             <button type="button" class="studio-tab-btn" id="studio-tab-airing" title="Умная лента новых серий и вышедших озвучек ваших сериалов">
-              <span class="studio-tab-icon">🔔</span>
+              <span class="studio-tab-icon">${getStudioDockIconSvg('airing', 16)}</span>
               <span class="studio-tab-text">Новые серии</span>
             </button>
           </div>
@@ -11387,34 +12617,31 @@ function renderPlayerUtilityButtons() {
         <!-- 3. Панель автоматизации и режимов воспроизведения -->
         <div class="player-automation-card">
           <div class="player-automation-header">
-            <span class="player-automation-badge">⚡ Режимы потока и автоматизация</span>
+            <span class="player-automation-badge">Режимы потока и автоматизация</span>
             <span class="player-automation-hint">Умное управление воспроизведением</span>
           </div>
           <div class="player-automation-grid">
-            <label class="automation-toggle-chip" title="Прямой поток без транскодирования через промежуточный прокси">
+            <label class="automation-toggle-chip ${forceDirectStream ? 'is-checked' : ''}" title="Прямой поток без транскодирования через промежуточный прокси">
               <input type="checkbox" id="toggle-direct-stream" ${forceDirectStream ? 'checked' : ''}>
-              <span class="automation-chip-box"></span>
-              <span class="automation-chip-icon">⚡</span>
+              <span class="automation-chip-icon">${getStudioDockIconSvg('direct-stream', 16)}</span>
               <div class="automation-chip-text">
                 <span class="automation-chip-title">Прямой поток</span>
                 <span class="automation-chip-sub">Максимальная скорость</span>
               </div>
             </label>
 
-            <label class="automation-toggle-chip" title="Обход ограничений зарубежного VPN через защищенный российский сервер STORM">
+            <label class="automation-toggle-chip ${vpnBypassEnabled ? 'is-checked' : ''}" title="Обход ограничений зарубежного VPN через защищенный российский сервер STORM">
               <input type="checkbox" id="toggle-vpn-bypass" ${vpnBypassEnabled ? 'checked' : ''}>
-              <span class="automation-chip-box"></span>
-              <span class="automation-chip-icon">🛡️</span>
+              <span class="automation-chip-icon">${getStudioDockIconSvg('vpn-bypass', 16)}</span>
               <div class="automation-chip-text">
                 <span class="automation-chip-title">Обход VPN</span>
                 <span class="automation-chip-sub">Защищенный шлюз</span>
               </div>
             </label>
 
-            <label class="automation-toggle-chip" title="STORM AdBlock Engine: блокировка VAST видеорекламы, прероллов, баннеров и казино">
+            <label class="automation-toggle-chip ${adblockEnabled ? 'is-checked' : ''}" title="STORM AdBlock Engine: блокировка VAST видеорекламы, прероллов, баннеров и казино">
               <input type="checkbox" id="toggle-adblock" ${adblockEnabled ? 'checked' : ''}>
-              <span class="automation-chip-box"></span>
-              <span class="automation-chip-icon">🚫</span>
+              <span class="automation-chip-icon">${getStudioDockIconSvg('adblock', 16)}</span>
               <div class="automation-chip-text">
                 <span class="automation-chip-title">Блокировка рекламы</span>
                 <span class="automation-chip-sub" id="adblock-chip-sub">${adblockEnabled ? 'Активна (Zero Ads)' : 'Выключена'}</span>
@@ -11441,10 +12668,10 @@ function renderPlayerUtilityButtons() {
       <div class="player-studio-modal-dialog" id="player-studio-drawer">
         <div class="studio-drawer-header">
           <div class="studio-drawer-title">
-            <span id="studio-drawer-icon">🎛️</span>
+            <span id="studio-drawer-icon">${getStudioDockIconSvg('video', 16)}</span>
             <span id="studio-drawer-heading">Pro Видео</span>
           </div>
-          <button type="button" class="studio-drawer-close" id="studio-drawer-close" title="Закрыть окно">✕</button>
+          <button type="button" class="studio-drawer-close" id="studio-drawer-close" title="Закрыть окно" aria-label="Закрыть окно">${getStudioDockIconSvg('close', 16)}</button>
         </div>
         <div class="studio-drawer-body" id="studio-drawer-body"></div>
       </div>
@@ -11454,11 +12681,13 @@ function renderPlayerUtilityButtons() {
     targetParent.appendChild(backdrop);
   }
 
-  const drawer = backdrop.querySelector('#player-studio-drawer');
   const drawerBody = backdrop.querySelector('#studio-drawer-body');
   const drawerIcon = backdrop.querySelector('#studio-drawer-icon');
   const drawerHeading = backdrop.querySelector('#studio-drawer-heading');
   const drawerClose = backdrop.querySelector('#studio-drawer-close');
+  if (drawerClose) {
+    drawerClose.innerHTML = getStudioDockIconSvg('close', 16);
+  }
   const tabButtons = container.querySelectorAll('.studio-tab-btn');
 
   let activeTabName = null;
@@ -11485,7 +12714,7 @@ function renderPlayerUtilityButtons() {
     backdrop._hasEscapeListener = true;
   }
 
-  const openDrawerTab = (tabName, icon, heading, renderFn) => {
+  const openDrawerTab = (tabName, iconKey, heading, renderFn) => {
     const curCinemaModal = document.getElementById('cinema-modal');
     if (curCinemaModal && backdrop.parentElement !== curCinemaModal) {
       curCinemaModal.appendChild(backdrop);
@@ -11499,7 +12728,9 @@ function renderPlayerUtilityButtons() {
     activeTabName = tabName;
     tabButtons.forEach(btn => btn.classList.toggle('active', btn.id === `studio-tab-${tabName}`));
 
-    if (drawerIcon) drawerIcon.textContent = icon;
+    if (drawerIcon) {
+      drawerIcon.innerHTML = getStudioDockIconSvg(iconKey, 16);
+    }
     if (drawerHeading) drawerHeading.textContent = heading;
 
     backdrop.style.display = 'flex';
@@ -11511,11 +12742,13 @@ function renderPlayerUtilityButtons() {
     }
   };
 
+  activeStudioDrawerApi = { openDrawerTab, closeDrawer };
+
   // 1. Pro Видео
   const tabVideo = container.querySelector('#studio-tab-video');
   if (tabVideo) {
     tabVideo.onclick = () => {
-      openDrawerTab('video', '🎛️', 'Pro Видео (HDR10, Dolby Vision, FSR CAS, 21:9 Cinemascope)', (body) => {
+      openDrawerTab('video', 'video', 'Pro Видео (HDR10, Dolby Vision, FSR CAS, 21:9 Cinemascope)', (body) => {
         renderProVideoPanel(body);
       });
     };
@@ -11525,44 +12758,18 @@ function renderPlayerUtilityButtons() {
   const tabAudio = container.querySelector('#studio-tab-audio');
   if (tabAudio) {
     tabAudio.onclick = () => {
-      openDrawerTab('audio', '🔊', 'Pro Звук (Dolby Atmos 3D, DTS:X, 10-Band EQ, AI Voice)', (body) => {
+      openDrawerTab('audio', 'audio', 'Pro Звук (Dolby Atmos 3D, DTS:X, 10-Band EQ, AI Voice)', (body) => {
         renderProAudioPanel(body);
       });
     };
   }
 
-  // 3. Ambilight
+  // 3. Ambilight (P1-802: без дублирующей кнопки и с рабочими Save/Cancel)
   const tabAmbilight = container.querySelector('#studio-tab-ambilight');
   if (tabAmbilight) {
     tabAmbilight.onclick = () => {
-      openDrawerTab('ambilight', '🌈', 'Подсветка Ambilight и настройки палитры', (body) => {
-        const toggleBtnHtml = `
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; padding-bottom: 10px; border-bottom: 1px solid var(--border-subtle);">
-            <div>
-              <div style="font-size: 13px; font-weight: 800; color: var(--text-primary);">Фоновая динамическая подсветка</div>
-              <div style="font-size: 11px; color: var(--text-muted);">Создает эффект погружения и расширяет границы экрана</div>
-            </div>
-            <button type="button" class="storm-btn ${ambilightEnabled ? 'storm-btn-primary' : 'storm-btn-secondary'} storm-btn-sm" id="drawer-toggle-ambilight-btn">
-              ${ambilightEnabled ? '🟢 Ambilight Включен' : '⚪ Включить Ambilight'}
-            </button>
-          </div>
-          <div id="drawer-ambilight-settings-host"></div>
-        `;
-        body.innerHTML = toggleBtnHtml;
-
-        const toggleBtn = body.querySelector('#drawer-toggle-ambilight-btn');
-        const settingsHost = body.querySelector('#drawer-ambilight-settings-host');
-
-        if (toggleBtn) {
-          toggleBtn.onclick = () => {
-            toggleAmbilight();
-            tabAmbilight.classList.toggle('active-glow', ambilightEnabled);
-            toggleBtn.className = `storm-btn ${ambilightEnabled ? 'storm-btn-primary' : 'storm-btn-secondary'} storm-btn-sm`;
-            toggleBtn.textContent = ambilightEnabled ? '🟢 Ambilight Включен' : '⚪ Включить Ambilight';
-          };
-        }
-
-        if (settingsHost) renderAmbilightSettings(settingsHost);
+      openDrawerTab('ambilight', 'ambilight', 'Подсветка Ambilight и настройки палитры', (body) => {
+        renderAmbilightSettings(body, { inDrawer: true, onClose: closeDrawer });
       });
     };
   }
@@ -11571,129 +12778,8 @@ function renderPlayerUtilityButtons() {
   const tabSubtitles = container.querySelector('#studio-tab-subtitles');
   if (tabSubtitles) {
     tabSubtitles.onclick = () => {
-      openDrawerTab('subtitles', '💬', 'Внешние дорожки, сдвиг тайминга и субтитры', (body) => {
+      openDrawerTab('subtitles', 'subtitles', 'Внешние дорожки, сдвиг тайминга и субтитры', (body) => {
         renderSubtitlesControls(body);
-      });
-    };
-  }
-
-  // 6. Кинокомната и совместный просмотр
-  const tabRoom = container.querySelector('#studio-tab-room');
-  if (tabRoom) {
-    tabRoom.onclick = () => {
-      openDrawerTab('room', '👥', 'Кинокомната и синхронный просмотр с друзьями', (body) => {
-        body.innerHTML = `
-          <div style="display: flex; flex-direction: column; gap: 14px;">
-            <div style="background: var(--hyp-surf, var(--bg-card)); padding: 14px 18px; border-radius: 8px; border: 1px solid var(--hyp-border, var(--border-subtle));">
-              <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;">
-                <div>
-                  <div style="font-weight: 800; font-size: 13.5px; color: var(--text-primary);">Синхронный просмотр с друзьями</div>
-                  <div style="font-size: 11px; color: var(--text-muted);">Сквозная синхронизация таймкода, онлайн-чат, стикеры и реакции</div>
-                </div>
-                <div style="display: flex; gap: 8px;">
-                  <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="drawer-create-room-btn">
-                    👥 Создать кинокомнату
-                  </button>
-                  <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="drawer-share-media-btn">
-                    🔗 Поделиться ссылкой
-                  </button>
-                </div>
-              </div>
-
-              <!-- Форма входа по коду комнаты -->
-              <div style="border-top: 1px solid var(--border-subtle); padding-top: 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                <div style="flex: 1; min-width: 200px;">
-                  <input type="text" class="storm-input" id="drawer-join-room-input" placeholder="Введите код комнаты (например, STORM-JTNY)" style="width: 100%; text-transform: uppercase; font-weight: 700; letter-spacing: 1px; padding: 7px 12px; font-size: 13px;">
-                </div>
-                <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="drawer-join-room-btn" style="white-space: nowrap; padding: 7px 16px;">
-                  🔑 Войти по коду
-                </button>
-              </div>
-            </div>
-
-            <!-- Плашка активной комнаты (если подключен) -->
-            <div id="drawer-active-room-card" style="display: none; background: rgba(0, 210, 255, 0.08); border: 1px solid var(--accent); border-radius: 12px; padding: 12px 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-              <div>
-                <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: var(--accent); letter-spacing: 1px;">🟢 Вы в кинокомнате</div>
-                <div style="font-size: 14px; font-weight: 800; color: #fff; margin-top: 2px;">Код: <span id="drawer-active-room-code" style="color: var(--accent);"></span></div>
-              </div>
-              <div style="display: flex; gap: 8px;">
-                <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="drawer-open-chat-btn">
-                  💬 Чат комнаты
-                </button>
-                <button type="button" class="storm-btn storm-btn-danger storm-btn-sm" id="drawer-leave-room-btn">
-                  ✕ Выйти
-                </button>
-              </div>
-            </div>
-          </div>
-        `;
-
-        const roomBtn = body.querySelector('#drawer-create-room-btn');
-        const joinInput = body.querySelector('#drawer-join-room-input');
-        const joinBtn = body.querySelector('#drawer-join-room-btn');
-        const shareBtn = body.querySelector('#drawer-share-media-btn');
-        const activeCard = body.querySelector('#drawer-active-room-card');
-        const activeCodeEl = body.querySelector('#drawer-active-room-code');
-        const openChatBtn = body.querySelector('#drawer-open-chat-btn');
-        const leaveBtn = body.querySelector('#drawer-leave-room-btn');
-
-        const updateActiveRoomDisplay = () => {
-          const room = getActiveRoom();
-          if (room && activeCard && activeCodeEl) {
-            activeCard.style.display = 'flex';
-            activeCodeEl.textContent = room.code;
-          } else if (activeCard) {
-            activeCard.style.display = 'none';
-          }
-        };
-
-        updateActiveRoomDisplay();
-
-        if (roomBtn) {
-          roomBtn.onclick = async () => {
-            const code = await createWatchRoom(currentMedia);
-            if (code) {
-              showToast(`Кинокомната создана! Код: ${code}`, 'success');
-              updateActiveRoomDisplay();
-            }
-          };
-        }
-
-        const doJoin = () => {
-          const code = (joinInput?.value || '').trim().toUpperCase();
-          if (!code) {
-            showToast('Введите код комнаты', 'warning');
-            return;
-          }
-          joinWatchRoom(code, currentMedia);
-          setTimeout(updateActiveRoomDisplay, 600);
-        };
-
-        if (joinBtn) joinBtn.onclick = doJoin;
-        if (joinInput) {
-          joinInput.onkeydown = (e) => {
-            if (e.key === 'Enter') doJoin();
-          };
-        }
-
-        if (openChatBtn) {
-          openChatBtn.onclick = () => {
-            const room = getActiveRoom();
-            if (room) renderRoomUi(room);
-          };
-        }
-
-        if (leaveBtn) {
-          leaveBtn.onclick = () => {
-            leaveWatchRoom();
-            updateActiveRoomDisplay();
-          };
-        }
-
-        if (shareBtn) {
-          shareBtn.onclick = () => copyMediaShareLink();
-        }
       });
     };
   }
@@ -11706,29 +12792,11 @@ function renderPlayerUtilityButtons() {
     };
   }
 
-  // 7b. Менеджер потоков «📥 Скачать 4K / FHD» для внешних плееров (VLC / IINA / PotPlayer)
-  const tabDownload = container.querySelector('#studio-tab-download');
-  if (tabDownload) {
-    tabDownload.onclick = () => {
-      openLiftDownloadModal();
-    };
-  }
-
-  // 8. В главных ролях и съемочная группа
-  const tabCast = container.querySelector('#studio-tab-cast');
-  if (tabCast) {
-    tabCast.onclick = () => {
-      openDrawerTab('cast', '🎭', 'В ролях и съемочная группа', (body) => {
-        renderInPlayerCastDrawer(body);
-      });
-    };
-  }
-
   // 8b. Интерактивный X-Ray 2.0 (Актеры в кадре, Саундтрек, Факты)
   const tabXray = container.querySelector('#studio-tab-xray');
   if (tabXray) {
     tabXray.onclick = () => {
-      openDrawerTab('xray', '🔍', `STORM X-Ray 2.0: ${cleanVideoTitle(currentMedia?.title || '')}`, (body) => {
+      openDrawerTab('xray', 'xray', `STORM X-Ray 2.0: ${cleanVideoTitle(currentMedia?.title || '')}`, (body) => {
         renderDrawerXRayView(body, () => closeDrawer());
       });
     };
@@ -11738,7 +12806,7 @@ function renderPlayerUtilityButtons() {
   const tabBookmarks = container.querySelector('#studio-tab-bookmarks');
   if (tabBookmarks) {
     tabBookmarks.onclick = () => {
-      openDrawerTab('bookmarks', '📌', 'Метки любимых сцен и стоп-кадр 4K', (body) => {
+      openDrawerTab('bookmarks', 'bookmarks', 'Метки любимых сцен и стоп-кадр', (body) => {
         renderSceneBookmarksDrawer(body, () => closeDrawer());
       });
     };
@@ -11748,7 +12816,7 @@ function renderPlayerUtilityButtons() {
   const tabCastTv = container.querySelector('#studio-tab-cast-tv');
   if (tabCastTv) {
     tabCastTv.onclick = () => {
-      openDrawerTab('cast-tv', '📺', 'Трансляция на Smart TV (Chromecast / AirPlay / DLNA)', (body) => {
+      openDrawerTab('cast-tv', 'cast-tv', 'Трансляция на Smart TV (Chromecast / AirPlay / DLNA)', (body) => {
         renderSmartTvCastDrawer(body);
       });
     };
@@ -11758,7 +12826,7 @@ function renderPlayerUtilityButtons() {
   const tabAiring = container.querySelector('#studio-tab-airing');
   if (tabAiring) {
     tabAiring.onclick = () => {
-      openDrawerTab('airing', '🔔', 'Новые серии и озвучки ваших сериалов', (body) => {
+      openDrawerTab('airing', 'airing', 'Новые серии и озвучки ваших сериалов', (body) => {
         renderAiringTrackerDrawer(body, () => closeDrawer());
       });
     };
@@ -11768,7 +12836,7 @@ function renderPlayerUtilityButtons() {
   const tabFranchise = container.querySelector('#studio-tab-franchise');
   if (tabFranchise) {
     tabFranchise.onclick = () => {
-      openDrawerTab('franchise', '🧬', `Хронология франшизы: ${currentMedia?.title || ''}`, async (body) => {
+      openDrawerTab('franchise', 'franchise', `Хронология франшизы: ${currentMedia?.title || ''}`, async (body) => {
         body.innerHTML = `<div style="padding: 24px; text-align: center; color: var(--text-muted);">⏳ Построение хронологического графа франшизы...</div>`;
         try {
           const qTitle = encodeURIComponent(currentMedia?.title || '');
@@ -11787,14 +12855,17 @@ function renderPlayerUtilityButtons() {
               ${items.map((it, idx) => {
                 const pUrl = it.poster ? (it.poster.startsWith('/api/media/image-proxy') ? it.poster : `/api/media/image-proxy?url=${encodeURIComponent(it.poster)}&title=${encodeURIComponent(it.title || '')}`) : `/api/media/image-proxy?title=${encodeURIComponent(it.title || '')}`;
                 const isCur = String(it.title || '').toLowerCase() === String(currentMedia?.title || '').toLowerCase();
+                const itQ = formatPlayerQualityState({ media: it });
+                const ratingStr = it.rating ? `★ ${escapeHtml(String(it.rating))}` : '';
+                const metaLine = [ratingStr, itQ.label ? escapeHtml(itQ.label) : ''].filter(Boolean).join(' - ');
                 return `
-                  <div class="storm-card franchise-item-card" data-idx="${idx}" style="display: flex; gap: 10px; padding: 10px; border-radius: 10px; cursor: pointer; border: 1px solid ${isCur ? 'var(--accent)' : 'rgba(255,255,255,0.08)'}; background: ${isCur ? 'rgba(0,210,255,0.08)' : 'rgba(255,255,255,0.03)'};">
+                  <div class="storm-card franchise-item-card" data-idx="${idx}" style="display: flex; gap: 10px; padding: 10px; border-radius: 10px; cursor: pointer; border: 1px solid ${isCur ? 'var(--accent)' : 'var(--hyp-border, var(--border-subtle))'}; background: ${isCur ? 'color-mix(in srgb, var(--accent, #00d2ff) 12%, var(--hyp-surf-2, var(--bg-tertiary)))' : 'var(--hyp-surf-2, var(--bg-tertiary))'};">
                     <img src="${pUrl}" alt="${escapeHtml(it.title)}" style="width: 54px; height: 78px; object-fit: cover; border-radius: 6px; flex-shrink: 0;" onerror="this.src='assets/favicon.svg'">
                     <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between;">
                       <div>
-                        <div style="font-size: 10px; color: var(--accent); font-weight: 800;">Часть #${idx + 1} - ${it.year || ''}</div>
-                        <div style="font-size: 13px; font-weight: 700; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(it.title)}">${escapeHtml(it.title)}</div>
-                        <div style="font-size: 11px; color: var(--text-muted);">★ ${it.rating || '8.0'} - ${escapeHtml(it.quality || '4K UHD')}</div>
+                        <div style="font-size: 10px; color: var(--accent); font-weight: 800;">Часть #${idx + 1}${it.year ? ` - ${escapeHtml(String(it.year))}` : ''}</div>
+                        <div style="font-size: 13px; font-weight: 700; color: var(--hyp-fg, var(--text-primary)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(it.title)}">${escapeHtml(it.title)}</div>
+                        ${metaLine ? `<div style="font-size: 11px; color: var(--text-muted);">${metaLine}</div>` : ''}
                       </div>
                       <span style="font-size: 11px; color: ${isCur ? '#10b981' : 'var(--accent)'}; font-weight: 700;">${isCur ? '● Сейчас открыто' : '▶ Переключить'}</span>
                     </div>
@@ -11825,37 +12896,64 @@ function renderPlayerUtilityButtons() {
     nightAudioBtn.onclick = () => toggleNightModeAudio();
   }
 
+  const syncAutomationChipsState = () => {
+    directStreamToggle?.closest('.automation-toggle-chip')?.classList.toggle('is-checked', Boolean(directStreamToggle.checked));
+    vpnBypassToggle?.closest('.automation-toggle-chip')?.classList.toggle('is-checked', Boolean(vpnBypassToggle.checked));
+    adblockToggle?.closest('.automation-toggle-chip')?.classList.toggle('is-checked', Boolean(adblockToggle.checked));
+  };
+
   const directStreamToggle = container.querySelector('#toggle-direct-stream');
+  const vpnBypassToggle = container.querySelector('#toggle-vpn-bypass');
+  const adblockToggle = container.querySelector('#toggle-adblock');
+
   if (directStreamToggle) {
     directStreamToggle.onchange = (e) => {
       setForceDirectStream(e.target.checked);
+      syncAutomationChipsState();
     };
   }
 
-  const vpnBypassToggle = container.querySelector('#toggle-vpn-bypass');
   if (vpnBypassToggle) {
     vpnBypassToggle.onchange = (e) => {
-      vpnBypassEnabled = e.target.checked;
-      localStorage.setItem('storm_vpn_bypass', vpnBypassEnabled ? 'true' : 'false');
-      showToast(`Обход VPN: ${vpnBypassEnabled ? 'Включен' : 'Выключен'}`, 'info');
+      vpnBypassEnabled = Boolean(e.target.checked);
+      try {
+        localStorage.setItem('storm_vpn_bypass', vpnBypassEnabled ? 'true' : 'false');
+      } catch (_) {}
+      let disabledDirectNotice = false;
+      if (vpnBypassEnabled && isForceDirectStream()) {
+        forceDirectStream = false;
+        try {
+          localStorage.setItem('storm_force_direct_stream', 'false');
+        } catch (_) {}
+        if (directStreamToggle && directStreamToggle.checked) {
+          directStreamToggle.checked = false;
+        }
+        disabledDirectNotice = true;
+      }
+      syncAutomationChipsState();
+      showToast(
+        vpnBypassEnabled
+          ? (disabledDirectNotice ? '🛡️ Обход VPN включен (Прямой поток отключен - режимы взаимоисключающие)' : '🛡️ Обход VPN: Включен')
+          : '🛡️ Обход VPN: Выключен',
+        'info'
+      );
       if (currentActivePlayer) {
         selectPlayer(currentActivePlayer);
       }
     };
   }
 
-  const adblockToggle = container.querySelector('#toggle-adblock');
   if (adblockToggle) {
     adblockToggle.onchange = (e) => {
-      setAdblockEnabled(e.target.checked);
-      const sub = container.querySelector('#adblock-chip-sub');
-      if (sub) sub.textContent = adblockEnabled ? 'Активна (Zero Ads)' : 'Выключена';
+      setAdblockEnabled(e.target.checked, { reload: false });
+      syncAutomationChipsState();
       showToast(`Блокировка рекламы: ${adblockEnabled ? 'Включена' : 'Выключена'}`, 'info');
       if (currentActivePlayer) {
         selectPlayer(currentActivePlayer);
       }
     };
   }
+  syncAutomationChipsState();
 }
 
 // ==========================================================================
@@ -11919,6 +13017,14 @@ export function stopInvisibleEpisodeWatchTracker() {
   if (episodeWatchTrackerInterval) {
     clearInterval(episodeWatchTrackerInterval);
     episodeWatchTrackerInterval = null;
+    if (isWatchHistoryEnabled() && activeTrackingStorageKey && activeRealWatchedSeconds > 0) {
+      try {
+        localStorage.setItem(activeTrackingStorageKey, String(activeTrackingWatchedSeconds));
+        if (activeRealStorageKey) {
+          localStorage.setItem(activeRealStorageKey, String(activeRealWatchedSeconds));
+        }
+      } catch (_) {}
+    }
     sendPlaybackHeartbeat(true);
   }
 }
@@ -12052,8 +13158,8 @@ export function startInvisibleEpisodeWatchTracker(media, seasonNum = 1, episodeN
       sendPlaybackHeartbeat(false);
     }
 
-    // Сохраняем прогресс каждые 5 секунд
-    if (activeRealWatchedSeconds > 0 && activeRealWatchedSeconds % 5 === 0 && activeTrackingStorageKey) {
+    // P1-1103: Сохраняем прогресс каждые 15 секунд (немедленный flush на pause/seeked/visibilitychange/close)
+    if (activeRealWatchedSeconds > 0 && activeRealWatchedSeconds % 15 === 0 && activeTrackingStorageKey && isWatchHistoryEnabled()) {
       try {
         localStorage.setItem(activeTrackingStorageKey, String(activeTrackingWatchedSeconds));
         if (activeRealStorageKey) {
@@ -13123,6 +14229,9 @@ function playAnixartEpisode(episode) {
 
     const iframeEl = container.querySelector('.cinema-player-iframe');
     if (iframeEl) {
+      if (typeof getActiveRoom === 'function' && getActiveRoom() && typeof attachPlayerToRoom === 'function') {
+        attachPlayerToRoom(iframeEl);
+      }
       iframeEl.onerror = () => {
         console.warn('[Player] Ошибка загрузки серии:', pos);
         updateFallbackButton(currentActivePlayer);
@@ -14102,15 +15211,28 @@ function renderDetailedMediaInfo(mediaDetails) {
   container.style.setProperty('overflow-y', 'auto', 'important');
   container.style.setProperty('overflow-x', 'hidden', 'important');
 
+  const sideIsUpcoming = !isMediaItemGenuinelyReleased(mediaDetails || currentMedia) && Boolean(
+    mediaDetails?.is_upcoming ||
+    currentMedia?.is_upcoming ||
+    (typeof window.isUpcomingMediaItem === 'function' && window.isUpcomingMediaItem(mediaDetails || currentMedia))
+  );
+  const sideQualityState = formatPlayerQualityState({
+    media: mediaDetails || currentMedia,
+    player: currentActivePlayer,
+    streamMeta: activeLiftStreamMeta,
+    isUpcoming: sideIsUpcoming
+  });
+  const sideQualityBadgeHtml = sideQualityState.showBadge && sideQualityState.label
+    ? `<span class="${sideQualityState.badgeClass}" id="cinema-side-quality-badge"${sideQualityState.badgeStyle ? ` style="${sideQualityState.badgeStyle}"` : ''}>${escapeHtml(sideQualityState.label)}</span>`
+    : '<span class="storm-badge" id="cinema-side-quality-badge" style="display:none;"></span>';
+
   container.innerHTML = `
     <!-- Постер и ключевые плашки -->
     <div class="cinema-side-poster-wrap" style="flex-shrink: 0 !important;">
       <img src="${poster}" alt="${cleanTitle}" class="cinema-side-poster" style="max-height: var(--cinema-poster-max-h, 175px) !important;" onerror="if(!this.dataset.fb){this.dataset.fb='1';this.src='${posterFallbackUrl}';}else{this.onerror=null;this.src='assets/favicon.svg';}">
       <div class="cinema-side-poster-glow"></div>
       <div class="cinema-side-badges">
-        ${(mediaDetails?.is_upcoming || currentMedia?.is_upcoming || (typeof window.isUpcomingMediaItem === 'function' && window.isUpcomingMediaItem(mediaDetails || currentMedia)))
-          ? '<span class="storm-badge storm-badge-upcoming" id="cinema-side-quality-badge" style="background:rgba(245,158,11,0.22); border-color:#f59e0b; color:#fbbf24; font-weight:800; text-transform:uppercase;">ОЖИДАЕТСЯ</span>'
-          : '<span class="storm-badge storm-badge-4k" id="cinema-side-quality-badge">4K UHD</span>'}
+        ${sideQualityBadgeHtml}
         <span class="storm-badge storm-badge-rating">★ ${posterBadgeRating}</span>
       </div>
     </div>
@@ -14763,19 +15885,29 @@ export async function openPersonModal(personId, personName) {
           <div style="grid-column:1/-1;text-align:center;padding:24px;color:var(--text-muted);">
             Фильмография не найдена
           </div>
-        ` : items.map(item => `
+        ` : items.map(item => {
+          const itemQ = formatPlayerQualityState({ media: item });
+          const itemBadgeHtml = itemQ.isCamOrTs
+            ? `<span class="person-media-badge-4k storm-badge-cam" style="background:rgba(245,158,11,0.22);border:1px solid #f59e0b;color:#fbbf24;" title="Экранная копия (${escapeHtml(itemQ.label)})">${escapeHtml(itemQ.label)}</span>`
+            : (itemQ.isVerified4k
+                ? '<span class="person-media-badge-4k" title="Подтвержденное качество 4K UHD">4K UHD</span>'
+                : (itemQ.showBadge && itemQ.label
+                    ? `<span class="person-media-badge-4k storm-badge-hd" title="Качество ${escapeHtml(itemQ.label)}">${escapeHtml(itemQ.label)}</span>`
+                    : ''));
+          return `
           <div class="person-media-card" data-id="${item.id}" data-source="${item.source || 'tmdb'}">
             <div class="person-media-poster-box">
               <img src="${(item.poster && !item.poster.startsWith('assets/') && !item.poster.startsWith('/api/')) ? `/api/media/image-proxy?url=${encodeURIComponent(item.poster)}` : (item.poster || 'assets/favicon.svg')}" alt="${escapeHtml(item.title || '')}" class="person-media-poster" loading="lazy" onerror="this.src='assets/favicon.svg'">
               <span class="person-media-rating">★ ${item.rating || '-'}</span>
-              <span class="person-media-badge-4k" title="Воспроизведение в 4K Ultra HD качестве">4K UHD</span>
+              ${itemBadgeHtml}
             </div>
             <div class="person-media-info">
               <div class="person-media-title" title="${escapeHtml(item.title || '')}">${escapeHtml(item.title || '')}</div>
               <div class="person-media-year">${item.year || ''} - ${item.media_type === 'series' ? 'Сериал' : 'Фильм'}</div>
             </div>
           </div>
-        `).join('')}
+        `;
+        }).join('')}
       </div>
     `;
 
@@ -15111,22 +16243,22 @@ async function renderSeriesSeasons(mediaDetails, initialSeason = null, initialEp
 
     if (isOverviewDuplicate) {
       modalDesc.innerHTML = `
-        <div style="background: rgba(0, 210, 255, 0.08); border-left: 3px solid var(--accent); padding: 8px 14px; border-radius: 6px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px;">
-          <div style="font-weight: 800; color: #ffffff; font-size: 13.5px;">${epTitle}</div>
+        <div style="background: var(--hyp-surf-2, rgba(0, 210, 255, 0.08)); border-left: 3px solid var(--accent); padding: 8px 14px; border-radius: 6px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px;">
+          <div style="font-weight: 800; color: var(--hyp-fg, var(--text-primary)); font-size: 13.5px;">${epTitle}</div>
           ${ep.air_date ? `<span style="font-size: 11px; font-weight: 600; color: var(--accent);">Дата выхода: ${ep.air_date}</span>` : ''}
         </div>
-        <div style="font-size: 12.5px; color: #cbd5e1; line-height: 1.55;">${cleanMediaDesc}</div>
+        <div style="font-size: 12.5px; color: var(--text-secondary, var(--hyp-fg)); line-height: 1.55;">${cleanMediaDesc}</div>
       `;
     } else {
       modalDesc.innerHTML = `
-        <div style="background: rgba(0, 210, 255, 0.08); border-left: 3px solid var(--accent); padding: 10px 14px; border-radius: 6px; margin-bottom: 8px;">
-          <div style="font-weight: 800; color: #ffffff; font-size: 13.5px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px;">
+        <div style="background: var(--hyp-surf-2, rgba(0, 210, 255, 0.08)); border-left: 3px solid var(--accent); padding: 10px 14px; border-radius: 6px; margin-bottom: 8px;">
+          <div style="font-weight: 800; color: var(--hyp-fg, var(--text-primary)); font-size: 13.5px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px;">
             <span>${epTitle}</span>
             ${ep.air_date ? `<span style="font-size: 11px; font-weight: 600; color: var(--accent);">Дата выхода: ${ep.air_date}</span>` : ''}
           </div>
-          <div style="font-size: 12.5px; color: #f1f5f9; margin-top: 4px; line-height: 1.55;">${cleanEpOverview}</div>
+          <div style="font-size: 12.5px; color: var(--hyp-fg, var(--text-primary)); margin-top: 4px; line-height: 1.55;">${cleanEpOverview}</div>
         </div>
-        ${cleanMediaDesc && cleanMediaDesc !== cleanEpOverview ? `<div style="font-size: 12px; color: #94a3b8; line-height: 1.5;">${cleanMediaDesc}</div>` : ''}
+        ${cleanMediaDesc && cleanMediaDesc !== cleanEpOverview ? `<div style="font-size: 12px; color: var(--text-muted, var(--text-secondary)); line-height: 1.5;">${cleanMediaDesc}</div>` : ''}
       `;
     }
   }
@@ -15544,10 +16676,10 @@ function renderSceneBookmarksDrawer(body, onCloseDrawer) {
 
     body.innerHTML = `
       <div style="display:flex;flex-direction:column;gap:14px;">
-        <div style="background:var(--bg-card);padding:14px;border-radius:12px;border:1px solid var(--border-subtle);display:flex;flex-direction:column;gap:10px;">
+        <div style="background:var(--hyp-surf-2, var(--bg-tertiary));padding:14px;border-radius:12px;border:1px solid var(--hyp-border, var(--border-subtle));display:flex;flex-direction:column;gap:10px;">
           <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
             <div>
-              <div style="font-weight:800;font-size:13.5px;color:#fff;">📌 Добавить метку сцены для «${escapeHtml(cleanT)}»</div>
+              <div style="font-weight:800;font-size:13.5px;color:var(--hyp-fg, var(--text-primary));">📌 Добавить метку сцены для «${escapeHtml(cleanT)}»</div>
               <div style="font-size:11.5px;color:var(--text-muted);">Текущий таймкод: <b style="color:var(--accent);">${curTc}</b> ${checkIfMediaIsSeries(currentMedia) ? `- Сезон ${quickBarActiveSeason || 1}, Серия ${quickBarActiveEpisode || 1}` : ''}</div>
             </div>
             <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="capture-4k-frame-btn" style="border-color:rgba(16,185,129,0.45);color:#10b981;">
@@ -15566,17 +16698,17 @@ function renderSceneBookmarksDrawer(body, onCloseDrawer) {
         <div style="display:flex;flex-direction:column;gap:8px;">
           <div style="font-size:12px;font-weight:800;color:var(--text-secondary);">Сохраненные моменты (${bookmarks.length}):</div>
           ${bookmarks.length === 0 ? `
-            <div style="padding:20px;text-align:center;color:var(--text-muted);font-size:12.5px;background:rgba(255,255,255,0.02);border-radius:10px;">
+            <div style="padding:20px;text-align:center;color:var(--text-muted);font-size:12.5px;background:var(--hyp-surf-2, var(--bg-tertiary));border:1px solid var(--hyp-border, var(--border-subtle));border-radius:10px;">
               У вас пока нет сохраненных сцен для этого релиза. Добавьте первую метку выше!
             </div>
           ` : bookmarks.map((bm, idx) => `
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:rgba(255,255,255,0.04);padding:10px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.08);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--hyp-surf-2, var(--bg-tertiary));padding:10px 14px;border-radius:10px;border:1px solid var(--hyp-border, var(--border-subtle));">
               <div style="display:flex;align-items:center;gap:10px;min-width:0;">
                 <button type="button" class="storm-btn storm-btn-primary storm-btn-sm jump-scene-btn" data-tc="${escapeHtml(bm.timecode)}" data-season="${bm.season || ''}" data-ep="${bm.episode || ''}" style="font-family:monospace;font-weight:800;">
                   ▶ ${escapeHtml(bm.timecode)}
                 </button>
                 <div style="min-width:0;">
-                  <div style="font-size:13px;font-weight:700;color:#fff;">${escapeHtml(bm.note || 'Любимая сцена')}</div>
+                  <div style="font-size:13px;font-weight:700;color:var(--hyp-fg, var(--text-primary));">${escapeHtml(bm.note || 'Любимая сцена')}</div>
                   <div style="font-size:11px;color:var(--text-muted);">${bm.season ? `Сезон ${bm.season}, Серия ${bm.episode} - ` : ''}${escapeHtml(bm.date || '')}</div>
                 </div>
               </div>
@@ -15682,13 +16814,16 @@ async function renderSmartTvCastDrawer(body) {
     const devRes = await fetch('/api/cast/devices');
     const devData = await devRes.json();
     const devices = devData.devices || [];
+    const activeVideo = document.getElementById('storm-video-player') || document.querySelector('#cinema-player-wrapper video');
+    const supportsChromecast = Boolean(activeVideo?.remote?.prompt);
+    const supportsAirPlay = Boolean(activeVideo?.webkitShowPlaybackTargetPicker);
 
     body.innerHTML = `
       <div style="display:flex;flex-direction:column;gap:14px;">
-        <div style="background:var(--bg-card);padding:14px;border-radius:12px;border:1px solid var(--border-subtle);">
-          <div style="font-weight:800;font-size:13.5px;color:#fff;margin-bottom:4px;">📺 Беспроводная передача «${escapeHtml(cleanT)}» на большой экран</div>
+        <div style="background:var(--hyp-surf-2, var(--bg-tertiary));padding:14px;border-radius:12px;border:1px solid var(--hyp-border, var(--border-subtle));">
+          <div style="font-weight:800;font-size:13.5px;color:var(--hyp-fg, var(--text-primary));margin-bottom:4px;">📺 Беспроводная передача «${escapeHtml(cleanT)}» на большой экран</div>
           <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">
-            Выберите устройство ниже или введите код комнаты с экрана вашего Smart TV для мгновенного запуска фильма в 4K UHD со звуком и субтитрами.
+            Выберите устройство ниже или введите код комнаты с экрана вашего Smart TV для мгновенного запуска фильма со звуком и субтитрами.
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <input type="text" class="storm-input" id="cast-tv-room-code" placeholder="Код на экране ТВ (например: STORM-ABCD)" style="flex:1;min-width:200px;text-transform:uppercase;font-weight:700;">
@@ -15699,39 +16834,60 @@ async function renderSmartTvCastDrawer(body) {
         </div>
 
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;">
-          ${devices.map(d => `
-            <div class="storm-card cast-device-card" data-dev-id="${escapeHtml(d.id)}" data-dev-code="${escapeHtml(d.code || '')}" style="padding:12px 14px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.09);display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+          ${devices.map(d => {
+            const isChromecast = d.id === 'browser_presentation';
+            const isAirPlay = d.id === 'airplay_webkit';
+            const isReady = isChromecast ? supportsChromecast : (isAirPlay ? supportsAirPlay : true);
+            const statusText = isReady
+              ? '🟢 Готов к приему'
+              : (isChromecast ? '⚪ Требуется прямой HLS/MP4 поток' : '⚪ Только Safari / AirPlay на прямом видео');
+            const statusColor = isReady ? '#10b981' : 'var(--text-muted)';
+            return `
+            <div class="storm-card cast-device-card" data-dev-id="${escapeHtml(d.id)}" data-dev-code="${escapeHtml(d.code || '')}" style="padding:12px 14px;border-radius:10px;background:var(--hyp-surf-2, var(--bg-tertiary));border:1px solid var(--hyp-border, var(--border-subtle));display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
               <div>
-                <div style="display:flex;justify-content:space-between;align-items:center;">
-                  <span style="font-size:11px;font-weight:800;color:#10b981;">🟢 Готов к приему</span>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <span style="font-size:11px;font-weight:800;color:${statusColor};">${statusText}</span>
                   <span style="font-size:10.5px;color:var(--text-muted);">${escapeHtml(d.protocol)}</span>
                 </div>
-                <div style="font-size:13.5px;font-weight:800;color:#fff;margin-top:4px;">📺 ${escapeHtml(d.name)}</div>
+                <div style="font-size:13.5px;font-weight:800;color:var(--hyp-fg, var(--text-primary));margin-top:4px;">📺 ${escapeHtml(d.name)}</div>
               </div>
-              <button type="button" class="storm-btn storm-btn-primary storm-btn-sm trigger-cast-device-btn" data-dev-id="${escapeHtml(d.id)}" data-dev-code="${escapeHtml(d.code || '')}">
-                📡 Транслировать сейчас
+              <button type="button" class="storm-btn ${isReady ? 'storm-btn-primary' : 'storm-btn-secondary'} storm-btn-sm trigger-cast-device-btn" data-dev-id="${escapeHtml(d.id)}" data-dev-code="${escapeHtml(d.code || '')}">
+                ${isReady ? '📡 Транслировать сейчас' : 'ℹ️ Проверить доступность'}
               </button>
             </div>
-          `).join('')}
+          `;
+          }).join('')}
         </div>
       </div>
     `;
 
     const sendCastRequest = async (deviceId, roomCode = '') => {
       const video = document.getElementById('storm-video-player') || document.querySelector('#cinema-player-wrapper video');
-      if (deviceId === 'browser_presentation' && video && video.remote && typeof video.remote.prompt === 'function') {
-        try {
-          await video.remote.prompt();
-          showToast('📺 Передача через Google Cast / Remote Playback запущена!', 'success');
-          return;
-        } catch (_) {}
+      if (deviceId === 'browser_presentation') {
+        if (Boolean(video?.remote?.prompt)) {
+          try {
+            await video.remote.prompt();
+            showToast('📺 Передача через Google Cast / Remote Playback запущена!', 'success');
+          } catch (err) {
+            showToast(`Chromecast недоступен: ${err?.message || 'выбор устройства отменен'}`, 'warning');
+          }
+        } else {
+          showToast('Chromecast (Remote Playback API) доступен только для прямого HTML5/HLS видеопотока в поддерживаемом браузере', 'warning');
+        }
+        return;
       }
-      if (deviceId === 'airplay_webkit' && video && typeof video.webkitShowPlaybackTargetPicker === 'function') {
-        try {
-          video.webkitShowPlaybackTargetPicker();
-          showToast('📺 Открыт выбор экрана AirPlay', 'info');
-          return;
-        } catch (_) {}
+      if (deviceId === 'airplay_webkit') {
+        if (Boolean(video?.webkitShowPlaybackTargetPicker)) {
+          try {
+            video.webkitShowPlaybackTargetPicker();
+            showToast('📺 Открыт выбор экрана AirPlay', 'info');
+          } catch (err) {
+            showToast(`AirPlay недоступен: ${err?.message || 'устройства не найдены'}`, 'warning');
+          }
+        } else {
+          showToast('AirPlay поддерживается только в Safari на macOS/iOS при воспроизведении прямого HTML5/HLS потока', 'warning');
+        }
+        return;
       }
       if (deviceId === 'dlna_vlc_playlist') {
         openLiftDownloadModal();
@@ -15739,21 +16895,27 @@ async function renderSmartTvCastDrawer(body) {
         return;
       }
 
-      const res = await fetch('/api/cast/play', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          deviceId,
-          roomCode,
-          media: currentMedia,
-          season: isSer ? (quickBarActiveSeason || 1) : 1,
-          episode: isSer ? (quickBarActiveEpisode || 1) : 1,
-          voiceover: document.getElementById('quick-voiceover-val')?.textContent || 'Дубляж'
-        })
-      });
-      const data = await res.json();
-      if (data.success) {
-        showToast(`📺 Поток «${cleanT}» отправлен на Smart TV!`, 'success');
+      try {
+        const res = await fetch('/api/cast/play', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            deviceId,
+            roomCode,
+            media: currentMedia,
+            season: isSer ? (quickBarActiveSeason || 1) : 1,
+            episode: isSer ? (quickBarActiveEpisode || 1) : 1,
+            voiceover: document.getElementById('quick-voiceover-val')?.textContent || 'Дубляж'
+          })
+        });
+        const data = await res.json().catch(() => ({ success: false, error: `HTTP ${res.status}` }));
+        if (res.ok && data && data.success) {
+          showToast(`📺 Поток «${cleanT}» отправлен на Smart TV!`, 'success');
+        } else {
+          showToast(`Ошибка трансляции на ТВ: ${data?.error || data?.message || 'устройство не отвечает'}`, 'error');
+        }
+      } catch (err) {
+        showToast(`Ошибка сети при передаче на ТВ: ${err?.message || 'нет соединения'}`, 'error');
       }
     };
 
@@ -15785,7 +16947,7 @@ async function renderSmartTvCastDrawer(body) {
 async function renderAiringTrackerDrawer(body, onCloseDrawer) {
   body.innerHTML = `<div style="padding:24px;text-align:center;color:var(--text-muted);">⏳ Проверка выхода новых серий и студийных озвучек ваших сериалов...</div>`;
   try {
-    const token = localStorage.getItem('storm_auth_token');
+    const token = localStorage.getItem('storm_token') || sessionStorage.getItem('storm_token');
     const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
     const res = await fetch('/api/media/airing-tracker', { headers });
     const data = await res.json();
@@ -15802,12 +16964,12 @@ async function renderAiringTrackerDrawer(body, onCloseDrawer) {
       </div>
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:10px;">
         ${items.map((it, idx) => `
-          <div class="storm-card airing-tracker-card" data-idx="${idx}" style="display:flex;gap:10px;padding:10px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid ${it.has_new_episode ? 'rgba(16,185,129,0.45)' : 'rgba(255,255,255,0.08)'};cursor:pointer;">
+          <div class="storm-card airing-tracker-card" data-idx="${idx}" style="display:flex;gap:10px;padding:10px;border-radius:10px;background:var(--hyp-surf-2, var(--bg-tertiary));border:1px solid ${it.has_new_episode ? 'rgba(16,185,129,0.45)' : 'var(--hyp-border, var(--border-subtle))'};cursor:pointer;">
             <img src="${it.poster}" alt="${escapeHtml(it.title)}" style="width:56px;height:82px;object-fit:cover;border-radius:6px;flex-shrink:0;" onerror="this.src='assets/favicon.svg'">
             <div style="flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;">
               <div>
                 <div style="font-size:10.5px;font-weight:800;color:#10b981;">${escapeHtml(it.badge)}</div>
-                <div style="font-size:13px;font-weight:800;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(it.title)}">${escapeHtml(it.title)}</div>
+                <div style="font-size:13px;font-weight:800;color:var(--hyp-fg, var(--text-primary));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(it.title)}">${escapeHtml(it.title)}</div>
                 <div style="font-size:11px;color:var(--text-muted);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🎙️ ${escapeHtml((it.voiceovers || []).join(', '))}</div>
               </div>
               <span style="font-size:11px;font-weight:800;color:var(--accent);">▶ Включить ${it.latest_season} сезон, ${it.latest_episode} серию</span>
@@ -15842,14 +17004,14 @@ async function renderAiringTrackerDrawer(body, onCloseDrawer) {
   }
 }
 
-// Слушатель синхронизации сезона/серии от хоста Кинокомнаты
+// Слушатель синхронизации сезона/серии от хоста Кинокомнаты (P0-904: fromRemoteSync=true предотвращает петлю)
 if (typeof window !== 'undefined' && !window._stormRoomEpisodeSyncAttached) {
   window._stormRoomEpisodeSyncAttached = true;
   window.addEventListener('storm:watch-room-episode-sync', (e) => {
     const d = e.detail;
     if (!d) return;
     if (d.season && d.episode) {
-      playEpisodeByNumber(d.episode, d.season);
+      playEpisodeByNumber(d.episode, d.season, { fromRemoteSync: true });
     }
   });
 }
@@ -15859,6 +17021,21 @@ if (typeof window !== 'undefined' && !window._stormResumeUnloadAttached) {
   window.addEventListener('beforeunload', () => {
     const modal = document.getElementById('cinema-modal');
     if (modal && modal.classList.contains('is-open')) {
+      saveMediaResumeSnapshot({ forceSync: true });
+    }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    const modal = document.getElementById('cinema-modal');
+    if (modal && modal.classList.contains('is-open')) {
+      if (isWatchHistoryEnabled() && activeTrackingStorageKey && activeRealWatchedSeconds > 0) {
+        try {
+          localStorage.setItem(activeTrackingStorageKey, String(activeTrackingWatchedSeconds));
+          if (activeRealStorageKey) {
+            localStorage.setItem(activeRealStorageKey, String(activeRealWatchedSeconds));
+          }
+        } catch (_) {}
+      }
       saveMediaResumeSnapshot({ forceSync: true });
     }
   });

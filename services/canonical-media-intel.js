@@ -1,3 +1,5 @@
+import { normalizeCanonicalMediaType } from './quality-intel.js';
+
 /**
  * STORM MULTIMEDIA - Модуль канонических метаданных (Intelligence Layer)
  * Обеспечивает 100% точность типов медиа, годов премьер и жанров
@@ -14,8 +16,8 @@ export const KNOWN_RELEASE_YEARS = {
   'spider-man: brand new day': '2026',
   'чужая мама': '2026',
   'other mommy': '2026',
-  'кэрри': '2026',
-  'carrie': '2026',
+  'кэрри 2026': '2026',
+  'carrie 2026': '2026',
   'проект конец света': '2026',
   'закулисье реальности': '2026',
   'хитрый койот': '2026',
@@ -202,8 +204,6 @@ export const KNOWN_RELEASE_YEARS = {
   'дневники вампира': '2009',
   'the vampire diaries': '2009',
   'одиссея': '2026',
-  'кэрри': '2026',
-  'carrie': '2026',
 
   // Аниме-сериалы
   'аркейн': '2021',
@@ -385,7 +385,6 @@ export const KNOWN_SERIES = [
   'безумцы', 'mad men', 'родина', 'homeland', '24 часа', '24', 'герои', 'heroes', 'сотня', 'the 100',
   'стрела', 'arrow', 'флэш', 'the flash', 'готэм', 'gotham', 'тайны смолвиля', 'smallville',
   'доктор кто', 'doctor who', 'лютер', 'luther', 'мост', 'the bridge',
-  'кэрри', 'carrie',
   'темная материя', 'тёмная материя', 'dark matter'
 ];
 
@@ -419,7 +418,6 @@ export const KNOWN_ANIME_SERIES = [
   'кафе из другого мира', 'isekai shokudou',
   'история о перекуре за супермаркетом', 'super no ura de yani suu futari',
   'дандадан', 'dandadan',
-  'аркейн', 'arcane',
   'поднятие уровня в одиночку', 'соло левелинг', 'solo leveling',
   'клинок, рассекающий демонов', 'demon slayer',
   'атака титанов', 'attack on titan',
@@ -428,7 +426,7 @@ export const KNOWN_ANIME_SERIES = [
   'кайдзю номер 8', 'kaiju no. 8',
   'семья шпиона', 'spy x family',
   'фрирен', 'frieren',
-  'киберпанк: бегущие по краю', 'cyberpunk',
+  'киберпанк: бегущие по краю', 'киберпанк бегущие по краю', 'cyberpunk: edgerunners', 'cyberpunk edgerunners',
   'звёздные войны: видения', 'звездные войны: видения', 'звездные войны видения', 'star wars: visions', 'star wars visions',
   'клеватесс', 'революция книжного червя', 'адский режим',
   'блич', 'наруто', 'ван-пис', 'тетрадь смерти', 'токийский гуль'
@@ -497,8 +495,8 @@ export const KNOWN_MEDIA_GENRES = {
   'the mentalist': ['Сериал', 'Детектив', 'Драма', 'Криминал'],
   'дневники вампира': ['Сериал', 'Фэнтези', 'Драма', 'Мелодрама'],
   'the vampire diaries': ['Сериал', 'Фэнтези', 'Драма', 'Мелодрама'],
-  'кэрри': ['Сериал', 'Ужасы', 'Драма'],
-  'carrie': ['Сериал', 'Ужасы', 'Драма'],
+  'кэрри 2026': ['Сериал', 'Ужасы', 'Драма'],
+  'carrie 2026': ['Сериал', 'Ужасы', 'Драма'],
   'одиссея': ['Фильм', 'Фантастика', 'Приключения', 'Боевик'],
   'корпорация монстров': ['Мультфильм', 'Комедия', 'Семейный', 'Фэнтези'],
   'монстры на каникулах': ['Мультфильм', 'Комедия', 'Семейный', 'Фэнтези'],
@@ -532,7 +530,8 @@ export const KNOWN_MEDIA_GENRES = {
   'гладиатор 2': ['Боевик', 'Приключения', 'Драма'],
   'сёгун': ['Драма', 'История', 'Военный'],
   'сегун': ['Драма', 'История', 'Военный'],
-  'аркейн': ['Аниме', 'Фантастика', 'Боевик'],
+  'аркейн': ['Мультсериал', 'Фантастика', 'Боевик'],
+  'arcane': ['Мультсериал', 'Фантастика', 'Боевик'],
   'поднятие уровня в одиночку': ['Аниме', 'Фэнтези', 'Боевик'],
   'соло левелинг': ['Аниме', 'Фэнтези', 'Боевик'],
   'дэдпул и росомаха': ['Фантастика', 'Боевик', 'Комедия', 'Приключения'],
@@ -687,155 +686,445 @@ export function isSubtitledSequelMismatch(targetTitle = '', candTitle = '', targ
   return false;
 }
 
-export function resolveCanonicalMediaType(title = '', link = '', category = '', genres = '', item = {}) {
+/**
+ * Короткие и многозначные названия, которые НИКОГДА нельзя матчить по подстроке (строго norm === key).
+ */
+const EXACT_MATCH_ONLY_TITLES = new Set([
+  'up', 'вверх', 'coco', 'тайна коко', 'primal', 'первобытный', 'cyberpunk',
+  'побег', 'dark', 'тьма', 'lost', 'from', 'извне', '24', 'след', 'мост',
+  'метод', 'друзья', 'friends', 'офис', 'the office', 'бункер', 'silo',
+  'укрытие', 'герои', 'heroes', 'вечность', 'forever', 'родина', 'homeland',
+  'стрела', 'arrow', 'флэш', 'the flash', 'кэрри', 'carrie',
+  'монстр', 'монстры', 'monster', 'monsters', 'аркейн', 'arcane',
+  'новичок', 'фарго', 'fargo', 'основание', 'foundation', 'щит', 'сотня',
+  'корона', 'эпидемия', 'фишер', 'триггер', 'мажор', 'кухня', 'клиника',
+  'универ', 'глухарь', 'невский', 'лютер', 'luther', 'готэм', 'gotham',
+  'безумцы', 'миллиарды', 'наследники', 'наследие', 'медведь', 'пацаны',
+  'ведьмак', 'ричер', 'сегун', 'shogun', 'фоллаут', 'fallout', 'пингвин',
+  'джентльмены', 'локи', 'андор', 'шерлок', 'викинги', 'голяк', 'озарк',
+  'гримм', 'люцифер', 'эйфория', 'ганнибал', 'миротворец', 'сопрано',
+  'спартак', 'декстер', 'прослушка', 'бесстыжие', 'ривердейл', 'интерны',
+  'разделение', 'severance', 'шрек', 'shrek', 'моана', 'moana',
+  'валли', 'wall e', 'валл и', 'рататуй', 'ratatouille', 'миньоны', 'minions',
+  'зверополис', 'zootopia', 'трансформеры', 'амфибия', 'amphibia',
+  'блич', 'наруто', 'фрирен', 'frieren', 'дандадан', 'dandadan',
+  'головоломка', 'inside out', 'suits', '24 часа'
+]);
+
+/**
+ * Безопасное сопоставление названия с каноническим ключом без коллизий подстрок.
+ * Однословные и неоднозначные ключи требуют строгого равенства norm === key.
+ */
+function matchesKnownTitle(normTitle, knownKey) {
+  if (!normTitle || !knownKey) return false;
+  const k = normalizeTitle(knownKey);
+  if (!k) return false;
+  if (normTitle === k) return true;
+  if (EXACT_MATCH_ONLY_TITLES.has(k) || !k.includes(' ') || k.length < 7) {
+    return false;
+  }
+  return normTitle.startsWith(k + ' ');
+}
+
+const SHOW_GENRE_REGEX =
+  /ток[\s-]*шоу|реалити|телешоу|тв[\s-]*шоу|стендап|stand[\s-]*up|standup|talk\s*show|reality|game\s*show|\btvshows?\b/i;
+
+const SHOW_PATH_REGEX = /\/(tvshows?|shows?)\//i;
+
+const KNOWN_ANIME_ROMAJI_TITLES = [
+  'tensei shitara slime', 'tensura nikki', 'kimetsu no yaiba', 'jujutsu kaisen',
+  'chainsaw man', 'shingeki no kyojin', 'spy x family', 'boku no hero',
+  'sword art online', 'blue lock', 'violet evergarden', 'kimi no na wa',
+  'spirited away', 'howl\'s moving castle', 'princess mononoke',
+  'kotonoha no niwa', 'koe no katachi', 'cyberpunk edgerunners', 'cyberpunk: edgerunners',
+  'solo leveling', 'frieren', 'dandadan', 'kaiju no 8', 'kaiju no. 8',
+  'shingeki no kyojin', 'fullmetal alchemist', 'steins gate', 'code geass',
+  'mob psycho 100', 'neon genesis evangelion', 'shin seiki evangelion',
+  'cowboy bebop', 'hunter x hunter', 'death note', 'tokyo ghoul',
+  'my neighbor totoro', 'suzume', 'ghost in the shell'
+];
+
+function extractItemGenreIds(item) {
+  if (!item || typeof item !== 'object') return [];
+  const ids = [];
+  if (Array.isArray(item.genre_ids)) {
+    for (const id of item.genre_ids) {
+      const n = Number(id);
+      if (Number.isFinite(n) && n > 0) ids.push(n);
+    }
+  }
+  if (Array.isArray(item.genres)) {
+    for (const g of item.genres) {
+      if (g && typeof g === 'object' && g.id) {
+        const n = Number(g.id);
+        if (Number.isFinite(n) && n > 0) ids.push(n);
+      }
+    }
+  }
+  return ids;
+}
+
+function isShowMediaSignals({ linkStr = '', catStr = '', genStr = '', item = {}, genreIds = [] }) {
+  const mt = String(item?.media_type || '').toLowerCase().trim();
+  const tmdbType = String(item?.tmdb_type || item?.type || '').toLowerCase().trim();
+  if (mt === 'show' || mt === 'shows' || mt === 'tvshow' || mt === 'tvshows') return true;
+  if (catStr === 'show' || catStr === 'shows' || catStr === 'tvshow' || catStr === 'tvshows') return true;
+  if (SHOW_PATH_REGEX.test(linkStr)) return true;
+  if (SHOW_GENRE_REGEX.test(genStr) || SHOW_GENRE_REGEX.test(catStr)) return true;
+  if (genreIds.includes(10764) || genreIds.includes(10767) || genreIds.includes(10763)) return true;
+  if (tmdbType === 'reality' || tmdbType === 'talk show' || tmdbType === 'news') return true;
+  return false;
+}
+
+/**
+ * Единый детектор аниме (экспортируется для server.js и сервисов).
+ * Строго требует признак анимации (genre 16 / мульт / анимация / anime-источник)
+ * ПЕРЕД проверкой японского/CJK происхождения: японские игровые фильмы и дорамы НИКОГДА не станут аниме.
+ */
+export function isAnimeMediaItem(item) {
+  if (!item) return false;
+  const obj = typeof item === 'string' ? { title: item } : item;
+  const title = String(obj.title || obj.name || '').trim();
+  const orig = String(obj.original_title || obj.original_name || '').trim();
   const norm = normalizeTitle(title);
-  const linkStr = String(link || '').toLowerCase();
-  const catStr = String(category || '').toLowerCase();
-  const genStr = (Array.isArray(genres) ? genres.join(' ') : String(genres || '')).toLowerCase();
-  const src = String(item?.source || item?.src || '').toLowerCase();
+  const origNorm = normalizeTitle(orig);
 
-  // Тёмная материя (Dark Matter) - сериал Apple TV+ (2 сезона)
-  if (norm === 'темная материя' || norm.startsWith('темная материя') || norm === 'dark matter' || norm.startsWith('dark matter')) {
-    return 'series';
+  // Аркейн (Arcane) канонически мультсериал (Западная анимация Fortiche/Riot), не аниме
+  if (matchesKnownTitle(norm, 'аркейн') || matchesKnownTitle(norm, 'arcane') ||
+      matchesKnownTitle(origNorm, 'arcane')) {
+    return false;
   }
 
-  // Монстр Амазонки / Берегись Боюны (Beware Boiúna, 2026) - строго художественный фильм (movie)
-  if (norm === 'монстр амазонки' || norm.startsWith('монстр амазонки') ||
-      norm === 'берегись боюны' || norm.startsWith('берегись боюны') ||
-      norm === 'beware boiuna' || norm.startsWith('beware boiuna') ||
-      norm === 'beware the boiuna' || norm.startsWith('beware the boiuna')) {
-    return 'movie';
+  const src = String(obj.source || obj.src || '').toLowerCase().trim();
+  if (src === 'anilibria' || src === 'anixart' || src === 'shikimori') {
+    return true;
   }
 
-  // 0. Обитель зла (художественные фильмы 2026, 2002, Последняя глава, Мутация и др. - строго movie, НЕ сериал)
-  if (norm === 'обитель зла' || norm === 'resident evil' ||
-      (norm.startsWith('обитель зла') && !norm.includes('сериал') && !norm.includes('бесконечная тьма') && !norm.includes('сезон'))) {
-    const hasRealMultiEp = Array.isArray(item?.seasons) && item.seasons.length > 0 && Array.isArray(item.seasons[0]?.episodes) && item.seasons[0].episodes.length > 1;
-    if (!hasRealMultiEp && (!item?.total_episodes || Number(item.total_episodes) <= 1)) {
-      return KNOWN_ANIMATED_MOVIES.some(m => norm.includes(m)) ? 'cartoon' : 'movie';
+  const mt = String(obj.media_type || '').toLowerCase().trim();
+  const catStr = String(obj.category || '').toLowerCase().trim();
+  const linkStr = String(obj.link || obj.url || '').toLowerCase().trim();
+  const genStr = (Array.isArray(obj.genres)
+    ? obj.genres.map(g => (typeof g === 'object' ? (g?.name || '') : String(g || ''))).join(' ')
+    : String(obj.genres || '')).toLowerCase();
+
+  if (mt === 'anime-movie' || mt === 'anime-movies' || mt === 'anime-series' || mt === 'anime') {
+    return true;
+  }
+  if (catStr.includes('anime') || catStr.includes('аниме') || linkStr.includes('/anime/') || linkStr.includes('-anime.html')) {
+    return true;
+  }
+  if (genStr.includes('аниме') || /\banime\b/i.test(genStr)) {
+    return true;
+  }
+
+  if (KNOWN_ANIME_SERIES.some(a => matchesKnownTitle(norm, a) || (origNorm && matchesKnownTitle(origNorm, a)))) {
+    return true;
+  }
+  if (origNorm && KNOWN_ANIME_ROMAJI_TITLES.some(r => matchesKnownTitle(origNorm, r))) {
+    return true;
+  }
+  if (norm.includes('перерождении в слизь') || norm.includes('перерождение в слизь')) {
+    return true;
+  }
+
+  // Японское/азиатское происхождение классифицируется как аниме ТОЛЬКО при наличии жанра анимации
+  const genreIds = extractItemGenreIds(obj);
+  const hasAnimationGenre =
+    genreIds.includes(16) ||
+    genStr.includes('мульт') ||
+    genStr.includes('анимац') ||
+    genStr.includes('animation') ||
+    catStr.includes('cartoon') ||
+    catStr.includes('mult');
+
+  if (!hasAnimationGenre) {
+    return false;
+  }
+
+  const origLang = String(obj.original_language || '').toLowerCase().trim();
+  const originCountries = Array.isArray(obj.origin_country)
+    ? obj.origin_country.map(c => String(c || '').toUpperCase())
+    : [];
+  const countriesStr = (Array.isArray(obj.countries) ? obj.countries.join(' ') : String(obj.countries || obj.country || '')).toLowerCase();
+  const isJapanese =
+    origLang === 'ja' ||
+    originCountries.includes('JP') ||
+    /japan|япони/i.test(countriesStr);
+
+  return isJapanese;
+}
+
+/**
+ * Проверяет, находится ли фильм в окне исключительно кинотеатрального проката (<= 45 дней после премьеры в кино
+ * без вышедшего цифрового/физического релиза). Используется для блокировки ложных 4K-бейджей и проксирования в CAM/TS-контроль.
+ */
+export function isInTheatricalOnlyWindow(item, nowDate = new Date()) {
+  if (!item || typeof item !== 'object') return false;
+
+  const mt = normalizeCanonicalMediaType(item.media_type || (item.is_series ? 'series' : 'movie'), 'movie');
+  if (mt === 'series' || mt === 'anime-series' || mt === 'cartoon-series' || mt === 'show' || item.is_series === true) {
+    return false;
+  }
+  if ((Array.isArray(item.seasons) && item.seasons.length > 0) || Number(item.episodes_released || 0) > 1) {
+    return false;
+  }
+
+  const nowMs = nowDate instanceof Date ? nowDate.getTime() : Date.now();
+  const rw = (item.release_window && typeof item.release_window === 'object') ? item.release_window : null;
+
+  if (item.has_digital_release === true || rw?.has_digital_release === true) {
+    return false;
+  }
+
+  const digitalCandidate = item.digital_release_date || rw?.digital_release_date || item.digital_release || '';
+  if (digitalCandidate) {
+    const parsedDigital = parseDynamicReleaseDate(digitalCandidate, 0);
+    if (parsedDigital && parsedDigital.getTime() <= nowMs) {
+      return false;
     }
   }
 
-  // Дюна и Уличный боец (2026) - строго художественные фильмы (movie), ни в коем случае не сериалы!
-  if (norm === 'дюна' || norm.startsWith('дюна:') || norm.startsWith('дюна ') || norm.includes('дюна: часть') || norm.includes('дюна часть') ||
-      norm === 'уличный боец' || norm.startsWith('уличный боец ') || norm === 'street fighter' || norm.startsWith('street fighter ')) {
-    return 'movie';
+  if (typeof item.in_theatrical_window === 'boolean') {
+    return item.in_theatrical_window;
+  }
+  if (typeof rw?.in_theatrical_window === 'boolean') {
+    return rw.in_theatrical_window;
   }
 
-  // Кэрри (2026) - сериал от Майка Флэнагана для Prime Video
-  if (norm === 'кэрри' || norm.startsWith('кэрри ') || norm.startsWith('кэрри:') || norm === 'carrie' || norm.startsWith('carrie ') || norm.startsWith('carrie:')) {
-    return 'series';
+  const theatricalCandidate = item.theatrical_release_date || rw?.theatrical_release_date || item.release_date || item.premiere || '';
+  if (theatricalCandidate) {
+    const yr = parseInt(item.year, 10) || 0;
+    const parsedTheatrical = parseDynamicReleaseDate(theatricalCandidate, yr);
+    if (parsedTheatrical) {
+      const daysSince = (nowMs - parsedTheatrical.getTime()) / 86400000;
+      if (daysSince >= 0 && daysSince <= 45) {
+        return true;
+      }
+    }
   }
 
-  // 1. Приоритетная проверка известных анимационных фильмов (Вырождение, Вендетта и др.)
-  // Строго возвращает 'cartoon', предотвращая ложную классификацию как сериал из-за дубляжей или плееров
-  if (KNOWN_ANIMATED_MOVIES.some(m => norm === m || norm.startsWith(m + ' ') || norm.includes(m))) {
-    return 'cartoon';
-  }
+  return false;
+}
 
-  // 2. Приоритетная проверка известных мультсериалов (Рик и Морти, Симпсоны, Гриффины и др.)
-  if (KNOWN_CARTOON_SERIES.some(s => norm === s || norm.startsWith(s + ' ') || norm.includes(s))) {
+export function resolveCanonicalMediaType(title = '', link = '', category = '', genres = '', item = {}) {
+  const safeItem = (item && typeof item === 'object') ? item : {};
+  const norm = normalizeTitle(title || safeItem.title || '');
+  const origNorm = normalizeTitle(safeItem.original_title || safeItem.original_name || '');
+  const linkStr = String(link || safeItem.link || safeItem.url || '').toLowerCase();
+  const catStr = String(category || safeItem.category || '').toLowerCase().trim();
+  const genStr = (Array.isArray(genres)
+    ? genres.map(g => (typeof g === 'object' ? (g?.name || '') : String(g || ''))).join(' ')
+    : String(genres || (Array.isArray(safeItem.genres) ? safeItem.genres.join(' ') : safeItem.genres || ''))
+  ).toLowerCase();
+  const genreIds = extractItemGenreIds(safeItem);
+  const itemYear = parseInt(safeItem.year, 10) || parseInt(String(title || '').match(/\b(19\d\d|20\d\d)\b/)?.[1] || '', 10) || 0;
+
+  // Аркейн (Arcane) канонически мультсериал
+  if (matchesKnownTitle(norm, 'аркейн') || matchesKnownTitle(norm, 'arcane') || matchesKnownTitle(origNorm, 'arcane')) {
     return 'cartoon-series';
   }
 
-  // 3. Признаки аниме
-  const isAnime = src === 'anilibria' || src === 'anixart' || src === 'shikimori' ||
-                  catStr.includes('anime') || linkStr.includes('anime') || genStr.includes('аниме') ||
-                  String(item.media_type || '').includes('anime') || ((Array.isArray(item.countries) ? item.countries.join(' ') : String(item.countries || '')).toLowerCase().match(/japan|япони/) && (genStr.includes('мульт') || catStr.includes('cartoon') || catStr.includes('anime'))) ||
-                  KNOWN_ANIME_SERIES.some(a => norm.includes(a));
+  // =========================================================================
+  // ЭТАП 1: СТРУКТУРНЫЕ ДАННЫЕ (Lift type, TMDB type/genres, seasons/episodes)
+  // Имеют приоритет над эвристиками по названиям
+  // =========================================================================
+  const liftNumericType = Number(safeItem.lift_type ?? (typeof safeItem.type === 'number' ? safeItem.type : 0));
+  if (liftNumericType >= 1 && liftNumericType <= 7) {
+    if (liftNumericType === 2) return 'cartoon';
+    if (liftNumericType === 3) return 'series';
+    if (liftNumericType === 4) return 'show';
+    if (liftNumericType === 5) return 'cartoon-series';
+    if (liftNumericType === 6) return 'anime-movie';
+    if (liftNumericType === 7) return 'anime-series';
+    return 'movie';
+  }
 
-  const origNorm = String(item.original_title || item.original_name || '').toLowerCase().replace(/ё/g, 'е').trim();
-  const isKnownAnimeByOrig = origNorm.includes('tensei shitara slime') || origNorm.includes('tensura nikki') || origNorm.includes('kimetsu no yaiba') || origNorm.includes('jujutsu kaisen') || origNorm.includes('chainsaw man') || origNorm.includes('shingeki no kyojin') || origNorm.includes('spy x family') || origNorm.includes('boku no hero') || origNorm.includes('sword art online') || origNorm.includes('overlord') || origNorm.includes('blue lock') || origNorm.includes('haikyuu') || origNorm.includes('violet evergarden');
-  if (isAnime || isKnownAnimeByOrig || norm.includes('перерождении в слизь') || norm.includes('перерождение в слизь')) {
-    const hasAnimeEps = (parseInt(item.total_episodes, 10) > 1) || (parseInt(item.episode, 10) > 1) || (parseInt(item.episodes_total, 10) > 1) || (parseInt(item.episodes_released, 10) > 1) || (Array.isArray(item.seasons) && item.seasons.length > 0);
+  const ep = parseInt(safeItem.episode, 10) || 0;
+  const totalEp = parseInt(safeItem.total_episodes, 10) || parseInt(safeItem.episodes_total, 10) || parseInt(safeItem.episodes_released, 10) || 0;
+  const season = parseInt(safeItem.season, 10) || 0;
+  const seasonsCount = parseInt(safeItem.seasons_count, 10) || 0;
+  const epWatched = parseInt(safeItem.episodes_watched, 10) || 0;
+  const hasRealSeasons = Array.isArray(safeItem.seasons) && safeItem.seasons.length > 0;
+  const hasStructuralEpisodic = hasRealSeasons || ep > 1 || totalEp > 1 || season > 1 || seasonsCount > 1 || epWatched > 1;
+  const tmdbRawType = String(safeItem.tmdb_media_type || '').toLowerCase().trim();
+  const hasStructuralTv = hasStructuralEpisodic || tmdbRawType === 'tv' || safeItem.type === 'tv' || safeItem.type === 'serial';
+  const hasMovieDuration = Number(safeItem.duration_seconds || safeItem.time_seconds || 0) >= 3600;
+  const hasStructuralMovie = !hasStructuralEpisodic && !hasRealSeasons && (
+    tmdbRawType === 'movie' ||
+    safeItem.kind === 'movie' ||
+    safeItem.is_movie === true ||
+    safeItem.type === 'movie' ||
+    (safeItem.media_type === 'movie' && !safeItem.is_series && !safeItem.isSeries) ||
+    catStr === 'фильм' ||
+    catStr === 'movie' ||
+    hasMovieDuration
+  );
+
+  const isAnime = isAnimeMediaItem({
+    ...safeItem,
+    title: title || safeItem.title || '',
+    link: linkStr,
+    category: catStr,
+    genres: genres || safeItem.genres
+  });
+
+  const isCartoon =
+    genreIds.includes(16) ||
+    catStr.includes('cartoon') ||
+    catStr.includes('мульт') ||
+    linkStr.includes('mult') ||
+    genStr.includes('мульт') ||
+    genStr.includes('анимац') ||
+    genStr.includes('animation') ||
+    norm.includes('мульт');
+
+  // Проверка ТВ-шоу ДО обычных сериалов (Reality / Talk / News / Stand-up / path /shows/ or /tvshows/)
+  if (!isAnime && !isCartoon && isShowMediaSignals({ linkStr, catStr, genStr, item: safeItem, genreIds })) {
+    return 'show';
+  }
+
+  // Структурный TMDB Animation (genre_id 16)
+  if (genreIds.includes(16)) {
+    const episodicFlag = hasStructuralTv || Boolean(safeItem.is_series || safeItem.isSeries || safeItem.media_type === 'series' || safeItem.media_type === 'cartoon-series' || safeItem.media_type === 'anime-series');
+    if (isAnime) {
+      return episodicFlag ? 'anime-series' : 'anime-movie';
+    }
+    return episodicFlag ? 'cartoon-series' : 'cartoon';
+  }
+
+  // Аниме (подтверждённое единым детектором isAnimeMediaItem)
+  if (isAnime) {
     const isPromoSpecial = /\bmovie\b.*\bspecials?\b/i.test(origNorm) || /спецвыпуск/i.test(norm);
     const isAnimeMovieTitle = !isPromoSpecial && (
-      norm.includes('фильм') || norm.includes('movie') || origNorm.includes('movie') || origNorm.includes('gekijouban') ||
+      norm.includes('фильм') || /\bmovie\b/i.test(norm) || /\bmovie\b/i.test(origNorm) || origNorm.includes('gekijouban') ||
       norm.includes('резе') || norm.includes('reze') || norm.includes('алые узы') || norm.includes('слезы синего моря') ||
       origNorm.includes('guren no kizuna') || origNorm.includes('soukai no namida')
     );
-    if (isAnimeMovieTitle || catStr === 'anime-movies' || catStr === 'anime-movie' || catStr === 'аниме-фильм' || item.media_type === 'anime-movie' || item.media_type === 'anime-movies' || item.kind === 'movie' || item.is_movie || (item.category && String(item.category).includes('Фильм')) || (!hasAnimeEps && (item.media_type === 'movie' || item.type === 'movie'))) {
-      return 'anime-movie';
-    }
-    return 'anime-series';
+    const explicitAnimeMovie =
+      isAnimeMovieTitle ||
+      catStr === 'anime-movies' || catStr === 'anime-movie' || catStr === 'аниме-фильм' ||
+      safeItem.media_type === 'anime-movie' || safeItem.media_type === 'anime-movies' ||
+      safeItem.kind === 'movie' || safeItem.is_movie === true ||
+      (safeItem.category && String(safeItem.category).includes('Фильм')) ||
+      (!hasStructuralEpisodic && (safeItem.media_type === 'movie' || safeItem.type === 'movie' || tmdbRawType === 'movie'));
+    return explicitAnimeMovie ? 'anime-movie' : 'anime-series';
   }
 
-  // 4. Признаки мультфильмов
-  const isCartoon = catStr.includes('cartoon') || linkStr.includes('mult') || genStr.includes('мульт') || norm.includes('мульт');
+  // Мультфильмы и мультсериалы (включая жанр "анимация" / "animation")
   if (isCartoon) {
-    const hasEpisodes = (parseInt(item.total_episodes, 10) > 1) || (parseInt(item.episode, 10) > 1) ||
-                        (parseInt(item.episodes_total, 10) > 1) || (parseInt(item.episodes_released, 10) > 1) ||
-                        linkStr.includes('serial') || catStr.includes('series');
-    return hasEpisodes ? 'cartoon-series' : 'cartoon';
+    const isCartoonSeries =
+      hasStructuralTv ||
+      Boolean(safeItem.is_series || safeItem.isSeries) ||
+      safeItem.media_type === 'cartoon-series' ||
+      linkStr.includes('serial') ||
+      linkStr.includes('multserial') ||
+      catStr.includes('series') ||
+      catStr.includes('мультсериал') ||
+      KNOWN_CARTOON_SERIES.some(s => matchesKnownTitle(norm, s) || (origNorm && matchesKnownTitle(origNorm, s)));
+    return isCartoonSeries ? 'cartoon-series' : 'cartoon';
   }
 
-  // 3. Строгая проверка на сериал по объекту, флагу или реестру известных сериалов (с защитой от ложной классификации полнометражных фильмов)
-  const isKnownMovieTitle = norm === 'обитель зла' || norm === 'resident evil' || norm === 'дюна' || norm === 'уличный боец';
-  const hasMovieDuration = Number(item.duration_seconds || item.time_seconds || 0) >= 3600;
-  const isExplicitFilmObj = item.category === 'Фильм' || isKnownMovieTitle || hasMovieDuration;
-  if (!isExplicitFilmObj && (item.isSeries || item.is_series || item.media_type === 'series' || item.type === 'series' || item.type === 'tv')) {
+  // Если есть прямые структурные признаки сериала (реальные сезоны / >1 серии / TMDB tv)
+  if (hasStructuralTv) {
+    if (KNOWN_CARTOON_SERIES.some(s => matchesKnownTitle(norm, s) || (origNorm && matchesKnownTitle(origNorm, s)))) {
+      return 'cartoon-series';
+    }
     return 'series';
   }
 
-  // Защита от мультфильмов со словом монстр/монстры (Корпорация монстров, Монстры на каникулах и др. - строго мультфильмы)
+  // =========================================================================
+  // ЭТАП 2: ЯВНЫЕ КАНОНИЧЕСКИЕ УТОЧНЕНИЯ И ЭВРИСТИКИ ПО НАЗВАНИЯМ
+  // =========================================================================
+  // Тёмная материя (Dark Matter) - сериал Apple TV+ (2 сезона)
+  if (norm === 'темная материя' || norm.startsWith('темная материя ') || norm === 'dark matter' || norm.startsWith('dark matter ')) {
+    if (!hasStructuralMovie || tmdbRawType !== 'movie') {
+      return 'series';
+    }
+  }
+
+  // Монстр Амазонки / Берегись Боюны (Beware Boiuna, 2026) - строго художественный фильм
+  if (norm === 'монстр амазонки' || norm.startsWith('монстр амазонки ') ||
+      norm === 'берегись боюны' || norm.startsWith('берегись боюны ') ||
+      norm === 'beware boiuna' || norm.startsWith('beware boiuna ') ||
+      norm === 'beware the boiuna' || norm.startsWith('beware the boiuna ')) {
+    return 'movie';
+  }
+
+  // Обитель зла (художественные фильмы - строго movie/cartoon, не сериал без реальных серий)
+  if (norm === 'обитель зла' || norm === 'resident evil' ||
+      (norm.startsWith('обитель зла ') && !norm.includes('сериал') && !norm.includes('бесконечная тьма') && !norm.includes('сезон'))) {
+    return KNOWN_ANIMATED_MOVIES.some(m => matchesKnownTitle(norm, m)) ? 'cartoon' : 'movie';
+  }
+
+  // Дюна и Уличный боец - строго художественные фильмы
+  if (norm === 'дюна' || norm.startsWith('дюна ') ||
+      norm === 'уличный боец' || norm.startsWith('уличный боец ') ||
+      norm === 'street fighter' || norm.startsWith('street fighter ')) {
+    return 'movie';
+  }
+
+  // Кэрри (Carrie): ТОЛЬКО 2026 адаптация является сериалом (фильмы 1976 / 2002 / 2013 остаются movie!)
+  if (norm === 'кэрри' || norm === 'carrie') {
+    if (itemYear === 2026 && !hasStructuralMovie) {
+      return 'series';
+    }
+    return 'movie';
+  }
+
+  // Известные анимационные фильмы (безопасный точный/префиксный матч без подстрок)
+  if (KNOWN_ANIMATED_MOVIES.some(m => matchesKnownTitle(norm, m) || (origNorm && matchesKnownTitle(origNorm, m)))) {
+    return 'cartoon';
+  }
+
+  // Известные мультсериалы (безопасный точный/префиксный матч без подстрок)
+  if (KNOWN_CARTOON_SERIES.some(s => matchesKnownTitle(norm, s) || (origNorm && matchesKnownTitle(origNorm, s)))) {
+    return 'cartoon-series';
+  }
+
+  // Если структурные метаданные однозначно указывают на полнометражный фильм (TMDB movie, duration >= 60m, explicit movie)
+  // НЕ позволяем словарям сериалов (напр. "Флэш", "Бункер", "Побег", "Друзья") перезаписать его на сериал
+  if (hasStructuralMovie && !linkStr.includes('serial') && !norm.includes('сериал') && !norm.includes('сезон')) {
+    return 'movie';
+  }
+
+  if (safeItem.isSeries || safeItem.is_series || safeItem.media_type === 'series' || safeItem.type === 'series') {
+    return 'series';
+  }
+
+  // Защита от мультфильмов со словом монстр/монстры
   const isMonsterCartoonOrMovie = [
-    'корпорация монстров', 'университет монстров', 'монстры на каникулах', 
+    'корпорация монстров', 'университет монстров', 'монстры на каникулах',
     'монстры против пришельцев', 'миньоны и монстры', 'монстр траки', 'монстро'
-  ].some(m => norm === m || norm.startsWith(m + ' ') || norm.includes(m));
+  ].some(m => matchesKnownTitle(norm, m));
 
   if (!isMonsterCartoonOrMovie) {
-    if (norm === 'монстры' || norm.startsWith('монстры ') || norm.startsWith('монстры:') ||
-        norm === 'монстр' || norm.startsWith('монстр ') || norm.startsWith('монстр:') ||
-        norm === 'monsters' || norm.startsWith('monsters ') || norm === 'monster' || norm.startsWith('monster ') ||
+    if (norm === 'монстры' || norm === 'монстр' || norm === 'monsters' || norm === 'monster' ||
         linkStr.includes('monstr-istorija') || linkStr.includes('menendez') || linkStr.includes('dahmer')) {
       return 'series';
     }
   }
 
-  // Менталист и Дневники вампира
-  if (norm.includes('менталист') || norm.includes('mentalist') || linkStr.includes('mentalist')) {
+  if (matchesKnownTitle(norm, 'менталист') || matchesKnownTitle(norm, 'mentalist') || linkStr.includes('mentalist')) {
     return 'series';
   }
-  if (norm.includes('дневники вампира') || norm.includes('vampire diaries') || linkStr.includes('dnevniki-vampira')) {
-    return 'series';
-  }
-
-  if (KNOWN_SERIES.some(s => {
-    if (norm === s) return true;
-    if (s.length <= 5) {
-      return norm.startsWith(s + ' ') || norm.endsWith(' ' + s) || norm.includes(' ' + s + ' ') || norm.startsWith(s + ':') || norm.includes(' ' + s + ':');
-    }
-    return norm.startsWith(s + ' ') || norm.includes(s);
-  })) {
+  if (matchesKnownTitle(norm, 'дневники вампира') || matchesKnownTitle(norm, 'vampire diaries') || linkStr.includes('dnevniki-vampira')) {
     return 'series';
   }
 
-  // Если явно передан художественный фильм и это 1 сезон 1 серия, не превращаем его в сериал из-за синтетических слотов
-  const isExplicitMovie = (item.media_type === 'movie' || item.type === 'movie' || catStr === 'фильм' || catStr === 'movie');
-  const ep = parseInt(item.episode, 10) || 0;
-  const totalEp = parseInt(item.total_episodes, 10) || parseInt(item.episodes_total, 10) || parseInt(item.episodes_released, 10) || 0;
-  const season = parseInt(item.season, 10) || 0;
-  const epWatched = parseInt(item.episodes_watched, 10) || 0;
-  if (isExplicitMovie && season <= 1 && ep <= 1 && !linkStr.includes('serial') && !norm.includes('сериал') && !norm.includes('сезон')) {
-    return 'movie';
-  }
-  if (ep > 1 || totalEp > 1 || season > 1 || epWatched > 1) {
+  // Известные сериалы (строгий безопасный матч - 0 взрывов подстрок)
+  if (KNOWN_SERIES.some(s => matchesKnownTitle(norm, s) || (origNorm && matchesKnownTitle(origNorm, s)))) {
     return 'series';
   }
 
-  // 5. Признаки из URL, категорий, жанров и названий
+  // Признаки сериала из URL, категорий, жанров и явных слов в названии
   if (linkStr.includes('serial') || linkStr.includes('fan-serials') || linkStr.includes('season') ||
       catStr.includes('series') || catStr.includes('serial') ||
       genStr.includes('сериал') || genStr.includes('дорама') ||
-      norm.includes('сериал') || norm.includes('сезон') || /сезон\s*\d+/i.test(String(title))) {
+      /\bсериал\b/i.test(norm) || /\bсезон\b/i.test(norm) || /сезон\s*\d+/i.test(String(title || ''))) {
     return 'series';
   }
 
-  if (catStr === 'shows' || linkStr.includes('show')) {
-    return 'show';
-  }
-
-  return 'movie';
+  return normalizeCanonicalMediaType(safeItem.media_type, 'movie');
 }
 
 /**
@@ -947,30 +1236,29 @@ export function resolveCanonicalGenres(title = '', category = '', description = 
     'монстры против пришельцев', 'миньоны и монстры', 'монстр траки', 'монстро'
   ].some(m => norm === m || norm.startsWith(m + ' ') || norm.includes(m));
 
-  // 1. Проверка канонической базы подтверждённых жанров (наивысший приоритет)
+  // 1. Проверка канонической базы подтверждённых жанров (наивысший приоритет, без ложных подстрок)
   for (const [knownTitle, genreList] of Object.entries(KNOWN_MEDIA_GENRES)) {
     if (knownTitle === 'монстры' || knownTitle === 'монстр') {
       if (isMonsterCartoonOrMovie) continue;
-      if (norm === knownTitle || norm.startsWith(knownTitle + ' ') || norm.startsWith(knownTitle + ':')) {
+      if (norm === knownTitle) {
         return [...genreList];
       }
       continue;
     }
-    if (norm === knownTitle || norm.startsWith(knownTitle + ' ') || norm.includes(knownTitle)) {
+    if (matchesKnownTitle(norm, knownTitle)) {
       return [...genreList];
     }
   }
 
-  const isExplicitSeries = !isMonsterCartoonOrMovie && (
-    category === 'series' || category === 'serial' || category === 'Сериал' || category === 'сериал' ||
-    norm === 'монстры' || norm.startsWith('монстры ') || norm.startsWith('монстры:') ||
-    norm === 'монстр' || norm.startsWith('монстр ') || norm.startsWith('монстр:') ||
-    norm.includes('менталист') || norm.includes('mentalist') ||
-    norm.includes('дневники вампира') || norm.includes('vampire diaries') ||
-    KNOWN_SERIES.some(s => norm === s || norm.startsWith(s + ' ') || norm.includes(s))
-  );
-
   const isExplicitMovie = category === 'movies' || category === 'movie' || category === 'Фильм' || category === 'фильм';
+
+  const isExplicitSeries = !isMonsterCartoonOrMovie && !isExplicitMovie && (
+    category === 'series' || category === 'serial' || category === 'Сериал' || category === 'сериал' ||
+    norm === 'монстры' || norm === 'монстр' ||
+    matchesKnownTitle(norm, 'менталист') || matchesKnownTitle(norm, 'mentalist') ||
+    matchesKnownTitle(norm, 'дневники вампира') || matchesKnownTitle(norm, 'vampire diaries') ||
+    KNOWN_SERIES.some(s => matchesKnownTitle(norm, s))
+  );
 
   // 2. Если уже переданы структурированные жанры, нормализуем их
   let baseList = [];

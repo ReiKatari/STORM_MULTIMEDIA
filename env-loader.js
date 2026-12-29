@@ -12,24 +12,24 @@ const envPath = path.join(__dirname, '.env');
 export function loadStormEnv(customPath = envPath) {
   try {
     if (!fs.existsSync(customPath)) return false;
-    if (typeof process.loadEnvFile === 'function') {
-      try {
-        process.loadEnvFile(customPath);
-        return true;
-      } catch (_) {}
-    }
     const content = fs.readFileSync(customPath, 'utf8');
     for (const rawLine of content.split(/\r?\n/)) {
-      const line = rawLine.trim();
+      let line = rawLine.trim();
       if (!line || line.startsWith('#')) continue;
+      if (line.startsWith('export ')) {
+        line = line.slice(7).trim();
+      }
       const eqIdx = line.indexOf('=');
       if (eqIdx <= 0) continue;
       const key = line.slice(0, eqIdx).trim();
       let val = line.slice(eqIdx + 1).trim();
-      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+      if (
+        (val.startsWith('"') && val.endsWith('"') && val.length >= 2) ||
+        (val.startsWith("'") && val.endsWith("'") && val.length >= 2)
+      ) {
         val = val.slice(1, -1);
       }
-      if (key && process.env[key] === undefined) {
+      if (key && (process.env[key] === undefined || process.env[key] === '')) {
         process.env[key] = val;
       }
     }

@@ -1,4 +1,5 @@
 import { isSubtitledSequelMismatch } from './canonical-media-intel.js';
+import { classifyMediaQuality, normalizeCanonicalMediaType } from './quality-intel.js';
 import https from 'node:https';
 import http from 'node:http';
 import { getCache, setCache } from '../db.js';
@@ -253,16 +254,18 @@ export function normalizeLiftImageUrl(url, title = '', orig = '') {
 
 /**
  * Определение типа медиа STORM по числовому типу Lift (1..7)
+ * 1=Фильм, 2=Мультфильм, 3=Сериал, 4=ТВ-шоу, 5=Мультсериал, 6=Аниме-фильм, 7=Аниме-сериал
  */
 export function mapLiftTypeToStormType(liftType, serialStatus = '') {
   const t = Number(liftType || 0);
-  if (t === 2) return 'cartoon';
-  if (t === 3 || t === 4) return 'series';
-  if (t === 5) return 'cartoon-series';
-  if (t === 6) return 'anime-movie';
-  if (t === 7) return 'anime-series';
-  if (serialStatus && String(serialStatus).trim()) return 'series';
-  return 'movie';
+  if (t === 2) return normalizeCanonicalMediaType('cartoon');
+  if (t === 3) return normalizeCanonicalMediaType('series');
+  if (t === 4) return normalizeCanonicalMediaType('show');
+  if (t === 5) return normalizeCanonicalMediaType('cartoon-series');
+  if (t === 6) return normalizeCanonicalMediaType('anime-movie');
+  if (t === 7) return normalizeCanonicalMediaType('anime-series');
+  if (serialStatus && String(serialStatus).trim()) return normalizeCanonicalMediaType('series');
+  return normalizeCanonicalMediaType('movie');
 }
 
 /**
@@ -280,10 +283,18 @@ export function normalizeLiftMediaItem(raw = {}) {
   const kpRating = Number(raw.kp_rating || raw.kp || info.kp_rating || info.kp || 0);
   const imdbRating = Number(raw.imdb_rating || raw.imdb || info.imdb_rating || info.imdb || 0);
   const bestRating = kpRating > 0 ? kpRating : imdbRating;
-  const rawQuality = String(raw.quality || 'FHD').toUpperCase();
-  const qualityBadge = rawQuality.includes('4K') || rawQuality.includes('UHD') ? '4K UHD' : '1080p FHD';
-  const mediaType = mapLiftTypeToStormType(raw.type, raw.serial_status);
-  const isSeries = ['series', 'cartoon-series', 'anime-series'].includes(mediaType);
+  const mediaType = normalizeCanonicalMediaType(mapLiftTypeToStormType(raw.type, raw.serial_status));
+  const isSeries = ['series', 'cartoon-series', 'anime-series', 'show'].includes(mediaType);
+
+  // Сохраняем реальное качество Lift без подмены TS/CAM/720p на 4K/1080p
+  const rawQuality = String(raw.quality || raw.quality_name || info.quality || '').trim();
+  const qualityInfo = classifyMediaQuality({
+    rawQuality,
+    title,
+    isSeries,
+    mediaType,
+    source: 'lift'
+  });
 
   const rawPoster = info.poster_big || info.poster || raw.poster || '';
   const poster = normalizeLiftImageUrl(rawPoster, title, originalTitle);
@@ -299,6 +310,7 @@ export function normalizeLiftMediaItem(raw = {}) {
   return {
     id: `lift_${liftId}`,
     lift_id: liftId,
+    lift_type: Number(raw.type || 0) || undefined,
     source: 'lift',
     source_ids: { lift: liftId },
     source_badge: 'LIFT - БЕЗ РЕКЛАМЫ',
@@ -312,8 +324,20 @@ export function normalizeLiftMediaItem(raw = {}) {
     imdb_rating: imdbRating > 0 ? Number(imdbRating.toFixed(1)) : 0,
     rating_kp: kpRating > 0 ? Number(kpRating.toFixed(1)) : 0,
     rating_imdb: imdbRating > 0 ? Number(imdbRating.toFixed(1)) : 0,
-    quality: qualityBadge,
-    is_4k: qualityBadge === '4K UHD',
+    raw_quality: rawQuality,
+    quality: qualityInfo.quality_badge || '',
+    quality_tier: qualityInfo.quality_tier,
+    quality_badge: qualityInfo.quality_badge,
+    quality_label: qualityInfo.quality_label,
+    quality_rank: qualityInfo.quality_rank,
+    source_rip_type: qualityInfo.source_rip_type,
+    is_cam_or_ts: qualityInfo.is_cam_or_ts,
+    is_verified_4k: qualityInfo.is_verified_4k,
+    has_betting_ad_dub: qualityInfo.has_betting_ad_dub,
+    quality_verified: qualityInfo.quality_tier !== 'unknown',
+    quality_info: qualityInfo,
+    is_4k: qualityInfo.is_verified_4k,
+    is4K: qualityInfo.is_verified_4k,
     media_type: mediaType,
     is_series: isSeries,
     serial_status: String(raw.serial_status || '').trim(),
@@ -1295,9 +1319,9 @@ export async function getLiftDownloadAndStreamOptions(liftId, opts = {}) {
   };
 
   const manifestStats = {
-    hls: { found: false, nonDvCount: 0, dvOnlyCount: 0, maxHeight: 0, maxFps: 0, sampleMeta: null, codecKey: 'avc' },
-    dash: { found: false, nonDvCount: 0, dvOnlyCount: 0, maxHeight: 0, maxFps: 0, sampleMeta: null, codecKey: 'vp9' },
-    dasha: { found: false, nonDvCount: 0, dvOnlyCount: 0, maxHeight: 0, maxFps: 0, sampleMeta: null, codecKey: 'av1' }
+    hls: { found: false, nonDvCount: 0, dvOnlyCount: 0, maxWidth: 0, maxHeight: 0, maxBandwidth: 0, maxFps: 0, sampleMeta: null, codecKey: 'avc' },
+    dash: { found: false, nonDvCount: 0, dvOnlyCount: 0, maxWidth: 0, maxHeight: 0, maxBandwidth: 0, maxFps: 0, sampleMeta: null, codecKey: 'vp9' },
+    dasha: { found: false, nonDvCount: 0, dvOnlyCount: 0, maxWidth: 0, maxHeight: 0, maxBandwidth: 0, maxFps: 0, sampleMeta: null, codecKey: 'av1' }
   };
 
   const parseDashManifest = async (manifestUrl, kind) => {
@@ -1344,6 +1368,10 @@ export async function getLiftDownloadAndStreamOptions(liftId, opts = {}) {
           const isDvOnly = classified.codec_meta.isDolbyVision && classified.codec_meta.hdrFormat === 'Dolby Vision';
           if (isDvOnly) stat.dvOnlyCount++;
           else stat.nonDvCount++;
+
+          const bwVal = bwMatch ? Number(bwMatch[1]) : 0;
+          if (bwVal > stat.maxBandwidth) stat.maxBandwidth = bwVal;
+          if (width > stat.maxWidth) stat.maxWidth = width;
 
           if (stdHeight >= stat.maxHeight) {
             stat.maxHeight = stdHeight;
@@ -1440,6 +1468,10 @@ export async function getLiftDownloadAndStreamOptions(liftId, opts = {}) {
                   if (isDvOnly) stat.dvOnlyCount++;
                   else stat.nonDvCount++;
 
+                  const bwVal = bwMatch ? Number(bwMatch[1]) : 0;
+                  if (bwVal > stat.maxBandwidth) stat.maxBandwidth = bwVal;
+                  if (width > stat.maxWidth) stat.maxWidth = width;
+
                   if (stdHeight >= stat.maxHeight) {
                     stat.maxHeight = stdHeight;
                     stat.maxFps = Math.max(stat.maxFps, Number(classified.codec_meta.fps || 0));
@@ -1521,7 +1553,10 @@ export async function getLiftDownloadAndStreamOptions(liftId, opts = {}) {
       protocol: 'dash',
       codec: meta.videoCodec || 'AV1',
       codecKey: st.codecKey || 'av1',
-      height: st.maxHeight || 2160,
+      width: st.maxWidth || 0,
+      height: st.maxHeight || 0,
+      maxBandwidth: st.maxBandwidth || 0,
+      parsed: Boolean(st.found),
       url: dashaUrl,
       isDolbyVisionOnly: isDvOnly,
       codec_meta: meta
@@ -1538,7 +1573,10 @@ export async function getLiftDownloadAndStreamOptions(liftId, opts = {}) {
       protocol: 'dash',
       codec: meta.videoCodec || 'VP9',
       codecKey: st.codecKey || 'vp9',
-      height: st.maxHeight || 2160,
+      width: st.maxWidth || 0,
+      height: st.maxHeight || 0,
+      maxBandwidth: st.maxBandwidth || 0,
+      parsed: Boolean(st.found),
       url: dashUrlVal,
       isDolbyVisionOnly: isDvOnly,
       codec_meta: meta
@@ -1555,7 +1593,10 @@ export async function getLiftDownloadAndStreamOptions(liftId, opts = {}) {
       protocol: 'hls',
       codec: meta.videoCodec || 'H.264',
       codecKey: st.codecKey || 'avc',
-      height: st.maxHeight || 1080,
+      width: st.maxWidth || 0,
+      height: st.maxHeight || 0,
+      maxBandwidth: st.maxBandwidth || 0,
+      parsed: Boolean(st.found),
       url: hlsUrlVal,
       isDolbyVisionOnly: isDvOnly,
       codec_meta: meta
@@ -1564,6 +1605,27 @@ export async function getLiftDownloadAndStreamOptions(liftId, opts = {}) {
 
   const orderedManifests = orderLiftManifests(rawManifests, caps);
   const preferredManifest = orderedManifests[0] || null;
+
+  const parsedStatsList = [manifestStats.dasha, manifestStats.dash, manifestStats.hls].filter(s => s.found);
+  const maxParsedHeight = parsedStatsList.reduce((acc, s) => Math.max(acc, Number(s.maxHeight || 0)), 0);
+  const maxParsedWidth = parsedStatsList.reduce((acc, s) => Math.max(acc, Number(s.maxWidth || 0)), 0);
+  const maxParsedBandwidth = parsedStatsList.reduce((acc, s) => Math.max(acc, Number(s.maxBandwidth || 0)), 0);
+  const bestParsedStat = parsedStatsList.sort((a, b) => (b.maxHeight - a.maxHeight) || (b.maxBandwidth - a.maxBandwidth))[0] || null;
+  const bestParsedCodec = bestParsedStat?.sampleMeta?.videoCodec || bestParsedStat?.codecKey || '';
+
+  const streamQualityInfo = classifyMediaQuality({
+    rawQuality: '',
+    title: src.title || '',
+    streamUrl: preferredManifest?.url || cipheredHls || cipheredDash || cipheredDasha || '',
+    audioTracks: audioNames,
+    maxWidth: maxParsedWidth,
+    maxHeight: maxParsedHeight,
+    maxBandwidth: maxParsedBandwidth,
+    codec: bestParsedCodec,
+    isSeries: Boolean(data.isSeries),
+    mediaType: data.isSeries ? 'series' : 'movie',
+    source: 'lift'
+  });
 
   if (qualitiesMap.size === 0 && (preferredManifest?.url || cipheredHls || cipheredDash || cipheredDasha)) {
     const baseStream = preferredManifest?.url || cipheredDasha || cipheredDash || cipheredHls;
@@ -1649,6 +1711,16 @@ export async function getLiftDownloadAndStreamOptions(liftId, opts = {}) {
     manifests: orderedManifests,
     preferredManifest,
     clientCapabilities: caps,
+    maxWidth: maxParsedWidth,
+    maxHeight: maxParsedHeight,
+    maxBandwidth: maxParsedBandwidth,
+    primaryCodec: bestParsedCodec,
+    quality_info: streamQualityInfo,
+    quality_tier: streamQualityInfo.quality_tier,
+    quality_badge: streamQualityInfo.quality_badge,
+    is_verified_4k: streamQualityInfo.is_verified_4k,
+    is_cam_or_ts: streamQualityInfo.is_cam_or_ts,
+    has_betting_ad_dub: streamQualityInfo.has_betting_ad_dub,
     qualities: videoQualities,
     videoQualities,
     voiceovers: audioTracks,

@@ -66,6 +66,79 @@
     return LEGACY_ICON_PACK_MAP[key] || 'studio_3d';
   }
 
+  let _cachedWeakWebGl = null;
+
+  function detectWeakWebGlRenderer() {
+    if (_cachedWeakWebGl !== null) return _cachedWeakWebGl;
+    _cachedWeakWebGl = false;
+    try {
+      if (typeof document === 'undefined') return false;
+      const canvas = document.createElement('canvas');
+      canvas.width = 1;
+      canvas.height = 1;
+      const gl = canvas.getContext('webgl', { failIfMajorPerformanceCaveat: false }) ||
+        canvas.getContext('experimental-webgl');
+      if (gl) {
+        let renderer = '';
+        try {
+          const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+          renderer = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : String(gl.getParameter(gl.RENDERER) || '');
+        } catch (_) {
+          renderer = '';
+        }
+        if (/mali-[4gt]|adreno.*(3\d\d|4\d\d|50\d)|powervr|swiftshader|llvmpipe/i.test(renderer)) {
+          _cachedWeakWebGl = true;
+        }
+        try {
+          gl.getExtension('WEBGL_lose_context')?.loseContext();
+        } catch (_) {}
+      }
+    } catch (_) {
+      _cachedWeakWebGl = false;
+    }
+    return _cachedWeakWebGl;
+  }
+
+  function getStormPerfTier() {
+    try {
+      const br = global.StormAndroidBridge || global.StormNativeApp;
+      if (br) {
+        const rawTier = typeof br.getPerfTier === 'function' ? br.getPerfTier() : br.perfTier;
+        const normTier = String(rawTier || '').trim().toLowerCase();
+        if (normTier === 'low' || normTier === 'medium' || normTier === 'high') {
+          if (normTier === 'low') return 'low';
+        }
+        if (typeof br.isTvDevice === 'function' && br.isTvDevice()) return 'low';
+        if (typeof br.isLowRamDevice === 'function' && br.isLowRamDevice()) return 'low';
+      }
+      if (document.body && document.body.classList.contains('tv-mode')) return 'low';
+      if (readStore('storm_tv_mode', '') === 'true') return 'low';
+      if (typeof navigator !== 'undefined') {
+        if (typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 3) return 'low';
+        const isMobileOrAndroid = Boolean(
+          br ||
+          /Android|Mobile|iPhone|iPad|iPod|TV|AFT|BRAVIA|Web0S|Tizen|MiBOX/i.test(navigator.userAgent || '') ||
+          (typeof window !== 'undefined' && (window.innerWidth || 1280) <= 960 && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
+        );
+        if (isMobileOrAndroid && typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 4) {
+          return 'low';
+        }
+        if (navigator.connection && navigator.connection.saveData === true) return 'low';
+      }
+      if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 'low';
+      }
+      if (detectWeakWebGlRenderer()) return 'low';
+      if (typeof navigator !== 'undefined') {
+        if ((typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 4) ||
+            (typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 4)) {
+          return 'medium';
+        }
+      }
+    } catch (_) {}
+    return 'high';
+  }
+
   function hasExplicitLowPowerPref() {
     try {
       const v = localStorage.getItem('storm_hyp_low_power');
@@ -76,15 +149,7 @@
   }
 
   function isAutoLowPowerDevice() {
-    try {
-      if (document.body && document.body.classList.contains('tv-mode')) return true;
-      if (readStore('storm_tv_mode', '') === 'true') return true;
-      const br = global.StormAndroidBridge || global.StormNativeApp;
-      if (br && typeof br.isTvDevice === 'function' && br.isTvDevice()) return true;
-      if (br && typeof br.isLowRamDevice === 'function' && br.isLowRamDevice()) return true;
-      if (typeof navigator !== 'undefined' && typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 2) return true;
-    } catch (_) {}
-    return false;
+    return getStormPerfTier() === 'low';
   }
 
   function resolveInitialHyperionTheme() {
@@ -330,6 +395,7 @@
     root.setAttribute('data-hyp-icon-pack', state.iconPack);
     root.setAttribute('data-icon-pack', state.iconPack);
     root.setAttribute('data-low-power-pref', state.lowPower ? 'true' : 'false');
+    root.setAttribute('data-perf-tier', getStormPerfTier());
     root.setAttribute('data-hyp-icon-only', state.iconOnly ? 'true' : 'false');
     root.style.setProperty('--lg-depth', String(state.glassDepth));
     root.style.setProperty('--sidebar-width', state.sidebarWidth + 'px');
@@ -885,8 +951,12 @@
   }
 
   function syncAutoLowPowerOnHardwareChange() {
+    const tier = getStormPerfTier();
+    if (document.documentElement) {
+      document.documentElement.setAttribute('data-perf-tier', tier);
+    }
     if (hasExplicitLowPowerPref()) return;
-    const autoLp = isAutoLowPowerDevice();
+    const autoLp = tier === 'low';
     if (autoLp !== state.lowPower) {
       state.lowPower = autoLp;
       document.documentElement.setAttribute('data-low-power-pref', state.lowPower ? 'true' : 'false');
@@ -894,19 +964,26 @@
     }
   }
 
+  let lastStickyH = -1;
+
   function syncStickyHeaderOffset() {
     const hdr = document.getElementById('storm-sticky-header-container');
     if (!hdr) return;
-    const rect = hdr.getBoundingClientRect();
     const isUnpinned = hdr.getAttribute('data-sticky-unpinned') === 'true';
+    const rect = hdr.getBoundingClientRect();
     const topOffset = isUnpinned
       ? Math.max(0, Math.ceil(rect.bottom))
       : Math.max(48, Math.ceil(rect.height));
-    document.documentElement.style.setProperty('--storm-sticky-h', topOffset + 'px');
+    if (topOffset !== lastStickyH) {
+      lastStickyH = topOffset;
+      document.documentElement.style.setProperty('--storm-sticky-h', topOffset + 'px');
+    }
   }
 
   let stickyScrollRaf = 0;
   function scheduleStickyHeaderSync() {
+    const hdr = document.getElementById('storm-sticky-header-container');
+    if (!hdr || hdr.getAttribute('data-sticky-unpinned') !== 'true') return;
     if (stickyScrollRaf) return;
     stickyScrollRaf = requestAnimationFrame(() => {
       stickyScrollRaf = 0;
@@ -954,10 +1031,33 @@
       });
     }
     if (document.body && typeof MutationObserver === 'function') {
+      let lastObservedTab = document.body.getAttribute('data-active-tab') || 'home';
+      let lastObservedTv = document.body.classList.contains('tv-mode');
+      let lastObservedFormHint = Boolean(
+        lastObservedTv ||
+        document.body.classList.contains('form-factor-tv') ||
+        document.body.classList.contains('form-factor-mobile')
+      );
       new MutationObserver(() => {
-        syncActiveSidebarTab();
-        syncAutoLowPowerOnHardwareChange();
-        syncPointerShortcutHints();
+        const nextTab = document.body.getAttribute('data-active-tab') || 'home';
+        const nextTv = document.body.classList.contains('tv-mode');
+        const nextFormHint = Boolean(
+          nextTv ||
+          document.body.classList.contains('form-factor-tv') ||
+          document.body.classList.contains('form-factor-mobile')
+        );
+        if (nextTab !== lastObservedTab) {
+          lastObservedTab = nextTab;
+          syncActiveSidebarTab();
+        }
+        if (nextTv !== lastObservedTv) {
+          lastObservedTv = nextTv;
+          syncAutoLowPowerOnHardwareChange();
+        }
+        if (nextFormHint !== lastObservedFormHint) {
+          lastObservedFormHint = nextFormHint;
+          syncPointerShortcutHints();
+        }
       }).observe(document.body, {
         attributes: true,
         attributeFilter: ['data-active-tab', 'class']
@@ -978,12 +1078,16 @@
     }
   }
 
+  global.getStormPerfTier = getStormPerfTier;
+
   global.StormHyperion = {
     THEMES: HYPERION_THEMES,
     VIEW_MODES,
     STRUCTURES,
     ICON_PACKS,
     getState: () => ({ ...state }),
+    getPerfTier: getStormPerfTier,
+    isLowPower: () => Boolean(state.lowPower || getStormPerfTier() === 'low'),
     setTheme: setHyperionTheme,
     setViewMode,
     setStructure,

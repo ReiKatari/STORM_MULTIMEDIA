@@ -10,6 +10,29 @@
 (function (global) {
   "use strict";
 
+  let _sharedMeasureCtx = null;
+
+  function getCanvasMeasureContext() {
+    if (_sharedMeasureCtx) return _sharedMeasureCtx;
+    try {
+      const canvas = document.createElement("canvas");
+      _sharedMeasureCtx = canvas.getContext("2d");
+    } catch (_) {
+      _sharedMeasureCtx = null;
+    }
+    return _sharedMeasureCtx;
+  }
+
+  function buildCanvasFontSpec(cs) {
+    if (cs.font && cs.font.trim()) return cs.font;
+    const style = cs.fontStyle || "normal";
+    const variant = cs.fontVariant || "normal";
+    const weight = cs.fontWeight || "400";
+    const size = cs.fontSize || "12px";
+    const family = cs.fontFamily || "sans-serif";
+    return style + " " + variant + " " + weight + " " + size + " " + family;
+  }
+
   function countWrappedLines(words, measureWord, spaceW, maxW) {
     let lines = 1;
     let lineW = 0;
@@ -54,25 +77,33 @@
       parseFloat(tileCs.borderRightWidth);
     const gap = parseFloat(gridCs.columnGap) || 6;
 
-    const probe = document.createElement("span");
-    probe.style.cssText =
-      "position:absolute;visibility:hidden;pointer-events:none;white-space:nowrap;top:-9999px;left:-9999px;";
-    probe.style.fontFamily = labelCs.fontFamily;
-    probe.style.fontSize = labelCs.fontSize;
-    probe.style.fontWeight = labelCs.fontWeight;
-    probe.style.letterSpacing = labelCs.letterSpacing;
-    gridEl.appendChild(probe);
+    const ctx = getCanvasMeasureContext();
+    const letterSpacingPx = parseFloat(labelCs.letterSpacing);
+    const ls = Number.isFinite(letterSpacingPx) ? letterSpacingPx : 0;
+    const fontSizePx = parseFloat(labelCs.fontSize) || 12;
 
+    if (ctx) {
+      ctx.font = buildCanvasFontSpec(labelCs);
+    }
+
+    // Off-DOM CanvasRenderingContext2D.measureText() - zero per-word DOM layout reads (P2-1103)
     const wordCache = new Map();
     const measureWord = function (w) {
       if (wordCache.has(w)) return wordCache.get(w);
-      probe.textContent = w;
-      const width = Math.ceil(probe.getBoundingClientRect().width);
+      let width;
+      if (ctx) {
+        const rawW = ctx.measureText(w).width;
+        const tracking = (ls !== 0 && w.length > 1) ? ls * (w.length - 1) : 0;
+        width = Math.ceil(rawW + tracking);
+      } else {
+        width = Math.ceil(w.length * fontSizePx * 0.62);
+      }
       wordCache.set(w, width);
       return width;
     };
-    probe.innerHTML = "&nbsp;";
-    const spaceW = Math.max(3, Math.ceil(probe.getBoundingClientRect().width));
+    const spaceW = ctx
+      ? Math.max(3, Math.ceil(ctx.measureText(" ").width + (ls > 0 ? ls : 0)))
+      : Math.max(3, Math.ceil(fontSizePx * 0.3));
 
     const labelWordLists = tiles.map(function (t) {
       const lbl = t.querySelector(labelSelector);
@@ -115,55 +146,54 @@
       requiredContentW = lo;
     }
 
-    probe.remove();
-
-    const requiredTileW = Math.ceil(requiredContentW + padX + 2);
+    const requiredTileW = Math.ceil(requiredContentW + padX + 4);
     const maxCols = Math.max(1, Math.floor((gridW + gap) / (requiredTileW + gap)));
     let rows = Math.ceil(tiles.length / maxCols);
     let cols = Math.max(1, Math.ceil(tiles.length / rows));
 
-    const lineH = parseFloat(labelCs.lineHeight) || parseFloat(labelCs.fontSize) * 1.24;
+    // Analytical column fit verification using off-DOM text metrics (zero reflow loop)
     while (cols > 1) {
-      gridEl.style.gridTemplateColumns = "repeat(" + cols + ", minmax(0, 1fr))";
-      gridEl.style.gridAutoRows = "auto";
-      tiles.forEach(function (t) { t.style.height = "auto"; });
-
-      let anyOverflow = false;
-      for (let i = 0; i < tiles.length; i++) {
-        const lbl = tiles[i].querySelector(labelSelector);
-        const r = lbl.getBoundingClientRect();
-        const linesRendered = Math.round(r.height / lineH);
-        if (lbl.scrollWidth > lbl.clientWidth + 1 || linesRendered > maxLines) {
-          anyOverflow = true;
-          break;
-        }
+      const colW = (gridW - gap * (cols - 1)) / cols;
+      const availContentW = Math.floor(colW - padX - 2);
+      if (availContentW >= maxWordW && fitsAllInLimit(availContentW)) {
+        break;
       }
-      if (!anyOverflow) break;
       cols--;
       rows = Math.ceil(tiles.length / cols);
       cols = Math.max(1, Math.min(cols, Math.ceil(tiles.length / rows)));
     }
 
+    const lineH = parseFloat(labelCs.lineHeight) || fontSizePx * 1.24;
+
     gridEl.style.gridTemplateColumns = "repeat(" + cols + ", minmax(0, 1fr))";
     gridEl.style.gridAutoRows = "auto";
-    tiles.forEach(function (t) { t.style.height = "auto"; });
+    for (let i = 0; i < tiles.length; i++) {
+      tiles[i].style.height = "auto";
+    }
 
     let maxTileH = 0;
     let maxLinesSeen = 1;
+    let firstTileW = 0;
     for (let i = 0; i < tiles.length; i++) {
-      const th = Math.ceil(tiles[i].getBoundingClientRect().height);
+      const rect = tiles[i].getBoundingClientRect();
+      if (i === 0) firstTileW = Math.round(rect.width);
+      const th = Math.ceil(rect.height);
       if (th > maxTileH) maxTileH = th;
       const lbl = tiles[i].querySelector(labelSelector);
-      const lines = Math.max(1, Math.round(lbl.getBoundingClientRect().height / lineH));
-      if (lines > maxLinesSeen) maxLinesSeen = lines;
+      if (lbl) {
+        const lines = Math.max(1, Math.round(lbl.getBoundingClientRect().height / lineH));
+        if (lines > maxLinesSeen) maxLinesSeen = lines;
+      }
     }
 
     gridEl.style.gridAutoRows = maxTileH + "px";
-    tiles.forEach(function (t) { t.style.height = "100%"; });
+    for (let i = 0; i < tiles.length; i++) {
+      tiles[i].style.height = "100%";
+    }
 
     return {
-      width: Math.round(tiles[0].getBoundingClientRect().width),
-      height: Math.round(tiles[0].getBoundingClientRect().height),
+      width: firstTileW,
+      height: maxTileH,
       cols: cols,
       maxLinesSeen: maxLinesSeen
     };
@@ -172,19 +202,39 @@
   function attachUniformIconGridObserver(gridEl, opts) {
     if (!gridEl) return null;
     let lastW = -1;
+    let rafId = 0;
+
     const run = function (force) {
+      if (!gridEl.isConnected) return;
       const w = Math.floor(gridEl.getBoundingClientRect().width);
       if (!force && Math.abs(w - lastW) < 1) return;
       lastW = w;
       syncUniformIconGrid(gridEl, opts);
     };
+
+    const scheduleRun = function (force) {
+      if (rafId) cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(function () {
+        rafId = 0;
+        run(force);
+      });
+    };
+
     run(true);
     if (document.fonts && document.fonts.ready) {
-      document.fonts.ready.then(function () { run(true); });
+      document.fonts.ready.then(function () { scheduleRun(true); });
     }
     if (typeof ResizeObserver === "undefined") return null;
-    const ro = new ResizeObserver(function () { run(false); });
+    const ro = new ResizeObserver(function () { scheduleRun(false); });
     ro.observe(gridEl);
+    const origDisconnect = ro.disconnect.bind(ro);
+    ro.disconnect = function () {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      origDisconnect();
+    };
     return ro;
   }
 

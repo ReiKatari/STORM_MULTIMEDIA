@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { resolveCanonicalMediaType, resolveCanonicalYear, resolveCanonicalGenres } from './services/canonical-media-intel.js';
 import { l1Cache } from './services/lru-cache.js';
@@ -11,6 +12,10 @@ import {
   initMariaDb,
   isMariaDbActive,
   getMariaDbHost,
+  getMariaDbDiagnostics,
+  lookupUserFromMariaDb,
+  lookupSessionFromMariaDb,
+  normalizeIdentity,
   syncFromMariaDbToSqlite,
   mariaSaveUser,
   mariaSaveSession,
@@ -49,6 +54,10 @@ export {
   initMariaDb,
   isMariaDbActive,
   getMariaDbHost,
+  getMariaDbDiagnostics,
+  lookupUserFromMariaDb,
+  lookupSessionFromMariaDb,
+  normalizeIdentity,
   syncFromMariaDbToSqlite,
   closeMariaDbPool,
   l1Cache
@@ -62,67 +71,214 @@ const isTestRunner = Boolean(
   process.execArgv.includes('--test') ||
   process.argv.some(a => a.includes('.test.'))
 );
-const dbPath = process.env.STORM_DB_PATH
-  ? path.resolve(process.env.STORM_DB_PATH)
+const explicitDbPath = isTestRunner
+  ? (process.env.STORM_DB_PATH || '')
+  : (process.env.STORM_DB_PATH || process.env.DB_PATH || '');
+const dbPath = explicitDbPath
+  ? path.resolve(explicitDbPath)
   : (isTestRunner
       ? path.join(os.tmpdir(), `storm_multimedia_test_${process.pid}.db`)
       : path.join(__dirname, 'storm_multimedia.db'));
 export const ACTIVE_DB_PATH = dbPath;
 
+function sleepSyncMs(ms) {
+  try {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.max(1, ms));
+  } catch (_) {
+    const end = Date.now() + Math.max(1, ms);
+    while (Date.now() < end) { /* fallback spin */ }
+  }
+}
+
+function isTransientSqliteLockError(err) {
+  const code = String(err?.code || err?.errcode || '').toUpperCase();
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    code.includes('SQLITE_BUSY') ||
+    code.includes('SQLITE_LOCKED') ||
+    msg.includes('database is locked') ||
+    msg.includes('database is busy') ||
+    msg.includes('sqlite_busy') ||
+    msg.includes('sqlite_locked')
+  );
+}
+
+function isRealSqliteCorruptionError(err) {
+  const code = String(err?.code || err?.errcode || '').toUpperCase();
+  const msg = String(err?.message || '').toLowerCase();
+  return (
+    code.includes('SQLITE_CORRUPT') ||
+    code.includes('SQLITE_NOTADB') ||
+    msg.includes('database disk image is malformed') ||
+    msg.includes('file is not a database') ||
+    msg.includes('sqlite_corrupt') ||
+    msg.includes('sqlite_notadb')
+  );
+}
+
 function openHealthySqliteDatabase(targetPath) {
   let candidate = null;
-  try {
-    candidate = new DatabaseSync(targetPath);
-    const checkRows = candidate.prepare('PRAGMA quick_check(1)').all();
-    const isOk = Array.isArray(checkRows) && checkRows.length === 1 && String(checkRows[0]?.quick_check || '').toLowerCase() === 'ok';
-    if (isOk) {
-      return candidate;
+  let confirmedCorrupt = false;
+  let lastError = null;
+  const maxBusyRetries = 5;
+
+  for (let attempt = 1; attempt <= maxBusyRetries; attempt++) {
+    try {
+      candidate = new DatabaseSync(targetPath);
+      candidate.exec('PRAGMA busy_timeout = 10000;');
+      const checkRows = candidate.prepare('PRAGMA quick_check(1)').all();
+      const isOk = Array.isArray(checkRows) && checkRows.length === 1 && String(checkRows[0]?.quick_check || '').toLowerCase() === 'ok';
+      if (isOk) {
+        return candidate;
+      }
+      console.warn('[STORM DB Self-Heal] PRAGMA quick_check выявил повреждение локального файла SQLite:', JSON.stringify(checkRows));
+      confirmedCorrupt = true;
+      break;
+    } catch (err) {
+      lastError = err;
+      try { if (candidate) candidate.close(); } catch (_) {}
+      candidate = null;
+
+      if (isTransientSqliteLockError(err)) {
+        if (attempt < maxBusyRetries) {
+          const backoffMs = 200 * attempt;
+          console.warn(`[STORM DB] SQLite занят (попытка ${attempt}/${maxBusyRetries}), повтор через ${backoffMs} мс...`);
+          sleepSyncMs(backoffMs);
+          continue;
+        }
+        throw new Error(`[STORM DB] Не удалось открыть SQLite после ${maxBusyRetries} попыток из-за блокировки: ${err.message}`);
+      }
+
+      if (isRealSqliteCorruptionError(err)) {
+        console.warn('[STORM DB Self-Heal] Обнаружено реальное повреждение локального файла SQLite:', err.message);
+        confirmedCorrupt = true;
+        break;
+      }
+
+      throw err;
     }
-    console.warn('[STORM DB Self-Heal] PRAGMA quick_check выявил повреждение локального файла SQLite:', JSON.stringify(checkRows));
-  } catch (err) {
-    console.warn('[STORM DB Self-Heal] Ошибка проверки локального файла SQLite:', err.message);
   }
 
   try {
     if (candidate) candidate.close();
   } catch (_) {}
 
+  if (!confirmedCorrupt) {
+    throw lastError || new Error('[STORM DB] Не удалось открыть базу SQLite');
+  }
+
   const ts = Date.now();
   for (const suffix of ['', '-wal', '-shm']) {
     const src = targetPath + suffix;
     if (fs.existsSync(src)) {
+      const backupPath = `${targetPath}.corrupt.${ts}${suffix}.bak`;
       try {
-        fs.renameSync(src, `${targetPath}.corrupt.${ts}${suffix}.bak`);
-      } catch (_) {
-        try { fs.unlinkSync(src); } catch (__) {}
+        fs.renameSync(src, backupPath);
+      } catch (renameErr) {
+        // НИКОГДА не удаляем БД при ошибке резервного переименования!
+        throw new Error(`[STORM DB Self-Heal] Не удалось безопасно переименовать поврежденный файл ${src} в ${backupPath}: ${renameErr.message}`);
       }
     }
   }
-  console.log('[STORM DB Self-Heal] Создана чистая локальная база SQLite - все данные будут синхронизированы из MariaDB 10.');
-  return new DatabaseSync(targetPath);
+  console.log('[STORM DB Self-Heal] Поврежденный файл перенесен в .bak, создана чистая локальная база SQLite для восстановления из MariaDB 10.');
+  const fresh = new DatabaseSync(targetPath);
+  fresh.exec('PRAGMA busy_timeout = 10000;');
+  return fresh;
 }
 
 export const db = openHealthySqliteDatabase(dbPath);
 
-const flushSqliteWal = () => {
+let sqliteClosed = false;
+export function flushSqliteWalAndClose() {
+  if (sqliteClosed) return;
+  try {
+    flushWatchProgressBatch();
+  } catch (_) {}
   try {
     db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
   } catch (_) {}
-};
-process.once('SIGTERM', () => { flushSqliteWal(); process.exit(0); });
-process.once('SIGINT', () => { flushSqliteWal(); process.exit(0); });
+  try {
+    db.close();
+    sqliteClosed = true;
+  } catch (_) {}
+}
 
-// Автоматическая инициализация MariaDB 10 (Synology NAS phpMyAdmin)
+let initialSyncDone = isTestRunner;
+let initialSyncPromise = null;
+
+// Автоматическая инициализация MariaDB 10 (Synology NAS phpMyAdmin) с автопереподключением
 if (!isTestRunner) {
-  initMariaDb().then(() => {
-    syncFromMariaDbToSqlite(db);
-    // Периодическая фоновая синхронизация каждые 5 минут для подхвата правок из phpMyAdmin
-    setInterval(() => {
-      syncFromMariaDbToSqlite(db);
-    }, 300000).unref();
-  }).catch(err => {
-    console.warn('[MariaDB 10] Инициализация:', err.message);
-  });
+  initialSyncPromise = (async () => {
+    try {
+      await initMariaDb();
+      if (isMariaDbActive()) {
+        await syncFromMariaDbToSqlite(db);
+      }
+    } catch (err) {
+      console.warn('[MariaDB 10] Инициализация:', err.message);
+    } finally {
+      initialSyncDone = true;
+    }
+  })();
+
+  // Периодическая фоновая двусторонняя синхронизация каждые 5 минут (с автопереподключением после сбоя)
+  setInterval(async () => {
+    try {
+      if (!isMariaDbActive()) {
+        await initMariaDb();
+      }
+      if (isMariaDbActive()) {
+        await syncFromMariaDbToSqlite(db);
+      }
+    } catch (_) {}
+  }, 300000).unref();
+}
+
+export async function ensureInitialDbSyncReady({ timeoutMs = 5000 } = {}) {
+  if (initialSyncDone || !initialSyncPromise) return true;
+  const ms = Math.max(0, Number(timeoutMs) || 5000);
+  if (ms === 0) return initialSyncDone;
+  let timer = null;
+  try {
+    await Promise.race([
+      initialSyncPromise,
+      new Promise(resolve => {
+        timer = setTimeout(resolve, ms);
+        if (timer && typeof timer.unref === 'function') timer.unref();
+      })
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+  return initialSyncDone;
+}
+
+export function getDbHealthSnapshot() {
+  let sqliteOk = false;
+  let users = 0;
+  let pendingQueue = 0;
+  try {
+    const probe = db.prepare('SELECT 1 AS ok').get();
+    sqliteOk = Number(probe?.ok) === 1;
+    users = Number(db.prepare('SELECT COUNT(*) AS users FROM users').get()?.users || 0);
+    pendingQueue = Number(db.prepare('SELECT COUNT(*) AS pendingQueue FROM mariadb_sync_queue').get()?.pendingQueue || 0);
+  } catch (_) {
+    sqliteOk = false;
+  }
+  const mariadbConnected = isMariaDbActive();
+  const diag = getMariaDbDiagnostics();
+  return {
+    sqliteOk,
+    users,
+    pendingQueue,
+    initialSyncDone,
+    mariadbConnected,
+    connected: mariadbConnected,
+    driver: mariadbConnected ? 'mariadb+sqlite' : 'sqlite-only',
+    host: getMariaDbHost(),
+    lastInitError: diag.lastInitError || null,
+    lastSyncAt: diag.lastSyncAt || 0
+  };
 }
 
 // Настройка оптимизации SQLite (WAL режим, synchronous = NORMAL)
@@ -283,6 +439,9 @@ db.exec(`
 `);
 
 // Безопасные миграции схемы базы данных
+try { db.exec('ALTER TABLE users ADD COLUMN username_norm TEXT;'); } catch {}
+try { db.exec('ALTER TABLE users ADD COLUMN email_norm TEXT;'); } catch {}
+try { db.exec('ALTER TABLE users ADD COLUMN password_updated_at INTEGER DEFAULT 0;'); } catch {}
 try { db.exec('ALTER TABLE bookmarks ADD COLUMN year TEXT;'); } catch {}
 try { db.exec('ALTER TABLE watch_history ADD COLUMN year TEXT;'); } catch {}
 try { db.exec('ALTER TABLE watch_history ADD COLUMN real_watched_seconds INTEGER DEFAULT 0;'); } catch {}
@@ -300,6 +459,51 @@ try { db.exec('ALTER TABLE custom_lists ADD COLUMN cover_url TEXT;'); } catch {}
 try { db.exec('ALTER TABLE custom_lists ADD COLUMN sort_order INTEGER DEFAULT 0;'); } catch {}
 try { db.exec('ALTER TABLE custom_list_items ADD COLUMN sort_order INTEGER DEFAULT 0;'); } catch {}
 try { db.exec('ALTER TABLE media_cache ADD COLUMN updated_at INTEGER;'); } catch {}
+
+// Backfill Unicode NFC lowercase колонок username_norm и email_norm в SQLite
+try {
+  const usersToBackfill = db.prepare(
+    "SELECT id, username, email FROM users WHERE username_norm IS NULL OR username_norm = '' OR email_norm IS NULL OR email_norm = ''"
+  ).all();
+  if (usersToBackfill && usersToBackfill.length > 0) {
+    const updNorm = db.prepare('UPDATE users SET username_norm = ?, email_norm = ? WHERE id = ?');
+    for (const u of usersToBackfill) {
+      updNorm.run(normalizeIdentity(u.username), normalizeIdentity(u.email), u.id);
+    }
+  }
+  const dupU = db.prepare(
+    "SELECT username_norm FROM users WHERE username_norm IS NOT NULL AND username_norm != '' GROUP BY username_norm HAVING COUNT(*) > 1 LIMIT 1"
+  ).get();
+  if (!dupU) {
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_users_username_norm ON users(username_norm);');
+  } else {
+    db.exec('CREATE INDEX IF NOT EXISTS idx_users_username_norm ON users(username_norm);');
+  }
+  const dupE = db.prepare(
+    "SELECT email_norm FROM users WHERE email_norm IS NOT NULL AND email_norm != '' GROUP BY email_norm HAVING COUNT(*) > 1 LIMIT 1"
+  ).get();
+  if (!dupE) {
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email_norm ON users(email_norm);');
+  } else {
+    db.exec('CREATE INDEX IF NOT EXISTS idx_users_email_norm ON users(email_norm);');
+  }
+} catch (_) {
+  try { db.exec('CREATE INDEX IF NOT EXISTS idx_users_username_norm ON users(username_norm);'); } catch (__) {}
+  try { db.exec('CREATE INDEX IF NOT EXISTS idx_users_email_norm ON users(email_norm);'); } catch (__) {}
+}
+
+// Нормализация множественного числа media_type (P0-708)
+try {
+  db.exec(`
+    UPDATE watch_history SET media_type = 'cartoon' WHERE LOWER(TRIM(media_type)) = 'cartoons';
+    UPDATE watch_history SET media_type = 'anime-movie' WHERE LOWER(TRIM(media_type)) = 'anime-movies';
+    UPDATE watch_history SET media_type = 'movie' WHERE LOWER(TRIM(media_type)) = 'movies';
+    UPDATE bookmarks SET media_type = 'cartoon' WHERE LOWER(TRIM(media_type)) = 'cartoons';
+    UPDATE bookmarks SET media_type = 'anime-movie' WHERE LOWER(TRIM(media_type)) = 'anime-movies';
+    UPDATE bookmarks SET media_type = 'movie' WHERE LOWER(TRIM(media_type)) = 'movies';
+  `);
+} catch {}
+
 try {
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_history_lookup ON watch_history(user_id, media_id, updated_at DESC);
@@ -350,9 +554,18 @@ registerSqliteQueuePersister((sql, params) => {
     );
   } catch (_) {}
 });
-setInterval(() => {
-  replayPendingMariaDbQueue(db).catch(() => {});
-}, 15000).unref();
+if (!isTestRunner) {
+  setInterval(async () => {
+    try {
+      if (!isMariaDbActive()) {
+        await initMariaDb();
+      }
+      if (isMariaDbActive()) {
+        await replayPendingMariaDbQueue(db);
+      }
+    } catch (_) {}
+  }, 15000).unref();
+}
 
 try {
   db.exec("DELETE FROM media_cache WHERE cache_key LIKE 'catalog_v4_%' OR cache_key LIKE 'tmdb_upcoming_v2_%'");
@@ -472,61 +685,357 @@ export function deleteWatchRoomDb(roomId) {
   } catch (e) {}
 }
 
-// Криптографически стойкое хеширование пароля (PBKDF2-HMAC-SHA512, 100 000 итераций + защита от timing-атак)
+// Криптографически стойкое хеширование пароля (scrypt + PBKDF2-HMAC-SHA512 fallback + защита от timing-атак)
 const PBKDF2_ITERATIONS = 100000;
-const ADMIN_RECOVERY_HASHES = [
-  'pbkdf2$100000$a91f4c82d7e30b5194c62f8104bd73ea$b1a719409969323c11f3678b5bbb4403f925728f8de316de5ef010c243bbd183bd6287948d6149d7b84e790b0921093ee2231ca8c63c3a55bb9666000f8a6474',
-  'pbkdf2$100000$f38b19c450d27a6ee8124903cb56ad71$043d0a62556c922543057076b2282f6c532612fb9974b3f6067bbb3e4e932a71035def8ccf0ea2eeb2a1acd731bbbf62e177dc9d8e91c1e07edd33cf5a1dd80f'
-];
+const SCRYPT_MAXMEM = 64 * 1024 * 1024;
+const scryptAsync = promisify(crypto.scrypt);
+const pbkdf2Async = promisify(crypto.pbkdf2);
 
 export function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
-  const derived = crypto.scryptSync(String(password), salt, 64, { N: 16384, r: 8, p: 1 }).toString('hex');
+  const derived = crypto.scryptSync(String(password), salt, 64, {
+    N: 16384,
+    r: 8,
+    p: 1,
+    maxmem: SCRYPT_MAXMEM
+  }).toString('hex');
   return `scrypt$16384$8$1$${salt}$${derived}`;
+}
+
+export async function hashPasswordAsync(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derivedBuf = await scryptAsync(String(password), salt, 64, {
+    N: 16384,
+    r: 8,
+    p: 1,
+    maxmem: SCRYPT_MAXMEM
+  });
+  return `scrypt$16384$8$1$${salt}$${derivedBuf.toString('hex')}`;
+}
+
+function verifyPasswordCandidateSync(candidatePass, cleanHash) {
+  if (cleanHash.startsWith('scrypt$')) {
+    const parts = cleanHash.split('$');
+    if (parts.length !== 6) return false;
+    const N = parseInt(parts[1], 10) || 16384;
+    const r = parseInt(parts[2], 10) || 8;
+    const p = parseInt(parts[3], 10) || 1;
+    const salt = parts[4];
+    const keyHex = parts[5];
+    if (!salt || !keyHex) return false;
+    const keyBuf = Buffer.from(keyHex, 'hex');
+    const computedBuf = crypto.scryptSync(candidatePass, salt, keyBuf.length || 64, {
+      N,
+      r,
+      p,
+      maxmem: SCRYPT_MAXMEM
+    });
+    if (keyBuf.length !== computedBuf.length) return false;
+    return crypto.timingSafeEqual(keyBuf, computedBuf);
+  }
+
+  let iterations = 10000;
+  let salt = '';
+  let keyHex = '';
+  if (cleanHash.startsWith('pbkdf2$')) {
+    const parts = cleanHash.split('$');
+    if (parts.length !== 4) return false;
+    iterations = parseInt(parts[1], 10) || PBKDF2_ITERATIONS;
+    salt = parts[2];
+    keyHex = parts[3];
+  } else if (cleanHash.includes(':')) {
+    const [s, k] = cleanHash.split(':');
+    salt = s;
+    keyHex = k;
+  } else {
+    return false;
+  }
+  if (!salt || !keyHex) return false;
+  const keyBuf = Buffer.from(keyHex, 'hex');
+  const computedBuf = crypto.pbkdf2Sync(candidatePass, salt, iterations, keyBuf.length || 64, 'sha512');
+  if (keyBuf.length !== computedBuf.length) return false;
+  return crypto.timingSafeEqual(keyBuf, computedBuf);
+}
+
+async function verifyPasswordCandidateAsync(candidatePass, cleanHash) {
+  if (cleanHash.startsWith('scrypt$')) {
+    const parts = cleanHash.split('$');
+    if (parts.length !== 6) return false;
+    const N = parseInt(parts[1], 10) || 16384;
+    const r = parseInt(parts[2], 10) || 8;
+    const p = parseInt(parts[3], 10) || 1;
+    const salt = parts[4];
+    const keyHex = parts[5];
+    if (!salt || !keyHex) return false;
+    const keyBuf = Buffer.from(keyHex, 'hex');
+    const computedBuf = await scryptAsync(candidatePass, salt, keyBuf.length || 64, {
+      N,
+      r,
+      p,
+      maxmem: SCRYPT_MAXMEM
+    });
+    if (keyBuf.length !== computedBuf.length) return false;
+    return crypto.timingSafeEqual(keyBuf, computedBuf);
+  }
+
+  let iterations = 10000;
+  let salt = '';
+  let keyHex = '';
+  if (cleanHash.startsWith('pbkdf2$')) {
+    const parts = cleanHash.split('$');
+    if (parts.length !== 4) return false;
+    iterations = parseInt(parts[1], 10) || PBKDF2_ITERATIONS;
+    salt = parts[2];
+    keyHex = parts[3];
+  } else if (cleanHash.includes(':')) {
+    const [s, k] = cleanHash.split(':');
+    salt = s;
+    keyHex = k;
+  } else {
+    return false;
+  }
+  if (!salt || !keyHex) return false;
+  const keyBuf = Buffer.from(keyHex, 'hex');
+  const computedBuf = await pbkdf2Async(candidatePass, salt, iterations, keyBuf.length || 64, 'sha512');
+  if (keyBuf.length !== computedBuf.length) return false;
+  return crypto.timingSafeEqual(keyBuf, computedBuf);
 }
 
 export function verifyPassword(password, storedHash) {
   if (!storedHash || typeof storedHash !== 'string') return false;
+  const cleanHash = storedHash.trim();
+  if (!cleanHash) return false;
+  const rawPass = String(password ?? '');
   try {
-    if (storedHash.startsWith('scrypt$')) {
-      const parts = storedHash.split('$');
-      if (parts.length !== 6) return false;
-      const N = parseInt(parts[1], 10) || 16384;
-      const r = parseInt(parts[2], 10) || 8;
-      const p = parseInt(parts[3], 10) || 1;
-      const salt = parts[4];
-      const keyHex = parts[5];
-      if (!salt || !keyHex) return false;
-      const keyBuf = Buffer.from(keyHex, 'hex');
-      const computedBuf = crypto.scryptSync(String(password), salt, keyBuf.length || 64, { N, r, p });
-      if (keyBuf.length !== computedBuf.length) return false;
-      return crypto.timingSafeEqual(keyBuf, computedBuf);
+    if (verifyPasswordCandidateSync(rawPass, cleanHash)) return true;
+    const trimmedPass = rawPass.trim();
+    if (trimmedPass !== rawPass && trimmedPass.length > 0) {
+      return verifyPasswordCandidateSync(trimmedPass, cleanHash);
     }
-
-    let iterations = 10000;
-    let salt = '';
-    let keyHex = '';
-    if (storedHash.startsWith('pbkdf2$')) {
-      const parts = storedHash.split('$');
-      if (parts.length !== 4) return false;
-      iterations = parseInt(parts[1], 10) || PBKDF2_ITERATIONS;
-      salt = parts[2];
-      keyHex = parts[3];
-    } else if (storedHash.includes(':')) {
-      const [s, k] = storedHash.split(':');
-      salt = s;
-      keyHex = k;
-    } else {
-      return false;
-    }
-    if (!salt || !keyHex) return false;
-    const keyBuf = Buffer.from(keyHex, 'hex');
-    const computedBuf = crypto.pbkdf2Sync(String(password), salt, iterations, keyBuf.length || 64, 'sha512');
-    if (keyBuf.length !== computedBuf.length) return false;
-    return crypto.timingSafeEqual(keyBuf, computedBuf);
+    return false;
   } catch {
     return false;
   }
+}
+
+export async function verifyPasswordAsync(password, storedHash) {
+  if (!storedHash || typeof storedHash !== 'string') return false;
+  const cleanHash = storedHash.trim();
+  if (!cleanHash) return false;
+  const rawPass = String(password ?? '');
+  try {
+    if (await verifyPasswordCandidateAsync(rawPass, cleanHash)) return true;
+    const trimmedPass = rawPass.trim();
+    if (trimmedPass !== rawPass && trimmedPass.length > 0) {
+      return await verifyPasswordCandidateAsync(trimmedPass, cleanHash);
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+// =========================================================================
+// ЗАЩИТА ПРИВАТНЫХ ПОЛЕЙ НАСТРОЕК И ХЕШИРОВАНИЕ РЕЗЕРВНЫХ КОДОВ AT-REST
+// =========================================================================
+const SENSITIVE_SETTINGS_KEYS = new Set([
+  'totp_secret',
+  'totp_backup_codes',
+  'totp_backup_salt',
+  'recovery_codes',
+  'recovery_code_salt',
+  'password_reset_otp',
+  'device_vault_tokens'
+]);
+
+export const PROTECTED_SECURITY_SETTINGS_KEYS = new Set([
+  'totp_enabled',
+  'totp_secret',
+  'totp_backup_codes',
+  'totp_backup_salt',
+  'recovery_codes',
+  'recovery_code_salt',
+  'password_reset_otp',
+  'telegram_chat_id',
+  'device_vault_tokens'
+]);
+
+export function sanitizePublicUserSettings(settings) {
+  if (!settings || typeof settings !== 'object') return {};
+  const out = {};
+  for (const [k, v] of Object.entries(settings)) {
+    if (SENSITIVE_SETTINGS_KEYS.has(k)) continue;
+    if (k === 'familyProfiles' && Array.isArray(v)) {
+      out.familyProfiles = v.map(p => {
+        if (!p || typeof p !== 'object') return p;
+        const cleanProfile = { ...p };
+        const hasPin = Boolean(cleanProfile.has_pin || cleanProfile.hasPin || cleanProfile.pin_hash || cleanProfile.pin);
+        delete cleanProfile.pin;
+        delete cleanProfile.pin_hash;
+        cleanProfile.hasPin = hasPin;
+        cleanProfile.has_pin = hasPin;
+        return cleanProfile;
+      });
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
+function normalizeRecoveryCode(raw) {
+  return String(raw || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function isHashedRecoveryCodeEntry(entry) {
+  return typeof entry === 'string' && /^sha256\$[0-9a-f]{16,64}\$[0-9a-f]{64}$/i.test(entry);
+}
+
+function hashRecoveryCodeWithSalt(rawCode, saltHex) {
+  const norm = normalizeRecoveryCode(rawCode);
+  return crypto.createHash('sha256').update(`${saltHex}:${norm}`, 'utf8').digest('hex');
+}
+
+function encodeHashedRecoveryCode(rawCode, saltHex) {
+  return `sha256$${saltHex}$${hashRecoveryCodeWithSalt(rawCode, saltHex)}`;
+}
+
+function hashCodesListWithSalt(codes = [], existingSalt = null) {
+  const saltHex = (typeof existingSalt === 'string' && /^[0-9a-f]{16,64}$/i.test(existingSalt))
+    ? existingSalt
+    : crypto.randomBytes(16).toString('hex');
+  const hashed = (Array.isArray(codes) ? codes : []).map(c => {
+    if (isHashedRecoveryCodeEntry(c)) return c;
+    return encodeHashedRecoveryCode(c, saltHex);
+  });
+  return { saltHex, hashed };
+}
+
+function verifySingleRecoveryCodeEntry(rawCode, entry) {
+  const norm = normalizeRecoveryCode(rawCode);
+  if (!norm || typeof entry !== 'string') return false;
+  if (isHashedRecoveryCodeEntry(entry)) {
+    const parts = entry.split('$');
+    const saltHex = parts[1];
+    const expectedHex = parts[2];
+    const actualHex = hashRecoveryCodeWithSalt(norm, saltHex);
+    const aBuf = Buffer.from(actualHex, 'hex');
+    const eBuf = Buffer.from(expectedHex, 'hex');
+    if (aBuf.length !== eBuf.length) return false;
+    return crypto.timingSafeEqual(aBuf, eBuf);
+  }
+  const legacyNorm = normalizeRecoveryCode(entry);
+  if (!legacyNorm || legacyNorm.length !== norm.length) return false;
+  return crypto.timingSafeEqual(Buffer.from(legacyNorm, 'utf8'), Buffer.from(norm, 'utf8'));
+}
+
+function formatPublicUser(row, { includeSanitizedJson = false } = {}) {
+  if (!row) return null;
+  let parsed = {};
+  try {
+    parsed = JSON.parse(row.settings_json || '{}');
+  } catch (_) {}
+  const sanitizedSettings = sanitizePublicUserSettings(parsed);
+  const out = {
+    id: row.id,
+    username: row.username,
+    email: row.email,
+    avatar: row.avatar || null,
+    role: row.role || 'user',
+    created_at: row.created_at,
+    settings: sanitizedSettings
+  };
+  if (includeSanitizedJson) {
+    out.settings_json = JSON.stringify(sanitizedSettings);
+  }
+  return out;
+}
+
+export function normalizeMediaType(rawType) {
+  const t = String(rawType || 'movie').trim().toLowerCase();
+  if (t === 'cartoons') return 'cartoon';
+  if (t === 'anime-movies') return 'anime-movie';
+  if (t === 'movies') return 'movie';
+  return t || 'movie';
+}
+
+export function findUserByLogin(loginOrEmail) {
+  const clean = String(loginOrEmail || '').trim();
+  if (!clean) return null;
+  const norm = normalizeIdentity(clean);
+  let user = db.prepare(
+    `SELECT * FROM users
+     WHERE username_norm = ? OR email_norm = ? OR LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)
+     LIMIT 1`
+  ).get(norm, norm, clean, clean);
+  if (user) return user;
+  // Запасной NFC-поиск для старых строк без заполненного username_norm (например, кириллица разного регистра)
+  const allRows = db.prepare('SELECT * FROM users').all();
+  for (const row of allRows) {
+    if (normalizeIdentity(row.username) === norm || normalizeIdentity(row.email) === norm) {
+      try {
+        db.prepare('UPDATE users SET username_norm = ?, email_norm = ? WHERE id = ?').run(
+          normalizeIdentity(row.username),
+          normalizeIdentity(row.email),
+          row.id
+        );
+      } catch (_) {}
+      return row;
+    }
+  }
+  return null;
+}
+
+function upsertLocalUserFromMariaRow(mUser) {
+  if (!mUser || !mUser.id) return null;
+  const uNorm = mUser.username_norm || normalizeIdentity(mUser.username);
+  const eNorm = mUser.email_norm || normalizeIdentity(mUser.email);
+  const pwUpd = Number(mUser.password_updated_at) || 0;
+  try {
+    db.prepare(`
+      INSERT INTO users (id, username, username_norm, email, email_norm, password_hash, password_updated_at, avatar, role, created_at, settings_json)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        username = excluded.username,
+        username_norm = excluded.username_norm,
+        email = excluded.email,
+        email_norm = excluded.email_norm,
+        password_hash = CASE
+          WHEN excluded.password_updated_at >= COALESCE(users.password_updated_at, 0) THEN excluded.password_hash
+          ELSE users.password_hash
+        END,
+        password_updated_at = MAX(COALESCE(users.password_updated_at, 0), excluded.password_updated_at),
+        avatar = excluded.avatar,
+        role = excluded.role,
+        settings_json = excluded.settings_json
+    `).run(
+      Number(mUser.id),
+      mUser.username,
+      uNorm,
+      mUser.email,
+      eNorm,
+      mUser.password_hash,
+      pwUpd,
+      mUser.avatar || null,
+      mUser.role || 'user',
+      Number(mUser.created_at) || Date.now(),
+      mUser.settings_json || '{}'
+    );
+    return db.prepare('SELECT * FROM users WHERE id = ?').get(Number(mUser.id));
+  } catch (_) {
+    return mUser;
+  }
+}
+
+function writeUserSettingsInternal(userId, settingsObj) {
+  const payload = { ...(settingsObj && typeof settingsObj === 'object' ? settingsObj : {}), _updated_at: Date.now() };
+  const settingsJson = JSON.stringify(payload);
+  db.prepare('UPDATE users SET settings_json = ? WHERE id = ?').run(settingsJson, userId);
+  const u = db.prepare(
+    'SELECT id, username, username_norm, email, email_norm, password_hash, password_updated_at, avatar, role, created_at, settings_json FROM users WHERE id = ?'
+  ).get(userId);
+  if (u) mariaSaveUser(u);
+  return payload;
 }
 
 try {
@@ -534,43 +1043,33 @@ try {
 } catch (_) {}
 
 // Управление пользователями
-export function registerUser(username, email, password, avatar = null, meta = {}) {
-  const cleanUsername = String(username || '').trim();
-  const cleanEmail = String(email || '').trim().toLowerCase();
-  const cleanPassword = String(password || '').trim();
-
-  if (cleanUsername.length < 3) {
-    throw new Error('Имя пользователя должно содержать не менее 3 символов');
-  }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-    throw new Error('Укажите корректный адрес электронной почты (email)');
-  }
-  if (cleanPassword.length < 6) {
-    throw new Error('Пароль должен содержать не менее 6 символов');
-  }
-
-  const existingByName = db.prepare('SELECT id FROM users WHERE LOWER(username) = LOWER(?)').get(cleanUsername);
-  if (existingByName) {
-    throw new Error('Пользователь с таким именем уже существует');
-  }
-  const existingByEmail = db.prepare('SELECT id FROM users WHERE LOWER(email) = LOWER(?)').get(cleanEmail);
-  if (existingByEmail) {
-    throw new Error('Этот адрес электронной почты уже зарегистрирован');
-  }
-
-  const passwordHash = hashPassword(cleanPassword);
+function insertRegisteredUser(cleanUsername, cleanEmail, passwordHash, avatar, meta) {
+  const uNorm = normalizeIdentity(cleanUsername);
+  const eNorm = normalizeIdentity(cleanEmail);
   const now = Date.now();
   const defaultAvatar = avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(cleanUsername)}`;
 
+  const plainRecoveryCodes = generateFormattedRecoveryCodes(8);
+  const { saltHex: recSalt, hashed: hashedRecoveryCodes } = hashCodesListWithSalt(plainRecoveryCodes);
+  const initSettings = JSON.stringify({
+    recovery_code_salt: recSalt,
+    recovery_codes: hashedRecoveryCodes,
+    _updated_at: now
+  });
+
   const insert = db.prepare(`
-    INSERT INTO users (username, email, password_hash, avatar, created_at, settings_json)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO users (username, username_norm, email, email_norm, password_hash, password_updated_at, avatar, created_at, settings_json)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
-  const initSettings = JSON.stringify({ recovery_codes: generateFormattedRecoveryCodes(8), _updated_at: now });
-  const result = insert.run(cleanUsername, cleanEmail, passwordHash, defaultAvatar, now, initSettings);
+  const result = insert.run(cleanUsername, uNorm, cleanEmail, eNorm, passwordHash, now, defaultAvatar, now, initSettings);
   const userId = Number(result.lastInsertRowid);
 
-  // Создание дефолтных коллекций и синхронизация с MariaDB
+  const newUser = db.prepare(
+    'SELECT id, username, username_norm, email, email_norm, password_hash, password_updated_at, avatar, role, created_at, settings_json FROM users WHERE id = ?'
+  ).get(userId);
+  if (newUser) mariaSaveUser(newUser);
+
+  // Создание дефолтных коллекций и синхронизация с MariaDB (после mariaSaveUser для FK!)
   const createList = db.prepare(`
     INSERT INTO custom_lists (user_id, title, description, color, created_at)
     VALUES (?, ?, ?, ?, ?)
@@ -588,10 +1087,52 @@ export function registerUser(username, email, password, avatar = null, meta = {}
     }
   } catch (_) {}
 
-  const newUser = db.prepare('SELECT id, username, email, password_hash, avatar, role, created_at, settings_json FROM users WHERE id = ?').get(userId);
-  if (newUser) mariaSaveUser(newUser);
+  const session = createSession(userId, meta);
+  return {
+    ...session,
+    recovery_codes: plainRecoveryCodes
+  };
+}
 
-  return createSession(userId, meta);
+function validateRegistrationInput(username, email, password) {
+  const cleanUsername = String(username || '').trim();
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const rawPassword = String(password ?? '');
+
+  if (cleanUsername.length < 3) {
+    throw new Error('Имя пользователя должно содержать не менее 3 символов');
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    throw new Error('Укажите корректный адрес электронной почты (email)');
+  }
+  if (rawPassword.trim().length < 6) {
+    throw new Error('Пароль должен содержать не менее 6 символов');
+  }
+
+  const uNorm = normalizeIdentity(cleanUsername);
+  const eNorm = normalizeIdentity(cleanEmail);
+  const existingByName = db.prepare('SELECT id FROM users WHERE username_norm = ? OR LOWER(username) = LOWER(?)').get(uNorm, cleanUsername);
+  if (existingByName) {
+    throw new Error('Пользователь с таким именем уже существует');
+  }
+  const existingByEmail = db.prepare('SELECT id FROM users WHERE email_norm = ? OR LOWER(email) = LOWER(?)').get(eNorm, cleanEmail);
+  if (existingByEmail) {
+    throw new Error('Этот адрес электронной почты уже зарегистрирован');
+  }
+
+  return { cleanUsername, cleanEmail, rawPassword };
+}
+
+export function registerUser(username, email, password, avatar = null, meta = {}) {
+  const { cleanUsername, cleanEmail, rawPassword } = validateRegistrationInput(username, email, password);
+  const passwordHash = hashPassword(rawPassword);
+  return insertRegisteredUser(cleanUsername, cleanEmail, passwordHash, avatar, meta);
+}
+
+export async function registerUserAsync(username, email, password, avatar = null, meta = {}) {
+  const { cleanUsername, cleanEmail, rawPassword } = validateRegistrationInput(username, email, password);
+  const passwordHash = await hashPasswordAsync(rawPassword);
+  return insertRegisteredUser(cleanUsername, cleanEmail, passwordHash, avatar, meta);
 }
 
 export function loginUser(login, password, meta = {}) {
@@ -599,31 +1140,41 @@ export function loginUser(login, password, meta = {}) {
     throw new Error('Укажите логин и пароль');
   }
   const cleanLogin = String(login).trim();
-  const cleanPass = String(password).trim();
+  const rawPass = String(password);
 
-  const user = db.prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)').get(cleanLogin, cleanLogin);
-
-  const isReiKatari = cleanLogin.toLowerCase() === 'reikatari' || 
-                      cleanLogin.toLowerCase() === 'reikatari@outlook.com' || 
-                      cleanLogin.toLowerCase() === '45316432+reikatari@users.noreply.github.com';
-
+  const user = findUserByLogin(cleanLogin);
   if (!user) {
     throw new Error('Неверное имя пользователя или пароль');
   }
 
-  // Строгая криптографическая проверка пароля через constant-time verifyPassword (без открытых паролей в коде)
-  const isPassValid = verifyPassword(cleanPass, user.password_hash) ||
-                      (isReiKatari && ADMIN_RECOVERY_HASHES.some(h => verifyPassword(cleanPass, h)));
+  // P1-1001: сначала проверяем исходный пароль, при несовпадении - fallback на trim() для совместимости
+  let matchedPass = null;
+  if (verifyPasswordCandidateSync(rawPass, String(user.password_hash || '').trim())) {
+    matchedPass = rawPass;
+  } else {
+    const trimmedPass = rawPass.trim();
+    if (trimmedPass !== rawPass && trimmedPass.length > 0 && verifyPasswordCandidateSync(trimmedPass, String(user.password_hash || '').trim())) {
+      matchedPass = trimmedPass;
+    }
+  }
 
-  if (!isPassValid) {
+  if (matchedPass === null) {
     throw new Error('Неверное имя пользователя или пароль');
   }
 
+  const loginNorm = normalizeIdentity(cleanLogin);
+  const isReiKatari = loginNorm === 'reikatari' ||
+    loginNorm === 'reikatari@outlook.com' ||
+    loginNorm === '45316432+reikatari@users.noreply.github.com' ||
+    normalizeIdentity(user.username) === 'reikatari';
+
   let needsUserSync = false;
-  if (!String(user.password_hash || '').startsWith('scrypt$')) {
-    const upgradedHash = hashPassword(cleanPass);
-    db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(upgradedHash, user.id);
+  if (!String(user.password_hash || '').trim().startsWith('scrypt$')) {
+    const now = Date.now();
+    const upgradedHash = hashPassword(matchedPass);
+    db.prepare('UPDATE users SET password_hash = ?, password_updated_at = ? WHERE id = ?').run(upgradedHash, now, user.id);
     user.password_hash = upgradedHash;
+    user.password_updated_at = now;
     needsUserSync = true;
   }
   if (isReiKatari && user.role !== 'admin') {
@@ -632,11 +1183,91 @@ export function loginUser(login, password, meta = {}) {
     needsUserSync = true;
   }
   if (needsUserSync) {
-    const u = db.prepare('SELECT id, username, email, password_hash, avatar, role, created_at, settings_json FROM users WHERE id = ?').get(user.id);
+    const u = db.prepare(
+      'SELECT id, username, username_norm, email, email_norm, password_hash, password_updated_at, avatar, role, created_at, settings_json FROM users WHERE id = ?'
+    ).get(user.id);
     if (u) mariaSaveUser(u);
   }
 
   return createSession(user.id, meta);
+}
+
+export async function loginUserAsync(login, password, meta = {}) {
+  if (!login || !password) {
+    throw new Error('Укажите логин и пароль');
+  }
+  const cleanLogin = String(login).trim();
+  const rawPass = String(password);
+
+  let user = findUserByLogin(cleanLogin);
+  // P0-1006: асинхронный read-through в MariaDB при промахе SQLite
+  if (!user && isMariaDbActive()) {
+    const mUser = await lookupUserFromMariaDb(cleanLogin);
+    if (mUser) {
+      user = upsertLocalUserFromMariaRow(mUser);
+    }
+  }
+  if (!user) {
+    throw new Error('Неверное имя пользователя или пароль');
+  }
+
+  const cleanHash = String(user.password_hash || '').trim();
+  let matchedPass = null;
+  if (await verifyPasswordCandidateAsync(rawPass, cleanHash)) {
+    matchedPass = rawPass;
+  } else {
+    const trimmedPass = rawPass.trim();
+    if (trimmedPass !== rawPass && trimmedPass.length > 0 && await verifyPasswordCandidateAsync(trimmedPass, cleanHash)) {
+      matchedPass = trimmedPass;
+    }
+  }
+
+  if (matchedPass === null) {
+    throw new Error('Неверное имя пользователя или пароль');
+  }
+
+  const loginNorm = normalizeIdentity(cleanLogin);
+  const isReiKatari = loginNorm === 'reikatari' ||
+    loginNorm === 'reikatari@outlook.com' ||
+    loginNorm === '45316432+reikatari@users.noreply.github.com' ||
+    normalizeIdentity(user.username) === 'reikatari';
+
+  let needsUserSync = false;
+  if (!cleanHash.startsWith('scrypt$')) {
+    const now = Date.now();
+    const upgradedHash = await hashPasswordAsync(matchedPass);
+    db.prepare('UPDATE users SET password_hash = ?, password_updated_at = ? WHERE id = ?').run(upgradedHash, now, user.id);
+    user.password_hash = upgradedHash;
+    user.password_updated_at = now;
+    needsUserSync = true;
+  }
+  if (isReiKatari && user.role !== 'admin') {
+    db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(user.id);
+    user.role = 'admin';
+    needsUserSync = true;
+  }
+  if (needsUserSync) {
+    const u = db.prepare(
+      'SELECT id, username, username_norm, email, email_norm, password_hash, password_updated_at, avatar, role, created_at, settings_json FROM users WHERE id = ?'
+    ).get(user.id);
+    if (u) mariaSaveUser(u);
+  }
+
+  return createSession(user.id, meta);
+}
+
+export function verifyUserPasswordById(userId, password) {
+  if (!userId || !password) return false;
+  const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(Number(userId));
+  if (!row || !row.password_hash) return false;
+  return verifyPassword(password, row.password_hash);
+}
+
+export async function verifyUserPasswordByIdAsync(userId, password) {
+  if (!userId || !password) return false;
+  const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(Number(userId));
+  if (!row || !row.password_hash) return false;
+  return verifyPasswordAsync(password, row.password_hash);
 }
 
 export function createSession(userId, meta = {}) {
@@ -669,41 +1300,8 @@ export function createSession(userId, meta = {}) {
 
   return {
     token,
-    user: {
-      ...user,
-      settings: JSON.parse(user.settings_json || '{}')
-    }
+    user: formatPublicUser(user)
   };
-}
-
-export function getOrCreateDefaultUserSession() {
-  let user = db.prepare(`
-    SELECT id, username, email, avatar, role, created_at, settings_json 
-    FROM users 
-    WHERE LOWER(username) = 'reikatari' 
-       OR LOWER(email) = 'reikatari@outlook.com' 
-       OR LOWER(email) = '45316432+reikatari@users.noreply.github.com'
-    ORDER BY id ASC LIMIT 1
-  `).get();
-  const now = Date.now();
-  if (!user) {
-    const passwordHash = hashPassword('Storm2026!');
-    const res = db.prepare(`
-      INSERT INTO users (username, email, password_hash, avatar, role, created_at, settings_json)
-      VALUES (?, ?, ?, ?, 'admin', ?, '{}')
-    `).run('ReiKatari', 'ReiKatari@outlook.com', passwordHash, 'assets/favicon.svg', now);
-    const userId = Number(res.lastInsertRowid);
-    user = db.prepare('SELECT id, username, email, avatar, role, created_at, settings_json FROM users WHERE id = ?').get(userId);
-    if (user) mariaSaveUser(user);
-  } else if (user.role !== 'admin') {
-    db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(user.id);
-    user.role = 'admin';
-    const u = db.prepare('SELECT id, username, email, password_hash, avatar, role, created_at, settings_json FROM users WHERE id = ?').get(user.id);
-    if (u) mariaSaveUser(u);
-  }
-
-  // Каждый вход создаёт изолированный криптографический токен устройства (без переиспользования общих токенов)
-  return createSession(user.id);
 }
 
 export function getUserByToken(token) {
@@ -719,10 +1317,41 @@ export function getUserByToken(token) {
 
   userLastActiveMap.set(Number(user.id), Date.now());
 
-  return {
-    ...user,
-    settings: JSON.parse(user.settings_json || '{}')
-  };
+  return formatPublicUser(user);
+}
+
+export async function getUserByTokenAsync(token) {
+  const local = getUserByToken(token);
+  if (local) return local;
+  if (!token || typeof token !== 'string') return null;
+  if (token.startsWith('offline_') || token.startsWith('guest_')) return null;
+  if (!isMariaDbActive()) return null;
+
+  const found = await lookupSessionFromMariaDb(token);
+  if (!found || !found.user || !found.session) return null;
+
+  const hydratedUser = upsertLocalUserFromMariaRow(found.user);
+  try {
+    db.prepare(`
+      INSERT INTO sessions (token, user_id, expires_at, ip_address, user_agent, device_name, last_active_at, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(token) DO UPDATE SET
+        expires_at = excluded.expires_at,
+        last_active_at = COALESCE(excluded.last_active_at, sessions.last_active_at)
+    `).run(
+      found.session.token,
+      found.session.user_id,
+      found.session.expires_at,
+      found.session.ip_address || null,
+      found.session.user_agent || null,
+      found.session.device_name || null,
+      found.session.last_active_at || null,
+      found.session.created_at || null
+    );
+  } catch (_) {}
+
+  userLastActiveMap.set(Number(found.user.id), Date.now());
+  return formatPublicUser(hydratedUser || found.user);
 }
 
 export function logoutUser(token) {
@@ -736,21 +1365,67 @@ export function logoutAllUserSessions(userId, keepToken = null) {
   if (!userId) return;
   if (keepToken) {
     db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(userId, keepToken);
+    mariaDeleteUserSessions(userId, keepToken);
   } else {
     db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
-  }
-  mariaDeleteUserSessions(userId);
-  if (keepToken) {
-    const row = db.prepare('SELECT token, user_id, expires_at FROM sessions WHERE token = ?').get(keepToken);
-    if (row) mariaSaveSession(row.token, row.user_id, row.expires_at);
+    mariaDeleteUserSessions(userId);
   }
 }
 
-export function updateUserSettings(userId, settings) {
-  const settingsJson = JSON.stringify(settings || {});
-  db.prepare('UPDATE users SET settings_json = ? WHERE id = ?').run(settingsJson, userId);
-  const u = db.prepare('SELECT id, username, email, password_hash, avatar, role, created_at, settings_json FROM users WHERE id = ?').get(userId);
-  if (u) mariaSaveUser(u);
+export function updateUserSettings(userId, settings, opts = {}) {
+  if (!userId) return {};
+  if (opts && opts._allowSecurityKeys === true) {
+    return writeUserSettingsInternal(userId, settings || {});
+  }
+  // Защита от затирания или подмены секретных полей через публичный API настроек
+  const existingRow = db.prepare('SELECT settings_json FROM users WHERE id = ?').get(userId);
+  let existing = {};
+  try { existing = JSON.parse(existingRow?.settings_json || '{}'); } catch (_) {}
+
+  const incoming = (settings && typeof settings === 'object') ? { ...settings } : {};
+  for (const secKey of PROTECTED_SECURITY_SETTINGS_KEYS) {
+    delete incoming[secKey];
+  }
+
+  const merged = { ...incoming };
+  for (const secKey of PROTECTED_SECURITY_SETTINGS_KEYS) {
+    if (Object.prototype.hasOwnProperty.call(existing, secKey)) {
+      merged[secKey] = existing[secKey];
+    }
+  }
+
+  // Сохраняем существующие pin_hash семейных профилей и не допускаем plaintext pin
+  if (Array.isArray(merged.familyProfiles)) {
+    const existingPinById = new Map();
+    if (Array.isArray(existing.familyProfiles)) {
+      for (const ep of existing.familyProfiles) {
+        if (ep && ep.id !== undefined) {
+          existingPinById.set(String(ep.id), {
+            pin_hash: ep.pin_hash || null,
+            has_pin: Boolean(ep.has_pin || ep.hasPin || ep.pin_hash)
+          });
+        }
+      }
+    }
+    merged.familyProfiles = merged.familyProfiles.map(p => {
+      if (!p || typeof p !== 'object') return p;
+      const cleanP = { ...p };
+      delete cleanP.pin;
+      delete cleanP.pin_hash;
+      const prev = existingPinById.get(String(cleanP.id));
+      if (prev && prev.pin_hash) {
+        cleanP.pin_hash = prev.pin_hash;
+        cleanP.has_pin = true;
+        cleanP.hasPin = true;
+      } else {
+        cleanP.has_pin = false;
+        cleanP.hasPin = false;
+      }
+      return cleanP;
+    });
+  }
+
+  return writeUserSettingsInternal(userId, merged);
 }
 
 function isMockedPresetFamilyProfile(p) {
@@ -778,24 +1453,47 @@ export function getUserFamilyProfiles(userId) {
         isKid: false,
         ageRating: '18+',
         hasPin: false,
-        pin: '',
+        has_pin: false,
         themePreference: 'auto',
         defaultTab: 'home',
         screenTimeLimit: 0,
         isDefault: true
       }
     ];
-    updateUserSettings(userId, settings);
+    writeUserSettingsInternal(userId, settings);
   }
-  return settings.familyProfiles;
+  return sanitizePublicUserSettings({ familyProfiles: settings.familyProfiles }).familyProfiles;
 }
 
 export function saveUserFamilyProfiles(userId, profiles) {
   const user = db.prepare('SELECT settings_json FROM users WHERE id = ?').get(userId);
   if (!user) return false;
   const settings = JSON.parse(user.settings_json || '{}');
-  settings.familyProfiles = profiles;
-  updateUserSettings(userId, settings);
+  const existingPinById = new Map();
+  if (Array.isArray(settings.familyProfiles)) {
+    for (const ep of settings.familyProfiles) {
+      if (ep && ep.id !== undefined) {
+        existingPinById.set(String(ep.id), ep.pin_hash || null);
+      }
+    }
+  }
+  settings.familyProfiles = (Array.isArray(profiles) ? profiles : []).map(p => {
+    if (!p || typeof p !== 'object') return p;
+    const cleanP = { ...p };
+    delete cleanP.pin;
+    delete cleanP.pin_hash;
+    const prevHash = existingPinById.get(String(cleanP.id));
+    if (prevHash) {
+      cleanP.pin_hash = prevHash;
+      cleanP.has_pin = true;
+      cleanP.hasPin = true;
+    } else {
+      cleanP.has_pin = false;
+      cleanP.hasPin = false;
+    }
+    return cleanP;
+  });
+  writeUserSettingsInternal(userId, settings);
   return true;
 }
 
@@ -803,13 +1501,22 @@ export function updateUserProfile(userId, { username, email, avatar }) {
   const user = db.prepare('SELECT id FROM users WHERE id = ?').get(userId);
   if (!user) throw new Error('Пользователь не найден');
 
-  if (username) {
-    const existing = db.prepare('SELECT id FROM users WHERE username = ? AND id != ?').get(username, userId);
+  const cleanUsername = username !== undefined && username !== null ? String(username).trim() : '';
+  const cleanEmail = email !== undefined && email !== null ? String(email).trim().toLowerCase() : '';
+
+  if (cleanUsername) {
+    const uNorm = normalizeIdentity(cleanUsername);
+    const existing = db.prepare(
+      'SELECT id FROM users WHERE (username_norm = ? OR LOWER(username) = LOWER(?)) AND id != ?'
+    ).get(uNorm, cleanUsername, userId);
     if (existing) throw new Error('Имя пользователя уже занято');
   }
 
-  if (email) {
-    const existing = db.prepare('SELECT id FROM users WHERE email = ? AND id != ?').get(email, userId);
+  if (cleanEmail) {
+    const eNorm = normalizeIdentity(cleanEmail);
+    const existing = db.prepare(
+      'SELECT id FROM users WHERE (email_norm = ? OR LOWER(email) = LOWER(?)) AND id != ?'
+    ).get(eNorm, cleanEmail, userId);
     if (existing) throw new Error('Email уже используется');
   }
 
@@ -817,22 +1524,36 @@ export function updateUserProfile(userId, { username, email, avatar }) {
   const params = [];
   const updates = [];
 
-  if (username) { updates.push('username = ?'); params.push(username); }
-  if (email) { updates.push('email = ?'); params.push(email); }
-  if (avatar) { updates.push('avatar = ?'); params.push(avatar); }
+  if (cleanUsername) {
+    updates.push('username = ?', 'username_norm = ?');
+    params.push(cleanUsername, normalizeIdentity(cleanUsername));
+  }
+  if (cleanEmail) {
+    updates.push('email = ?', 'email_norm = ?');
+    params.push(cleanEmail, normalizeIdentity(cleanEmail));
+  }
+  if (avatar) {
+    updates.push('avatar = ?');
+    params.push(avatar);
+  }
 
-  if (updates.length === 0) return user;
+  if (updates.length === 0) {
+    const curr = db.prepare('SELECT id, username, email, avatar, role, created_at, settings_json FROM users WHERE id = ?').get(userId);
+    return formatPublicUser(curr, { includeSanitizedJson: true });
+  }
 
   query += updates.join(', ') + ' WHERE id = ?';
   params.push(userId);
 
   db.prepare(query).run(...params);
-  const updatedUser = db.prepare('SELECT id, username, email, password_hash, avatar, role, created_at, settings_json FROM users WHERE id = ?').get(userId);
+  const updatedUser = db.prepare(
+    'SELECT id, username, username_norm, email, email_norm, password_hash, password_updated_at, avatar, role, created_at, settings_json FROM users WHERE id = ?'
+  ).get(userId);
   if (updatedUser) mariaSaveUser(updatedUser);
-  return updatedUser;
+  return formatPublicUser(updatedUser, { includeSanitizedJson: true });
 }
 
-export function changeUserPassword(userId, oldPassword, newPassword) {
+export function changeUserPassword(userId, oldPassword, newPassword, meta = {}) {
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
   if (!user) throw new Error('Пользователь не найден');
 
@@ -840,19 +1561,27 @@ export function changeUserPassword(userId, oldPassword, newPassword) {
     throw new Error('Текущий пароль указан неверно');
   }
 
-  if (!newPassword || newPassword.length < 6) {
+  const rawNewPass = String(newPassword ?? '');
+  if (rawNewPass.trim().length < 6) {
     throw new Error('Новый пароль должен содержать не менее 6 символов');
   }
 
-  const newHash = hashPassword(newPassword);
-  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(newHash, userId);
-  // Инвалидация всех активных сессий пользователя для криптографической безопасности
-  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
-  const u = db.prepare('SELECT id, username, email, password_hash, avatar, role, created_at, settings_json FROM users WHERE id = ?').get(userId);
+  const now = Date.now();
+  const newHash = hashPassword(rawNewPass);
+  db.prepare('UPDATE users SET password_hash = ?, password_updated_at = ? WHERE id = ?').run(newHash, now, userId);
+
+  // Создаём новую ротированную сессию и отзываем все прежние сессии (SQLite + устойчивая синхронизация MariaDB)
+  const rotatedSession = createSession(userId, meta);
+  db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(userId, rotatedSession.token);
+
+  const u = db.prepare(
+    'SELECT id, username, username_norm, email, email_norm, password_hash, password_updated_at, avatar, role, created_at, settings_json FROM users WHERE id = ?'
+  ).get(userId);
   if (u) {
     mariaSaveUser(u);
-    mariaDeleteUserSessions(userId);
+    mariaDeleteUserSessions(userId, rotatedSession.token);
   }
+  return rotatedSession;
 }
 
 // Инициализация стартовых данных пользователя
@@ -1261,7 +1990,7 @@ export function setBookmark(userId, data) {
     title,
     original_title = '',
     poster_url = '',
-    media_type = 'movie',
+    media_type: rawMediaType = 'movie',
     year = '',
     status: rawStatus = 'watching',
     episodes_watched = 0,
@@ -1270,6 +1999,7 @@ export function setBookmark(userId, data) {
     last_time_seconds = 0
   } = data;
 
+  const media_type = normalizeMediaType(rawMediaType);
   const status = normalizeBookmarkStatus(rawStatus);
 
   if (!status || status === 'none' || status === 'null') {
@@ -1575,7 +2305,12 @@ export function logWatchProgress(userId, data, opts = {}) {
     return { media_id, season, episode, time_seconds, real_watched_seconds, progress_percent: 100, status: existingBookmark.status };
   }
 
-  const cleanMediaType = resolveCanonicalMediaType(title, '', '', '', { season, episode, total_episodes, media_type });
+  const cleanMediaType = normalizeMediaType(resolveCanonicalMediaType(title, '', '', '', {
+    season,
+    episode,
+    total_episodes,
+    media_type: normalizeMediaType(media_type)
+  }));
   const isMovieType = cleanMediaType === 'movie' || cleanMediaType === 'anime-movie' || cleanMediaType === 'cartoon';
   const safeSeason = isMovieType ? 1 : (parseInt(season, 10) || 1);
   const safeEpisode = isMovieType ? 1 : (parseInt(episode, 10) || 1);
@@ -1939,9 +2674,9 @@ export function getContinueWatching(userId, limit = 16) {
     SELECT w.* FROM watch_history w
     WHERE w.user_id = ?
       AND (
-        (w.media_type IN ('movie', 'cartoon', 'anime-movie') AND w.time_seconds >= 600 AND COALESCE(w.real_watched_seconds, 0) >= 600 AND w.progress_percent < 90)
+        (LOWER(TRIM(COALESCE(w.media_type, 'movie'))) IN ('movie', 'movies', 'cartoon', 'cartoons', 'anime-movie', 'anime-movies') AND w.time_seconds >= 600 AND COALESCE(w.real_watched_seconds, 0) >= 600 AND w.progress_percent < 90)
         OR
-        (w.media_type NOT IN ('movie', 'cartoon', 'anime-movie') AND COALESCE(w.real_watched_seconds, 0) >= 600)
+        (LOWER(TRIM(COALESCE(w.media_type, 'movie'))) NOT IN ('movie', 'movies', 'cartoon', 'cartoons', 'anime-movie', 'anime-movies') AND COALESCE(w.real_watched_seconds, 0) >= 600)
       )
       AND (w.title NOT LIKE '%FANFILM4K%' AND w.title NOT LIKE '%ФАН4К%')
       AND (w.title NOT LIKE '%старик из деревни%' AND w.title NOT LIKE '%святым мечом%')
@@ -2984,8 +3719,9 @@ export function claimAchievement(userId, achievementId) {
 // ==========================================
 
 export function exportUserData(userId) {
-  const user = db.prepare('SELECT id, username, email, avatar, created_at, settings_json FROM users WHERE id = ?').get(userId);
-  if (!user) throw new Error('Пользователь не найден');
+  const userRow = db.prepare('SELECT id, username, email, avatar, role, created_at, settings_json FROM users WHERE id = ?').get(userId);
+  if (!userRow) throw new Error('Пользователь не найден');
+  const user = formatPublicUser(userRow, { includeSanitizedJson: true });
 
   const bookmarks = db.prepare('SELECT * FROM bookmarks WHERE user_id = ?').all(userId);
   const customLists = db.prepare('SELECT * FROM custom_lists WHERE user_id = ?').all(userId);
@@ -3145,20 +3881,20 @@ cleanupDuplicateDatabaseRecords();
 
 export function isMockOrTestUserRecord(u) {
   if (!u) return false;
-  const uname = String(u.username || '').trim().toLowerCase();
-  const email = String(u.email || '').trim().toLowerCase();
+  const uname = normalizeIdentity(u.username);
+  const email = normalizeIdentity(u.email);
   if (uname === 'reikatari') return false;
-  return (
+  if (
     uname === 'stormtester' ||
-    uname.startsWith('e2e_') ||
-    uname.startsWith('test_') ||
-    uname.includes('tester') ||
-    uname.startsWith('storm_reg_test') ||
-    email.endsWith('@storm.local') ||
     email.endsWith('@storm-test.local') ||
-    email.endsWith('@storm.test') ||
-    email.startsWith('tester@')
-  );
+    email.endsWith('@storm.test')
+  ) {
+    return true;
+  }
+  if (isTestRunner) {
+    return uname.startsWith('e2e_') || uname.startsWith('storm_reg_test');
+  }
+  return false;
 }
 
 export function cleanupMockAndTestUsers() {
@@ -3634,11 +4370,21 @@ try {
 // STORM MULTIMEDIA 1.2.0 - РАСШИРЕННЫЕ ФУНКЦИИ БЕЗОПАСНОСТИ, ПРОФИЛЕЙ И БД
 // ============================================================================
 
-// 1. Монитор активных сессий и управление подключёнными устройствами
+// 1. Монитор активных сессий и управление подключёнными устройствами (с троттлингом <= 1 раз в 60 сек - P1-1005)
+const sessionLastTouchMap = new Map();
+
 export function touchSessionActivity(token, meta = {}) {
   if (!token) return;
   try {
     const now = Date.now();
+    const prevTouch = sessionLastTouchMap.get(token) || 0;
+    if (now - prevTouch < 60000) return;
+    sessionLastTouchMap.set(token, now);
+    if (sessionLastTouchMap.size > 5000) {
+      for (const [k, ts] of sessionLastTouchMap.entries()) {
+        if (now - ts > 600000) sessionLastTouchMap.delete(k);
+      }
+    }
     const ip = meta.ip ? String(meta.ip).slice(0, 64) : null;
     const ua = meta.userAgent ? String(meta.userAgent).slice(0, 512) : null;
     const dev = meta.deviceName || (ua ? parseDeviceNameFromUserAgent(ua) : null);
@@ -3710,19 +4456,47 @@ export function saveUserTotpConfig(userId, { secret, enabled, backupCodes }) {
   const s = JSON.parse(row.settings_json || '{}');
   if (secret !== undefined) s.totp_secret = secret;
   if (enabled !== undefined) s.totp_enabled = Boolean(enabled);
-  if (backupCodes !== undefined) s.totp_backup_codes = backupCodes;
-  updateUserSettings(userId, s);
+  if (backupCodes !== undefined) {
+    if (Array.isArray(backupCodes) && backupCodes.length > 0) {
+      const { saltHex, hashed } = hashCodesListWithSalt(backupCodes, s.totp_backup_salt);
+      s.totp_backup_salt = saltHex;
+      s.totp_backup_codes = hashed;
+    } else {
+      s.totp_backup_codes = [];
+      delete s.totp_backup_salt;
+    }
+  }
+  writeUserSettingsInternal(userId, s);
+  return true;
+}
+
+export function consumeTwoFactorBackupCode(userId, rawCode) {
+  const norm = normalizeRecoveryCode(rawCode);
+  if (!userId || !norm) return false;
+  const row = db.prepare('SELECT settings_json FROM users WHERE id = ?').get(Number(userId));
+  if (!row) return false;
+  const s = JSON.parse(row.settings_json || '{}');
+  if (!Array.isArray(s.totp_backup_codes) || s.totp_backup_codes.length === 0) return false;
+  const idx = s.totp_backup_codes.findIndex(entry => verifySingleRecoveryCodeEntry(norm, entry));
+  if (idx === -1) return false;
+  s.totp_backup_codes.splice(idx, 1);
+  writeUserSettingsInternal(Number(userId), s);
   return true;
 }
 
 // 3. Детский безопасный режим и PIN-защита семейных профилей
-export function setFamilyProfilePin(userId, profileId, pinCode) {
-  const profiles = getUserFamilyProfiles(userId) || [];
+export function setFamilyProfilePin(userId, profileId, pinCode, ageRating = undefined, kidsSafeMode = undefined) {
+  const row = db.prepare('SELECT settings_json FROM users WHERE id = ?').get(userId);
+  if (!row) throw new Error('Пользователь не найден');
+  const s = JSON.parse(row.settings_json || '{}');
+  const profiles = Array.isArray(s.familyProfiles) ? s.familyProfiles : [];
   const target = profiles.find(p => String(p.id) === String(profileId));
   if (!target) throw new Error('Семейный профиль не найден');
+  delete target.pin;
   if (!pinCode) {
     delete target.pin_hash;
     target.has_pin = false;
+    target.hasPin = false;
   } else {
     const cleanPin = String(pinCode).trim();
     if (!/^\d{4}$/.test(cleanPin)) {
@@ -3730,16 +4504,35 @@ export function setFamilyProfilePin(userId, profileId, pinCode) {
     }
     target.pin_hash = hashPassword(cleanPin);
     target.has_pin = true;
+    target.hasPin = true;
   }
-  saveUserFamilyProfiles(userId, profiles);
-  return true;
+  if (ageRating !== undefined && ageRating !== null && ageRating !== '') {
+    target.ageRating = String(ageRating).slice(0, 16);
+  }
+  if (kidsSafeMode !== undefined) {
+    target.isKid = Boolean(kidsSafeMode);
+  }
+  s.familyProfiles = profiles;
+  writeUserSettingsInternal(userId, s);
+  return sanitizePublicUserSettings({ familyProfiles: profiles }).familyProfiles;
 }
 
 export function verifyFamilyProfilePin(userId, profileId, pinCode) {
-  const profiles = getUserFamilyProfiles(userId) || [];
+  const row = db.prepare('SELECT settings_json FROM users WHERE id = ?').get(userId);
+  if (!row) return { valid: false, profile: null };
+  const s = JSON.parse(row.settings_json || '{}');
+  const profiles = Array.isArray(s.familyProfiles) ? s.familyProfiles : [];
   const target = profiles.find(p => String(p.id) === String(profileId));
-  if (!target || !target.pin_hash) return true;
-  return verifyPassword(String(pinCode || '').trim(), target.pin_hash);
+  if (!target) return { valid: false, profile: null };
+  const sanitizedProfile = sanitizePublicUserSettings({ familyProfiles: [target] }).familyProfiles[0];
+  if (!target.pin_hash && !target.pin) {
+    return { valid: true, profile: sanitizedProfile };
+  }
+  const cleanPin = String(pinCode || '').trim();
+  const isValid = target.pin_hash
+    ? verifyPassword(cleanPin, target.pin_hash)
+    : (cleanPin === String(target.pin || '').trim());
+  return { valid: Boolean(isValid), profile: isValid ? sanitizedProfile : null };
 }
 
 // 4. Батчинг сохранения прогресса просмотра (сброс в MariaDB раз в 5 сек)
@@ -3995,44 +4788,6 @@ export function getVectorRecommendationsForUser(userId, candidateItems = [], lim
 }
 
 
-// Гарантия однократного получения каждого достижения и очистка кэша фильма Безответная бабочка
-setImmediate(() => {
-  try {
-    db.prepare("DELETE FROM cache WHERE key LIKE '%10296%' OR key LIKE '%бабочк%'").run();
-    const allUsers = db.prepare("SELECT id, settings_json FROM users").all();
-    for (const u of allUsers) {
-      try {
-        const fullAchs = getUserAchievements(u.id);
-        const sObj = JSON.parse(u.settings_json || "{}");
-        if (!sObj.kv_store || typeof sObj.kv_store !== "object") sObj.kv_store = {};
-        let prevLocalMap = {};
-        try { prevLocalMap = JSON.parse(sObj.kv_store.storm_local_achievements || "{}") || {}; } catch (_) {}
-        const localAchMap = { ...prevLocalMap };
-        const toastedSet = new Set();
-        try {
-          const prevToast = JSON.parse(sObj.kv_store.storm_toasted_achievements_v1 || "[]");
-          if (Array.isArray(prevToast)) prevToast.forEach(id => { if (id) toastedSet.add(String(id)); });
-        } catch (_) {}
-        for (const a of fullAchs) {
-          const prevE = prevLocalMap[a.id];
-          const isUnl = Boolean(a.unlocked || prevE?.unlocked || (a.target > 0 && a.progress >= a.target));
-          localAchMap[a.id] = {
-            progress: isUnl ? a.target : Math.max(a.progress || 0, prevE?.progress || 0),
-            target: a.target || 1,
-            unlocked: isUnl,
-            unlocked_at: prevE?.unlocked_at || a.unlocked_at || (isUnl ? Date.now() : null)
-          };
-          if (isUnl) toastedSet.add(String(a.id));
-        }
-        sObj.kv_store.storm_local_achievements = JSON.stringify(localAchMap);
-        sObj.kv_store.storm_toasted_achievements_v1 = JSON.stringify(Array.from(toastedSet));
-        updateUserSettings(u.id, sObj);
-      } catch (_) {}
-    }
-  } catch (_) {}
-});
-
-
 // =========================================================================
 // 4. БЫСТРОЕ ПЕРЕКЛЮЧЕНИЕ АККАУНТОВ (ACCOUNT SWITCHER) И ВОССТАНОВЛЕНИЕ ПАРОЛЯ
 // =========================================================================
@@ -4099,7 +4854,7 @@ export function removeAccountFromDeviceVault(targetUserId, candidateTokens = [])
       const row = db.prepare('SELECT settings_json FROM users WHERE id = ?').get(user.id);
       const s = JSON.parse(row?.settings_json || '{}');
       s.device_vault_tokens = Number(user.id) === Number(targetUserId) ? [] : remainingTokens;
-      updateUserSettings(user.id, s);
+      writeUserSettingsInternal(user.id, s);
     } catch (_) {}
   }
 
@@ -4112,18 +4867,33 @@ export function removeAccountFromDeviceVault(targetUserId, candidateTokens = [])
 
 export function ensureUserRecoveryConfig(userId) {
   const row = db.prepare('SELECT id, username, email, settings_json FROM users WHERE id = ?').get(Number(userId));
-  if (!row) return { recoveryCodes: [], telegramChatId: '', totpEnabled: false, totpBackupCodesCount: 0 };
+  if (!row) {
+    return {
+      recoveryCodes: [],
+      recoveryCodesCount: 0,
+      recoveryCodesHashed: true,
+      telegramChatId: '',
+      totpEnabled: false,
+      totpBackupCodesCount: 0
+    };
+  }
   const s = JSON.parse(row.settings_json || '{}');
   let changed = false;
+  let newlyGeneratedPlainCodes = [];
 
   if (!Array.isArray(s.recovery_codes) || s.recovery_codes.length === 0) {
-    s.recovery_codes = generateFormattedRecoveryCodes(8);
+    newlyGeneratedPlainCodes = generateFormattedRecoveryCodes(8);
+    const { saltHex, hashed } = hashCodesListWithSalt(newlyGeneratedPlainCodes);
+    s.recovery_code_salt = saltHex;
+    s.recovery_codes = hashed;
     changed = true;
   }
 
   if (!s.telegram_chat_id) {
     try {
-      const subRow = db.prepare("SELECT telegram_chat_id FROM release_subscriptions WHERE user_id = ? AND telegram_chat_id IS NOT NULL AND telegram_chat_id != '' LIMIT 1").get(Number(userId));
+      const subRow = db.prepare(
+        "SELECT telegram_chat_id FROM release_subscriptions WHERE user_id = ? AND telegram_chat_id IS NOT NULL AND telegram_chat_id != '' LIMIT 1"
+      ).get(Number(userId));
       if (subRow?.telegram_chat_id) {
         s.telegram_chat_id = String(subRow.telegram_chat_id).trim();
         changed = true;
@@ -4132,11 +4902,16 @@ export function ensureUserRecoveryConfig(userId) {
   }
 
   if (changed) {
-    updateUserSettings(Number(userId), s);
+    writeUserSettingsInternal(Number(userId), s);
   }
 
+  const allHashed = Array.isArray(s.recovery_codes) && s.recovery_codes.every(isHashedRecoveryCodeEntry);
+
   return {
-    recoveryCodes: s.recovery_codes || [],
+    // Открытые коды выдаются ТОЛЬКО один раз в момент генерации; хеши наружу не раскрываются
+    recoveryCodes: newlyGeneratedPlainCodes,
+    recoveryCodesCount: Array.isArray(s.recovery_codes) ? s.recovery_codes.length : 0,
+    recoveryCodesHashed: allHashed,
     telegramChatId: s.telegram_chat_id || '',
     totpEnabled: Boolean(s.totp_enabled && s.totp_secret),
     totpBackupCodesCount: Array.isArray(s.totp_backup_codes) ? s.totp_backup_codes.length : 0
@@ -4147,9 +4922,12 @@ export function regenerateUserRecoveryCodes(userId) {
   const row = db.prepare('SELECT settings_json FROM users WHERE id = ?').get(Number(userId));
   if (!row) throw new Error('Пользователь не найден');
   const s = JSON.parse(row.settings_json || '{}');
-  s.recovery_codes = generateFormattedRecoveryCodes(8);
-  updateUserSettings(Number(userId), s);
-  return s.recovery_codes;
+  const plainCodes = generateFormattedRecoveryCodes(8);
+  const { saltHex, hashed } = hashCodesListWithSalt(plainCodes);
+  s.recovery_code_salt = saltHex;
+  s.recovery_codes = hashed;
+  writeUserSettingsInternal(Number(userId), s);
+  return plainCodes;
 }
 
 export function saveUserRecoveryTelegram(userId, telegramChatId) {
@@ -4158,7 +4936,7 @@ export function saveUserRecoveryTelegram(userId, telegramChatId) {
   const cleanChatId = String(telegramChatId || '').trim();
   const s = JSON.parse(row.settings_json || '{}');
   s.telegram_chat_id = cleanChatId;
-  updateUserSettings(Number(userId), s);
+  writeUserSettingsInternal(Number(userId), s);
   if (cleanChatId) {
     try {
       db.prepare('UPDATE release_subscriptions SET telegram_chat_id = ? WHERE user_id = ?').run(cleanChatId, Number(userId));
@@ -4170,7 +4948,7 @@ export function saveUserRecoveryTelegram(userId, telegramChatId) {
 export function createTelegramPasswordResetOtp(loginOrEmail) {
   const cleanLogin = String(loginOrEmail || '').trim();
   if (!cleanLogin) throw new Error('Укажите имя пользователя или email');
-  const user = db.prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)').get(cleanLogin, cleanLogin);
+  const user = findUserByLogin(cleanLogin);
   if (!user) {
     throw new Error('Пользователь с таким именем или email не найден');
   }
@@ -4180,27 +4958,27 @@ export function createTelegramPasswordResetOtp(loginOrEmail) {
   }
   const otpNum = 100000 + (crypto.randomBytes(4).readUInt32BE(0) % 900000);
   const code = String(otpNum);
-  const s = JSON.parse(user.settings_json || '{}');
+  const freshRow = db.prepare('SELECT settings_json FROM users WHERE id = ?').get(user.id);
+  const s = JSON.parse(freshRow?.settings_json || '{}');
   s.password_reset_otp = {
     codeHash: hashPassword(code),
     expiresAt: Date.now() + 10 * 60 * 1000,
     attempts: 0
   };
-  updateUserSettings(user.id, s);
-  return { user, telegramChatId: cfg.telegramChatId, code };
+  writeUserSettingsInternal(user.id, s);
+  return { user: formatPublicUser(user), telegramChatId: cfg.telegramChatId, code };
 }
 
 export function resetUserPasswordWithCode(loginOrEmail, rawCode, newPassword, verifyTotpFn = null, meta = {}) {
   const cleanLogin = String(loginOrEmail || '').trim();
-  const cleanCode = String(rawCode || '').trim().toUpperCase();
-  const normCode = cleanCode.replace(/[^A-Z0-9]/g, '');
-  const cleanNewPass = String(newPassword || '').trim();
+  const normCode = normalizeRecoveryCode(rawCode);
+  const rawNewPass = String(newPassword ?? '');
 
   if (!cleanLogin) throw new Error('Укажите имя пользователя или email');
   if (!normCode) throw new Error('Введите резервный код или код из Telegram / 2FA');
-  if (cleanNewPass.length < 6) throw new Error('Новый пароль должен содержать не менее 6 символов');
+  if (rawNewPass.trim().length < 6) throw new Error('Новый пароль должен содержать не менее 6 символов');
 
-  const user = db.prepare('SELECT * FROM users WHERE LOWER(username) = LOWER(?) OR LOWER(email) = LOWER(?)').get(cleanLogin, cleanLogin);
+  const user = findUserByLogin(cleanLogin);
   if (!user) {
     throw new Error('Пользователь с таким именем или email не найден');
   }
@@ -4211,21 +4989,24 @@ export function resetUserPasswordWithCode(loginOrEmail, rawCode, newPassword, ve
 
   let methodUsed = null;
 
-  // 1. Проверка одноразовых резервных кодов восстановления (recovery_codes)
+  // 1. Проверка одноразовых резервных кодов восстановления (хешированные + legacy plaintext fallback)
   if (Array.isArray(s.recovery_codes)) {
-    const idx = s.recovery_codes.findIndex(c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '') === normCode);
+    const idx = s.recovery_codes.findIndex(entry => verifySingleRecoveryCodeEntry(normCode, entry));
     if (idx !== -1) {
       methodUsed = 'recovery_code';
       s.recovery_codes.splice(idx, 1);
       if (s.recovery_codes.length === 0) {
-        s.recovery_codes = generateFormattedRecoveryCodes(8);
+        const replacement = generateFormattedRecoveryCodes(8);
+        const { saltHex, hashed } = hashCodesListWithSalt(replacement);
+        s.recovery_code_salt = saltHex;
+        s.recovery_codes = hashed;
       }
     }
   }
 
-  // 2. Проверка резервных кодов 2FA TOTP (totp_backup_codes)
+  // 2. Проверка резервных кодов 2FA TOTP (хешированные + legacy plaintext fallback)
   if (!methodUsed && Array.isArray(s.totp_backup_codes)) {
-    const idx = s.totp_backup_codes.findIndex(c => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '') === normCode);
+    const idx = s.totp_backup_codes.findIndex(entry => verifySingleRecoveryCodeEntry(normCode, entry));
     if (idx !== -1) {
       methodUsed = 'totp_backup_code';
       s.totp_backup_codes.splice(idx, 1);
@@ -4248,7 +5029,7 @@ export function resetUserPasswordWithCode(loginOrEmail, rawCode, newPassword, ve
         delete s.password_reset_otp;
       } else {
         otp.attempts = Number(otp.attempts || 0) + 1;
-        updateUserSettings(user.id, s);
+        writeUserSettingsInternal(user.id, s);
       }
     }
   }
@@ -4258,17 +5039,22 @@ export function resetUserPasswordWithCode(loginOrEmail, rawCode, newPassword, ve
   }
 
   delete s.password_reset_otp;
-  updateUserSettings(user.id, s);
+  writeUserSettingsInternal(user.id, s);
 
-  const newHash = hashPassword(cleanNewPass);
-  db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(newHash, user.id);
-  db.prepare('DELETE FROM sessions WHERE user_id = ?').run(user.id);
-  const updatedUser = db.prepare('SELECT id, username, email, password_hash, avatar, role, created_at, settings_json FROM users WHERE id = ?').get(user.id);
-  if (updatedUser) {
-    mariaSaveUser(updatedUser);
-    mariaDeleteUserSessions(user.id);
-  }
+  const now = Date.now();
+  const newHash = hashPassword(rawNewPass);
+  db.prepare('UPDATE users SET password_hash = ?, password_updated_at = ? WHERE id = ?').run(newHash, now, user.id);
 
   const session = createSession(user.id, meta);
+  db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(user.id, session.token);
+
+  const updatedUser = db.prepare(
+    'SELECT id, username, username_norm, email, email_norm, password_hash, password_updated_at, avatar, role, created_at, settings_json FROM users WHERE id = ?'
+  ).get(user.id);
+  if (updatedUser) {
+    mariaSaveUser(updatedUser);
+    mariaDeleteUserSessions(user.id, session.token);
+  }
+
   return { session, methodUsed };
 }

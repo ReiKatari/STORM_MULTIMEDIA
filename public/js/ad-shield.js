@@ -78,6 +78,68 @@ let maskElement = null;
 let currentContainer = null;
 let adWatchInterval = null;
 let aimOverlayElement = null;
+let _isDispatchingAdblockEvent = false;
+
+const COMBINED_SKIP_SELECTOR = [
+  '.skip-ad', '.ad-skip', '.vast-skip-button', '.playerjs-ad-skip',
+  '.ad-btn-skip', '.video-ad-skip', 'button[class*="skip"]',
+  'div[class*="skipAd"]', '.close-ad', '.ad-close',
+  'button[aria-label*="Пропустить"]', 'div[aria-label*="Пропустить"]',
+  '.rutube-ad-skip', '.rutube-player-skip-ad', '[data-role="skip-ad"]',
+  '.vjs-skip-button', '.ytp-ad-skip-button', '.skip-button'
+].join(', ');
+
+const CLEANVIEW_CLOSE_ICON_SVG = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-orange, #fb923c)"/></svg>';
+
+function syncAdblockControlsAndNotify(enabled, { dispatch = true } = {}) {
+  const isOn = Boolean(enabled);
+  const toggleAdblock = document.getElementById('toggle-adblock');
+  if (toggleAdblock && toggleAdblock.checked !== isOn) {
+    toggleAdblock.checked = isOn;
+  }
+  const profileAdToggle = document.getElementById('profile-adblock-toggle');
+  if (profileAdToggle && profileAdToggle.checked !== isOn) {
+    profileAdToggle.checked = isOn;
+  }
+  const cleanviewSkipToggle = document.getElementById('cleanview-ad-skipper-toggle');
+  if (cleanviewSkipToggle && cleanviewSkipToggle.checked !== isOn) {
+    cleanviewSkipToggle.checked = isOn;
+  }
+  const adblockChipSub = document.getElementById('adblock-chip-sub');
+  if (adblockChipSub) {
+    adblockChipSub.textContent = isOn ? 'Активна (Zero Ads)' : 'Выключена';
+  }
+  updateBadgeState(Boolean(currentSettings.watermarkMaskEnabled || currentSettings.adSkipperEnabled));
+
+  if (dispatch && typeof window !== 'undefined' && !_isDispatchingAdblockEvent) {
+    _isDispatchingAdblockEvent = true;
+    try {
+      window.dispatchEvent(new CustomEvent('storm:setting-changed', {
+        detail: { key: 'adblock', value: isOn }
+      }));
+    } finally {
+      _isDispatchingAdblockEvent = false;
+    }
+  }
+}
+
+if (typeof window !== 'undefined' && !window._stormAdShieldSettingListenerAttached) {
+  window._stormAdShieldSettingListenerAttached = true;
+  window.addEventListener('storm:setting-changed', (e) => {
+    if (_isDispatchingAdblockEvent || !e?.detail || e.detail.key !== 'adblock') return;
+    const nextVal = Boolean(e.detail.value);
+    loadCleanViewSettings();
+    currentSettings.adSkipperEnabled = nextVal;
+    saveCleanViewSettings();
+    syncAdblockControlsAndNotify(nextVal, { dispatch: false });
+    if (!nextVal && adWatchInterval) {
+      clearInterval(adWatchInterval);
+      adWatchInterval = null;
+    } else if (nextVal && currentContainer && currentContainer.isConnected) {
+      initAdSkipper(currentContainer);
+    }
+  });
+}
 
 /**
  * Загрузка сохраненных настроек из localStorage
@@ -457,22 +519,26 @@ export function initAdSkipper(container) {
     adWatchInterval = null;
   }
 
-  // Защита от кликандеров и нежелательных внешних редиректов на уровне окна
+  // Защита от кликандеров и нежелательных внешних редиректов на уровне окна (однократно)
   try {
-    const origOpen = window.open;
-    window.open = function(url, target, features) {
-      if (typeof url === 'string' && isAdOrBettingUrl(url)) {
-        console.warn('🛡️ STORM CleanView заблокировал открытие нежелательной ссылки:', url);
-        return null;
-      }
-      return origOpen.apply(this, arguments);
-    };
+    if (typeof window !== 'undefined' && !window._stormAdOpenGuarded) {
+      window._stormAdOpenGuarded = true;
+      const origOpen = window.open;
+      window.open = function(url, target, features) {
+        if (typeof url === 'string' && isAdOrBettingUrl(url)) {
+          console.warn('🛡️ STORM CleanView заблокировал открытие нежелательной ссылки:', url);
+          return null;
+        }
+        return origOpen.apply(this, arguments);
+      };
+    }
   } catch (e) {}
 
   // Слушатель событий плееров для мгновенного реагирования на рекламные врезки
   if (typeof window !== 'undefined' && !window._stormAdMessageListenerAttached) {
     window._stormAdMessageListenerAttached = true;
     window.addEventListener('message', (event) => {
+      if (!currentSettings.adSkipperEnabled) return;
       try {
         const data = typeof event.data === 'string' ? JSON.parse(event.data) : event.data;
         if (!data) return;
@@ -484,10 +550,35 @@ export function initAdSkipper(container) {
     });
   }
 
+  if (!currentSettings.adSkipperEnabled) return;
+
+  const activeRoot = container || currentContainer || document;
+  const thirdPartyIframes = getThirdPartyAdIframes(activeRoot);
+
+  // P0-1108: Полностью отключаем интервал для безрекламных плееров Lift (lift-embed), VKVideo, YouTube и прямого <video>
+  if (thirdPartyIframes.length === 0) {
+    return;
+  }
+
   adWatchInterval = setInterval(() => {
-    if (!currentSettings.adSkipperEnabled) return;
-    scanAndSkipAds(container || currentContainer || document);
-  }, 400);
+    if (!currentSettings.adSkipperEnabled) {
+      clearInterval(adWatchInterval);
+      adWatchInterval = null;
+      return;
+    }
+    const scanRoot = container || currentContainer || document;
+    if (container && !container.isConnected) {
+      clearInterval(adWatchInterval);
+      adWatchInterval = null;
+      return;
+    }
+    if (getThirdPartyAdIframes(scanRoot).length === 0 || hasMainPlaybackProgressed(scanRoot)) {
+      clearInterval(adWatchInterval);
+      adWatchInterval = null;
+      return;
+    }
+    scanAndSkipAds(scanRoot);
+  }, 1500);
 }
 
 /**
@@ -505,73 +596,96 @@ function isAdOrBettingUrl(url) {
   return adPatterns.some(p => low.includes(p));
 }
 
+function isAdUrl(url) {
+  const low = String(url || '').toLowerCase();
+  if (!low) return false;
+  if (isAdOrBettingUrl(low)) return true;
+  return /\/(?:vast|vpaid|preroll|midroll|adserver|adserv|adsystem|ads?\/|doubleclick|googlesyndication|an\.yandex)/i.test(low);
+}
+
+function isAdFreeIframeSrc(src) {
+  const low = String(src || '').toLowerCase();
+  if (!low) return true;
+  return /\/api\/player\/lift-embed|liftw\.ws|vkvideo\.ru|vk\.com\/video_ext|youtube\.com|youtu\.be|youtube-nocookie\.com/i.test(low);
+}
+
+function getThirdPartyAdIframes(container) {
+  if (!container || typeof container.querySelectorAll !== 'function') return [];
+  const iframes = container.querySelectorAll('iframe');
+  const result = [];
+  for (let i = 0; i < iframes.length; i++) {
+    const iframe = iframes[i];
+    const src = iframe.getAttribute('src') || iframe.src || '';
+    if (!isAdFreeIframeSrc(src)) {
+      result.push(iframe);
+    }
+  }
+  return result;
+}
+
+function hasMainPlaybackProgressed(container) {
+  if (typeof window !== 'undefined' && Number(window.currentWatchProgressSec) > 65) {
+    return true;
+  }
+  const mainVideo = (container && container.querySelector && container.querySelector('#storm-video-player'))
+    || (typeof document !== 'undefined' ? document.getElementById('storm-video-player') : null);
+  if (mainVideo && Number(mainVideo.currentTime) > 65) {
+    return true;
+  }
+  return false;
+}
+
 /**
  * Сканирование и нейтрализация рекламных вставок в плеере
  */
 function scanAndSkipAds(container) {
   if (!container) return;
 
-  // 1. Поиск видеоэлементов (для прямого воспроизведения HLS / HTML5)
+  // 1. Поиск строго подтвержденных рекламных видеоэлементов (никогда не ускоряем обычные короткие трейлеры/клипы)
   const videos = container.querySelectorAll('video');
   videos.forEach(v => {
     try {
-      // Если воспроизводится короткий рекламный ролик (< 65 сек) перед основным фильмом
-      const isShortAdVideo = v.duration && v.duration < 65 && v.duration > 2;
-      const isAdClass = v.className && /ad-|vast-|preroll/i.test(v.className);
+      const isAdClass = Boolean(v.className && /ad-|vast-|preroll/i.test(String(v.className)));
+      const isAdContainer = Boolean(v.closest && v.closest('.ad-container, [class*="vast"], [id*="ad-"]'));
+      const isGenuineAd = isAdClass || isAdUrl(v.currentSrc || v.src || '') || isAdContainer;
 
-      if (isShortAdVideo || isAdClass) {
+      if (isGenuineAd) {
         if (!v.muted) v.muted = true;
         if (v.playbackRate < 10) v.playbackRate = 16;
-        if (v.currentTime < v.duration - 0.5) {
+        if (Number.isFinite(v.duration) && v.duration > 0.5 && v.currentTime < v.duration - 0.5) {
           v.currentTime = Math.max(0, v.duration - 0.2);
         }
       }
     } catch (e) {}
   });
 
-  // 2. Авто-клик по кнопкам пропуска рекламы в DOM плеера
-  const skipSelectors = [
-    '.skip-ad', '.ad-skip', '.vast-skip-button', '.playerjs-ad-skip',
-    '.ad-btn-skip', '.video-ad-skip', 'button[class*="skip"]',
-    'div[class*="skipAd"]', '.close-ad', '.ad-close',
-    'button[aria-label*="Пропустить"]', 'div[aria-label*="Пропустить"]',
-    '.rutube-ad-skip', '.rutube-player-skip-ad', '[data-role="skip-ad"]',
-    '.vjs-skip-button', '.ytp-ad-skip-button', '.skip-button'
-  ];
-
-  skipSelectors.forEach(selector => {
-    const btns = container.querySelectorAll(selector);
-    btns.forEach(btn => {
-      try {
-        if (btn && btn.offsetParent !== null) {
-          btn.click();
-        }
-      } catch (e) {}
-    });
+  // 2. Авто-клик по кнопкам пропуска рекламы в DOM плеера (единый объединенный селектор)
+  const skipBtns = container.querySelectorAll(COMBINED_SKIP_SELECTOR);
+  skipBtns.forEach(btn => {
+    try {
+      if (btn && btn.offsetParent !== null) {
+        btn.click();
+      }
+    } catch (e) {}
   });
 
-  // 3. Отправка сигналов внутрь iframe плееров (RuTube, Kodik, PlayerJS и др.)
-  const iframes = container.querySelectorAll('iframe');
+  // 3. Отправка сигналов внутрь сторонних рекламных iframe (исключая lift-embed, vkvideo, youtube и после currentTime > 65)
+  if (hasMainPlaybackProgressed(container)) return;
+
+  const iframes = getThirdPartyAdIframes(container);
+  if (iframes.length === 0) return;
+
   const skipMsgs = [
     { type: 'STORM_SKIP_AD', action: 'skip_ad' },
-    'skip_ad',
     { type: 'player:skipAd' },
-    { type: 'player:rollAdSkip' },
     { key: 'kodik_player_api', value: { action: 'skip_ad' } },
-    { key: 'rutube_api', value: { action: 'skip_ad' } },
-    { api: 'ad_skip' },
-    { event: 'ad_skip' },
-    { type: 'skipAd' },
-    { command: 'skip' }
+    { key: 'rutube_api', value: { action: 'skip_ad' } }
   ];
 
   iframes.forEach(iframe => {
     skipMsgs.forEach(msg => {
       try {
-        iframe.contentWindow?.postMessage(typeof msg === 'string' ? msg : JSON.stringify(msg), '*');
-        if (typeof msg !== 'string') {
-          iframe.contentWindow?.postMessage(msg, '*');
-        }
+        iframe.contentWindow?.postMessage(msg, '*');
       } catch (_) {}
     });
   });
@@ -595,7 +709,7 @@ export function setCleanViewMaskEnabled(val) {
     mountCleanViewOverlay(activeVideoBox);
   } else {
     applyMaskSettings();
-    updateShieldButtonState();
+    updateBadgeState(Boolean(currentSettings.watermarkMaskEnabled || currentSettings.adSkipperEnabled));
   }
 }
 
@@ -603,7 +717,14 @@ export function setAdShieldEnabled(val) {
   loadCleanViewSettings();
   currentSettings.adSkipperEnabled = Boolean(val);
   saveCleanViewSettings();
-  updateShieldButtonState();
+  syncAdblockControlsAndNotify(currentSettings.adSkipperEnabled, { dispatch: true });
+  updateBadgeState(Boolean(currentSettings.watermarkMaskEnabled || currentSettings.adSkipperEnabled));
+  if (!currentSettings.adSkipperEnabled && adWatchInterval) {
+    clearInterval(adWatchInterval);
+    adWatchInterval = null;
+  } else if (currentSettings.adSkipperEnabled && currentContainer && currentContainer.isConnected) {
+    initAdSkipper(currentContainer);
+  }
 }
 
 /**
@@ -641,9 +762,7 @@ export function toggleCleanViewModal() {
  * Рендеринг содержимого панели управления CleanView
  */
 function renderCleanViewPanelContent(panel) {
-  const currentCoords = currentSettings.activePreset === 'custom'
-    ? currentSettings.customCoords
-    : (WATERMARK_PRESETS[currentSettings.activePreset]?.coords || currentSettings.customCoords);
+  const insideStudioDrawer = Boolean(panel && panel.closest && panel.closest('#player-studio-drawer'));
 
   panel.innerHTML = `
     <div class="cleanview-card">
@@ -652,7 +771,7 @@ function renderCleanViewPanelContent(panel) {
           <div class="cleanview-title">🛡️ STORM CleanView и AdShield</div>
           <div class="cleanview-subtitle">Интеллектуальная фильтрация рекламы и бесшовное маскирование логотипов</div>
         </div>
-        <button type="button" class="cleanview-close-btn" id="cleanview-close-btn" title="Закрыть">✕</button>
+        ${insideStudioDrawer ? '' : `<button type="button" class="cleanview-close-btn" id="cleanview-close-btn" title="Закрыть" aria-label="Закрыть">${CLEANVIEW_CLOSE_ICON_SVG}</button>`}
       </div>
 
       <div class="cleanview-body">
@@ -816,6 +935,13 @@ function renderCleanViewPanelContent(panel) {
     skipperToggle.onchange = (e) => {
       currentSettings.adSkipperEnabled = e.target.checked;
       saveCleanViewSettings();
+      syncAdblockControlsAndNotify(currentSettings.adSkipperEnabled, { dispatch: true });
+      if (!currentSettings.adSkipperEnabled && adWatchInterval) {
+        clearInterval(adWatchInterval);
+        adWatchInterval = null;
+      } else if (currentSettings.adSkipperEnabled && currentContainer && currentContainer.isConnected) {
+        initAdSkipper(currentContainer);
+      }
     };
   }
   if (skipperRow) {
@@ -823,6 +949,13 @@ function renderCleanViewPanelContent(panel) {
       if (e.target === skipperToggle || e.target.closest('.storm-toggle-switch')) return;
       currentSettings.adSkipperEnabled = !currentSettings.adSkipperEnabled;
       saveCleanViewSettings();
+      syncAdblockControlsAndNotify(currentSettings.adSkipperEnabled, { dispatch: true });
+      if (!currentSettings.adSkipperEnabled && adWatchInterval) {
+        clearInterval(adWatchInterval);
+        adWatchInterval = null;
+      } else if (currentSettings.adSkipperEnabled && currentContainer && currentContainer.isConnected) {
+        initAdSkipper(currentContainer);
+      }
       renderCleanViewPanelContent(panel);
     };
   }

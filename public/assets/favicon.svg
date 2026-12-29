@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
-  <polygon points="60,5 110,29 110,82 60,115 10,82 10,29" fill="#0d0b18" stroke="var(--ico-cyan, #22d3ee)" stroke-width="3.5"/>
-  <polygon points="60,12 103,33 103,78 60,108 17,78 17,33" fill="#141026" stroke="var(--ico-violet, #c084fc)" stroke-opacity="0.45" stroke-width="1.5"/>
-  <circle cx="60" cy="58" r="32" fill="none" stroke="var(--ico-sky, #38bdf8)" stroke-opacity="0.40" stroke-width="2" stroke-dasharray="7 5"/>
-  <polygon points="50,41 80,58 50,75" fill="var(--ico-cyan, #22d3ee)"/>
-  <polygon points="50,41 66,50 50,58" fill="var(--ico-violet, #c084fc)" opacity="0.65"/>
-  <polyline points="55,86 65,92 58,98 67,105" fill="none" stroke="var(--ico-amber, #fbbf24)" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="60" cy="21" r="3" fill="var(--ico-cyan, #22d3ee)"/>
-  <circle cx="29" cy="36" r="2.5" fill="var(--ico-violet, #c084fc)"/>
-  <circle cx="91" cy="36" r="2.5" fill="var(--ico-sky, #38bdf8)"/>
+  <polygon points="60,5 110,29 110,82 60,115 10,82 10,29" fill="#0d0b18" stroke="#22d3ee" stroke-width="3.5"/>
+  <polygon points="60,12 103,33 103,78 60,108 17,78 17,33" fill="#141026" stroke="#c084fc" stroke-opacity="0.55" stroke-width="1.5"/>
+  <circle cx="60" cy="58" r="32" fill="none" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="7 5"/>
+  <polygon points="50,41 80,58 50,75" fill="#22d3ee"/>
+  <polygon points="50,41 66,50 50,58" fill="#c084fc" opacity="0.65"/>
+  <polyline points="55,86 65,92 58,98 67,105" fill="none" stroke="#fbbf24" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="60" cy="21" r="3" fill="#22d3ee"/>
+  <circle cx="29" cy="36" r="2.5" fill="#c084fc"/>
+  <circle cx="91" cy="36" r="2.5" fill="#38bdf8"/>
 </svg>

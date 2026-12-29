@@ -52,9 +52,9 @@
   });
 })();
 
-import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=1.9.4';
-import { setLanguage, applyTranslations, t } from './i18n.js?v=1.9.4';
-import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=1.9.4';
+import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=1.9.5';
+import { setLanguage, applyTranslations, t } from './i18n.js?v=1.9.5';
+import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, bindAndSyncPlayerSettingsControls, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=1.9.5';
 
 // Centralized LIFO Escape Stack (Law 76 - ported from STORM MINERVA)
 const stormEscapeStack = (typeof window !== 'undefined'
@@ -79,32 +79,36 @@ if (typeof window !== 'undefined') {
   window.registerEscapeHandler = registerEscapeHandler;
   window.unregisterEscapeHandler = unregisterEscapeHandler;
 }
-import { fetchUserBookmarks, fetchContinueWatching, getLocalContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=1.9.4';
+import { fetchUserBookmarks, fetchContinueWatching, getLocalContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=1.9.5';
 let _baselineMod = null;
 let _baselineModPromise = null;
 function loadBaselineCatalogMod() {
   if (_baselineMod) return Promise.resolve(_baselineMod);
-  return (_baselineModPromise ||= import('./catalog-baseline.js?v=1.9.4').then(m => (_baselineMod = m)).catch(() => null));
+  return (_baselineModPromise ||= import('./catalog-baseline.js?v=1.9.5').then(m => (_baselineMod = m)).catch(() => null));
 }
 function getBaselineCatalog(category) {
   if (_baselineMod && typeof _baselineMod.getBaselineCatalog === 'function') {
     return _baselineMod.getBaselineCatalog(category);
   }
-  loadBaselineCatalogMod();
+  if (typeof window !== 'undefined' && window.__STORM_BACKEND_ONLINE__ === false) {
+    loadBaselineCatalogMod();
+  }
   return [];
 }
 function searchBaselineCatalog(q) {
   if (_baselineMod && typeof _baselineMod.searchBaselineCatalog === 'function') {
     return _baselineMod.searchBaselineCatalog(q);
   }
-  loadBaselineCatalogMod();
+  if (typeof window !== 'undefined' && window.__STORM_BACKEND_ONLINE__ === false) {
+    loadBaselineCatalogMod();
+  }
   return [];
 }
-import { getStatusIconSvg } from './status-icons.js?v=1.9.4';
-import { initFormFactorEngine } from './form-factor.js?v=1.9.4';
+import { getStatusIconSvg } from './status-icons.js?v=1.9.5';
+import { initFormFactorEngine } from './form-factor.js?v=1.9.5';
 
 // Ленивая подгрузка тяжёлых подсистем по требованию (Code-Splitting: -75% стартового JS)
-const STORM_ASSET_VER = '1.9.4';
+const STORM_ASSET_VER = '1.9.5';
 
 let _playerModLoaded = null;
 let _playerModPromise = null;
@@ -200,6 +204,7 @@ let _roomsModPromise = null;
 const loadWatchTogetherModule = () => (_roomsModPromise ||= import(`./watch-together.js?v=${STORM_ASSET_VER}`));
 const joinWatchRoom = (...args) => loadWatchTogetherModule().then(m => m.joinWatchRoom(...args));
 const createWatchRoom = (...args) => loadWatchTogetherModule().then(m => m.createWatchRoom(...args));
+const fetchPublicWatchRooms = (...args) => loadWatchTogetherModule().then(m => m.fetchPublicWatchRooms(...args)).catch(() => []);
 
 let _recommenderModPromise = null;
 const openNeuralRecommenderModal = (...args) => (_recommenderModPromise ||= import(`./neural-recommender.js?v=${STORM_ASSET_VER}`)).then(m => m.openNeuralRecommenderModal(...args)).catch(() => {});
@@ -268,6 +273,7 @@ export function getFullWatchHistoryList() {
 
 export function recordStormWatchHistoryItem(mediaItem, extra = {}) {
   if (!mediaItem || (!mediaItem.id && !mediaItem.media_id) || !mediaItem.title) return;
+  if (localStorage.getItem('storm_save_history') === 'false') return;
   try {
     const list = getFullWatchHistoryList();
     const idStr = String(mediaItem.media_id || mediaItem.id);
@@ -339,6 +345,55 @@ let isBottomNavInitialized = false;
 export const clientTabCache = new Map();
 
 const _stormSessionTabCache = new Map();
+
+let cachedIsTvOrLowRam = false;
+let cachedIsMobileVp = false;
+
+function refreshPerfEnvFlags() {
+  try {
+    const br = (typeof window !== 'undefined') ? (window.StormAndroidBridge || window.StormNativeApp) : null;
+    const tier = (typeof window !== 'undefined' && typeof window.getStormPerfTier === 'function')
+      ? window.getStormPerfTier()
+      : (typeof window !== 'undefined' ? window.StormHyperion?.getPerfTier?.() : '');
+    const lowPowerAttr = typeof document !== 'undefined' && document.documentElement?.getAttribute('data-low-power-pref') === 'true';
+    const isTv = Boolean(
+      (typeof document !== 'undefined' && document.body && document.body.classList.contains('tv-mode')) ||
+      (br && typeof br.isTvDevice === 'function' && br.isTvDevice())
+    );
+    const isLowRam = Boolean(
+      tier === 'low' ||
+      lowPowerAttr ||
+      (br && typeof br.isLowRamDevice === 'function' && br.isLowRamDevice()) ||
+      (typeof navigator !== 'undefined' && typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 3)
+    );
+    cachedIsTvOrLowRam = Boolean(isTv || isLowRam);
+    cachedIsMobileVp = Boolean((typeof window !== 'undefined' && (window.innerWidth || 1024) <= 768) || isCleanMobileMode());
+  } catch (_) {}
+}
+
+export function isLowPowerDevice() {
+  if (typeof document !== 'undefined') {
+    if (document.body?.classList.contains('tv-mode')) return true;
+    if (document.documentElement?.getAttribute('data-low-power-pref') === 'true') return true;
+  }
+  if (typeof window !== 'undefined' && typeof window.getStormPerfTier === 'function') {
+    if (window.getStormPerfTier() === 'low') return true;
+  }
+  return cachedIsTvOrLowRam;
+}
+
+function setLruMapEntry(map, key, val) {
+  if (!map) return;
+  const maxEntries = isLowPowerDevice() ? 6 : 12;
+  if (map.has(key)) map.delete(key);
+  map.set(key, val);
+  while (map.size > maxEntries) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey === undefined) break;
+    map.delete(oldestKey);
+  }
+}
+
 try {
   for (let i = localStorage.length - 1; i >= 0; i--) {
     const k = localStorage.key(i);
@@ -351,6 +406,8 @@ try {
 export function getPersistentTabCache(key) {
   const cached = _stormSessionTabCache.get(key);
   if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
+    _stormSessionTabCache.delete(key);
+    _stormSessionTabCache.set(key, cached);
     return cached;
   }
   return null;
@@ -358,7 +415,7 @@ export function getPersistentTabCache(key) {
 
 export function setPersistentTabCache(key, data) {
   if (!data || !Array.isArray(data.items) || data.items.length === 0) return;
-  _stormSessionTabCache.set(key, {
+  setLruMapEntry(_stormSessionTabCache, key, {
     items: data.items.slice(0, 30),
     totalItems: data.totalItems || data.items.length,
     totalPages: data.totalPages || 1,
@@ -372,6 +429,7 @@ export async function refreshContinueWatchingCache() {
   } catch {
     cachedContinueHistory = getLocalContinueWatching();
   }
+  invalidateWatchedCardKeysCache();
   return cachedContinueHistory;
 }
 
@@ -401,35 +459,12 @@ export function isCleanMobileMode() {
 // DEF-017: Universal Viewport Budget Guard (ported from STORM MINERVA v1.1.33)
 // Scrollable vertical lists MUST ALWAYS occupy >50% of mobile/portrait viewport height
 let _budgetRafId = 0;
-let _stickyScrollRafId = 0;
 
+// Single owner for --storm-sticky-h is storm-hyperion-2026.js (zero duplicate scroll/ResizeObserver)
 export function syncStickyHeaderOffset() {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return;
-  const hdr = document.getElementById('storm-sticky-header-container');
-  if (!hdr) return;
-  const rect = hdr.getBoundingClientRect();
-  const isUnpinned = hdr.getAttribute('data-sticky-unpinned') === 'true';
-  const topOffset = isUnpinned
-    ? Math.max(0, Math.ceil(rect.bottom))
-    : Math.max(48, Math.ceil(rect.height));
-  document.documentElement.style.setProperty('--storm-sticky-h', `${topOffset}px`);
-}
-
-function scheduleStickyHeaderOffsetSync() {
-  if (_stickyScrollRafId) return;
-  _stickyScrollRafId = requestAnimationFrame(() => {
-    _stickyScrollRafId = 0;
-    syncStickyHeaderOffset();
-  });
-}
-
-if (typeof window !== 'undefined') {
-  window.addEventListener('scroll', () => {
-    const hdr = document.getElementById('storm-sticky-header-container');
-    if (hdr && hdr.getAttribute('data-sticky-unpinned') === 'true') {
-      scheduleStickyHeaderOffsetSync();
-    }
-  }, { passive: true });
+  if (typeof window !== 'undefined' && window.StormHyperion && typeof window.StormHyperion.syncStickyHeaderOffset === 'function') {
+    window.StormHyperion.syncStickyHeaderOffset();
+  }
 }
 
 export function enforceScrollableViewportBudget() {
@@ -553,8 +588,10 @@ async function startStormApp() {
       currentTab = localStorage.getItem('storm_mobile_start_tab') || 'new';
     }
     document.body.dataset.activeTab = currentTab || 'home';
+    document.body.dataset.catalogLayout = getResolvedCatalogLayout();
+    document.body.dataset.cardDensity = currentCardDensity || 'standard';
     syncMobileHeaderState();
-    setTimeout(() => { loadBaselineCatalogMod(); }, 1800);
+    refreshPerfEnvFlags();
   } catch (_) {}
 
   // 1. Немедленная инициализация темы и языка
@@ -598,8 +635,17 @@ async function startStormApp() {
   try { initScrollToTop(); } catch (e) { console.warn('initScrollToTop error:', e); }
   try {
     window.addEventListener('scroll', () => {
-      if (typeof hideCardHoverPreview === 'function') hideCardHoverPreview();
+      if (activeHoverPreviewEl) hideCardHoverPreview();
     }, { passive: true });
+    window.addEventListener('storm:tv-mode-changed', () => {
+      refreshPerfEnvFlags();
+    }, { passive: true });
+    window.addEventListener('storm:memory-trim', () => {
+      clientTabCache.clear();
+      _stormSessionTabCache.clear();
+      invalidateWatchedCardKeysCache();
+      hideCardHoverPreview();
+    });
   } catch (_) {}
   try { initFilterDropdowns(); } catch (e) { console.warn('initFilterDropdowns error:', e); }
   try { initModals(); } catch (e) { console.warn('initModals error:', e); }
@@ -612,6 +658,7 @@ async function startStormApp() {
     setTimeout(enforceScrollableViewportBudget, 100);
     setTimeout(enforceScrollableViewportBudget, 360);
     window.addEventListener('resize', () => {
+      refreshPerfEnvFlags();
       scheduleViewportBudgetCheck();
       if ((window.innerWidth || 1280) <= 1024) {
         scrollActiveStripItemIntoView(document.querySelector('.storm-tabs-inner'));
@@ -619,17 +666,17 @@ async function startStormApp() {
       }
     }, { passive: true });
     window.addEventListener('orientationchange', () => {
+      refreshPerfEnvFlags();
       scheduleViewportBudgetCheck();
       setTimeout(() => {
         scrollActiveStripItemIntoView(document.querySelector('.storm-tabs-inner'));
         scrollActiveStripItemIntoView(document.getElementById('bookmarks-subnav-container'));
       }, 120);
     }, { passive: true });
-    window.addEventListener('storm:layout-changed', scheduleViewportBudgetCheck, { passive: true });
-    const stickyHdrEl = document.getElementById('storm-sticky-header-container');
-    if (stickyHdrEl && typeof ResizeObserver === 'function') {
-      new ResizeObserver(() => scheduleViewportBudgetCheck()).observe(stickyHdrEl);
-    }
+    window.addEventListener('storm:layout-changed', () => {
+      refreshPerfEnvFlags();
+      scheduleViewportBudgetCheck();
+    }, { passive: true });
     requestAnimationFrame(() => {
       scrollActiveStripItemIntoView(document.querySelector('.storm-tabs-inner'));
     });
@@ -685,29 +732,23 @@ setInterval(sendUserPresencePing, 60 * 1000);
 
   try {
     window.addEventListener('storm:db-hydrated', () => {
-      const savedMode = localStorage.getItem('storm_view_mode');
-      if (savedMode && ['grid', 'compact-grid', 'compact-list', 'detailed-list', 'table'].includes(savedMode) && savedMode !== currentViewMode) {
-        currentViewMode = savedMode;
-        if (savedMode !== 'grid') isHomeCustomViewActive = true;
-        document.querySelectorAll('.view-mode-btn').forEach(b => b.classList.toggle('active', b.dataset.view === currentViewMode));
-        const c = document.getElementById('media-render-container');
-        if (c) c.className = `media-container view-${currentViewMode}`;
-        if (rawCatalogItems.length > 0) renderFilteredCatalog();
-      }
-      const savedDensity = localStorage.getItem('storm_card_density');
-      if (savedDensity && ['large', 'standard', 'compact'].includes(savedDensity)) {
-        currentCardDensity = savedDensity;
-        document.body.dataset.cardDensity = currentCardDensity;
-      }
+      invalidateWatchedCardKeysCache();
+      const hydratedLayout = getResolvedCatalogLayout();
+      applyUnifiedCatalogLayout(hydratedLayout, {
+        skipRender: rawCatalogItems.length === 0,
+        preserveHomeRails: currentTab === 'home' && !isCleanMobileMode() && !['compact-grid', 'compact-list', 'detailed-list', 'table'].includes(hydratedLayout)
+      });
     });
 
     onAuthChanged(() => {
+      invalidateWatchedCardKeysCache();
       try { updateFamilyProfileHeader(); } catch (_) {}
       try { updateMobileDrawerUser(); } catch (_) {}
       Promise.allSettled([
         refreshContinueWatchingCache(),
         fetchUserBookmarks()
       ]).then(() => {
+        invalidateWatchedCardKeysCache();
         lastRenderedHomeKey = '';
         syncAllRenderedCardsDynamicState();
         if (currentTab === 'bookmarks' || currentTab === 'continue') {
@@ -719,6 +760,7 @@ setInterval(sendUserPresencePing, 60 * 1000);
     });
 
     window.addEventListener('storm:dynamic-state-sync', () => {
+      invalidateWatchedCardKeysCache();
       syncAllRenderedCardsDynamicState();
     });
 
@@ -736,6 +778,7 @@ setInterval(sendUserPresencePing, 60 * 1000);
   // Динамическое автоматическое обновление закладок и списков без перезагрузки
   try {
     window.addEventListener('storm:bookmarks-updated', (e) => {
+      invalidateWatchedCardKeysCache();
       lastRenderedHomeKey = '';
       const isSearching = Boolean(searchQuery && searchQuery.trim().length >= 2);
       if (e.detail?.deleted) {
@@ -769,6 +812,7 @@ setInterval(sendUserPresencePing, 60 * 1000);
     window.addEventListener('storm:series-status-changed', (e) => {
       const { mediaId, status } = e.detail || {};
       if (!mediaId || !status) return;
+      invalidateWatchedCardKeysCache();
       lastRenderedHomeKey = '';
       const isSearching = Boolean(searchQuery && searchQuery.trim().length >= 2);
       rawCatalogItems.forEach(x => {
@@ -853,6 +897,17 @@ setInterval(sendUserPresencePing, 60 * 1000);
 async function initDeepLinking() {
   try {
     const params = new URLSearchParams(window.location.search);
+    const roomParam = params.get('room');
+    if (roomParam && roomParam.trim()) {
+      const cleanRoomCode = roomParam.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+      if (cleanRoomCode) {
+        loadWatchTogetherModule()
+          .then(m => m.joinWatchRoom?.(cleanRoomCode))
+          .catch(err => console.warn('Watch Together deep-link error:', err));
+      }
+      if (!params.get('media')) return;
+    }
+
     const mediaId = params.get('media');
     if (!mediaId) {
       try {
@@ -927,34 +982,53 @@ async function initDeepLinking() {
 // -------------------------------------------------------------
 // ИНИЦИАЛИЗАЦИЯ РЕЖИМОВ ОТОБРАЖЕНИЯ (VIEW MODES)
 // -------------------------------------------------------------
+const ALLOWED_CATALOG_LAYOUTS = ['grid-1', 'grid-2', 'grid-3', 'grid-4', 'compact-grid', 'compact-list', 'detailed-list', 'table'];
+
 function getResolvedCatalogLayout() {
   const savedLayout = localStorage.getItem('storm_catalog_layout');
-  if (savedLayout) return savedLayout;
-  if (currentViewMode === 'compact-list') return 'compact-list';
-  if (currentViewMode === 'detailed-list') return 'detailed-list';
+  if (savedLayout && ALLOWED_CATALOG_LAYOUTS.includes(savedLayout)) return savedLayout;
+  if (['compact-grid', 'compact-list', 'detailed-list', 'table'].includes(currentViewMode)) {
+    return currentViewMode;
+  }
+  const savedDensity = localStorage.getItem('storm_card_density') || currentCardDensity;
+  if (savedDensity === 'large') return 'grid-1';
+  if (savedDensity === 'compact') return 'grid-4';
   const defaultNarrowCols = (typeof window !== 'undefined' && window.innerWidth <= 374) ? '2' : '3';
   const cols = localStorage.getItem('storm_mobile_cols') || defaultNarrowCols;
-  if (cols === '1' || currentCardDensity === 'large') return 'grid-1';
+  if (cols === '1') return 'grid-1';
   if (cols === '2') return 'grid-2';
   if (cols === '4') return 'grid-4';
   return 'grid-3';
 }
 
-export function applyUnifiedCatalogLayout(layoutKey, options = {}) {
-  const allowed = ['grid-3', 'grid-2', 'grid-4', 'grid-1', 'compact-list', 'detailed-list'];
-  const key = allowed.includes(layoutKey) ? layoutKey : 'grid-3';
+export function applyUnifiedCatalogLayout(layoutOrDensity, options = {}) {
+  const densityAliasMap = { large: 'grid-1', standard: 'grid-3', normal: 'grid-3', compact: 'grid-4' };
+  const rawInput = String(layoutOrDensity || '').trim().toLowerCase();
+  const normalized = densityAliasMap[rawInput] || rawInput;
+  const key = ALLOWED_CATALOG_LAYOUTS.includes(normalized) ? normalized : 'grid-3';
+
   const prevViewMode = currentViewMode;
+  const prevDensity = currentCardDensity;
+  const prevLayout = document.body.dataset.catalogLayout || '';
   const prevCols = document.body.dataset.mobileCols || localStorage.getItem('storm_mobile_cols') || '3';
-  const colsMap = { 'grid-1': '1', 'grid-2': '2', 'grid-3': '3', 'grid-4': '4' };
-  const densityMap = { 'grid-1': 'large', 'grid-2': 'standard', 'grid-3': 'compact', 'grid-4': 'compact' };
+  const colsMap = { 'grid-1': '1', 'grid-2': '2', 'grid-3': '3', 'grid-4': '4', 'compact-grid': '4' };
+  const densityMap = { 'grid-1': 'large', 'grid-2': 'large', 'grid-3': 'standard', 'grid-4': 'compact', 'compact-grid': 'compact' };
 
   localStorage.setItem('storm_catalog_layout', key);
   document.body.dataset.catalogLayout = key;
 
-  if (key === 'compact-list' || key === 'detailed-list') {
+  const isSpecialView = ['compact-grid', 'compact-list', 'detailed-list', 'table'].includes(key);
+  if (isSpecialView) {
     currentViewMode = key;
     localStorage.setItem('storm_view_mode', key);
     isHomeCustomViewActive = true;
+    if (key === 'compact-grid') {
+      currentCardDensity = 'compact';
+      localStorage.setItem('storm_card_density', 'compact');
+      document.body.dataset.cardDensity = 'compact';
+      localStorage.setItem('storm_mobile_cols', '4');
+      document.body.dataset.mobileCols = '4';
+    }
   } else {
     currentViewMode = 'grid';
     localStorage.setItem('storm_view_mode', 'grid');
@@ -966,23 +1040,27 @@ export function applyUnifiedCatalogLayout(layoutKey, options = {}) {
     localStorage.setItem('storm_card_density', density);
     document.body.dataset.cardDensity = density;
     if (currentTab === 'home') {
-      const wantFlatGrid = Boolean(options.userInitiated || options.forceGrid || key !== 'grid-3');
-      isHomeCustomViewActive = wantFlatGrid || isCleanMobileMode();
+      if (options.preserveHomeRails && !isCleanMobileMode()) {
+        isHomeCustomViewActive = false;
+      } else {
+        isHomeCustomViewActive = Boolean(options.forceGrid) || isCleanMobileMode();
+      }
     } else {
       isHomeCustomViewActive = false;
     }
   }
 
   const container = document.getElementById('media-render-container');
+  const keepHomeRails = Boolean(
+    container &&
+    currentTab === 'home' &&
+    currentViewMode === 'grid' &&
+    !isCleanMobileMode() &&
+    !isHomeCustomViewActive &&
+    container.classList.contains('home-rails-active') &&
+    !options.forceGrid
+  );
   if (container) {
-    const keepHomeRails =
-      currentTab === 'home' &&
-      currentViewMode === 'grid' &&
-      !isCleanMobileMode() &&
-      !isHomeCustomViewActive &&
-      container.classList.contains('home-rails-active') &&
-      !options.forceGrid &&
-      !options.userInitiated;
     container.className = keepHomeRails
       ? `media-container view-${currentViewMode} home-rails-active`
       : `media-container view-${currentViewMode}`;
@@ -994,14 +1072,42 @@ export function applyUnifiedCatalogLayout(layoutKey, options = {}) {
   document.querySelectorAll('.storm-uset-layout-card[data-layout]').forEach(card => {
     card.classList.toggle('is-active', card.dataset.layout === key);
   });
+  document.querySelectorAll('.quick-density-btn[data-density]').forEach(btn => {
+    const isAct = btn.dataset.density === currentCardDensity && currentViewMode === 'grid';
+    btn.classList.toggle('active', isAct);
+    btn.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+  });
 
   if (typeof window.syncUnifiedSettingsUI === 'function') {
     window.syncUnifiedSettingsUI();
   }
 
+  try {
+    window.dispatchEvent(new CustomEvent('storm:layout-changed', {
+      detail: {
+        reason: 'catalogLayout',
+        layout: key,
+        density: currentCardDensity,
+        viewMode: currentViewMode
+      }
+    }));
+  } catch (_) {}
+
   const newCols = document.body.dataset.mobileCols || '3';
-  const layoutChanged = prevViewMode !== currentViewMode || prevCols !== newCols;
+  const layoutChanged =
+    prevViewMode !== currentViewMode ||
+    prevDensity !== currentCardDensity ||
+    prevLayout !== key ||
+    prevCols !== newCols;
+
+  if (keepHomeRails && typeof activeRunRailsReflow === 'function') {
+    activeRunRailsReflow();
+  }
+
   if (options.skipRender !== true && (layoutChanged || options.forceRender || options.userInitiated)) {
+    if (keepHomeRails && prevViewMode === 'grid') {
+      return;
+    }
     try {
       renderFilteredCatalog();
     } catch (err) {
@@ -1023,39 +1129,28 @@ function applyHeroShowcaseVisibility() {
 
 function initViewModes() {
   const initialLayout = getResolvedCatalogLayout();
-  applyUnifiedCatalogLayout(initialLayout, { skipRender: true });
+  applyUnifiedCatalogLayout(initialLayout, {
+    skipRender: true,
+    preserveHomeRails: !['compact-grid', 'compact-list', 'detailed-list', 'table'].includes(initialLayout)
+  });
   applyHeroShowcaseVisibility();
+
+  const densityToGridLayout = { large: 'grid-1', standard: 'grid-3', compact: 'grid-4' };
 
   document.querySelectorAll('.view-mode-btn').forEach(btn => {
     const mode = btn.dataset.view;
     btn.classList.toggle('active', mode === currentViewMode);
 
     btn.addEventListener('click', () => {
-      if (mode === 'compact-list' || mode === 'detailed-list') {
-        applyUnifiedCatalogLayout(mode, { forceRender: true });
+      if (['compact-grid', 'compact-list', 'detailed-list', 'table'].includes(mode)) {
+        applyUnifiedCatalogLayout(mode, { forceRender: true, userInitiated: true });
         return;
       }
-      if (mode === 'compact-grid') {
-        document.querySelectorAll('.view-mode-btn').forEach(b => b.classList.toggle('active', b === btn));
-        currentViewMode = mode;
-        localStorage.setItem('storm_view_mode', mode);
-        isHomeCustomViewActive = true;
-        const container = document.getElementById('media-render-container');
-        if (container) container.className = `media-container view-${mode}`;
-        try { renderFilteredCatalog(); } catch (err) { console.error(err); }
-        return;
-      }
-      if (mode === 'table') {
-        document.querySelectorAll('.view-mode-btn').forEach(b => b.classList.toggle('active', b === btn));
-        currentViewMode = mode;
-        localStorage.setItem('storm_view_mode', mode);
-        isHomeCustomViewActive = true;
-        const container = document.getElementById('media-render-container');
-        if (container) container.className = `media-container view-${mode}`;
-        try { renderFilteredCatalog(); } catch (err) { console.error(err); }
-        return;
-      }
-      applyUnifiedCatalogLayout('grid-3', { forceRender: currentViewMode !== 'grid' });
+      const targetGridLayout = densityToGridLayout[currentCardDensity] || 'grid-3';
+      applyUnifiedCatalogLayout(targetGridLayout, {
+        forceRender: currentViewMode !== 'grid',
+        preserveHomeRails: currentTab === 'home' && !isCleanMobileMode()
+      });
     });
   });
 }
@@ -1308,22 +1403,31 @@ if (typeof window !== 'undefined') {
 
     const attachModalObserver = () => {
       if (!document.body) return;
-      const obs = new MutationObserver((mutations) => {
+      const observedModals = new WeakSet();
+      const obs = new MutationObserver(() => {
+        syncOverlayHistoryState();
+      });
+      const observeModalEl = (el) => {
+        if (!el || el.id === 'cinema-modal' || observedModals.has(el)) return;
+        observedModals.add(el);
+        obs.observe(el, { subtree: false, attributes: true, attributeFilter: ['class'] });
+      };
+      document.querySelectorAll('.storm-modal-backdrop, .modal-backdrop, #mobile-drawer-backdrop').forEach(observeModalEl);
+      const bodyDirectChildObs = new MutationObserver((mutations) => {
         for (const m of mutations) {
-          if (m.type === 'attributes' && m.attributeName === 'class') {
-            const t = m.target;
-            if (t && t.id !== 'cinema-modal' && (
-              t.classList?.contains('modal-backdrop') ||
-              t.classList?.contains('storm-modal-backdrop') ||
-              t.id === 'mobile-drawer-backdrop'
+          for (const node of m.addedNodes) {
+            if (node && node.nodeType === 1 && (
+              node.classList?.contains('storm-modal-backdrop') ||
+              node.classList?.contains('modal-backdrop') ||
+              node.id === 'mobile-drawer-backdrop'
             )) {
-              syncOverlayHistoryState();
-              break;
+              observeModalEl(node);
+              if (node.classList?.contains('is-open')) syncOverlayHistoryState();
             }
           }
         }
       });
-      obs.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['class'] });
+      bodyDirectChildObs.observe(document.body, { childList: true, subtree: false });
     };
 
     if (document.readyState === 'loading') {
@@ -1436,7 +1540,7 @@ export function switchTab(tab, options = {}) {
   } else {
     const persistent = getPersistentTabCache(targetKey);
     if (persistent && Array.isArray(persistent.items) && persistent.items.length > 0) {
-      clientTabCache.set(targetKey, persistent);
+      setLruMapEntry(clientTabCache, targetKey, persistent);
       rawCatalogItems = persistent.items;
       renderFilteredCatalog();
     } else {
@@ -2078,7 +2182,7 @@ function initCardActionSheet() {
     rmBtn.className = 'action-sheet-btn';
     rmBtn.id = 'action-sheet-remove-continue-btn';
     rmBtn.innerHTML = `
-      <span class="action-sheet-btn-icon" style="color:#f43f5e;">✕</span>
+      <span class="action-sheet-btn-icon"><svg class="storm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-amber, #fbbf24)"/></svg></span>
       <div class="action-sheet-btn-text">
         <span class="action-sheet-btn-title">Убрать из «Продолжить просмотр»</span>
         <span class="action-sheet-btn-desc">Скрыть релиз из ленты продолжения просмотра</span>
@@ -2110,8 +2214,7 @@ function openCardActionSheet(item) {
   const subEl = document.getElementById('action-sheet-sub');
 
   const formattedTitle = formatMediaTitle(item);
-  const isUpcomingSheet = isUpcomingMediaItem(item);
-  const isReal4K = !isUpcomingSheet && (item.is4K === true || (item.quality && item.quality.includes('4K')));
+  const qualitySheetLabel = getQualityBadgeLabel(item);
 
   if (posterImg) {
     posterImg.src = item.poster || 'assets/favicon.svg';
@@ -2123,7 +2226,7 @@ function openCardActionSheet(item) {
   if (subEl) {
     const metaParts = [
       item.year || '',
-      isUpcomingSheet ? 'ОЖИДАЕТСЯ' : (isReal4K ? '4K UHD' : ''),
+      qualitySheetLabel,
       item.rating ? `★ ${item.rating}` : '',
       getSourceName(item)
     ].filter(Boolean);
@@ -2417,19 +2520,69 @@ export function initDynamicMediaIsland() {
     };
   }
 
-  setInterval(() => {
+  let lastTimeSyncTs = 0;
+  let activePlayingVideo = null;
+
+  const syncDynamicMediaIsland = (videoEl = null) => {
     const modal = document.getElementById('cinema-modal');
-    const v = document.getElementById('storm-video-player');
-    const isModalOpen = modal?.classList.contains('is-open');
-    const isMiniPip = modal?.classList.contains('is-mini-pip');
-    const isPlaying = v && !v.paused && !v.ended;
+    const v = videoEl || activePlayingVideo || document.getElementById('storm-video-player');
+    const isMiniPip = Boolean(modal?.classList.contains('is-mini-pip'));
+    const isPlaying = Boolean(v && !v.paused && !v.ended);
 
     if (isPlaying && (isMiniPip || window.scrollY > 400)) {
       showDynamicMediaIsland(v);
     } else if (!isPlaying && !isMiniPip) {
       hideDynamicMediaIsland();
+    } else if (!isMiniPip && window.scrollY <= 400) {
+      hideDynamicMediaIsland();
     }
-  }, 1000);
+  };
+
+  const attachVideoListeners = (videoEl) => {
+    if (!videoEl || videoEl.dataset.stormIslandBound === '1') return;
+    videoEl.dataset.stormIslandBound = '1';
+    videoEl.addEventListener('play', () => {
+      activePlayingVideo = videoEl;
+      syncDynamicMediaIsland(videoEl);
+    });
+    videoEl.addEventListener('pause', () => {
+      syncDynamicMediaIsland(videoEl);
+    });
+    videoEl.addEventListener('ended', () => {
+      if (activePlayingVideo === videoEl) activePlayingVideo = null;
+      hideDynamicMediaIsland();
+    });
+    videoEl.addEventListener('timeupdate', () => {
+      const now = Date.now();
+      if (now - lastTimeSyncTs < 950) return;
+      lastTimeSyncTs = now;
+      if (dynamicIslandEl && dynamicIslandEl.classList.contains('is-visible')) {
+        showDynamicMediaIsland(videoEl);
+      }
+    });
+  };
+
+  const existingVideo = document.getElementById('storm-video-player');
+  if (existingVideo) attachVideoListeners(existingVideo);
+
+  document.addEventListener('play', (e) => {
+    const target = e.target;
+    if (target && target.id === 'storm-video-player') {
+      activePlayingVideo = target;
+      attachVideoListeners(target);
+      syncDynamicMediaIsland(target);
+    }
+  }, true);
+
+  window.addEventListener('scroll', () => {
+    if (activePlayingVideo && !activePlayingVideo.paused && !activePlayingVideo.ended) {
+      syncDynamicMediaIsland(activePlayingVideo);
+    }
+  }, { passive: true });
+
+  window.addEventListener('storm:player-pip-changed', () => {
+    syncDynamicMediaIsland();
+  }, { passive: true });
 }
 
 function showDynamicMediaIsland(video) {
@@ -2504,10 +2657,15 @@ function getDesiredCatalogPageLimit() {
       const minCard = 176;
       cols = Math.max(3, Math.floor((availW + gap) / (minCard + gap)));
     }
+    const isLowPower = isLowPowerDevice();
+    if (isLowPower || isTv || isLandscapePhone || isPortraitMobile) {
+      const lowRows = Math.max(2, Math.floor(24 / Math.max(1, cols)));
+      return Math.max(12, Math.min(24, cols * lowRows));
+    }
     const targetRows = Math.max(3, Math.round(36 / cols));
     return Math.max(24, Math.min(48, cols * targetRows));
   } catch (_) {
-    return 36;
+    return isLowPowerDevice() ? 24 : 36;
   }
 }
 
@@ -2538,6 +2696,7 @@ export function getTabCacheKey(category, page, source) {
 function scheduleNextPagePrefetch(cat, page, src) {
   clearTimeout(prefetchTimer);
   if (page >= totalCatalogPages) return;
+  if (isLowPowerDevice() || document.body?.classList.contains('tv-mode')) return;
   prefetchTimer = setTimeout(async () => {
     const nextKey = getTabCacheKey(cat, page + 1, src);
     if (clientTabCache.has(nextKey)) return;
@@ -2553,7 +2712,7 @@ function scheduleNextPagePrefetch(cat, page, src) {
       if (res.ok) {
         const data = await res.json();
         if (data.items && data.items.length > 0) {
-          clientTabCache.set(nextKey, {
+          setLruMapEntry(clientTabCache, nextKey, {
             items: deduplicateMediaList(data.items),
             totalItems: data.total_items || (data.total_pages * 20),
             totalPages: data.total_pages || 1
@@ -2739,7 +2898,7 @@ export function generateSvgPosterDataUri(title = '') {
   const textNodes = lines.map((ln, idx) =>
     `<text x="300" y="${500 + idx * 44}" text-anchor="middle" fill="#f8fafc" font-family="system-ui,sans-serif" font-size="32" font-weight="800">${ln}</text>`
   ).join('');
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" width="600" height="900"><rect width="600" height="900" fill="#0d0b18"/><rect x="0" y="0" width="600" height="450" fill="#141026" opacity="0.72"/><circle cx="300" cy="280" r="170" fill="#00d2ff" opacity="0.07"/><rect x="28" y="28" width="544" height="844" rx="24" fill="none" stroke="#00d2ff" stroke-opacity="0.28" stroke-width="2"/><text x="300" y="115" text-anchor="middle" fill="#00d2ff" font-family="system-ui,sans-serif" font-size="16" font-weight="800" letter-spacing="2">4K ULTRA HD</text><circle cx="300" cy="300" r="60" fill="#00d2ff" opacity="0.14" stroke="#00d2ff" stroke-opacity="0.45" stroke-width="2"/><polygon points="284,272 284,328 332,300" fill="#00d2ff"/>${textNodes}<text x="300" y="815" text-anchor="middle" fill="#64748b" font-family="system-ui,sans-serif" font-size="15" font-weight="700" letter-spacing="3">STORM MULTIMEDIA</text></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" width="600" height="900"><rect width="600" height="900" fill="#0d0b18"/><rect x="0" y="0" width="600" height="450" fill="#141026" opacity="0.72"/><circle cx="300" cy="280" r="170" fill="#00d2ff" opacity="0.07"/><rect x="28" y="28" width="544" height="844" rx="24" fill="none" stroke="#00d2ff" stroke-opacity="0.28" stroke-width="2"/><text x="300" y="115" text-anchor="middle" fill="#00d2ff" font-family="system-ui,sans-serif" font-size="16" font-weight="800" letter-spacing="2">STORM CINEMA</text><circle cx="300" cy="300" r="60" fill="#00d2ff" opacity="0.14" stroke="#00d2ff" stroke-opacity="0.45" stroke-width="2"/><polygon points="284,272 284,328 332,300" fill="#00d2ff"/>${textNodes}<text x="300" y="815" text-anchor="middle" fill="#64748b" font-family="system-ui,sans-serif" font-size="15" font-weight="700" letter-spacing="3">STORM MULTIMEDIA</text></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
@@ -2811,19 +2970,11 @@ export function getSafePosterUrl(rawUrl, title = '', originalTitle = '', options
   const cleanOrig = typeof origTitle === 'string' ? origTitle.trim() : '';
   opts = (opts && typeof opts === 'object') ? opts : {};
 
-  let isTvOrLowRam = false;
-  try {
-    const br = (typeof window !== 'undefined') ? (window.StormAndroidBridge || window.StormNativeApp) : null;
-    isTvOrLowRam = Boolean(
-      (typeof document !== 'undefined' && document.body && document.body.classList.contains('tv-mode')) ||
-      (br && typeof br.isTvDevice === 'function' && br.isTvDevice()) ||
-      (br && typeof br.isLowRamDevice === 'function' && br.isLowRamDevice()) ||
-      (typeof navigator !== 'undefined' && typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 2)
-    );
-  } catch (_) {}
-  const isMobileVp = (typeof window !== 'undefined' && (window.innerWidth || 1024) <= 768) || isCleanMobileMode();
   const isHero = Boolean(opts.hero || opts.isHero || opts.backdrop || opts.role === 'hero' || opts.role === 'backdrop');
-  const targetW = Number(opts.width || opts.w) || (isHero ? 960 : ((isTvOrLowRam || isMobileVp) ? 360 : 420));
+  const vpW = typeof window !== 'undefined' ? (window.innerWidth || 1024) : 1024;
+  const mobileOrLowRam = cachedIsTvOrLowRam || cachedIsMobileVp || vpW <= 768;
+  const defaultCardW = mobileOrLowRam ? (vpW <= 420 ? 200 : 240) : 320;
+  const targetW = Number(opts.width || opts.w) || (isHero ? (cachedIsTvOrLowRam ? 640 : 960) : defaultCardW);
   const targetFmt = opts.fmt || 'webp';
   const resizeParams = `&w=${targetW}&fmt=${targetFmt}`;
   const origParam = cleanOrig ? `&orig=${encodeURIComponent(cleanOrig)}` : '';
@@ -2869,6 +3020,10 @@ export function getSafePosterUrl(rawUrl, title = '', originalTitle = '', options
   }
 
   if (clean.startsWith('//')) clean = `https:${clean}`;
+  if (!isHero && /\/t\/p\/(?:original|w780|w500)\//i.test(clean)) {
+    const tmdbSize = targetW <= 220 ? 'w185' : 'w342';
+    clean = clean.replace(/\/t\/p\/(?:original|w780|w500)\//i, `/t/p/${tmdbSize}/`);
+  }
   if (clean.startsWith('http://') || clean.startsWith('https://')) {
     const titleParam = cleanTitle ? `&title=${encodeURIComponent(cleanTitle)}` : '';
     return `${proxyPrefix}/api/media/image-proxy?url=${encodeURIComponent(clean)}${titleParam}${origParam}${resizeParams}&v=5`;
@@ -2880,19 +3035,80 @@ export function getPosterSrcset(posterUrl) {
   return '';
 }
 
-export function getMediaCardImgHtml(posterUrl, title = '', extraClass = '', priorityMode = false) {
+export function getMediaCardImgHtml(posterUrl, title = '', extraClass = '', priorityMode = false, isWide = false) {
+  const alreadyProxiedWithW = typeof posterUrl === 'string' &&
+    posterUrl.includes('/api/media/image-proxy') &&
+    /[?&]w=\d+/.test(posterUrl);
   const rawClean = unwrapRawImageUrl(posterUrl || '');
-  const safePoster = getSafePosterUrl(posterUrl, title);
+  const safePoster = alreadyProxiedWithW ? posterUrl : getSafePosterUrl(posterUrl, title);
   const cleanTitle = escapeHtml(title || '');
   const safeRawAttr = escapeHtml(rawClean || '');
   const classAttr = extraClass ? ` class="${extraClass}"` : '';
+  const dimAttr = isWide ? ' width="320" height="180"' : ' width="240" height="360"';
   let priorityAttr = ' loading="lazy" decoding="async"';
   if (priorityMode === 'high' || priorityMode === true) {
     priorityAttr = ' fetchpriority="high" decoding="async"';
   } else if (priorityMode === 'low') {
     priorityAttr = ' loading="lazy" decoding="async" fetchpriority="low"';
   }
-  return `<img${classAttr} src="${safePoster}" data-raw-url="${safeRawAttr}" data-title="${cleanTitle}" alt="${cleanTitle}"${priorityAttr} onerror="window.__stormHandleImgError && window.__stormHandleImgError(this)">`;
+  return `<img${classAttr} src="${safePoster}"${dimAttr} data-raw-url="${safeRawAttr}" data-title="${cleanTitle}" alt="${cleanTitle}"${priorityAttr} onerror="window.__stormHandleImgError && window.__stormHandleImgError(this)">`;
+}
+
+export function getQualityBadgeLabel(item, opts = {}) {
+  if (!item || typeof item !== 'object') return '';
+  const isUpcoming = opts.isUpcoming !== undefined ? Boolean(opts.isUpcoming) : isUpcomingMediaItem(item);
+  if (isUpcoming) return t('quality_upcoming') || 'ОЖИДАЕТСЯ';
+  const tier = String(item.quality_tier || '').toLowerCase().trim();
+  const isCamOrTs = Boolean(item.is_cam_or_ts || tier === 'cam_ts');
+  if (isCamOrTs) {
+    if (typeof item.quality_badge === 'string' && item.quality_badge.trim()) {
+      return item.quality_badge.trim();
+    }
+    if (/\b(ts|telesync|hdts)\b/i.test(String(item.quality || ''))) {
+      return t('quality_ts') || 'TS / Экранка';
+    }
+    return t('quality_cam') || 'CAM / Экранка';
+  }
+  if (item.is_verified_4k === true && !isCamOrTs) {
+    return t('quality_4k') || '4K UHD';
+  }
+  if (tier === '2k_qhd') return t('quality_2k') || '2K QHD';
+  if (tier === '1080p') return t('quality_1080p') || '1080p';
+  if (tier === '720p') return t('quality_720p') || '720p';
+  return '';
+}
+
+export function renderQualityBadgeHtml(item, opts = {}) {
+  if (!item || typeof item !== 'object') return '';
+  const isUpcoming = opts.isUpcoming !== undefined ? Boolean(opts.isUpcoming) : isUpcomingMediaItem(item);
+  const heroPrefix = opts.hero ? 'hero-badge-tag ' : '';
+  if (isUpcoming) {
+    if (opts.hero) {
+      return `<span class="hero-badge-tag storm-badge-upcoming" style="background:rgba(245,158,11,0.22);border:1px solid #f59e0b;color:#fbbf24;font-weight:800;">${escapeHtml(t('quality_upcoming') || 'ОЖИДАЕТСЯ')}</span>`;
+    }
+    return `<span class="storm-badge storm-badge-upcoming">${escapeHtml(t('quality_upcoming') || 'ОЖИДАЕТСЯ')}</span>`;
+  }
+  const tier = String(item.quality_tier || '').toLowerCase().trim();
+  const isCamOrTs = Boolean(item.is_cam_or_ts || tier === 'cam_ts');
+  if (isCamOrTs) {
+    const label = getQualityBadgeLabel(item, { isUpcoming: false }) || 'CAM / Экранка';
+    return `<span class="${heroPrefix}storm-badge storm-badge-cam">${escapeHtml(label)}</span>`;
+  }
+  if (item.is_verified_4k === true && !isCamOrTs) {
+    return opts.hero
+      ? '<span class="hero-badge-tag hero-badge-4k">4K UHD</span>'
+      : '<span class="storm-badge storm-badge-4k">4K UHD</span>';
+  }
+  if (tier === '2k_qhd') {
+    return `<span class="${heroPrefix}storm-badge storm-badge-hd">2K QHD</span>`;
+  }
+  if (tier === '1080p') {
+    return `<span class="${heroPrefix}storm-badge storm-badge-hd">1080p</span>`;
+  }
+  if (tier === '720p') {
+    return `<span class="${heroPrefix}storm-badge storm-badge-hd">720p</span>`;
+  }
+  return '';
 }
 
 /**
@@ -2996,8 +3212,8 @@ export function markMediaIdAsUpcoming(rawId) {
       document.querySelectorAll(selectors).forEach(card => {
         const badgeWrap = card.querySelector('.media-card-badges');
         if (badgeWrap) {
-          const old4k = badgeWrap.querySelector('.storm-badge-4k, .storm-badge-1080p');
-          const upHtml = '<span class="storm-badge storm-badge-upcoming" style="background:rgba(245,158,11,0.22); border-color:#f59e0b; color:#fbbf24; font-weight:800; text-transform:uppercase;">ОЖИДАЕТСЯ</span>';
+          const old4k = badgeWrap.querySelector('.storm-badge-4k, .storm-badge-1080p, .storm-badge-hd, .storm-badge-cam');
+          const upHtml = '<span class="storm-badge storm-badge-upcoming">ОЖИДАЕТСЯ</span>';
           if (old4k) {
             old4k.outerHTML = upHtml;
           } else if (!badgeWrap.querySelector('.storm-badge-upcoming')) {
@@ -3269,16 +3485,34 @@ export function formatMediaTitle(item) {
 export function isAnimeItemClient(item) {
   if (!item) return false;
   if (['anixart', 'shikimori', 'anilibria', 'animevost'].includes(item.source)) return true;
-  if (item.media_type === 'anime-movie' || item.media_type === 'anime-series' || item.media_type === 'anime') return true;
-  if (item.original_language === 'ja') return true;
-  if (Array.isArray(item.origin_country) && item.origin_country.includes('JP')) return true;
-  if (typeof item.country === 'string' && /япон|japan/i.test(item.country)) return true;
-  if (Array.isArray(item.countries) && item.countries.some(c => /япон|japan/i.test(String(c)))) return true;
-  if (/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/.test(item.original_title || '')) return true;
+  const mType = String(item.media_type || '').toLowerCase().trim();
+  if (mType === 'anime-movie' || mType === 'anime-movies' || mType === 'anime-series' || mType === 'anime') return true;
 
   const link = (item.link || item.url || '').toLowerCase();
-  if (link.includes('-anime.html') || link.includes('/anime/') || link.includes('anime')) return true;
-  if (typeof item.category === 'string' && item.category.toLowerCase().includes('аниме')) return true;
+  if (link.includes('-anime.html') || link.includes('/anime/') || /\banime\b/.test(link)) return true;
+  if (typeof item.category === 'string' && /аниме|anime/i.test(item.category)) return true;
+
+  const genres = Array.isArray(item.genres)
+    ? item.genres
+    : (typeof item.genres === 'string' ? item.genres.split(/[,/]/) : []);
+  if (genres.some(g => /аниме|anime/i.test(String(g)))) return true;
+
+  const hasAnimationSignal = Boolean(
+    (Array.isArray(item.genre_ids) && item.genre_ids.includes(16)) ||
+    genres.some(g => /анимац|мульт|animation|cartoon/i.test(String(g))) ||
+    mType === 'cartoon' || mType === 'cartoons' || mType === 'cartoon-series' ||
+    (typeof item.category === 'string' && /мульт|анимац|animation/i.test(item.category))
+  );
+
+  const isJpOrCjkOrigin = Boolean(
+    item.original_language === 'ja' ||
+    (Array.isArray(item.origin_country) && item.origin_country.includes('JP')) ||
+    (typeof item.country === 'string' && /япон|japan/i.test(item.country)) ||
+    (Array.isArray(item.countries) && item.countries.some(c => /япон|japan/i.test(String(c)))) ||
+    /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/.test(item.original_title || '')
+  );
+
+  if (hasAnimationSignal && isJpOrCjkOrigin) return true;
 
   const title = `${item.title || ''} ${item.original_title || ''}`.toLowerCase();
   const animeKeywords = [
@@ -3324,9 +3558,6 @@ export function isAnimeItemClient(item) {
   ];
 
   if (animeKeywords.some(kw => title.includes(kw))) return true;
-
-  const genres = Array.isArray(item.genres) ? item.genres : (typeof item.genres === 'string' ? item.genres.split(',') : []);
-  if (genres.some(g => typeof g === 'string' && /аниме|anime/i.test(g))) return true;
 
   return false;
 }
@@ -3548,14 +3779,14 @@ async function loadCurrentTab() {
   } else {
     const persistent = (currentPage === 1 && !hasFilterActive) ? getPersistentTabCache(cacheKey) : null;
     if (persistent && Array.isArray(persistent.items) && persistent.items.length > 0) {
-      clientTabCache.set(cacheKey, persistent);
+      setLruMapEntry(clientTabCache, cacheKey, persistent);
       rawCatalogItems = persistent.items;
       totalCatalogPages = persistent.totalPages || defPages;
       totalCatalogItems = persistent.totalItems || (totalCatalogPages * 20);
       renderFilteredCatalog();
       scheduleNextPagePrefetch(category, currentPage, currentSource);
     } else {
-      const baseline = (!hasFilterActive && currentCountry === 'all') ? getBaselineCatalog(category) : null;
+      const baseline = (!hasFilterActive && currentCountry === 'all' && _baselineMod) ? getBaselineCatalog(category) : null;
       if (baseline && baseline.length > 0) {
         rawCatalogItems = baseline;
         renderFilteredCatalog();
@@ -3590,7 +3821,7 @@ async function loadCurrentTab() {
       }
       const wasEquivalent = areMediaListsEquivalent(rawCatalogItems, cleanList);
       rawCatalogItems = cleanList;
-      clientTabCache.set(cacheKey, { items: rawCatalogItems, totalItems: totalCatalogItems, totalPages: totalCatalogPages });
+      setLruMapEntry(clientTabCache, cacheKey, { items: rawCatalogItems, totalItems: totalCatalogItems, totalPages: totalCatalogPages });
       if (currentPage === 1 && !hasFilterActive) {
         setPersistentTabCache(cacheKey, { items: rawCatalogItems, totalItems: totalCatalogItems, totalPages: totalCatalogPages });
       }
@@ -3616,12 +3847,25 @@ async function loadCurrentTab() {
             totalCatalogItems = retryData.total_items || (totalCatalogPages * 20);
             rawCatalogItems = retryList;
             renderFilteredCatalog();
-            clientTabCache.set(cacheKey, { items: rawCatalogItems, totalItems: totalCatalogItems, totalPages: totalCatalogPages });
+            setLruMapEntry(clientTabCache, cacheKey, { items: rawCatalogItems, totalItems: totalCatalogItems, totalPages: totalCatalogPages });
             scheduleNextPagePrefetch(category, currentPage, currentSource);
             return;
           }
         } catch (retryErr) {
           console.warn('Fallback catalog error:', retryErr);
+        }
+      }
+
+      if (!hasFilterActive && currentCountry === 'all' && currentPage === 1) {
+        const mod = await loadBaselineCatalogMod();
+        const baselineEmpty = mod?.getBaselineCatalog?.(category) || [];
+        if (loadSeq !== activeTabLoadSeq) return;
+        if (baselineEmpty.length > 0) {
+          rawCatalogItems = baselineEmpty;
+          totalCatalogPages = 1;
+          totalCatalogItems = baselineEmpty.length;
+          renderFilteredCatalog();
+          return;
         }
       }
 
@@ -3634,10 +3878,14 @@ async function loadCurrentTab() {
     if (loadSeq !== activeTabLoadSeq) return;
     console.warn('Network catalog error:', err);
     if (!rawCatalogItems || rawCatalogItems.length === 0) {
-      const baseline = (!hasFilterActive && currentCountry === 'all') ? getBaselineCatalog(category) : null;
-      if (baseline && baseline.length > 0) {
-        rawCatalogItems = baseline;
-        renderFilteredCatalog();
+      if (!hasFilterActive && currentCountry === 'all') {
+        const mod = await loadBaselineCatalogMod();
+        if (loadSeq !== activeTabLoadSeq) return;
+        const baseline = mod?.getBaselineCatalog?.(category) || null;
+        if (baseline && baseline.length > 0) {
+          rawCatalogItems = baseline;
+          renderFilteredCatalog();
+        }
       }
     }
   }
@@ -3769,9 +4017,8 @@ export function getMediaYear(item) {
     }
   }
 
-  // 5. Гарантированный возврат года для свежих каталогов (вместо пустой строки)
+  // 5. Гарантированный возврат года только для ленты новинок (без фабрикации 2026 из флага is4K)
   if (currentTab === 'new') return '2026';
-  if (item.is4K || item.source === 'fanfilm4k') return '2026';
 
   return '';
 }
@@ -3833,19 +4080,31 @@ export function getMediaCategoryLabel(item, fallbackCategory = '') {
     if (type.includes('series') || title.includes('сезон') || title.includes('сериал')) return 'Аниме-сериал';
     return 'Аниме';
   }
-  if (detectedType === 'cartoon-series' || type === 'cartoon-series' || (type.includes('series') && (cat === 'cartoons' || type.includes('cartoon')))) {
+  if (detectedType === 'cartoon-series' || type === 'cartoon-series' || type === 'cartoon_series' || (type.includes('series') && (cat === 'cartoons' || type.includes('cartoon')))) {
     return 'Мультсериал';
   }
-  if (detectedType === 'cartoon' || type === 'cartoon' || cat === 'cartoons' || title.includes('мульт')) {
+  if (detectedType === 'cartoon' || type === 'cartoon' || type === 'cartoons' || cat === 'cartoons' || title.includes('мульт')) {
     return 'Мультфильм';
+  }
+  if (type === 'show' || type === 'shows' || type === 'tvshows' || type === 'tv-show' || type === 'tv_show' || cat === 'show' || cat === 'shows' || cat === 'tvshows') {
+    return t('media_type_show') || 'Шоу';
   }
   if (detectedType === 'series' || type === 'tv' || type === 'series' || cat === 'series' || title.includes('сериал') || title.includes('сезон')) {
     return 'Сериал';
   }
-  if (type === 'show' || cat === 'shows') {
-    return 'Шоу';
-  }
   return 'Фильм';
+}
+
+function normalizeCanonicalMediaType(tVal) {
+  const s = String(tVal || '').toLowerCase().trim();
+  if (s === 'movies' || s === 'films' || s === 'film') return 'movie';
+  if (s === 'serial' || s === 'serials' || s === 'tv') return 'series';
+  if (s === 'cartoons') return 'cartoon';
+  if (s === 'cartoon_series') return 'cartoon-series';
+  if (s === 'anime-movies' || s === 'anime_movie') return 'anime-movie';
+  if (s === 'anime-serials' || s === 'anime_series') return 'anime-series';
+  if (s === 'shows' || s === 'tvshows' || s === 'tv-show' || s === 'tv_show') return 'show';
+  return s;
 }
 
 // Утилита дедупликации релизов (полностью исключает дубли одного фильма из разных источников и баз, включая +-1 год)
@@ -3954,6 +4213,7 @@ function deduplicateMediaList(items) {
     if (!itemMap.has(key)) {
       itemMap.set(key, {
         ...item,
+        media_type: normalizeCanonicalMediaType(item.media_type || itemType),
         poster: getSafePosterUrl(item.poster || item.poster_url, itemTitle)
       });
     } else {
@@ -3968,12 +4228,6 @@ function deduplicateMediaList(items) {
         return null;
       };
       const mergedLiftId = extractLiftId(item) || extractLiftId(existing) || null;
-      const normalizeMType = (t) => {
-        const s = String(t || '').toLowerCase().trim();
-        if (s === 'movies' || s === 'films' || s === 'film') return 'movie';
-        if (s === 'shows' || s === 'serial') return 'series';
-        return s;
-      };
       const mergedIds = Array.from(new Set([
         ...(existing._mergedIds || [existing.id]),
         ...(item._mergedIds || [item.id]),
@@ -3989,7 +4243,17 @@ function deduplicateMediaList(items) {
         ['lift', 'fanfilm4k', 'anilibria'].includes(existing.source)
       );
       const mergedUpcoming = !hasAnyVerifiedStream && Boolean(item.is_upcoming || existing.is_upcoming || isUpcomingMediaItem(item) || isUpcomingMediaItem(existing));
-      const has4K = !mergedUpcoming && Boolean(item.is4K || existing.is4K || Boolean(fanfilmUrl));
+      const itemIsCam = Boolean(item.is_cam_or_ts || item.quality_tier === 'cam_ts');
+      const existingIsCam = Boolean(existing.is_cam_or_ts || existing.quality_tier === 'cam_ts');
+      const mergedVerified4K = !mergedUpcoming && Boolean((item.is_verified_4k === true && !itemIsCam) || (existing.is_verified_4k === true && !existingIsCam));
+      const mergedCamOrTs = !mergedUpcoming && !mergedVerified4K && (itemIsCam || existingIsCam);
+      const mergedQualityTier = mergedUpcoming
+        ? 'upcoming'
+        : (mergedVerified4K
+          ? '4k'
+          : (mergedCamOrTs ? 'cam_ts' : (item.quality_tier || existing.quality_tier || '')));
+      const mergedQualityBadge = item.quality_badge || existing.quality_badge || '';
+      const has4K = mergedVerified4K;
 
       const isNewBetter =
         (item.source === 'tmdb' && existing.source !== 'tmdb') ||
@@ -4010,7 +4274,11 @@ function deduplicateMediaList(items) {
         stream_verified: hasAnyVerifiedStream ? true : (mergedUpcoming ? false : undefined),
         is_upcoming: mergedUpcoming,
         is4K: has4K,
-        quality: mergedUpcoming ? 'Ожидается' : (has4K ? '4K Ultra HD' : (item.quality || existing.quality)),
+        is_verified_4k: mergedVerified4K,
+        is_cam_or_ts: mergedCamOrTs,
+        quality_tier: mergedQualityTier,
+        quality_badge: mergedQualityBadge,
+        quality: mergedUpcoming ? 'Ожидается' : (mergedVerified4K ? '4K UHD' : (item.quality || existing.quality)),
         poster: ((existing.poster && (!existing.poster.includes('/api/media/image-proxy') || existing.poster.includes('url='))) ? existing.poster : ((item.poster && (!item.poster.includes('/api/media/image-proxy') || item.poster.includes('url='))) ? item.poster : (existing.poster || item.poster || existing.poster_url || item.poster_url))),
         user_status: item.user_status || existing.user_status,
         progress_percent: Math.max(item.progress_percent || 0, existing.progress_percent || 0)
@@ -4027,7 +4295,11 @@ function deduplicateMediaList(items) {
         stream_verified: hasAnyVerifiedStream ? true : (mergedUpcoming ? false : undefined),
         is_upcoming: mergedUpcoming,
         is4K: has4K,
-        quality: mergedUpcoming ? 'Ожидается' : (has4K ? '4K Ultra HD' : (existing.quality || item.quality)),
+        is_verified_4k: mergedVerified4K,
+        is_cam_or_ts: mergedCamOrTs,
+        quality_tier: mergedQualityTier,
+        quality_badge: mergedQualityBadge,
+        quality: mergedUpcoming ? 'Ожидается' : (mergedVerified4K ? '4K UHD' : (existing.quality || item.quality)),
         poster: ((existing.poster && (!existing.poster.includes('/api/media/image-proxy') || existing.poster.includes('url='))) ? existing.poster : ((item.poster && (!item.poster.includes('/api/media/image-proxy') || item.poster.includes('url='))) ? item.poster : (existing.poster || item.poster || existing.poster_url || item.poster_url))),
         user_status: existing.user_status || item.user_status,
         progress_percent: Math.max(item.progress_percent || 0, existing.progress_percent || 0)
@@ -4036,7 +4308,7 @@ function deduplicateMediaList(items) {
       merged._mergedIds = mergedIds;
       merged.lift_id = mergedLiftId;
       merged.fanfilm_4k_url = fanfilmUrl;
-      merged.media_type = normalizeMType(merged.media_type);
+      merged.media_type = normalizeCanonicalMediaType(merged.media_type);
 
       // Привязываем все объединенные ID в aliasToKey для мгновенного нахождения
       for (const mId of mergedIds) {
@@ -4148,6 +4420,11 @@ function renderHeroShowcase(items) {
   const container = document.getElementById('hero-showcase-container');
   if (!container) return;
 
+  if (document.body?.classList.contains('tv-mode') || isLowPowerDevice()) {
+    hideHeroShowcase();
+    return;
+  }
+
   if (currentTab !== 'home' || (searchQuery && searchQuery.trim().length >= 2)) {
     hideHeroShowcase();
     return;
@@ -4192,7 +4469,7 @@ function renderHeroShowcase(items) {
 
     const formattedTitle = formatMediaTitle(item);
     const isUpcomingHero = isUpcomingMediaItem(item);
-    const isReal4K = !isUpcomingHero && (item.is4K === true || (item.quality && item.quality.includes('4K')));
+    const heroQualityBadge = renderQualityBadgeHtml(item, { hero: true, isUpcoming: isUpcomingHero });
     const backdrop = getSafePosterUrl(
       item.backdrop || item.backdrop_path || item.poster || 'assets/favicon.svg',
       item.title,
@@ -4226,7 +4503,7 @@ function renderHeroShowcase(items) {
         ${dotsHtml}
         <div class="hero-showcase-content">
           <div class="hero-badges-row">
-            ${isUpcomingHero ? '<span class="hero-badge-tag storm-badge-upcoming" style="background:rgba(245,158,11,0.22);border:1px solid #f59e0b;color:#fbbf24;font-weight:800;">ОЖИДАЕТСЯ</span>' : (isReal4K ? '<span class="hero-badge-tag hero-badge-4k">4K UHD</span>' : '')}
+            ${heroQualityBadge}
             ${item.rating ? `<span class="hero-badge-tag hero-badge-rating">★ ${item.rating}</span>` : ''}
             <span class="hero-badge-tag" style="background:var(--bg-tertiary);color:var(--text-secondary);">${getSourceName(item)}</span>
           </div>
@@ -4236,7 +4513,7 @@ function renderHeroShowcase(items) {
             <span>${getMediaCategoryLabel(item)}</span>
             ${genresHtml ? `<span>-</span><div class="hero-genres-chips">${genresHtml}</div>` : ''}
           </div>
-          <p class="hero-desc">${item.description || 'Высочайшее качество видео и звука в формате 4K Ultra HD. Смотрите онлайн в любое удобное время на STORM MULTIMEDIA.'}</p>
+          <p class="hero-desc">${item.description || 'Смотрите онлайн в удобном качестве и без лишних преград на STORM MULTIMEDIA.'}</p>
           <div class="hero-actions">
             <button type="button" class="storm-btn storm-btn-primary hero-btn-play" id="hero-watch-btn">
               <span>▶</span>
@@ -4326,6 +4603,12 @@ function renderHeroShowcase(items) {
 
       showcaseEl.addEventListener('mouseenter', stopAutoRotation);
       showcaseEl.addEventListener('mouseleave', startAutoRotation);
+      showcaseEl.addEventListener('focusin', stopAutoRotation);
+      showcaseEl.addEventListener('focusout', (ev) => {
+        if (!container.contains(ev.relatedTarget)) {
+          startAutoRotation();
+        }
+      });
     }
   }
 
@@ -4352,8 +4635,8 @@ function renderHeroShowcase(items) {
         hideHeroShowcase();
         return;
       }
-      if (typeof document !== 'undefined' && (document.hidden || !isHeroVisible)) {
-        return; // Пропускаем смену слайдов, когда блок вне экрана или вкладка в фоне
+      if (typeof document !== 'undefined' && (document.hidden || !isHeroVisible || container.contains(document.activeElement))) {
+        return; // Пропускаем смену слайдов, когда блок вне экрана, вкладка в фоне или фокус внутри витрины
       }
       currentHeroIndex = (currentHeroIndex + 1) % heroSliderItems.length;
       renderSlide(currentHeroIndex);
@@ -4380,6 +4663,84 @@ function renderHeroShowcase(items) {
 // ГОРИЗОНТАЛЬНЫЕ КАРУСЕЛИ РЕЙЛОВ (EMBY & PLEX HOME VIEW)
 // -------------------------------------------------------------
 
+let watchedCardKeysSet = null;
+let watchedCardKeysDirty = true;
+
+export function invalidateWatchedCardKeysCache() {
+  watchedCardKeysDirty = true;
+}
+
+function buildWatchedCardKeysSet() {
+  const keys = new Set();
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k) continue;
+      if (k.startsWith('storm_status_title_')) {
+        if (localStorage.getItem(k) === 'completed') {
+          keys.add('norm:' + k.slice('storm_status_title_'.length));
+        }
+      } else if (k.startsWith('storm_status_')) {
+        if (localStorage.getItem(k) === 'completed') {
+          keys.add('id:' + k.slice('storm_status_'.length));
+        }
+      } else if (k.startsWith('storm_watched_title_')) {
+        if (localStorage.getItem(k) === '1') {
+          keys.add('rtk:' + k.slice('storm_watched_title_'.length));
+        }
+      } else if (k.startsWith('storm_resume_state_title_')) {
+        const rawSnap = localStorage.getItem(k);
+        if (rawSnap) {
+          try {
+            const snap = JSON.parse(rawSnap);
+            if (snap) {
+              const isDone = (typeof snap.progress_percent === 'number' && snap.progress_percent >= 90) ||
+                ((Number(snap.season) > 1 || Number(snap.episode) > 1) && Number(snap.time_seconds) >= 30);
+              if (isDone) {
+                keys.add('rtk:' + k.slice('storm_resume_state_title_'.length));
+                if (snap.media_id) keys.add('id:' + String(snap.media_id));
+              }
+            }
+          } catch (_) {}
+        }
+      } else if (k.startsWith('storm_season_status_')) {
+        if (localStorage.getItem(k) === 'completed') {
+          const cid = k.slice('storm_season_status_'.length).replace(/_s\d+$/, '');
+          if (cid) keys.add('id:' + cid);
+        }
+      } else if (k.startsWith('storm_watched_eps_')) {
+        const wRaw = localStorage.getItem(k);
+        if (wRaw && wRaw.length > 2) {
+          try {
+            const arr = JSON.parse(wRaw);
+            if (Array.isArray(arr) && arr.length > 0) {
+              const cid = k.slice('storm_watched_eps_'.length).replace(/_s\d+$/, '');
+              if (cid) keys.add('id:' + cid);
+            }
+          } catch (_) {}
+        }
+      }
+    }
+
+    const hist = Array.isArray(cachedContinueHistory) ? cachedContinueHistory : getLocalContinueWatching();
+    if (Array.isArray(hist)) {
+      for (const h of hist) {
+        if (!h) continue;
+        if ((typeof h.progress_percent === 'number' && h.progress_percent >= 90) ||
+            (typeof h.episode_progress_percent === 'number' && h.episode_progress_percent >= 90)) {
+          const hId = String(h.media_id || h.id || '').trim();
+          const hNorm = normalizeMediaTitle(h.title || '');
+          if (hId) keys.add('id:' + hId);
+          if (hNorm) keys.add('norm:' + hNorm);
+        }
+      }
+    }
+  } catch (_) {}
+  watchedCardKeysSet = keys;
+  watchedCardKeysDirty = false;
+  return keys;
+}
+
 export function isMediaCardWatched(item) {
   if (!item) return false;
   const st = item.user_status || resolveMediaUserStatus(item) || '';
@@ -4388,67 +4749,22 @@ export function isMediaCardWatched(item) {
   if (typeof item.series_progress_percent === 'number' && item.series_progress_percent >= 90) return true;
 
   try {
+    const keys = (!watchedCardKeysDirty && watchedCardKeysSet) ? watchedCardKeysSet : buildWatchedCardKeysSet();
+    if (keys.size === 0) return false;
     const id = String(item.id || item.media_id || '').trim();
+    if (id && keys.has('id:' + id)) return true;
     const rawTitle = String(item.title || item.name || '').trim();
+    if (!rawTitle) return false;
     const normTitle = normalizeMediaTitle(rawTitle, item.original_title || '');
+    if (normTitle && keys.has('norm:' + normTitle)) return true;
     const resumeTitleKey = rawTitle
       .toLowerCase()
       .replace(/ё/g, 'е')
       .replace(/\s*[\(\[][^\)\]]*[\)\]]/g, ' ')
       .replace(/[^\p{L}\p{N}]+/gu, '')
       .trim();
-
-    if (id && localStorage.getItem(`storm_status_${id}`) === 'completed') return true;
-    if (normTitle && localStorage.getItem(`storm_status_title_${normTitle}`) === 'completed') return true;
-    if (resumeTitleKey && localStorage.getItem(`storm_watched_title_${resumeTitleKey}`) === '1') return true;
-
-    const candidateIds = new Set();
-    if (id) candidateIds.add(id);
-
-    if (resumeTitleKey) {
-      const rawSnap = localStorage.getItem(`storm_resume_state_title_${resumeTitleKey}`);
-      if (rawSnap) {
-        try {
-          const snap = JSON.parse(rawSnap);
-          if (snap) {
-            if (snap.media_id) candidateIds.add(String(snap.media_id));
-            if (typeof snap.progress_percent === 'number' && snap.progress_percent >= 90) return true;
-            if ((Number(snap.season) > 1 || Number(snap.episode) > 1) && Number(snap.time_seconds) >= 30) return true;
-          }
-        } catch {}
-      }
-    }
-
-    const hist = Array.isArray(cachedContinueHistory) ? cachedContinueHistory : getLocalContinueWatching();
-    if (Array.isArray(hist)) {
-      for (const h of hist) {
-        if (!h) continue;
-        const hId = String(h.media_id || h.id || '').trim();
-        const hNorm = normalizeMediaTitle(h.title || '');
-        if ((id && hId === id) || (normTitle && hNorm === normTitle)) {
-          if (hId) candidateIds.add(hId);
-          if ((typeof h.progress_percent === 'number' && h.progress_percent >= 90) ||
-              (typeof h.episode_progress_percent === 'number' && h.episode_progress_percent >= 90)) {
-            return true;
-          }
-        }
-      }
-    }
-
-    for (const cid of candidateIds) {
-      if (!cid) continue;
-      for (let s = 1; s <= 10; s++) {
-        if (localStorage.getItem(`storm_season_status_${cid}_s${s}`) === 'completed') return true;
-        const wRaw = localStorage.getItem(`storm_watched_eps_${cid}_s${s}`) || (s === 1 ? localStorage.getItem(`storm_watched_eps_${cid}`) : null);
-        if (wRaw) {
-          try {
-            const arr = JSON.parse(wRaw);
-            if (Array.isArray(arr) && arr.length > 0) return true;
-          } catch {}
-        }
-      }
-    }
-  } catch {}
+    if (resumeTitleKey && keys.has('rtk:' + resumeTitleKey)) return true;
+  } catch (_) {}
   return false;
 }
 
@@ -4484,12 +4800,7 @@ function createRailCardHtml(item, idx, isWide = false, railId = '') {
   const poster = getSafePosterUrl(item.poster || 'assets/favicon.svg', item.title);
   const formattedTitle = formatMediaTitle(item);
   const isUpcoming = isUpcomingMediaItem(item);
-  const isReal4K = !isUpcoming && (item.is4K === true || (item.quality && item.quality.includes('4K') && !item.quality.includes('Ожидается')));
-  const is1080p = !isUpcoming && !isReal4K && ((item.quality && (item.quality.includes('1080') || item.quality.includes('FHD'))) || (item.source === 'fanfilm4k' && !isUpcoming && item.is4K !== false));
-  const hasHdr = !isUpcoming && (item.isHDR || (item.quality && item.quality.toLowerCase().includes('hdr')));
-  const hasAtmos = !isUpcoming && (item.isAtmos || (item.audio && item.audio.toLowerCase().includes('atmos')));
-  const has60Fps = !isUpcoming && (item.fps === 60 || (item.quality && item.quality.includes('60')));
-  const hasDub = !isUpcoming && Boolean(item.voiceover || (item.translations && item.translations.length > 0) || (item.source === 'fanfilm4k' && !isUpcoming && item.is4K !== false && !/ожидается|скоро/i.test(item.quality || '')));
+  const hasDub = !isUpcoming && Boolean(item.voiceover || (item.translations && item.translations.length > 0));
   const isWatched = isMediaCardWatched(item);
   const isContinueRail = railId === 'rail-continue' || isWide;
   const yr = getMediaYear(item);
@@ -4534,9 +4845,7 @@ function createRailCardHtml(item, idx, isWide = false, railId = '') {
   }
 
   const isExplicitMovie = item.media_type === 'movie' || item.category === 'Фильм' || catLabel === 'Фильм' || tNorm.includes('дюна');
-  const primaryQualityBadge = isUpcoming
-    ? '<span class="storm-badge storm-badge-upcoming" style="background:rgba(245,158,11,0.22); border-color:#f59e0b; color:#fbbf24; font-weight:800; text-transform:uppercase;">ОЖИДАЕТСЯ</span>'
-    : (isReal4K ? '<span class="storm-badge storm-badge-4k">4K UHD</span>' : (is1080p ? '<span class="storm-badge storm-badge-1080p">1080p</span>' : ''));
+  const primaryQualityBadge = renderQualityBadgeHtml(item, { isUpcoming });
   const nextBadgeText = item.next_up_badge || item.next_up;
   const secondaryContextBadge = (!isExplicitMovie && nextBadgeText)
     ? `<span class="storm-badge storm-badge-next-up" style="background:rgba(0, 210, 255, 0.18); border-color:var(--accent); color:var(--accent); font-weight:700;">▶ ${nextBadgeText}</span>`
@@ -4567,8 +4876,8 @@ function createRailCardHtml(item, idx, isWide = false, railId = '') {
   return `
     <div class="rail-item ${isWide ? 'rail-item-wide' : ''}">
       <div class="storm-card media-card storm-focusable" data-id="${item.id}" data-source="${item.source}" tabindex="0" role="button" aria-label="${formattedTitle}">
-        <div class="media-card-poster">
-          ${getMediaCardImgHtml(poster, item.title, '', (idx < 4 && (railId === 'rail-continue' || railId === 'rail-trending')) ? 'high' : (idx >= 8 ? 'low' : false))}
+        <div class="media-card-poster${displayPercent > 0 ? ' has-progress' : ''}">
+          ${getMediaCardImgHtml(poster, item.title, '', (idx < 4 && (railId === 'rail-continue' || railId === 'rail-trending')) ? 'high' : (idx >= 8 ? 'low' : false), isWide)}
           <span class="media-card-mobile-type">${catLabel}</span>
           <span class="media-card-mobile-strip ${mobileStripTone}">${mobileStripText}</span>
           <div class="media-card-badges">
@@ -4772,7 +5081,7 @@ export function openHomeSectionsModal() {
     listEl.innerHTML = currentConfig.map((sec, idx) => `
       <div class="home-section-edit-item" data-idx="${idx}" style="display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; background: var(--bg-card); border-radius: 8px; border: 1px solid var(--border-subtle);">
         <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; user-select: none;">
-          <input type="checkbox" class="section-enable-check" data-idx="${idx}" ${sec.enabled ? 'checked' : ''} style="width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer;">
+          <input type="checkbox" class="section-enable-check" data-idx="${idx}" ${sec.enabled ? 'checked' : ''}>
           <span style="font-size: 13.5px; font-weight: 700; color: ${sec.enabled ? 'var(--text-primary)' : 'var(--text-muted)'};">${escapeHtml(sec.name)}</span>
         </label>
         <div style="display: flex; gap: 4px;">
@@ -4842,6 +5151,7 @@ export function openHomeSectionsModal() {
 
 export function updateCardsInDOM(mediaId, title = '', status = null, isWatched = false) {
   if (!mediaId && !title) return;
+  invalidateWatchedCardKeysCache();
   const mIdStr = String(mediaId || '');
   const normTitle = normalizeMediaTitle(title || '');
 
@@ -4897,11 +5207,13 @@ export function updateCardsInDOM(mediaId, title = '', status = null, isWatched =
       }
     }
 
-    // 3. Динамически снимаем ложную плашку «ОЖИДАЕТСЯ», если релиз просмотрен или начат
+    // 3. Динамически снимаем ложную плашку «ОЖИДАЕТСЯ», если релиз просмотрен или начат (без подмены на фейковый 4K UHD)
     if (isWatched || ['completed', 'watching', 'on_hold', 'dropped'].includes(status || '')) {
       const upBadge = card.querySelector('.storm-badge-upcoming');
       if (upBadge) {
-        upBadge.outerHTML = '<span class="storm-badge storm-badge-4k">4K UHD</span>';
+        const honestBadge = card._mediaItem ? renderQualityBadgeHtml(card._mediaItem, { isUpcoming: false }) : '';
+        if (honestBadge) upBadge.outerHTML = honestBadge;
+        else upBadge.remove();
       }
     }
 
@@ -4960,7 +5272,9 @@ export function syncAllRenderedCardsDynamicState() {
       if (watched || ['completed', 'watching', 'on_hold', 'dropped'].includes(st || '')) {
         const upBadge = card.querySelector('.storm-badge-upcoming');
         if (upBadge) {
-          upBadge.outerHTML = '<span class="storm-badge storm-badge-4k">4K UHD</span>';
+          const honestBadge = card._mediaItem ? renderQualityBadgeHtml(card._mediaItem, { isUpcoming: false }) : '';
+          if (honestBadge) upBadge.outerHTML = honestBadge;
+          else upBadge.remove();
         }
       }
     });
@@ -4973,6 +5287,7 @@ let homeRailsResizeTimer = null;
 let activeHomeRailsResizeHandler = null;
 let activeHomeRailsResizeObserver = null;
 let activeHomeRailsLayoutHandler = null;
+let activeRunRailsReflow = null;
 
 function isCompactHomeRailsViewport() {
   const w = window.innerWidth || document.documentElement.clientWidth || 1280;
@@ -4980,15 +5295,21 @@ function isCompactHomeRailsViewport() {
   return w <= 768 || (h <= 500 && w <= 960) || document.body.classList.contains('form-factor-mobile');
 }
 
-function getRailCardsPerPage(isWide = false, containerEl = null) {
+function getRailCardsPerPage(isWide = false, measuredWidthOrEl = null) {
   const w = window.innerWidth || document.documentElement.clientWidth || 1280;
   const h = window.innerHeight || document.documentElement.clientHeight || 800;
-  const hostEl = containerEl || document.getElementById('media-render-container') || document.querySelector('.hyp-workspace-main');
-  const measuredW = hostEl ? Math.floor(hostEl.clientWidth || hostEl.getBoundingClientRect().width || 0) : 0;
+  let measuredW = 0;
+  if (typeof measuredWidthOrEl === 'number' && Number.isFinite(measuredWidthOrEl)) {
+    measuredW = Math.floor(measuredWidthOrEl);
+  } else {
+    const hostEl = measuredWidthOrEl || document.getElementById('media-render-container') || document.querySelector('.hyp-workspace-main');
+    measuredW = hostEl ? Math.floor(hostEl.clientWidth || 0) : 0;
+  }
   const availW = measuredW > 120 ? measuredW : Math.max(300, w - 32);
   const isTv = Boolean(document.body && document.body.classList.contains('tv-mode'));
   const isLandscapePhone = !isTv && (h <= 500 && w <= 960);
   const isPortraitMobile = !isTv && !isLandscapePhone && (w <= 768 || Boolean(document.body && document.body.classList.contains('form-factor-mobile')));
+  const hypCompact = document.documentElement?.getAttribute('data-hyp-view') === 'compact';
 
   if (isTv) {
     const gap = w <= 1366 ? 14 : 18;
@@ -5009,13 +5330,25 @@ function getRailCardsPerPage(isWide = false, containerEl = null) {
     if (w <= 374) {
       return savedLayout === 'grid-3' ? 3 : 2;
     }
+    if (mobileCols === '1') return 1;
+    if (mobileCols === '4') return 4;
     return mobileCols === '2' ? 2 : 3;
   }
 
-  // Desktop / Tablet (> 768px): true container-width density with zero right-side empty void
-  const gap = 14;
-  const minCard = isWide ? 275 : 176;
-  return Math.max(3, Math.floor((availW + gap) / (minCard + gap)));
+  // Desktop / Tablet (> 768px): compute minCard from currentCardDensity + html[data-hyp-view="compact"]
+  const density = currentCardDensity || document.body?.dataset?.cardDensity || 'standard';
+  let gap = density === 'large' ? 18 : (density === 'compact' ? 12 : 14);
+  let minCard = density === 'large'
+    ? (isWide ? 320 : 235)
+    : (density === 'compact'
+      ? (isWide ? 230 : 142)
+      : (isWide ? 275 : 180));
+  if (hypCompact) {
+    minCard = Math.max(isWide ? 200 : 128, Math.round(minCard * 0.88));
+    gap = Math.max(10, gap - 2);
+  }
+  const minCols = density === 'large' ? 2 : 3;
+  return Math.max(minCols, Math.floor((availW + gap) / (minCard + gap)));
 }
 
 function renderHomeView(items) {
@@ -5026,7 +5359,7 @@ function renderHomeView(items) {
 
   ensureLiftHomeRailsLoaded();
   const hasLiftRails = Boolean(cachedLiftHomeRails && (cachedLiftHomeRails.foreignFilms?.length || cachedLiftHomeRails.ruFilms?.length));
-  const currentHomeKey = `${(items || []).map(x => `${x.id || x.media_id}:${x.user_status || ''}`).join(',')}_cnt_${(Array.isArray(cachedContinueHistory) ? cachedContinueHistory : []).map(x => `${x.media_id || x.id}:${x.progress_percent}`).join(',')}_kid_${isKidModeActive()}_lift_${hasLiftRails}`;
+  const currentHomeKey = `${(items || []).map(x => `${x.id || x.media_id}:${x.user_status || ''}`).join(',')}_cnt_${(Array.isArray(cachedContinueHistory) ? cachedContinueHistory : []).map(x => `${x.media_id || x.id}:${x.progress_percent}`).join(',')}_kid_${isKidModeActive()}_lift_${hasLiftRails}_dens_${currentCardDensity || 'standard'}`;
   if (container.dataset.renderedView === 'home' && lastRenderedHomeKey === currentHomeKey) {
     return;
   }
@@ -5091,7 +5424,7 @@ function renderHomeView(items) {
   });
 
   // Топ 6-8 витринных фильмов и релизов для карусели Hero Showcase Slider
-  let featuredList = (items || []).filter(i => (i.is4K || (i.quality && i.quality.includes('4K')) || (i.rating && parseFloat(i.rating) >= 7.2))).slice(0, 8);
+  let featuredList = (items || []).filter(i => ((i.is_verified_4k === true && !i.is_cam_or_ts) || (i.rating && parseFloat(i.rating) >= 7.2))).slice(0, 8);
   if (featuredList.length === 0 && items && items.length > 0) {
     featuredList = items.slice(0, 6);
   }
@@ -5293,8 +5626,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/9cqNxx0GxF0bflZmeSMuL5tnGzr.jpg',
       year: '1994',
       rating: 9.3,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Драма, Криминал',
@@ -5308,8 +5641,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/lHxe8t4B0CKv4DO0C0B4rsuiG95.jpg',
       year: '1999',
       rating: 9.1,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Драма, Фэнтези, Криминал',
@@ -5323,8 +5656,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/gEU2QniE6E77NI6lCU6MxlNBvIx.jpg',
       year: '2014',
       rating: 8.7,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Фантастика, Драма, Приключения',
@@ -5338,8 +5671,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/qJ2tW6WMUDux911r6m7haRef0WH.jpg',
       year: '2008',
       rating: 9.0,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Боевик, Криминал, Драма',
@@ -5353,8 +5686,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/d5iIlFn5s0ImszYzBPb8JPIfbXD.jpg',
       year: '1994',
       rating: 8.9,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Триллер, Криминал',
@@ -5368,8 +5701,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg',
       year: '1999',
       rating: 8.8,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Драма, Триллер',
@@ -5383,8 +5716,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg',
       year: '2010',
       rating: 8.8,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Фантастика, Боевик, Триллер',
@@ -5398,8 +5731,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg',
       year: '1999',
       rating: 8.7,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Фантастика, Боевик',
@@ -5413,8 +5746,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/6oom5QYQ2yQTMJIbnvbkBL9cHo6.jpg',
       year: '2001',
       rating: 8.9,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Фэнтези, Приключения, Драма',
@@ -5428,8 +5761,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/rCzpDGLbOoPwLjy3OAm5NUPOTrC.jpg',
       year: '2003',
       rating: 9.0,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Фэнтези, Приключения, Драма',
@@ -5443,8 +5776,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/6fAVi5Iic2I1mvTW8vfp5kZPJjJ.jpg',
       year: '1994',
       rating: 8.8,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Комедия, Драма, Мелодрама',
@@ -5458,8 +5791,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/sF1U4EUQS8YHUYjNl3pMGNIQyr0.jpg',
       year: '1993',
       rating: 9.0,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Драма, История, Военный',
@@ -5473,8 +5806,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/zQsq95pYgjwYKqoFdeXlVse88.jpg',
       year: '2011',
       rating: 8.5,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Драма, Комедия, Биография',
@@ -5488,8 +5821,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/3bhkrj58Vtu7enYsRolD1fZdja1.jpg',
       year: '1972',
       rating: 9.2,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Драма, Криминал',
@@ -5503,8 +5836,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/ty8TGRuvJLPUmAR1H1nRIsgwvim.jpg',
       year: '2000',
       rating: 8.5,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Боевик, Драма, История',
@@ -5518,8 +5851,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/cynfEpFBHGkdBIVpdnx8Od2TQNj.jpg',
       year: '2006',
       rating: 8.5,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Драма, Триллер, Детектив',
@@ -5533,8 +5866,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/jT6JJV6t902SN9dJlSRdiPi6hSv.jpg',
       year: '2006',
       rating: 8.5,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Драма, Триллер, Криминал',
@@ -5548,8 +5881,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/yyjNn3Ly7ChAT2V9yOlx8QyFs82.jpg',
       year: '1994',
       rating: 8.5,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Триллер, Боевик, Драма',
@@ -5563,8 +5896,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg',
       year: '2008-2013',
       rating: 9.5,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'series',
       category: 'Сериал',
       genres: 'Драма, Криминал, Триллер',
@@ -5595,8 +5928,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/hlLXt2tOPT6RRnjiUmoxyG1LTFi.jpg',
       year: '2019',
       rating: 9.4,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'series',
       category: 'Сериал',
       genres: 'Драма, История, Триллер',
@@ -5611,8 +5944,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/1XS1oqL89opfnbLl8WnZY1O1uJx.jpg',
       year: '2011-2019',
       rating: 9.2,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'series',
       category: 'Сериал',
       genres: 'Фэнтези, Драма, Приключения',
@@ -5627,8 +5960,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/vUUqzWa2LnHIVqkaKVlVGkVcZIW.jpg',
       year: '2013-2022',
       rating: 8.8,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'series',
       category: 'Сериал',
       genres: 'Криминал, Драма',
@@ -5659,8 +5992,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/8Gxv8gSFCU0XGDykEGv7zR1n2ua.jpg',
       year: '2023',
       rating: 8.5,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Драма, История, Биография',
@@ -5674,8 +6007,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/8b8R8l88Qje9dn9OE8PY05Nxl1X.jpg',
       year: '2024',
       rating: 8.5,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Фантастика, Боевик, Приключения',
@@ -5689,8 +6022,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/gajva2L0rPYkEWjzgFlBXCAVBE5.jpg',
       year: '2017',
       rating: 8.1,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Фантастика, Неонуар, Драма',
@@ -5704,8 +6037,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/49WJfeN0moxb9IPfGn8AIqMGskD.jpg',
       year: '2010',
       rating: 8.4,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Драма, Триллер, Детектив',
@@ -5719,8 +6052,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/6yoghtyTpznpBik8EngEmJskVUO.jpg',
       year: '1995',
       rating: 8.6,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Криминал, Детектив, Триллер',
@@ -5734,8 +6067,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/9TqgGueg974s9Vw3U1rCYK30QP3.jpg',
       year: '2012',
       rating: 8.5,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Вестерн, Драма',
@@ -5749,8 +6082,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/70xRYK8orGWA7NfxvzhtkjpZAD6.jpg',
       year: '2003',
       rating: 8.1,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Приключения, Фэнтези, Боевик',
@@ -5764,8 +6097,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/9xjZS2rlVxm8SFx8kPC3aIGCOYQ.jpg',
       year: '1997',
       rating: 8.0,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Драма, Мелодрама',
@@ -5779,8 +6112,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/lUKcrcO3wEPhNnzGq06JIX7GIEb.jpg',
       year: '2009',
       rating: 8.0,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Боевик, Приключения, Фантастика',
@@ -5794,8 +6127,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/7IiTTgloJzvGI1TAYymCfbfl3vT.jpg',
       year: '2019',
       rating: 8.5,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'movie',
       category: 'Фильм',
       genres: 'Комедия, Триллер, Драма',
@@ -5809,8 +6142,8 @@ function renderHomeView(items) {
       poster: 'https://image.tmdb.org/t/p/w500/dHqKLovbM9GT0fkwtL5ew5SPtmk.jpg',
       year: '2014',
       rating: 8.9,
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      is4K: false, is_verified_4k: false,
       media_type: 'series',
       category: 'Сериал',
       genres: 'Детектив, Драма, Криминал',
@@ -6193,7 +6526,8 @@ function renderHomeView(items) {
     });
   };
 
-  // Подключение обработчиков и Zero-Horizontal-Scroll Grid Paging для каждого рейла
+  // Подключение обработчиков и Zero-Horizontal-Scroll Grid Paging для каждого рейла (одно измерение ширины на цикл)
+  const initialAvailW = Math.floor(container.clientWidth || 0);
   container.querySelectorAll('.storm-media-rail').forEach((railEl, rIdx) => {
     const railData = finalRails[rIdx];
     if (!railData) return;
@@ -6220,10 +6554,12 @@ function renderHomeView(items) {
     let currentRailPage = 0;
     let lastRenderedCols = 0;
 
-    const renderRailPage = (pageIdx = currentRailPage, onlyIfColsChanged = false) => {
+    const renderRailPage = (pageIdx = currentRailPage, onlyIfColsChanged = false, premeasuredW = 0) => {
       if (!carousel) return;
-      const measureHost = carousel.parentElement || container;
-      const perPage = Math.max(1, getRailCardsPerPage(railData.isWide, measureHost));
+      const measureArg = (typeof premeasuredW === 'number' && premeasuredW > 120)
+        ? premeasuredW
+        : (carousel.parentElement || container);
+      const perPage = Math.max(1, getRailCardsPerPage(railData.isWide, measureArg));
       if (onlyIfColsChanged && perPage === lastRenderedCols) {
         return;
       }
@@ -6270,14 +6606,14 @@ function renderHomeView(items) {
     }
     if (nextBtn) {
       nextBtn.onclick = () => {
-        const measureHost = carousel?.parentElement || container;
-        const perPage = Math.max(1, getRailCardsPerPage(railData.isWide, measureHost));
+        const availWNow = Math.floor(container.clientWidth || 0);
+        const perPage = Math.max(1, getRailCardsPerPage(railData.isWide, availWNow > 120 ? availWNow : (carousel?.parentElement || container)));
         const totalPages = Math.max(1, Math.ceil((railData.items?.length || 0) / perPage));
-        if (currentRailPage < totalPages - 1) renderRailPage(currentRailPage + 1, false);
+        if (currentRailPage < totalPages - 1) renderRailPage(currentRailPage + 1, false, availWNow);
       };
     }
 
-    renderRailPage(0, false);
+    renderRailPage(0, false, initialAvailW);
     railControllers.push({ renderRailPage, getPage: () => currentRailPage });
   });
 
@@ -6294,8 +6630,10 @@ function renderHomeView(items) {
 
   const runRailsReflow = () => {
     if (container.dataset.renderedView !== 'home' || !container.classList.contains('home-rails-active')) return;
-    railControllers.forEach(ctrl => ctrl.renderRailPage(ctrl.getPage(), true));
+    const availW = Math.floor(container.clientWidth || 0);
+    railControllers.forEach(ctrl => ctrl.renderRailPage(ctrl.getPage(), true, availW));
   };
+  activeRunRailsReflow = runRailsReflow;
 
   let homeRailsRafId = 0;
   const scheduleRailsReflow = () => {
@@ -6408,17 +6746,13 @@ function renderMediaItems(items) {
       const poster = getSafePosterUrl(item.poster || 'assets/favicon.svg', item.title);
       const formattedTitle = formatMediaTitle(item);
       const isUpcoming = isUpcomingMediaItem(item);
-      const isReal4K = !isUpcoming && (item.is4K === true || (item.quality && item.quality.includes('4K')));
-      const is1080p = !isUpcoming && !isReal4K && ((item.quality && (item.quality.includes('1080') || item.quality.includes('FHD'))) || item.source === 'fanfilm4k');
-      const hasDub = !isUpcoming && Boolean(item.voiceover || (item.translations && item.translations.length > 0) || (item.source === 'fanfilm4k' && !isUpcoming));
+      const hasDub = !isUpcoming && Boolean(item.voiceover || (item.translations && item.translations.length > 0));
       const isWatched = isMediaCardWatched(item);
       const yr = getMediaYear(item);
       const catLabel = getMediaCategoryLabel(item, currentTab);
       const metaText = yr ? `${yr} - ${catLabel}` : catLabel;
 
-      const primaryQualityBadge = isUpcoming
-        ? '<span class="storm-badge storm-badge-upcoming" style="background:rgba(245,158,11,0.22); border-color:#f59e0b; color:#fbbf24; font-weight:800; text-transform:uppercase;">ОЖИДАЕТСЯ</span>'
-        : (isReal4K ? '<span class="storm-badge storm-badge-4k">4K UHD</span>' : (is1080p ? '<span class="storm-badge storm-badge-1080p">1080p</span>' : ''));
+      const primaryQualityBadge = renderQualityBadgeHtml(item, { isUpcoming });
       const isCardMovie = item.media_type === 'movie' || item.category === 'Фильм' || catLabel === 'Фильм';
       const cardNextBadge = item.next_up_badge || item.next_up;
       const secondaryContextBadge = (!isCardMovie && cardNextBadge)
@@ -6450,7 +6784,7 @@ function renderMediaItems(items) {
 
       return `
       <div class="storm-card media-card storm-focusable" data-id="${item.id}" data-source="${item.source}" tabindex="0" role="button" aria-label="${formattedTitle}">
-        <div class="media-card-poster">
+        <div class="media-card-poster${item.progress_percent > 0 ? ' has-progress' : ''}">
           ${getMediaCardImgHtml(poster, item.title, '', idx < 6 ? 'high' : (idx >= 12 ? 'low' : false))}
           <span class="media-card-mobile-type">${escapeHtml(catLabel)}</span>
           <div class="media-card-mobile-strip ${mobileStripTone}">${escapeHtml(mobileStripText)}</div>
@@ -6554,19 +6888,11 @@ function renderMediaItems(items) {
 
   // 2.5. КОМПАКТНЫЙ СПИСОК
   if (currentViewMode === 'compact-list') {
-    const typeMap = {
-      movie: 'Фильм',
-      series: 'Сериал',
-      anime: 'Аниме-сериал',
-      anime_movie: 'Аниме-фильм',
-      cartoon: 'Мультфильм',
-      cartoon_series: 'Мультсериал'
-    };
     container.innerHTML = items.map((item, idx) => {
       const poster = getSafePosterUrl(item.poster || 'assets/favicon.svg', item.title);
       const sourceName = getSourceName(item);
       const formattedTitle = formatMediaTitle(item);
-      const typeLabel = typeMap[item.media_type] || 'Фильм';
+      const typeLabel = getMediaCategoryLabel(item, currentTab);
       const ratingStr = item.rating && parseFloat(item.rating) > 0 ? `★ ${Number(item.rating).toFixed(1)}` : '';
       const statusBadge = item.user_status ? getStatusBadge(item.user_status) : '';
       const isUpcoming = isUpcomingMediaItem(item);
@@ -6614,12 +6940,11 @@ function renderMediaItems(items) {
       const sourceName = getSourceName(item);
       const formattedTitle = formatMediaTitle(item);
       const isUpcoming = isUpcomingMediaItem(item);
-      const isReal4K = !isUpcoming && (item.is4K === true || (item.quality && item.quality.includes('4K')));
-      const is1080p = !isUpcoming && !isReal4K && ((item.quality && (item.quality.includes('1080') || item.quality.includes('FHD'))) || item.source === 'fanfilm4k');
+      const primaryQualityBadge = renderQualityBadgeHtml(item, { isUpcoming });
       const hasHdr = !isUpcoming && (item.isHDR || (item.quality && item.quality.toLowerCase().includes('hdr')));
       const hasAtmos = !isUpcoming && (item.isAtmos || (item.audio && item.audio.toLowerCase().includes('atmos')));
       const has60Fps = !isUpcoming && (item.fps === 60 || (item.quality && item.quality.includes('60')));
-      const hasDub = !isUpcoming && Boolean(item.voiceover || (item.translations && item.translations.length > 0) || (item.source === 'fanfilm4k' && !isUpcoming));
+      const hasDub = !isUpcoming && Boolean(item.voiceover || (item.translations && item.translations.length > 0));
       const isWatched = isMediaCardWatched(item);
 
       return `
@@ -6627,8 +6952,7 @@ function renderMediaItems(items) {
         <div class="media-detailed-poster">
           ${getMediaCardImgHtml(poster, item.title, '', idx < 4 ? 'high' : (idx >= 8 ? 'low' : false))}
           <div class="media-detailed-badges" style="position: absolute; top: 6px; left: 6px; display: flex; flex-direction: column; gap: 4px; pointer-events: none;">
-            ${isUpcoming ? '<span class="storm-badge storm-badge-upcoming" style="background:rgba(245,158,11,0.22); border-color:#f59e0b; color:#fbbf24; font-weight:800; text-transform:uppercase;">ОЖИДАЕТСЯ</span>' : ''}
-            ${isReal4K ? '<span class="storm-badge storm-badge-4k">4K UHD</span>' : (is1080p ? '<span class="storm-badge storm-badge-1080p">1080p</span>' : '')}
+            ${primaryQualityBadge}
             ${hasHdr ? '<span class="storm-badge storm-badge-hdr">HDR10</span>' : ''}
             ${hasAtmos ? '<span class="storm-badge storm-badge-atmos">Dolby Atmos</span>' : ''}
             ${has60Fps ? '<span class="storm-badge storm-badge-fps">60 FPS</span>' : ''}
@@ -7035,12 +7359,15 @@ export async function executeSearch(query = null) {
         }
       } catch (_) {}
 
-      // 1. Поиск по локальному проверенному базовому каталогу (мгновенная отдача без ожидания сети)
-      const baselineMatches = typeof searchBaselineCatalog === 'function' ? searchBaselineCatalog(q) : [];
-      if (baselineMatches.length > 0) {
-        for (const bm of baselineMatches) {
-          if (!items.some(it => String(it.id) === String(bm.id) || (it.title && it.title.toLowerCase() === bm.title.toLowerCase()))) {
-            items.unshift(bm);
+      // 1. Поиск по локальному проверенному базовому каталогу только при пустом/офлайн ответе (без фоновой загрузки при онлайн-старте)
+      if (items.length === 0 || window.__STORM_BACKEND_ONLINE__ === false) {
+        if (!_baselineMod) await loadBaselineCatalogMod();
+        const baselineMatches = typeof searchBaselineCatalog === 'function' ? searchBaselineCatalog(q) : [];
+        if (baselineMatches.length > 0) {
+          for (const bm of baselineMatches) {
+            if (!items.some(it => String(it.id) === String(bm.id) || (it.title && it.title.toLowerCase() === bm.title.toLowerCase()))) {
+              items.unshift(bm);
+            }
           }
         }
       }
@@ -7276,49 +7603,80 @@ function initScrollToTop() {
 
   const circumference = 113.1; // 2 * pi * 18
   let isTicking = false;
+  let fabVisible = false;
+  let cachedFabW = 0;
+  let cachedFabH = 0;
+  let lastFabBottom = '';
+  let lastDashOffset = '';
+
+  window.addEventListener('resize', () => {
+    cachedFabW = 0;
+    cachedFabH = 0;
+  }, { passive: true });
 
   function onScroll() {
-    if (!isTicking) {
-      window.requestAnimationFrame(() => {
-        const scrollY = window.scrollY || document.documentElement.scrollTop || 0;
-        const maxScroll = (document.documentElement.scrollHeight || document.body.scrollHeight) - window.innerHeight;
+    if (document.body?.classList.contains('tv-mode')) return;
+    if (isTicking) return;
+    isTicking = true;
+    window.requestAnimationFrame(() => {
+      isTicking = false;
+      if (document.body?.classList.contains('tv-mode')) return;
 
-        if (scrollY > 320) {
-          fab.classList.add('is-visible');
-        } else {
+      // Batch ALL layout reads BEFORE any DOM class/style writes
+      const scrollY = window.scrollY || document.documentElement.scrollTop || 0;
+      if (scrollY <= 320) {
+        if (fabVisible) {
+          fabVisible = false;
           fab.classList.remove('is-visible');
-        }
-
-        // Prevent floating scroll-to-top FAB from ever overlapping visible pagination bar
-        const pagHost = document.getElementById('storm-pagination-host');
-        if (pagHost && pagHost.style.display !== 'none' && pagHost.offsetHeight > 0) {
-          const pr = pagHost.getBoundingClientRect();
-          const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
-          const vh = window.innerHeight || document.documentElement.clientHeight || 720;
-          const fabH = fab.offsetHeight || 48;
-          const fabW = fab.offsetWidth || 48;
-          const baseBottom = 16;
-          const fabLeft = vw - 16 - fabW;
-          const fabTop = vh - baseBottom - fabH;
-          if (pr.right > fabLeft - 8 && pr.bottom > fabTop - 8 && pr.top < vh) {
-            const liftBottom = Math.ceil(vh - pr.top + 12);
-            fab.style.bottom = liftBottom + 'px';
-          } else {
+          if (lastFabBottom !== '') {
+            lastFabBottom = '';
             fab.style.bottom = '';
           }
-        } else {
-          fab.style.bottom = '';
         }
+        return;
+      }
 
-        if (progressFill && maxScroll > 0) {
-          const progress = Math.min(1, Math.max(0, scrollY / maxScroll));
-          const offset = circumference * (1 - progress);
-          progressFill.style.strokeDashoffset = String(offset);
+      const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
+      const vh = window.innerHeight || document.documentElement.clientHeight || 720;
+      const maxScroll = (document.documentElement.scrollHeight || document.body.scrollHeight) - vh;
+      if (!cachedFabW || !cachedFabH) {
+        cachedFabW = fab.offsetWidth || 48;
+        cachedFabH = fab.offsetHeight || 48;
+      }
+
+      const pagHost = document.getElementById('storm-pagination-host');
+      let nextBottom = '';
+      if (pagHost && pagHost.style.display !== 'none') {
+        const pr = pagHost.getBoundingClientRect();
+        if (pr.height > 0) {
+          const fabLeft = vw - 16 - cachedFabW;
+          const fabTop = vh - 16 - cachedFabH;
+          if (pr.right > fabLeft - 8 && pr.bottom > fabTop - 8 && pr.top < vh) {
+            nextBottom = Math.ceil(vh - pr.top + 12) + 'px';
+          }
         }
-        isTicking = false;
-      });
-      isTicking = true;
-    }
+      }
+
+      let nextDash = '';
+      if (progressFill && maxScroll > 0) {
+        const progress = Math.min(1, Math.max(0, scrollY / maxScroll));
+        nextDash = String(Math.round(circumference * (1 - progress) * 10) / 10);
+      }
+
+      // Now perform DOM writes only when values changed
+      if (!fabVisible) {
+        fabVisible = true;
+        fab.classList.add('is-visible');
+      }
+      if (nextBottom !== lastFabBottom) {
+        lastFabBottom = nextBottom;
+        fab.style.bottom = nextBottom;
+      }
+      if (progressFill && nextDash !== '' && nextDash !== lastDashOffset) {
+        lastDashOffset = nextDash;
+        progressFill.style.strokeDashoffset = nextDash;
+      }
+    });
   }
 
   window.addEventListener('scroll', onScroll, { passive: true });
@@ -8243,9 +8601,10 @@ export function renderFilteredCatalog() {
   if (!isSearching && currentGenre !== 'all') {
     const targetGenre = currentGenre.toLowerCase().trim();
     items = items.filter(item => {
-      if (targetGenre === 'мультфильм' && (item.media_type === 'cartoons' || item.media_type === 'cartoon-series' || item.category === 'cartoons' || item.category === 'cartoon-series')) return true;
-      if (targetGenre === 'аниме' && (item.media_type === 'anime-movies' || item.media_type === 'anime-series' || item.category === 'anime-series' || item.category === 'anime-movies')) return true;
-      if (targetGenre === 'сериал' && (item.media_type === 'series' || item.media_type === 'cartoon-series' || item.media_type === 'anime-series' || item.category === 'series')) return true;
+      if (targetGenre === 'мультфильм' && (['cartoon', 'cartoons', 'cartoon-series'].includes(item.media_type) || ['cartoon', 'cartoons', 'cartoon-series'].includes(item.category))) return true;
+      if (targetGenre === 'аниме' && (['anime', 'anime-movie', 'anime-movies', 'anime-series'].includes(item.media_type) || ['anime', 'anime-movie', 'anime-movies', 'anime-series'].includes(item.category))) return true;
+      if (targetGenre === 'сериал' && (['series', 'cartoon-series', 'anime-series'].includes(item.media_type) || item.category === 'series')) return true;
+      if (targetGenre === 'шоу' && (['show', 'shows', 'tvshows'].includes(item.media_type) || ['show', 'shows', 'tvshows'].includes(item.category))) return true;
 
       const checkGenre = (val) => {
         if (!val) return false;
@@ -8389,9 +8748,9 @@ export function renderFilteredCatalog() {
     items.sort((a, b) => (parseInt(b.year, 10) || 0) - (parseInt(a.year, 10) || 0));
   }
 
-  // Быстрая внутристраничная фильтрация (поиск по разделу и фильтр «Только 4K»)
+  // Быстрая внутристраничная фильтрация (поиск по разделу и честный фильтр «Только 4K»)
   if (only4KQuickFilter && (currentTab !== 'home' || isFiltered || isSearching)) {
-    items = items.filter(it => it.is4K === true || (it.quality && String(it.quality).includes('4K')));
+    items = items.filter(it => it.is_verified_4k === true && !it.is_cam_or_ts && it.quality_tier !== 'cam_ts');
   }
   if (inPageQuickQuery && inPageQuickQuery.trim().length > 0 && (currentTab !== 'home' || isFiltered || isSearching)) {
     const qNorm = inPageQuickQuery.trim().toLowerCase();
@@ -8513,9 +8872,14 @@ export function renderQuickCatalogBar(shownCount = 0) {
       </div>
       <div class="quick-catalog-controls">
         ${currentTab === 'history' && shownCount > 0 ? `<button type="button" class="quick-catalog-pill-btn" id="quick-clear-history-btn" style="border-color:rgba(239,68,68,0.4);color:#fca5a5;" title="Очистить историю просмотров">🗑️ Очистить историю</button>` : ''}
-        <button type="button" class="quick-catalog-pill-btn ${only4KQuickFilter ? 'active' : ''}" id="quick-filter-4k-toggle" title="Показать только релизы в 4K UHD">
+        <button type="button" class="quick-catalog-pill-btn ${only4KQuickFilter ? 'active' : ''}" id="quick-filter-4k-toggle" title="Показать только проверенные релизы в 4K UHD">
           ✨ 4K UHD
         </button>
+        <div class="quick-density-switcher" role="group" aria-label="${escapeHtml(t('density_switcher_aria') || 'Размер карточек')}" style="display:inline-grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:6px;">
+          <button type="button" class="quick-density-btn ${currentCardDensity === 'large' && currentViewMode === 'grid' ? 'active' : ''}" data-density="large" aria-pressed="${currentCardDensity === 'large' && currentViewMode === 'grid' ? 'true' : 'false'}" title="${escapeHtml(t('density_large') || 'Крупно')}" data-i18n="density_large">${escapeHtml(t('density_large') || 'Крупно')}</button>
+          <button type="button" class="quick-density-btn ${currentCardDensity === 'standard' && currentViewMode === 'grid' ? 'active' : ''}" data-density="standard" aria-pressed="${currentCardDensity === 'standard' && currentViewMode === 'grid' ? 'true' : 'false'}" title="${escapeHtml(t('density_standard') || 'Стандарт')}" data-i18n="density_standard">${escapeHtml(t('density_standard') || 'Стандарт')}</button>
+          <button type="button" class="quick-density-btn ${currentCardDensity === 'compact' && currentViewMode === 'grid' ? 'active' : ''}" data-density="compact" aria-pressed="${currentCardDensity === 'compact' && currentViewMode === 'grid' ? 'true' : 'false'}" title="${escapeHtml(t('density_compact') || 'Компакт')}" data-i18n="density_compact">${escapeHtml(t('density_compact') || 'Компакт')}</button>
+        </div>
       </div>
     </div>
     ${showGenreChips ? `
@@ -8551,16 +8915,11 @@ export function renderQuickCatalogBar(shownCount = 0) {
   qBar.querySelectorAll('.quick-density-btn').forEach(btn => {
     btn.onclick = () => {
       const d = btn.dataset.density || 'standard';
-      currentCardDensity = d;
-      localStorage.setItem('storm_card_density', d);
-      document.body.dataset.cardDensity = d;
-      if (currentViewMode !== 'grid') {
-        currentViewMode = 'grid';
-        localStorage.setItem('storm_view_mode', 'grid');
-        if (currentTab === 'home') isHomeCustomViewActive = true;
-      }
-      qBar.querySelectorAll('.quick-density-btn').forEach(b => b.classList.toggle('active', b === btn));
-      renderFilteredCatalog();
+      applyUnifiedCatalogLayout(d, {
+        forceRender: true,
+        userInitiated: true,
+        preserveHomeRails: currentTab === 'home' && !isCleanMobileMode()
+      });
     };
   });
 
@@ -8748,12 +9107,14 @@ function initLiveSearchSuggestions() {
         const item = matched[parseInt(row.dataset.sidx, 10)];
         hideSuggestions();
         if (item) {
-          try {
-            const recent = JSON.parse(localStorage.getItem('storm_recent_searches') || '[]');
-            const cleanT = formatMediaTitle(item);
-            const nextRecent = [cleanT, ...recent.filter(x => x !== cleanT)].slice(0, 8);
-            localStorage.setItem('storm_recent_searches', JSON.stringify(nextRecent));
-          } catch (_) {}
+          if (localStorage.getItem('storm_save_history') !== 'false') {
+            try {
+              const recent = JSON.parse(localStorage.getItem('storm_recent_searches') || '[]');
+              const cleanT = formatMediaTitle(item);
+              const nextRecent = [cleanT, ...recent.filter(x => x !== cleanT)].slice(0, 8);
+              localStorage.setItem('storm_recent_searches', JSON.stringify(nextRecent));
+            } catch (_) {}
+          }
           openPlayerModal(item);
         }
       };
@@ -8777,6 +9138,7 @@ function initLiveSearchSuggestions() {
 
 function initStormTooltips() {
   if (typeof window === 'undefined' || window.matchMedia('(pointer: coarse)').matches) return;
+  if (document.body?.classList.contains('tv-mode') || isLowPowerDevice()) return;
   let tooltipEl = document.getElementById('storm-floating-tooltip');
   if (!tooltipEl) {
     tooltipEl = document.createElement('div');
@@ -8789,8 +9151,14 @@ function initStormTooltips() {
   let showTimer = null;
 
   const hideTooltip = () => {
-    clearTimeout(showTimer);
-    if (tooltipEl) tooltipEl.classList.remove('is-visible');
+    if (!activeTarget && !showTimer) return;
+    if (showTimer) {
+      clearTimeout(showTimer);
+      showTimer = null;
+    }
+    if (tooltipEl && tooltipEl.classList.contains('is-visible')) {
+      tooltipEl.classList.remove('is-visible');
+    }
     if (activeTarget && activeTarget.dataset.stormSavedTitle) {
       activeTarget.setAttribute('title', activeTarget.dataset.stormSavedTitle);
       delete activeTarget.dataset.stormSavedTitle;
@@ -8799,6 +9167,7 @@ function initStormTooltips() {
   };
 
   document.addEventListener('mouseover', (e) => {
+    if (document.body?.classList.contains('tv-mode') || isLowPowerDevice()) return;
     const target = e.target.closest('[data-storm-tooltip], button[title], a[title], .profile-interactive-stat-card[title]');
     if (!target || target.closest('.media-card')) return;
 
@@ -9343,8 +9712,13 @@ function showCardHoverPreview(card, item) {
   clearTimeout(hoverCloseTimer);
   hideCardHoverPreview();
 
-  // На мобильных устройствах и сенсорных экранах десктопное превью строго отключено
-  if (window.innerWidth <= 768 || window.matchMedia('(pointer: coarse)').matches) {
+  // На мобильных, сенсорных, Smart TV и слабых устройствах превью строго отключено
+  if (
+    window.innerWidth <= 768 ||
+    window.matchMedia('(pointer: coarse)').matches ||
+    document.body?.classList.contains('tv-mode') ||
+    isLowPowerDevice()
+  ) {
     return;
   }
 
@@ -9415,7 +9789,7 @@ function showCardHoverPreview(card, item) {
     <!-- Верхняя строка плашек -->
     <div class="hover-preview-top-row">
       <div class="hover-preview-badges-left">
-        ${isUpcoming ? '<span class="storm-badge storm-badge-upcoming" style="background:rgba(245,158,11,0.22); border-color:#f59e0b; color:#fbbf24; font-weight:800; text-transform:uppercase;">ОЖИДАЕТСЯ</span>' : (item.is4K ? '<span class="storm-badge storm-badge-4k">4K UHD</span>' : '')}
+        ${renderQualityBadgeHtml(item, { isUpcoming })}
         ${item.user_status ? getStatusBadge(item.user_status) : ''}
       </div>
       <div class="hover-preview-badges-right">
@@ -9652,7 +10026,11 @@ function showCardHoverPreview(card, item) {
 }
 
 function hideCardHoverPreview() {
-  clearTimeout(hoverCloseTimer);
+  if (!activeHoverPreviewEl && !hoverCloseTimer) return;
+  if (hoverCloseTimer) {
+    clearTimeout(hoverCloseTimer);
+    hoverCloseTimer = null;
+  }
   if (activeHoverPreviewEl) {
     activeHoverPreviewEl.remove();
     activeHoverPreviewEl = null;
@@ -9826,32 +10204,151 @@ function initNewCyberFeatures() {
     syncBtn.onclick = openSyncModal;
   }
 
-  // 4. Кинокомнаты (Watch Together)
-  const roomsBtn = document.getElementById('header-rooms-btn');
+  // 4. Кинокомнаты (Watch Together): опции создания, список открытых комнат и Enter на поле кода
   const roomsModal = document.getElementById('rooms-modal');
-  if (roomsBtn && roomsModal) {
-    roomsBtn.onclick = () => {
-      roomsModal.classList.add('is-open');
-    };
-  }
-
   const joinBtn = document.getElementById('join-room-submit-btn');
   const joinInput = document.getElementById('join-room-code-input');
-  if (joinBtn && joinInput) {
-    joinBtn.onclick = () => {
-      const code = joinInput.value.trim();
-      if (code) {
-        joinWatchRoom(code);
-        if (roomsModal) roomsModal.classList.remove('is-open');
+  const createRoomBtn = document.getElementById('create-new-room-btn');
+
+  const ensureRoomsModalEnhanced = () => {
+    if (!roomsModal || roomsModal.dataset.stormRoomsEnhanced === '1') return;
+    roomsModal.dataset.stormRoomsEnhanced = '1';
+
+    if (createRoomBtn && createRoomBtn.parentElement && !document.getElementById('create-room-options-box')) {
+      const optsBox = document.createElement('div');
+      optsBox.id = 'create-room-options-box';
+      optsBox.style.cssText = 'background: var(--bg-tertiary); padding: 12px 14px; border-radius: 6px; border: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 10px;';
+      optsBox.innerHTML = `
+        <label style="display: flex; align-items: center; gap: 10px; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--text-primary); user-select: none;">
+          <input type="checkbox" id="create-room-private-toggle">
+          <span data-i18n="wt_room_private_label">${escapeHtml(t('wt_room_private_label') || 'Приватный кинозал (только по коду или ссылке)')}</span>
+        </label>
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+          <span style="font-size: 12.5px; font-weight: 700; color: var(--text-secondary);" data-i18n="wt_room_control_mode_label">${escapeHtml(t('wt_room_control_mode_label') || 'Управление плеером')}</span>
+          <div id="create-room-control-mode-group" role="group" data-control-mode="host_only" style="display: inline-grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; padding: 2px; border-radius: 6px; border: 1px solid var(--border-subtle); background: var(--bg-card);">
+            <button type="button" class="quick-density-btn active" data-wt-cmode="host_only" aria-pressed="true">${escapeHtml(t('wt_mode_badge_host') || 'Управление: хост')}</button>
+            <button type="button" class="quick-density-btn" data-wt-cmode="everyone" aria-pressed="false">${escapeHtml(t('wt_mode_badge_all') || 'Управление: все')}</button>
+          </div>
+        </div>
+      `;
+      createRoomBtn.parentElement.insertBefore(optsBox, createRoomBtn);
+
+      const cmGroup = optsBox.querySelector('#create-room-control-mode-group');
+      cmGroup?.querySelectorAll('[data-wt-cmode]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const val = btn.dataset.wtCmode === 'everyone' ? 'everyone' : 'host_only';
+          cmGroup.dataset.controlMode = val;
+          cmGroup.querySelectorAll('[data-wt-cmode]').forEach(b => {
+            const act = b === btn;
+            b.classList.toggle('active', act);
+            b.setAttribute('aria-pressed', act ? 'true' : 'false');
+          });
+        });
+      });
+
+      const pubSection = document.createElement('div');
+      pubSection.id = 'public-watch-rooms-section';
+      pubSection.style.cssText = 'margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--border-subtle); display: flex; flex-direction: column; gap: 10px;';
+      pubSection.innerHTML = `
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
+          <h5 style="margin: 0; font-size: 13.5px; font-weight: 800;" data-i18n="wt_public_rooms_title">${escapeHtml(t('wt_public_rooms_title') || 'Открытые кинозалы сейчас')}</h5>
+          <button type="button" class="storm-btn storm-btn-secondary storm-btn-xs" id="refresh-public-rooms-btn" data-i18n="wt_public_rooms_refresh">${escapeHtml(t('wt_public_rooms_refresh') || 'Обновить')}</button>
+        </div>
+        <div id="public-watch-rooms-list" style="display: flex; flex-direction: column; gap: 8px; max-height: 220px; overflow-y: auto;"></div>
+      `;
+      createRoomBtn.parentElement.appendChild(pubSection);
+      pubSection.querySelector('#refresh-public-rooms-btn')?.addEventListener('click', () => refreshPublicWatchRoomsList());
+    }
+  };
+
+  const refreshPublicWatchRoomsList = async () => {
+    ensureRoomsModalEnhanced();
+    const listEl = document.getElementById('public-watch-rooms-list');
+    if (!listEl) return;
+    listEl.innerHTML = `<div style="font-size: 12.5px; color: var(--text-muted); padding: 10px; text-align: center;">${escapeHtml(t('wt_public_rooms_loading') || 'Загрузка активных комнат...')}</div>`;
+    try {
+      const rooms = await fetchPublicWatchRooms();
+      if (!Array.isArray(rooms) || rooms.length === 0) {
+        listEl.innerHTML = `<div style="font-size: 12.5px; color: var(--text-muted); padding: 12px; text-align: center; background: var(--bg-tertiary); border-radius: 6px; border: 1px solid var(--border-subtle);">${escapeHtml(t('wt_public_rooms_empty') || 'Сейчас нет открытых кинозалов. Создайте свой и поделитесь кодом.')}</div>`;
+        return;
       }
-    };
+      listEl.innerHTML = rooms.map(r => {
+        const safeCode = escapeHtml(String(r.code || '').toUpperCase());
+        const roomTitle = escapeHtml(r.title || r.media?.title || safeCode);
+        const hostName = escapeHtml(r.hostName || 'Хост');
+        const viewers = Number(r.participantsCount || 0);
+        const playMark = r.isPlaying ? '▶' : '⏸';
+        const posterSrc = r.media?.poster ? getSafePosterUrl(r.media.poster, r.media?.title || '', '', { width: 120 }) : 'assets/favicon.svg';
+        return `
+          <div class="wt-public-room-row" style="display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; border-radius: 6px; background: var(--bg-tertiary); border: 1px solid var(--border-subtle);">
+            <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1;">
+              <img src="${posterSrc}" alt="" width="36" height="50" style="width: 36px; height: 50px; object-fit: cover; border-radius: 4px; flex-shrink: 0;" onerror="this.src='assets/favicon.svg'">
+              <div style="min-width: 0; flex: 1;">
+                <div style="font-size: 13px; font-weight: 700; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${playMark} ${roomTitle}</div>
+                <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">${hostName} - ${viewers} ${escapeHtml(t('wt_room_viewers_short') || 'зрит.')} - ${safeCode}</div>
+              </div>
+            </div>
+            <button type="button" class="storm-btn storm-btn-primary storm-btn-xs wt-join-public-room-btn" data-room-code="${safeCode}">${escapeHtml(t('wt_room_join_btn') || 'Войти')}</button>
+          </div>
+        `;
+      }).join('');
+      listEl.querySelectorAll('.wt-join-public-room-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const code = btn.dataset.roomCode || '';
+          if (code) {
+            joinWatchRoom(code);
+            if (roomsModal) roomsModal.classList.remove('is-open');
+          }
+        });
+      });
+    } catch (_) {
+      listEl.innerHTML = `<div style="font-size: 12.5px; color: var(--text-muted); padding: 10px; text-align: center;">${escapeHtml(t('wt_public_rooms_empty') || 'Сейчас нет открытых кинозалов.')}</div>`;
+    }
+  };
+
+  const openRoomsModal = () => {
+    if (!roomsModal) return;
+    ensureRoomsModalEnhanced();
+    roomsModal.classList.add('is-open');
+    refreshPublicWatchRoomsList();
+    setTimeout(() => joinInput?.focus({ preventScroll: true }), 40);
+  };
+  window.openStormRoomsModal = openRoomsModal;
+
+  const roomsBtn = document.getElementById('header-rooms-btn');
+  if (roomsBtn && roomsModal) {
+    roomsBtn.onclick = () => openRoomsModal();
   }
 
-  const createRoomBtn = document.getElementById('create-new-room-btn');
+  const submitJoinRoom = () => {
+    if (!joinInput) return;
+    const code = joinInput.value.trim();
+    if (code) {
+      joinWatchRoom(code);
+      if (roomsModal) roomsModal.classList.remove('is-open');
+    } else {
+      showToast(t('wt_enter_room_code') || 'Введите код комнаты', 'warning');
+    }
+  };
+
+  if (joinBtn && joinInput) {
+    joinBtn.onclick = submitJoinRoom;
+    joinInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitJoinRoom();
+      }
+    });
+  }
+
   if (createRoomBtn) {
     createRoomBtn.onclick = async () => {
+      ensureRoomsModalEnhanced();
+      const isPrivate = Boolean(document.getElementById('create-room-private-toggle')?.checked);
+      const cmRaw = document.getElementById('create-room-control-mode-group')?.dataset?.controlMode;
+      const controlMode = cmRaw === 'everyone' ? 'everyone' : 'host_only';
       const item = currentItems[0] || null;
-      const code = await createWatchRoom(item);
+      const code = await createWatchRoom(item, { isPrivate, controlMode });
       if (code) {
         showToast(`Кинокомната создана! Код: ${code}`, 'success');
         if (roomsModal) roomsModal.classList.remove('is-open');
@@ -10058,8 +10555,12 @@ function initMobileDrawer() {
   bindDrawerItem('drawer-calendar-btn', () => openReleaseCalendarModal());
   bindDrawerItem('drawer-remote-btn', () => openRemoteQrModal());
   bindDrawerItem('drawer-rooms-btn', () => {
-    const roomsModal = document.getElementById('rooms-modal');
-    if (roomsModal) roomsModal.classList.add('is-open');
+    if (typeof window.openStormRoomsModal === 'function') {
+      window.openStormRoomsModal();
+    } else {
+      const roomsModal = document.getElementById('rooms-modal');
+      if (roomsModal) roomsModal.classList.add('is-open');
+    }
   });
   bindDrawerItem('drawer-sync-btn', () => {
     const syncModal = document.getElementById('sync-modal');
@@ -10100,23 +10601,35 @@ function initMobileDrawer() {
     };
   }
 
-  // Полноэкранный режим
+  // Полноэкранный режим (единый маршрут Law 77 через StormHyperion)
   const fsBtn = document.getElementById('mobile-drawer-fs-btn');
   if (fsBtn) {
+    const syncDrawerFsBtnText = () => {
+      const isFs = Boolean(
+        document.fullscreenElement ||
+        document.webkitFullscreenElement ||
+        document.documentElement.classList.contains('storm-fullscreen')
+      );
+      fsBtn.textContent = isFs ? 'Обычный экран' : (t('uset_btn_fullscreen') || 'Во весь экран');
+    };
+    syncDrawerFsBtnText();
     fsBtn.onclick = () => {
-      if (!document.fullscreenElement) {
+      if (window.StormHyperion && typeof window.StormHyperion.toggleFullscreen === 'function') {
+        window.StormHyperion.toggleFullscreen();
+      } else if (!document.fullscreenElement) {
         document.documentElement.requestFullscreen?.().catch(() => {});
-        fsBtn.textContent = 'Обычный экран';
       } else {
         document.exitFullscreen?.().catch(() => {});
-        fsBtn.textContent = 'Во весь экран';
       }
+      syncDrawerFsBtnText();
     };
+    document.addEventListener('fullscreenchange', syncDrawerFsBtnText);
+    document.addEventListener('webkitfullscreenchange', syncDrawerFsBtnText);
   }
 
   // Пилюли таймера сна в шторке
   document.querySelectorAll('.drawer-sleep-pill').forEach(pill => {
-    pill.onclick = () => {
+    pill.onclick = async () => {
       const minVal = pill.dataset.sleepMin;
       document.querySelectorAll('.drawer-sleep-pill').forEach(p => p.classList.remove('is-active'));
       pill.classList.add('is-active');
@@ -10125,11 +10638,11 @@ function initMobileDrawer() {
         cancelSleepTimer();
         showToast('⏱️ Таймер сна выключен');
       } else if (minVal === 'end') {
-        setSleepTimer('end');
+        await setSleepTimer('end');
         showToast('⏱️ Таймер сна: в конце серии');
       } else {
         const m = parseInt(minVal, 10);
-        setSleepTimer(m);
+        await setSleepTimer(m);
         showToast(`⏱️ Таймер сна установлен на ${m} мин`);
       }
       updateDrawerSleepUI();
@@ -10308,8 +10821,10 @@ export function syncUnifiedSettingsUI() {
     'grid-2': 'Сетка: 2 колонки',
     'grid-4': 'Сетка: 4 колонки',
     'grid-1': 'Крупные (1 колонка)',
+    'compact-grid': 'Компактная сетка',
     'compact-list': 'Компактный список',
-    'detailed-list': 'Подробный список'
+    'detailed-list': 'Подробный список',
+    'table': 'Таблица'
   };
   const overflowColsLabel = document.getElementById('storm-overflow-cols-label');
   if (overflowColsLabel) {
@@ -10385,6 +10900,7 @@ export function syncUnifiedSettingsUI() {
       ? 'Автономный режим (локальный кэш)'
       : `Подключено: ${window.location.host || 'stormmultimedia.ru'}`;
   }
+  bindAndSyncPlayerSettingsControls();
   updateDrawerSleepUI();
   updateDrawerCacheSize();
 }
@@ -10392,6 +10908,7 @@ export function syncUnifiedSettingsUI() {
 export function initUnifiedMobileAndSettingsUI() {
   if (window.__STORM_UNIFIED_SETTINGS_READY__) return;
   window.__STORM_UNIFIED_SETTINGS_READY__ = true;
+  bindAndSyncPlayerSettingsControls();
 
   // Категории в левом меню
   document.querySelectorAll('.mobile-drawer-cat-btn[data-drawer-tab]').forEach(btn => {
@@ -10461,7 +10978,12 @@ export function initUnifiedMobileAndSettingsUI() {
   layoutPickerModal?.querySelectorAll('.storm-uset-layout-card[data-layout]').forEach(card => {
     card.addEventListener('click', () => {
       const key = card.dataset.layout;
-      applyUnifiedCatalogLayout(key, { forceRender: true, userInitiated: true, forceGrid: true });
+      applyUnifiedCatalogLayout(key, {
+        forceRender: true,
+        userInitiated: true,
+        forceGrid: isCleanMobileMode(),
+        preserveHomeRails: currentTab === 'home' && !isCleanMobileMode() && String(key || '').startsWith('grid-')
+      });
       layoutPickerModal.classList.remove('is-open');
       showToast(card.textContent.trim());
     });
@@ -10474,7 +10996,10 @@ export function initUnifiedMobileAndSettingsUI() {
       fn();
     });
   };
-  bindDrawerAction('drawer-open-rooms-btn', () => document.getElementById('rooms-modal')?.classList.add('is-open'));
+  bindDrawerAction('drawer-open-rooms-btn', () => {
+    if (typeof window.openStormRoomsModal === 'function') window.openStormRoomsModal();
+    else document.getElementById('rooms-modal')?.classList.add('is-open');
+  });
   bindDrawerAction('drawer-open-recommender-btn', () => openNeuralRecommenderModal());
   bindDrawerAction('drawer-open-calendar-btn', () => openReleaseCalendarModal());
   bindDrawerAction('drawer-open-sync-btn', () => {
@@ -10536,7 +11061,8 @@ export function initUnifiedMobileAndSettingsUI() {
         const act = item.dataset.overflowAction;
         overflowMenu.classList.remove('is-open');
         if (act === 'rooms') {
-          document.getElementById('rooms-modal')?.classList.add('is-open');
+          if (typeof window.openStormRoomsModal === 'function') window.openStormRoomsModal();
+          else document.getElementById('rooms-modal')?.classList.add('is-open');
         } else if (act === 'achievements') {
           import(`./achievements.js?v=${STORM_ASSET_VER}`).then(m => m.openAchievementsModal?.()).catch(() => {});
         } else if (act === 'family') {
@@ -10632,7 +11158,12 @@ export function initUnifiedMobileAndSettingsUI() {
     document.querySelectorAll('#uset-grid-cols-pills .storm-uset-layout-card[data-layout]').forEach(btn => {
       btn.addEventListener('click', () => {
         const layout = btn.dataset.layout || 'grid-3';
-        applyUnifiedCatalogLayout(layout, { forceRender: true, userInitiated: true, forceGrid: true });
+        applyUnifiedCatalogLayout(layout, {
+          forceRender: true,
+          userInitiated: true,
+          forceGrid: isCleanMobileMode(),
+          preserveHomeRails: currentTab === 'home' && !isCleanMobileMode() && layout.startsWith('grid-')
+        });
         showToast(btn.textContent.trim());
       });
     });
@@ -10872,25 +11403,20 @@ export function bindStormSelectElement(selectEl) {
 export function initStormCustomSelects() {
   document.querySelectorAll('select.storm-select, select').forEach(bindStormSelectElement);
 
-  const observer = new MutationObserver((mutations) => {
-    for (const m of mutations) {
-      if (m.target && m.target.closest && (m.target.closest('#media-render-container') || m.target.closest('#hero-showcase-container'))) {
-        continue;
-      }
-      for (const node of m.addedNodes) {
-        if (node && node.nodeType === 1) {
-          if (node.closest && (node.closest('#media-render-container') || node.closest('#hero-showcase-container'))) {
-            continue;
-          }
-          if (node.tagName === 'SELECT') {
-            bindStormSelectElement(node);
-          } else if (node.querySelectorAll) {
-            node.querySelectorAll('select').forEach(bindStormSelectElement);
-          }
-        }
-      }
-    }
-  });
+  if (typeof window === 'undefined' || window.__STORM_SELECT_DELEGATION_BOUND__) return;
+  window.__STORM_SELECT_DELEGATION_BOUND__ = true;
 
-  observer.observe(document.body, { childList: true, subtree: true });
+  const lazyBindSelect = (e) => {
+    const sel = e.target?.closest?.('select.storm-select');
+    if (!sel || sel.dataset.stormCustomBound === 'true') return;
+    bindStormSelectElement(sel);
+    if (e.type === 'mousedown') {
+      e.preventDefault();
+      e.stopPropagation();
+      openStormThemedSelectModal(sel);
+    }
+  };
+
+  document.addEventListener('mousedown', lazyBindSelect, true);
+  document.addEventListener('focusin', lazyBindSelect, true);
 }

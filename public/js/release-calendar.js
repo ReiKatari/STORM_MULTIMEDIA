@@ -4,7 +4,7 @@
    с переключением недель, фильтрами в памяти, EPG-сеткой и HYPERION 2026 UI
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.4';
+import { showToast } from './auth.js?v=1.9.5';
 
 const openPlayerModal = (...args) => (typeof window !== 'undefined' && window.openPlayerModal ? window.openPlayerModal(...args) : console.warn('Player modal not ready'));
 

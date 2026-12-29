@@ -11,6 +11,65 @@ import {
   KNOWN_RELEASE_YEARS as INTEL_RELEASE_YEARS
 } from './canonical-media-intel.js';
 import { getAvailablePlayers } from './kinobox-service.js';
+import {
+  classifyMediaQuality,
+  isCamOrTsText,
+  normalizeCanonicalMediaType
+} from './quality-intel.js';
+
+/**
+ * Рекурсивный сбор переводов и метаданных качества из Stravers fileList (для movie и serial)
+ */
+function collectStraversTranslations(fileListParsed) {
+  const out = [];
+  if (!fileListParsed || typeof fileListParsed !== 'object') return out;
+
+  const pushEntry = (t) => {
+    if (!t || typeof t !== 'object') return;
+    if (t.translation || t.quality || t.uhd !== undefined || t.id_translation !== undefined) {
+      out.push({
+        id: t.id_translation ?? t.id ?? '',
+        name: String(t.translation || t.name || '').trim(),
+        translation: String(t.translation || t.name || '').trim(),
+        quality: String(t.quality || '').trim(),
+        uhd: t.uhd === 1 || t.uhd === true,
+        is_uhd: t.uhd === 1 || t.uhd === true
+      });
+    }
+  };
+
+  if (fileListParsed.type === 'serial' && fileListParsed.all && typeof fileListParsed.all === 'object') {
+    for (const sObj of Object.values(fileListParsed.all)) {
+      if (!sObj || typeof sObj !== 'object') continue;
+      for (const epObj of Object.values(sObj)) {
+        if (!epObj || typeof epObj !== 'object') continue;
+        for (const tr of Object.values(epObj)) {
+          pushEntry(tr);
+        }
+      }
+    }
+    return out;
+  }
+
+  // Формат movie: fileListParsed.all может быть массивом, словарем переводов или вложенным объектом
+  const walk = (node, depth = 0) => {
+    if (!node || typeof node !== 'object' || depth > 4) return;
+    if (node.translation !== undefined || node.quality !== undefined || node.id_translation !== undefined) {
+      pushEntry(node);
+      return;
+    }
+    const vals = Array.isArray(node) ? node : Object.values(node);
+    for (const v of vals) {
+      if (v && typeof v === 'object') walk(v, depth + 1);
+    }
+  };
+
+  if (fileListParsed.all) walk(fileListParsed.all, 0);
+  if (out.length === 0 && fileListParsed.translations) walk(fileListParsed.translations, 0);
+  if (out.length === 0 && fileListParsed.playlist) walk(fileListParsed.playlist, 0);
+  if (out.length === 0) walk(fileListParsed, 0);
+  return out;
+}
 
 const BASE_URL = 'https://v17.fanfilm4k.media';
 
@@ -560,23 +619,21 @@ function parseMediaList(html, { category = 'popular', page = 1 } = {}) {
     let poster = el.find('img').first().attr('data-src') || el.find('img').first().attr('src') || '';
     if (poster && poster.startsWith('/')) poster = `${BASE_URL}${poster}`;
 
-    // Лейбл 4K / Качество (FanFilm4K специализирован на 4K UHD для вышедших релизов)
-    const elAllText = el.text().toLowerCase();
-    const isTS = elAllText.includes('ts') || title.toLowerCase().includes('ts');
+    // Лейбл 4K / Качество: точная проверка CAM/TS по границам слов (без ложных срабатываний и без фейкового 4K на TS)
+    const elAllText = el.text();
+    const cardQualityTag = el.find('.tag.quality, .card__quality, .quality, .tag.bottom-left, .tag.bottom-right').text().trim();
+    const isCamOrTsCard = isCamOrTsText(elAllText) || isCamOrTsText(rawTitle) || isCamOrTsText(title);
     const isUpcomingText = /ожидается|скоро|в кино|премьера|трейлер/i.test(elAllText) || /ожидается|скоро|премьера/i.test(title);
     const tagLeft = el.find('.tag.top-left, .card__year, .top__year').first().text().trim();
     const realYear = resolveCanonicalYear(title, link, poster, tagLeft);
     const numYr = parseInt(realYear || String(new Date().getFullYear()), 10);
     const isFutureYear = numYr > new Date().getFullYear();
-    const isUpcoming = Boolean(isUpcomingText || isFutureYear || (numYr >= new Date().getFullYear() && (elAllText.includes('ожидается') || elAllText.includes('скоро'))));
+    const isUpcoming = Boolean(isUpcomingText || isFutureYear || (numYr >= new Date().getFullYear() && /ожидается|скоро/i.test(elAllText)));
 
     // 100% исключение невышедших релизов и карточек-анонсов с одними трейлерами
     if (isUpcoming) {
       return;
     }
-
-    const is4K = true;
-    const quality = isTS ? 'TS / Экранка' : '4K Ultra HD';
 
     // Рейтинг (строго из правого тега, без смешивания с годом)
     let ratingText = el.find('.tag.top-right').first().text().replace(/[^\d\.]/g, '').trim();
@@ -593,7 +650,24 @@ function parseMediaList(html, { category = 'popular', page = 1 } = {}) {
     }
 
     // Классификация типа медиа с защитой от ошибок
-    const mediaType = resolveCanonicalMediaType(title, link, isExplicitSeries ? 'series' : category, genres, { isSeries: isExplicitSeries });
+    const mediaType = normalizeCanonicalMediaType(
+      resolveCanonicalMediaType(title, link, isExplicitSeries ? 'series' : category, genres, { isSeries: isExplicitSeries })
+    );
+
+    const has4kCardMarker = !isCamOrTsCard && /\b(4[kк]|2160p|uhd|ultra\s*hd)\b/i.test(`${rawTitle} ${cardQualityTag}`);
+    const cardRawQuality = isCamOrTsCard
+      ? (cardQualityTag || (/\b(ts|hdts|telesync)\b|телесинк|(?<![а-яё])тс(?![а-яё])/i.test(`${elAllText} ${rawTitle}`) ? 'TS' : 'CAMRip'))
+      : (cardQualityTag || (has4kCardMarker ? '4K UHD' : ''));
+    const cardQualityInfo = classifyMediaQuality({
+      rawQuality: cardRawQuality,
+      title: rawTitle,
+      uhdFlag: has4kCardMarker,
+      isSeries: ['series', 'cartoon-series', 'anime-series', 'show'].includes(mediaType),
+      mediaType,
+      source: 'fanfilm4k'
+    });
+    const is4K = cardQualityInfo.is_verified_4k;
+    const quality = cardQualityInfo.quality_badge || '';
 
     // Проверяем дубликаты и исключаем сквозную карусель сайта
     if ((category !== 'popular' || page > 1) && FANFILM_PINNED_CAROUSEL_IDS.has(String(id))) {
@@ -601,7 +675,7 @@ function parseMediaList(html, { category = 'popular', page = 1 } = {}) {
     }
     if (!items.some(it => it.id === id)) {
       setCache('fanfilm4k', `item_link_${id}`, link, 86400 * 7); // Кэшируем ссылку на неделю
-      const cachedDet = getCache('fanfilm4k', `details_v4_${id}`);
+      const cachedDet = getCache('fanfilm4k', `details_v5_${id}`) || getCache('fanfilm4k', `details_v4_${id}`);
       const resolvedDesc = (cachedDet && cachedDet.description && cachedDet.description.length >= 55)
         ? cachedDet.description
         : (getCanonicalDescription(title, cachedDet?.original_title || '') || '');
@@ -612,7 +686,16 @@ function parseMediaList(html, { category = 'popular', page = 1 } = {}) {
         original_title: cachedDet?.original_title || '',
         link,
         poster,
+        raw_quality: cardRawQuality,
         quality,
+        quality_tier: cardQualityInfo.quality_tier,
+        quality_badge: cardQualityInfo.quality_badge,
+        quality_label: cardQualityInfo.quality_label,
+        quality_rank: cardQualityInfo.quality_rank,
+        is_cam_or_ts: cardQualityInfo.is_cam_or_ts,
+        is_verified_4k: cardQualityInfo.is_verified_4k,
+        quality_verified: cardQualityInfo.quality_tier !== 'unknown',
+        quality_info: cardQualityInfo,
         is4K,
         is_upcoming: isUpcoming,
         year: realYear || cachedDet?.year || '',
@@ -787,8 +870,10 @@ export async function searchFanFilm(query) {
           link: v2015Link,
           fanfilm_4k_url: v2015Link,
           poster: `${BASE_URL}/uploads/posts/2022-06/770693_1654138922.jpg`,
-          quality: '4K Ultra HD',
-          is4K: true,
+          quality: '',
+          is4K: false,
+          is_verified_4k: false,
+          quality_verified: false,
           is_upcoming: false,
           year: '2015',
           rating: 6.1,
@@ -845,7 +930,7 @@ export async function getFanFilmDetails(idOrUrl) {
     }
   }
 
-  const cacheKey = `details_v4_${idOrUrl}`;
+  const cacheKey = `details_v5_${idOrUrl}`;
   const cached = getCache('fanfilm4k', cacheKey);
   if (cached) return cached;
 
@@ -889,7 +974,7 @@ export async function getFanFilmDetails(idOrUrl) {
     if (kpRatingMatch) rating = parseFloat(kpRatingMatch[1]);
     else if (imdbRatingMatch) rating = parseFloat(imdbRatingMatch[1]);
 
-    let genres = '', countries = '', director = '', actors = '', duration = '', slogan = '', premiere = '';
+    let genres = '', countries = '', director = '', actors = '', duration = '', slogan = '', premiere = '', pageQuality = '';
 
     $('.info-row').each((_, el) => {
       const label = $(el).find('.info-label').text().trim().toLowerCase();
@@ -901,6 +986,7 @@ export async function getFanFilmDetails(idOrUrl) {
       else if (label.includes('длительн')) duration = value;
       else if (label.includes('слоган')) slogan = value;
       else if (label.includes('премьер')) premiere = value;
+      else if (label.includes('качеств')) pageQuality = value;
     });
 
     // Извлекаем числовой ID новости для селекторов
@@ -961,6 +1047,8 @@ export async function getFanFilmDetails(idOrUrl) {
       } catch (_) {}
     }
 
+    const straversTranslations = collectStraversTranslations(fileListParsed);
+
     if (fileListParsed && fileListParsed.type === 'serial' && fileListParsed.all) {
       const sKeys = Object.keys(fileListParsed.all).sort((a, b) => Number(a) - Number(b));
       for (const sNum of sKeys) {
@@ -972,8 +1060,8 @@ export async function getFanFilmDetails(idOrUrl) {
           translations: Object.values(epObj[epNum] || {}).map(t => ({
             id: t.id_translation,
             name: t.translation,
-            quality: t.quality || 'WEB-DL',
-            is_uhd: t.uhd === 1
+            quality: t.quality || '',
+            is_uhd: t.uhd === 1 || t.uhd === true
           }))
         }));
         seasonsData.push({
@@ -1038,17 +1126,56 @@ export async function getFanFilmDetails(idOrUrl) {
     const hasStreams = Boolean(effective4kUrl || kpId || seasonsData.length > 0);
     const isUnreleasedUpcoming = !hasStreams && numYr > new Date().getFullYear();
 
-    // Плееры (полный список из 13+ источников с приоритетом FanFilm 4K на первом месте)
+    // Сохраняем точный тип медиа (не перезаписываем anime-series и cartoon-series на series!)
+    const resolvedMediaType = normalizeCanonicalMediaType(
+      (seasonsData.length > 0 || isExplicitSeries)
+        ? (['anime-series', 'cartoon-series', 'show'].includes(detectedType)
+            ? detectedType
+            : (detectedType === 'anime-movie'
+                ? 'anime-series'
+                : (detectedType === 'cartoon' ? 'cartoon-series' : 'series')))
+        : detectedType
+    );
+
+    const straversQualities = straversTranslations.map(t => t.quality).filter(Boolean);
+    const straversHasUhd = straversTranslations.some(t => t.is_uhd);
+    const pageQualityText = [pageQuality, $('.pmovie__quality, .fquality').text().trim()].filter(Boolean).join(' ').trim();
+    const effectiveRawQuality = straversQualities.length > 0
+      ? straversQualities.join(', ')
+      : pageQualityText;
+    const isEpisodicMedia = ['series', 'cartoon-series', 'anime-series', 'show'].includes(resolvedMediaType);
+    const pageCamFlag = isCamOrTsText(pageQualityText) || isCamOrTsText(subcolsText);
+    const detailQualityInfo = classifyMediaQuality({
+      rawQuality: effectiveRawQuality || (pageCamFlag ? subcolsText : ''),
+      title,
+      streamUrl: final4kUrl || finalHdUrl || '',
+      translations: straversTranslations,
+      uhdFlag: Boolean(
+        !isUnreleasedUpcoming &&
+        !pageCamFlag &&
+        (straversHasUhd || (straversTranslations.length === 0 && Boolean(final4kUrl) && /\b(4[kк]|2160p|uhd|ultra\s*hd)\b/i.test(`${pageQualityText} ${title}`)))
+      ),
+      isUpcoming: isUnreleasedUpcoming,
+      isSeries: isEpisodicMedia,
+      mediaType: resolvedMediaType,
+      source: 'fanfilm4k'
+    });
+
+    const canonicalGenres = resolveCanonicalGenres(title, '', description, genres);
+
+    // Плееры (с передачей подтверждённой qualityInfo для FanFilm)
     const players = getAvailablePlayers({
       kp_id: kpId,
       title,
       year: resolvedYear,
-      media_type: (seasonsData.length > 0 || isExplicitSeries) ? 'series' : detectedType,
-      genres: resolveCanonicalGenres(title, '', description, genres),
+      media_type: resolvedMediaType,
+      genres: canonicalGenres,
+      countries: countries ? countries.split(/[,;/]+/).map(c => c.trim()).filter(Boolean) : [],
       source: 'fanfilm4k',
       fanfilm_4k_url: effective4kUrl || '',
       fanfilm_hd_url: finalHdUrl,
-      is_upcoming: isUnreleasedUpcoming
+      is_upcoming: isUnreleasedUpcoming,
+      quality_map: { fanfilm4k_uhd: detailQualityInfo, fanfilm4k: detailQualityInfo }
     });
 
     // Кадры из фильма
@@ -1060,8 +1187,6 @@ export async function getFanFilmDetails(idOrUrl) {
         frames.push(src);
       }
     });
-
-    const canonicalGenres = resolveCanonicalGenres(title, '', description, genres);
 
     let formattedDuration = duration;
     if (duration) {
@@ -1087,6 +1212,16 @@ export async function getFanFilmDetails(idOrUrl) {
       photo: null
     })).filter(a => a.name) : [];
 
+    const resultCategoryLabel = resolvedMediaType === 'anime-series' || resolvedMediaType === 'anime-movie'
+      ? 'Аниме'
+      : (resolvedMediaType === 'cartoon-series'
+          ? 'Мультсериал'
+          : (resolvedMediaType === 'cartoon'
+              ? 'Мультфильм'
+              : (resolvedMediaType === 'show'
+                  ? 'Шоу'
+                  : (resolvedMediaType === 'series' ? 'Сериал' : 'Фильм'))));
+
     const result = {
       id: String(idOrUrl),
       source: 'fanfilm4k',
@@ -1099,8 +1234,8 @@ export async function getFanFilmDetails(idOrUrl) {
       release_date: premiere || '',
       rating: rating || 8.0,
       genres: canonicalGenres,
-      media_type: (seasonsData.length > 0 || isExplicitSeries) ? 'series' : detectedType,
-      category: (seasonsData.length > 0 || isExplicitSeries) ? 'Сериал' : (detectedType.includes('anime') ? 'Аниме' : (detectedType.includes('cartoon') ? 'Мультфильм' : 'Фильм')),
+      media_type: resolvedMediaType,
+      category: resultCategoryLabel,
       countries: countries ? countries.split(/[,;/]+/).map(c => c.trim()).filter(Boolean) : [],
       director,
       directors: directorsList,
@@ -1110,8 +1245,19 @@ export async function getFanFilmDetails(idOrUrl) {
       runtime_minutes: (duration && parseInt(duration, 10)) ? parseInt(duration, 10) : null,
       slogan,
       is_upcoming: isUnreleasedUpcoming,
-      is4K: Boolean(final4kUrl && !isUnreleasedUpcoming),
-      quality: final4kUrl ? '4K Ultra HD' : (isUnreleasedUpcoming ? 'Ожидается' : '1080p Full HD'),
+      raw_quality: effectiveRawQuality,
+      is4K: detailQualityInfo.is_verified_4k,
+      is_verified_4k: detailQualityInfo.is_verified_4k,
+      is_cam_or_ts: detailQualityInfo.is_cam_or_ts,
+      quality_tier: detailQualityInfo.quality_tier,
+      quality_badge: detailQualityInfo.quality_badge,
+      quality_label: detailQualityInfo.quality_label,
+      quality_rank: detailQualityInfo.quality_rank,
+      has_betting_ad_dub: detailQualityInfo.has_betting_ad_dub,
+      quality_verified: detailQualityInfo.quality_tier !== 'unknown',
+      quality_info: detailQualityInfo,
+      quality: detailQualityInfo.quality_badge || (isUnreleasedUpcoming ? 'Ожидается' : ''),
+      translations: straversTranslations,
       kp_id: kpId,
       fanfilm_4k_url: (final4kUrl && !isUnreleasedUpcoming) ? final4kUrl : '',
       fanfilm_hd_url: finalHdUrl,
@@ -1136,17 +1282,23 @@ export async function getFanFilmDetails(idOrUrl) {
 
     const fallbackPlayers = [{
       id: 'fanfilm4k_uhd',
-      name: '4K Ultra HD Плеер (FanFilm4K)',
+      balancer: 'fanfilm4k',
+      name: 'FanFilm Плеер (проверка доступности)',
       type: 'iframe',
-      quality: '4K UHD',
-      badge: 'FANFILM 4K',
-      status: 'working',
-      status_label: '🟢 Онлайн',
-      audio_info: 'Многоканальный звук Dolby Digital и 4K Ultra HD',
-      speed: '💎 Премиум 4K CDN',
+      quality: '',
+      quality_tier: 'unknown',
+      quality_badge: '',
+      quality_verified: false,
+      is_verified_4k: false,
+      is_cam_or_ts: false,
+      badge: 'FANFILM',
+      status: 'degraded',
+      status_label: '🟠 Деградирован',
+      audio_info: 'Источник временно не ответил при проверке',
+      speed: 'Проверка CDN',
       url: `/api/player/fanfilm-embed?url=${encodeURIComponent(cleanTargetUrl)}`,
-      is_recommended: true,
-      recommended_badge: '🔥 4K Рекомендуемый'
+      is_recommended: false,
+      recommended_badge: ''
     }];
 
     return {
@@ -1155,13 +1307,19 @@ export async function getFanFilmDetails(idOrUrl) {
       title: '',
       original_title: '',
       link: cleanTargetUrl,
-      fanfilm_4k_url: cleanTargetUrl,
+      fanfilm_4k_url: '',
       poster: '',
-      quality: '4K Ultra HD',
-      is4K: true,
+      quality: '',
+      quality_tier: 'unknown',
+      quality_badge: '',
+      quality_verified: false,
+      is4K: false,
+      is_verified_4k: false,
+      is_cam_or_ts: false,
+      status: 'degraded',
       is_upcoming: false,
       year: '',
-      rating: 8.0,
+      rating: 0,
       media_type: 'movie',
       players: fallbackPlayers
     };

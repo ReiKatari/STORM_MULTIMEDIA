@@ -3,29 +3,84 @@
    Локальное и алгоритмическое распознавание интро/аутро + таймкоды
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.4';
-import { trackClientAction } from './achievements.js?v=1.9.4';
+import { showToast } from './auth.js?v=1.9.5';
+
+let _achModPromise = null;
+function trackClientActionLazy(action, meta) {
+  (_achModPromise ||= import('./achievements.js?v=1.9.5'))
+    .then(m => m.trackClientAction?.(action, meta))
+    .catch(() => {});
+}
 
 let activeVideo = null;
 let currentSkipIntervals = null;
 let activeSkipBanner = null;
 let lastAutoSkippedSegment = '';
+let _isDispatchingAutoskipEvent = false;
 
-export function isAutoSkipIntroEnabled() {
-  return localStorage.getItem('storm_autoskip_intro') !== 'false';
+function broadcastAutoSkipToIframes(enabled) {
+  try {
+    const iframes = document.querySelectorAll('.cinema-player-iframe, #cinema-player-wrapper iframe');
+    const payload = { type: 'STORM_SET_AUTOSKIP', enabled: Boolean(enabled) };
+    const serialized = JSON.stringify(payload);
+    iframes.forEach(iframe => {
+      try {
+        if (iframe && iframe.contentWindow) {
+          iframe.contentWindow.postMessage(payload, '*');
+          iframe.contentWindow.postMessage(serialized, '*');
+        }
+      } catch (_) {}
+    });
+  } catch (_) {}
 }
 
-export function setAutoSkipIntroEnabled(val) {
+export function isAutoSkipIntroEnabled() {
+  try {
+    const primary = localStorage.getItem('storm_autoskip_intro');
+    if (primary !== null) return primary !== 'false';
+    const legacyLift = localStorage.getItem('storm_lift_autoskip');
+    if (legacyLift !== null) return legacyLift !== '0' && legacyLift !== 'false';
+  } catch (_) {}
+  return true;
+}
+
+export function setAutoSkipIntroEnabled(val, { dispatch = true } = {}) {
   const enabled = Boolean(val);
-  localStorage.setItem('storm_autoskip_intro', enabled ? 'true' : 'false');
+  try {
+    localStorage.setItem('storm_autoskip_intro', enabled ? 'true' : 'false');
+    localStorage.setItem('storm_lift_autoskip', enabled ? '1' : '0');
+  } catch (_) {}
+
   const toggleEl = document.getElementById('profile-autoskip-toggle');
   if (toggleEl && toggleEl.checked !== enabled) {
     toggleEl.checked = enabled;
   }
+
+  broadcastAutoSkipToIframes(enabled);
+
+  if (dispatch && typeof window !== 'undefined' && !_isDispatchingAutoskipEvent) {
+    _isDispatchingAutoskipEvent = true;
+    try {
+      window.dispatchEvent(new CustomEvent('storm:setting-changed', {
+        detail: { key: 'autoskip', value: enabled }
+      }));
+    } finally {
+      _isDispatchingAutoskipEvent = false;
+    }
+  }
+
   if (enabled && activeVideo && currentSkipIntervals) {
     lastAutoSkippedSegment = '';
     checkSkipIntervals();
   }
+}
+
+if (typeof window !== 'undefined' && !window._stormSmartSkipSettingListenerAttached) {
+  window._stormSmartSkipSettingListenerAttached = true;
+  window.addEventListener('storm:setting-changed', (e) => {
+    if (_isDispatchingAutoskipEvent || !e?.detail || e.detail.key !== 'autoskip') return;
+    setAutoSkipIntroEnabled(Boolean(e.detail.value), { dispatch: false });
+  });
 }
 
 // Стандартные интервалы для аниме и сериалов
@@ -88,7 +143,7 @@ function checkSkipIntervals() {
     if (autoSkip && lastAutoSkippedSegment !== segKey) {
       lastAutoSkippedSegment = segKey;
       activeVideo.currentTime = currentSkipIntervals.intro.end;
-      trackClientAction('use_skip');
+      trackClientActionLazy('use_skip');
       showToast(`⏩ ${currentSkipIntervals.intro.label} автоматически пропущено`, 'info');
       removeSkipBanner();
       return;
@@ -103,7 +158,7 @@ function checkSkipIntervals() {
     if (autoSkip && currentSkipIntervals.verified && lastAutoSkippedSegment !== segKey) {
       lastAutoSkippedSegment = segKey;
       activeVideo.currentTime = currentSkipIntervals.outro.end;
-      trackClientAction('use_skip');
+      trackClientActionLazy('use_skip');
       showToast(`⏩ ${currentSkipIntervals.outro.label} автоматически пропущено`, 'info');
       removeSkipBanner();
       return;
@@ -139,7 +194,7 @@ function showSkipBanner(label, targetTime) {
       e.stopPropagation();
       if (activeVideo) {
         activeVideo.currentTime = targetTime;
-        trackClientAction('use_skip');
+        trackClientActionLazy('use_skip');
         showToast(`⏩ ${label} пропущено`, 'info');
       }
       removeSkipBanner();

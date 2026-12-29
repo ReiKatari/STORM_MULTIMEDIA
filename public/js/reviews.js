@@ -4,8 +4,8 @@
    сортировка, спойлер-блоки и верифицированные рецензии кинокритиков
    ========================================================================== */
 
-import { getUser, showToast } from './auth.js?v=1.9.4';
-import { trackClientAction } from './achievements.js?v=1.9.4';
+import { getUser, showToast } from './auth.js?v=1.9.5';
+import { trackClientAction } from './achievements.js?v=1.9.5';
 
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';

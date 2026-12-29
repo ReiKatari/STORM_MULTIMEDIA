@@ -4423,6 +4423,228 @@ for (const [lc, extra] of Object.entries(FULL_UI_194_I18N)) {
   if (translations[lc]) Object.assign(translations[lc], extra);
 }
 
+const WT_I18N_RU = {
+  density_large: "Крупно",
+  density_standard: "Стандарт",
+  density_compact: "Компакт",
+  density_switcher_aria: "Размер карточек",
+  quality_upcoming: "ОЖИДАЕТСЯ",
+  quality_cam: "CAM / Экранка",
+  quality_ts: "TS / Экранка",
+  quality_4k: "4K UHD",
+  quality_2k: "2K QHD",
+  quality_1080p: "1080p",
+  quality_720p: "720p",
+  media_type_show: "Шоу",
+  wt_became_host: "Вы стали хостом кинозала!",
+  wt_chat_placeholder: "Написать зрителям...",
+  wt_chat_short: "Чат",
+  wt_code_copied: "Код комнаты скопирован!",
+  wt_code_label: "Код:",
+  wt_control_everyone: "Права: все",
+  wt_control_everyone_toast: "Управление плеером открыто для всех",
+  wt_control_host_only: "Права: только хост",
+  wt_control_host_toast: "Управление плеером: только хост",
+  wt_copy_code_hint: "Скопировать код комнаты",
+  wt_copy_failed: "Не удалось скопировать",
+  wt_copy_invite: "Скопировать ссылку-приглашение",
+  wt_delete: "Удалить сообщение",
+  wt_enter_room_code: "Введите код комнаты",
+  wt_episode_switched: "Переключение: Сезон {season}, Серия {episode}{vo}",
+  wt_err_create_room: "Не удалось создать кинозал",
+  wt_guest: "Гость",
+  wt_host_only_control: "Управлять воспроизведением может только хост",
+  wt_host_transferred: "Новый хост: {name}",
+  wt_invite_copied: "Ссылка-приглашение скопирована!",
+  wt_joined_toast: "Вы подключились к кинозалу {code}",
+  wt_kick_user: "Исключить из кинозала",
+  wt_kicked_toast: "Хост исключил вас из кинозала",
+  wt_leave: "Покинуть кинозал",
+  wt_left_room: "Вы покинули кинозал",
+  wt_media_changed: "Новый релиз в кинозале: {title}",
+  wt_media_none: "Медиа не выбрано",
+  wt_minimize: "Свернуть панель кинозала",
+  wt_mode_badge_all: "Управление: все",
+  wt_mode_badge_host: "Управление: хост",
+  wt_new_messages: "Новые сообщения ({count})",
+  wt_pause_all: "Пауза установлена для всех",
+  wt_pin: "Закрепить сообщение",
+  wt_play_all: "Воспроизведение запущено для всех",
+  wt_play_pause: "Пауза / Плей",
+  wt_player_not_ready: "Дождитесь загрузки видео для синхронизации",
+  wt_quick_hud_label: "Быстрые реакции и чат кинозала",
+  wt_reactions_off: "Реакции: Выкл",
+  wt_reactions_on: "Реакции: Вкл",
+  wt_reactions_toggle: "Показ реакций поверх видео",
+  wt_ready_all_go: "Все готовы - старт!",
+  wt_ready_check_btn: "Готовы?",
+  wt_ready_check_hint: "Проверить готовность зрителей и запустить отсчёт 3-2-1",
+  wt_ready_check_progress: "Проверка готовности: {ready}/{total}",
+  wt_ready_starting: "Синхронный старт...",
+  wt_ready_wait: "Подождите",
+  wt_ready_yes: "Я готов",
+  wt_reply: "Ответить",
+  wt_reply_to: "Ответ для",
+  wt_room_error: "Ошибка кинозала",
+  wt_room_locked_btn: "Закрыта",
+  wt_room_locked_toast: "Вход в кинозал закрыт",
+  wt_room_unlocked_btn: "Открыта",
+  wt_room_unlocked_toast: "Вход в кинозал открыт",
+  wt_send: "Отправить",
+  wt_server_restarting: "Сервер перезапускается - переподключение...",
+  wt_status_offline: "Отключено",
+  wt_status_reconnecting: "Переподключение...",
+  wt_status_synced: "Синхронизировано",
+  wt_status_syncing: "Синхронизация...",
+  wt_stickers_hint: "Смайлы и стикеры",
+  wt_sync_now: "Синхронизация",
+  wt_sync_now_hint: "Синхронизировать текущий таймкод со всеми",
+  wt_sync_screening: "Синхронный показ",
+  wt_synced_timecode: "Таймкод синхронизирован со всеми участниками",
+  wt_toggle_chat: "Чат кинозала",
+  wt_transfer_host: "Передать права хоста",
+  wt_typing_many: "{count} участника печатают...",
+  wt_typing_one: "{name} печатает...",
+  wt_typing_two: "{a} и {b} печатают...",
+  wt_unpin: "Открепить сообщение",
+  wt_user_joined: "В кинозал вошёл: {name}",
+  wt_viewers_count: "Зрители ({count}):",
+  wt_wallpapers: "Обои кинозала",
+  wt_wallpapers_title: "Обои кинозала:",
+  wt_you: "Вы",
+  wt_public_rooms_title: "Открытые кинозалы сейчас",
+  wt_public_rooms_empty: "Сейчас нет открытых кинозалов. Создайте свой и поделитесь кодом.",
+  wt_public_rooms_loading: "Загрузка активных комнат...",
+  wt_public_rooms_refresh: "Обновить",
+  wt_room_private_label: "Приватный кинозал (только по коду или ссылке)",
+  wt_room_control_mode_label: "Управление плеером",
+  wt_room_join_btn: "Войти",
+  wt_room_viewers_short: "зрит."
+};
+
+const WT_I18N_EN = {
+  density_large: "Large",
+  density_standard: "Standard",
+  density_compact: "Compact",
+  density_switcher_aria: "Card size",
+  quality_upcoming: "UPCOMING",
+  quality_cam: "CAM / Screener",
+  quality_ts: "TS / TeleSync",
+  quality_4k: "4K UHD",
+  quality_2k: "2K QHD",
+  quality_1080p: "1080p",
+  quality_720p: "720p",
+  media_type_show: "Show",
+  wt_became_host: "You are now the cinema room host!",
+  wt_chat_placeholder: "Message viewers...",
+  wt_chat_short: "Chat",
+  wt_code_copied: "Room code copied!",
+  wt_code_label: "Code:",
+  wt_control_everyone: "Control: everyone",
+  wt_control_everyone_toast: "Player control is open to everyone",
+  wt_control_host_only: "Control: host only",
+  wt_control_host_toast: "Player control: host only",
+  wt_copy_code_hint: "Copy room code",
+  wt_copy_failed: "Failed to copy",
+  wt_copy_invite: "Copy invite link",
+  wt_delete: "Delete message",
+  wt_enter_room_code: "Enter room code",
+  wt_episode_switched: "Switched: Season {season}, Episode {episode}{vo}",
+  wt_err_create_room: "Failed to create cinema room",
+  wt_guest: "Guest",
+  wt_host_only_control: "Only the host can control playback",
+  wt_host_transferred: "New host: {name}",
+  wt_invite_copied: "Invite link copied!",
+  wt_joined_toast: "Joined cinema room {code}",
+  wt_kick_user: "Remove from room",
+  wt_kicked_toast: "The host removed you from the room",
+  wt_leave: "Leave cinema room",
+  wt_left_room: "You left the cinema room",
+  wt_media_changed: "Now playing in room: {title}",
+  wt_media_none: "No media selected",
+  wt_minimize: "Minimize room panel",
+  wt_mode_badge_all: "Control: all",
+  wt_mode_badge_host: "Control: host",
+  wt_new_messages: "New messages ({count})",
+  wt_pause_all: "Paused for everyone",
+  wt_pin: "Pin message",
+  wt_play_all: "Playback started for everyone",
+  wt_play_pause: "Play / Pause",
+  wt_player_not_ready: "Wait for video to load before syncing",
+  wt_quick_hud_label: "Cinema room reactions and chat",
+  wt_reactions_off: "Reactions: Off",
+  wt_reactions_on: "Reactions: On",
+  wt_reactions_toggle: "Show reactions over video",
+  wt_ready_all_go: "Everyone ready - starting!",
+  wt_ready_check_btn: "Ready?",
+  wt_ready_check_hint: "Check viewer readiness and start 3-2-1 countdown",
+  wt_ready_check_progress: "Ready check: {ready}/{total}",
+  wt_ready_starting: "Synced start...",
+  wt_ready_wait: "Wait",
+  wt_ready_yes: "I am ready",
+  wt_reply: "Reply",
+  wt_reply_to: "Reply to",
+  wt_room_error: "Cinema room error",
+  wt_room_locked_btn: "Locked",
+  wt_room_locked_toast: "Room entry is locked",
+  wt_room_unlocked_btn: "Open",
+  wt_room_unlocked_toast: "Room entry is open",
+  wt_send: "Send",
+  wt_server_restarting: "Server restarting - reconnecting...",
+  wt_status_offline: "Disconnected",
+  wt_status_reconnecting: "Reconnecting...",
+  wt_status_synced: "Synced",
+  wt_status_syncing: "Syncing...",
+  wt_stickers_hint: "Emoji and stickers",
+  wt_sync_now: "Sync",
+  wt_sync_now_hint: "Sync current timecode with everyone",
+  wt_sync_screening: "Synced screening",
+  wt_synced_timecode: "Timecode synced with all participants",
+  wt_toggle_chat: "Cinema room chat",
+  wt_transfer_host: "Transfer host rights",
+  wt_typing_many: "{count} viewers typing...",
+  wt_typing_one: "{name} is typing...",
+  wt_typing_two: "{a} and {b} are typing...",
+  wt_unpin: "Unpin message",
+  wt_user_joined: "Joined room: {name}",
+  wt_viewers_count: "Viewers ({count}):",
+  wt_wallpapers: "Room wallpaper",
+  wt_wallpapers_title: "Room wallpaper:",
+  wt_you: "You",
+  wt_public_rooms_title: "Active public rooms",
+  wt_public_rooms_empty: "No public rooms active right now. Create one and share the code.",
+  wt_public_rooms_loading: "Loading active rooms...",
+  wt_public_rooms_refresh: "Refresh",
+  wt_room_private_label: "Private room (join by code or link only)",
+  wt_room_control_mode_label: "Playback control",
+  wt_room_join_btn: "Join",
+  wt_room_viewers_short: "viewers"
+};
+
+const FULL_UI_195_I18N = {
+  de: { density_large: "Gross", density_standard: "Standard", density_compact: "Kompakt", density_switcher_aria: "Kartengroesse", quality_upcoming: "BALD", quality_cam: "CAM / Kinoaufnahme", quality_ts: "TS / TeleSync", media_type_show: "Show", wt_chat_short: "Chat", wt_send: "Senden", wt_leave: "Verlassen", wt_status_synced: "Synchronisiert", wt_status_syncing: "Synchronisiere...", wt_status_offline: "Getrennt", wt_public_rooms_title: "Offene Kinosaele", wt_room_join_btn: "Beitreten", wt_room_private_label: "Privater Kinosaal (nur per Code/Link)" },
+  es: { density_large: "Grande", density_standard: "Estandar", density_compact: "Compacto", density_switcher_aria: "Tamano de tarjetas", quality_upcoming: "PROXIMAMENTE", quality_cam: "CAM / Grabacion", quality_ts: "TS / TeleSync", media_type_show: "Programa", wt_chat_short: "Chat", wt_send: "Enviar", wt_leave: "Salir", wt_status_synced: "Sincronizado", wt_status_syncing: "Sincronizando...", wt_status_offline: "Desconectado", wt_public_rooms_title: "Salas publicas activas", wt_room_join_btn: "Entrar", wt_room_private_label: "Sala privada (solo por codigo o enlace)" },
+  fr: { density_large: "Grand", density_standard: "Standard", density_compact: "Compact", density_switcher_aria: "Taille des cartes", quality_upcoming: "BIENTOT", quality_cam: "CAM / Screener", quality_ts: "TS / TeleSync", media_type_show: "Emission", wt_chat_short: "Chat", wt_send: "Envoyer", wt_leave: "Quitter", wt_status_synced: "Synchronise", wt_status_syncing: "Synchronisation...", wt_status_offline: "Deconnecte", wt_public_rooms_title: "Salles publiques actives", wt_room_join_btn: "Rejoindre", wt_room_private_label: "Salle privee (par code ou lien uniquement)" },
+  it: { density_large: "Grande", density_standard: "Standard", density_compact: "Compatto", density_switcher_aria: "Dimensione schede", quality_upcoming: "IN ARRIVO", quality_cam: "CAM / Ripresa", quality_ts: "TS / TeleSync", media_type_show: "Show", wt_chat_short: "Chat", wt_send: "Invia", wt_leave: "Esci", wt_status_synced: "Sincronizzato", wt_status_syncing: "Sincronizzazione...", wt_status_offline: "Disconnesso", wt_public_rooms_title: "Sale pubbliche attive", wt_room_join_btn: "Entra", wt_room_private_label: "Sala privata (solo con codice o link)" },
+  "pt-BR": { density_large: "Grande", density_standard: "Padrao", density_compact: "Compacto", density_switcher_aria: "Tamanho dos cards", quality_upcoming: "EM BREVE", quality_cam: "CAM / Gravacao", quality_ts: "TS / TeleSync", media_type_show: "Show", wt_chat_short: "Chat", wt_send: "Enviar", wt_leave: "Sair", wt_status_synced: "Sincronizado", wt_status_syncing: "Sincronizando...", wt_status_offline: "Desconectado", wt_public_rooms_title: "Salas publicas ativas", wt_room_join_btn: "Entrar", wt_room_private_label: "Sala privada (apenas por codigo ou link)" },
+  vi: { density_large: "Lon", density_standard: "Tieu chuan", density_compact: "Gon", density_switcher_aria: "Kich thuoc the", quality_upcoming: "SAP CHIEU", quality_cam: "CAM / Ban quay rap", quality_ts: "TS / TeleSync", media_type_show: "Chuong trinh", wt_chat_short: "Chat", wt_send: "Gui", wt_leave: "Roi phong", wt_status_synced: "Da dong bo", wt_status_syncing: "Dang dong bo...", wt_status_offline: "Mat ket noi", wt_public_rooms_title: "Phong chieu cong khai", wt_room_join_btn: "Tham gia", wt_room_private_label: "Phong rieng tu (chi vao bang ma/lien ket)" },
+  be: { density_large: "Буйны", density_standard: "Стандарт", density_compact: "Кампакт", density_switcher_aria: "Памер картак", quality_upcoming: "ЧАКАЕЦЦА", quality_cam: "CAM / Экранка", quality_ts: "TS / Экранка", media_type_show: "Шоу", wt_chat_short: "Чат", wt_send: "Адправіць", wt_leave: "Пакінуць кіназалу", wt_status_synced: "Сінхранізавана", wt_status_syncing: "Сінхранізацыя...", wt_status_offline: "Адключана", wt_public_rooms_title: "Адкрытыя кіназалы зараз", wt_room_join_btn: "Увайсці", wt_room_private_label: "Прыватная кіназала (толькі па кодзе/спасылцы)" },
+  uk: { density_large: "Великий", density_standard: "Стандарт", density_compact: "Компакт", density_switcher_aria: "Розмір карток", quality_upcoming: "ОЧІКУЄТЬСЯ", quality_cam: "CAM / Екранка", quality_ts: "TS / Екранка", media_type_show: "Шоу", wt_chat_short: "Чат", wt_send: "Надіслати", wt_leave: "Покинути кінозалу", wt_status_synced: "Синхронізовано", wt_status_syncing: "Синхронізація...", wt_status_offline: "Відключено", wt_public_rooms_title: "Відкриті кінозали зараз", wt_room_join_btn: "Увійти", wt_room_private_label: "Приватна кінозала (лише за кодом/посиланням)" },
+  ur: { density_large: "بڑا", density_standard: "معیاری", density_compact: "مختصر", density_switcher_aria: "کارڈ کا سائز", quality_upcoming: "جلد آ رہا ہے", quality_cam: "CAM / اسکرینر", quality_ts: "TS / ٹیلی سنک", media_type_show: "شو", wt_chat_short: "چیٹ", wt_send: "بھیجیں", wt_leave: "کمرہ چھوڑیں", wt_status_synced: "ہم آہنگ", wt_status_syncing: "ہم آہنگ ہو رہا ہے...", wt_status_offline: "منقطع", wt_public_rooms_title: "فعال عوامی سنیما کمرے", wt_room_join_btn: "شامل ہوں", wt_room_private_label: "نجی کمرہ (صرف کوڈ یا لنک سے)" },
+  ar: { density_large: "كبير", density_standard: "قياسي", density_compact: "مدمج", density_switcher_aria: "حجم البطاقات", quality_upcoming: "قريبا", quality_cam: "CAM / تصوير سينما", quality_ts: "TS / تيلي سينك", media_type_show: "عرض", wt_chat_short: "الدردشة", wt_send: "إرسال", wt_leave: "مغادرة الصالة", wt_status_synced: "متزامن", wt_status_syncing: "جار التزامن...", wt_status_offline: "غير متصل", wt_public_rooms_title: "الصالات العامة النشطة", wt_room_join_btn: "انضمام", wt_room_private_label: "صالة خاصة (بالرمز أو الرابط فقط)" },
+  hi: { density_large: "बड़ा", density_standard: "मानक", density_compact: "कॉम्पैक्ट", density_switcher_aria: "कार्ड आकार", quality_upcoming: "जल्द आ रहा है", quality_cam: "CAM / स्क्रीनर", quality_ts: "TS / टेलीसिंक", media_type_show: "शो", wt_chat_short: "चैट", wt_send: "भेजें", wt_leave: "कक्ष छोड़ें", wt_status_synced: "सिंक किया गया", wt_status_syncing: "सिंक हो रहा है...", wt_status_offline: "डिस्कनेक्ट", wt_public_rooms_title: "सक्रिय सार्वजनिक सिनेमा कक्ष", wt_room_join_btn: "जुड़ें", wt_room_private_label: "निजी कक्ष (केवल कोड या लिंक द्वारा)" },
+  bn: { density_large: "বড়", density_standard: "স্ট্যান্ডার্ড", density_compact: "কম্প্যাক্ট", density_switcher_aria: "কার্ডের আকার", quality_upcoming: "শীঘ্রই আসছে", quality_cam: "CAM / স্ক্রিনার", quality_ts: "TS / টেলিসিঙ্ক", media_type_show: "শো", wt_chat_short: "চ্যাট", wt_send: "পাঠান", wt_leave: "রুম ছাড়ুন", wt_status_synced: "সিঙ্ক হয়েছে", wt_status_syncing: "সিঙ্ক হচ্ছে...", wt_status_offline: "বিচ্ছিন্ন", wt_public_rooms_title: "সক্রিয় পাবলিক রুম", wt_room_join_btn: "যোগ দিন", wt_room_private_label: "ব্যক্তিগত রুম (শুধুমাত্র কোড বা লিংক দিয়ে)" },
+  ja: { density_large: "大", density_standard: "標準", density_compact: "コンパクト", density_switcher_aria: "カードサイズ", quality_upcoming: "公開予定", quality_cam: "CAM / 盗撮版", quality_ts: "TS / テレシンク", media_type_show: "番組", wt_chat_short: "チャット", wt_send: "送信", wt_leave: "退室", wt_status_synced: "同期済み", wt_status_syncing: "同期中...", wt_status_offline: "切断", wt_public_rooms_title: "公開中のシアター部屋", wt_room_join_btn: "参加", wt_room_private_label: "非公開ルーム (コード・リンク限定)" },
+  zh: { density_large: "大图", density_standard: "标准", density_compact: "紧凑", density_switcher_aria: "卡片尺寸", quality_upcoming: "即将上映", quality_cam: "CAM / 枪版", quality_ts: "TS / 抢先版", media_type_show: "节目", wt_chat_short: "聊天", wt_send: "发送", wt_leave: "离开房间", wt_status_synced: "已同步", wt_status_syncing: "同步中...", wt_status_offline: "已断开", wt_public_rooms_title: "当前公开放映室", wt_room_join_btn: "加入", wt_room_private_label: "私密放映室 (仅限房间码或链接进入)" },
+  ko: { density_large: "크게", density_standard: "표준", density_compact: "컴팩트", density_switcher_aria: "카드 크기", quality_upcoming: "개봉 예정", quality_cam: "CAM / 캠버전", quality_ts: "TS / 텔레싱크", media_type_show: "쇼", wt_chat_short: "채팅", wt_send: "전송", wt_leave: "나가기", wt_status_synced: "동기화됨", wt_status_syncing: "동기화 중...", wt_status_offline: "연결 끊김", wt_public_rooms_title: "활성 공개 시네마 룸", wt_room_join_btn: "참여", wt_room_private_label: "비공개 룸 (코드/링크로만 입장)" }
+};
+
+for (const lc of Object.keys(translations)) {
+  const base = (lc === 'ru' || lc === 'be' || lc === 'uk') ? WT_I18N_RU : WT_I18N_EN;
+  Object.assign(translations[lc], base, FULL_UI_195_I18N[lc] || {});
+}
+translations.pt = translations['pt-BR'];
+
 
 export function normalizeLanguageCode(lang) {
   if (!lang || typeof lang !== 'string') return null;
@@ -4554,7 +4776,7 @@ export function setLanguage(lang) {
       localStorage.setItem('storm_lang_history', jsonStr);
       localStorage.setItem('storm_langs_history', jsonStr);
     }
-    import('./achievements.js?v=1.9.4').then(m => {
+    import('./achievements.js?v=1.9.5').then(m => {
       m.trackClientAction?.('switch_lang', { langs_count: langsCount, lang: resolved });
     }).catch(() => {});
   } catch (_) {}
@@ -4632,21 +4854,23 @@ export function applyTranslations() {
     const key = el.getAttribute('data-i18n');
     if (key) {
       const tr = t(key);
-      if (tr && tr !== key) el.textContent = tr;
+      if (tr && tr !== key && el.textContent !== tr) el.textContent = tr;
     }
   });
 
   document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
     const key = el.getAttribute('data-i18n-placeholder');
     if (key) {
-      el.placeholder = t(key);
+      const tr = t(key);
+      if (tr && tr !== key && el.placeholder !== tr) el.placeholder = tr;
     }
   });
 
   document.querySelectorAll('[data-i18n-title]').forEach(el => {
     const key = el.getAttribute('data-i18n-title');
     if (key) {
-      el.title = t(key);
+      const tr = t(key);
+      if (tr && tr !== key && el.title !== tr) el.title = tr;
     }
   });
 }

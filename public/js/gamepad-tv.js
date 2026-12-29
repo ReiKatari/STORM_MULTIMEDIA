@@ -4,8 +4,14 @@
    Leanback HUD 2.0 с динамическим авто-затуханием и полной навигацией во всех меню
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.4';
-import { trackClientAction } from './achievements.js?v=1.9.4';
+import { showToast } from './auth.js?v=1.9.5';
+
+let _achModPromise = null;
+function trackClientActionLazy(action, meta) {
+  (_achModPromise ||= import('./achievements.js?v=1.9.5'))
+    .then(m => m.trackClientAction?.(action, meta))
+    .catch(() => {});
+}
 
 let isTvModeActive = false;
 let gamepadLoopId = null;
@@ -16,6 +22,25 @@ let hudHideTimer = null;
 let modalObserver = null;
 let modalBodyObserver = null;
 const observedModalBackdrops = new WeakSet();
+
+const FOCUSABLE_CACHE_TTL_MS = 250;
+let focusableCache = { scope: null, items: null, ts: 0 };
+
+export function invalidateFocusableCache() {
+  focusableCache.scope = null;
+  focusableCache.items = null;
+  focusableCache.ts = 0;
+}
+
+function getTvScrollBehavior() {
+  const isLowPowerOrTv = Boolean(
+    isTvModeActive ||
+    document.body?.classList.contains('tv-mode') ||
+    document.body?.classList.contains('storm-low-ram-tv') ||
+    document.documentElement?.dataset?.lowPowerPref === 'true'
+  );
+  return isLowPowerOrTv ? 'auto' : 'smooth';
+}
 
 // ==========================================
 // 1. АУДИО-ЭФФЕКТЫ КОНСОЛИ (WEB AUDIO SYNTHESIZER)
@@ -126,8 +151,15 @@ function playTvBackSound() {
 let airMouseTimer = null;
 let lastMouseX = 0;
 let lastMouseY = 0;
+let lastPointerMoveTs = 0;
 
 function handleAirMouseMove(e) {
+  if (!isTvModeActive) return;
+
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (now - lastPointerMoveTs < 66) return;
+  lastPointerMoveTs = now;
+
   pokeTvHud();
 
   // Отсекаем естественный микро-дрейф гироскопа неподвижной аэромышки
@@ -167,7 +199,7 @@ export function initGamepadAndTvMode() {
 
   window.addEventListener('gamepadconnected', (e) => {
     const padName = (e.gamepad?.id || 'Геймпад').split('(')[0].trim();
-    trackClientAction('use_gamepad');
+    trackClientActionLazy('use_gamepad');
     if (isTvModeActive) {
       showToast(`🎮 Подключен контроллер: ${padName}`, 'success');
       startGamepadPolling();
@@ -192,10 +224,16 @@ export function initGamepadAndTvMode() {
   // Клавиатурная навигация и клавиши ТВ-пульта (Стрелки, Enter, Esc, MediaKeys, Цвета)
   window.addEventListener('keydown', handleSpatialKeyboard);
 
-  // Глобальное пробуждение панели HUD и отслеживание курсора аэромышки
-  window.addEventListener('mousemove', handleAirMouseMove, { passive: true });
+  // Глобальное пробуждение панели HUD и отслеживание курсора аэромышки (только pointermove, 15 Гц, только в ТВ-режиме - P1-1105)
   window.addEventListener('pointermove', handleAirMouseMove, { passive: true });
   window.addEventListener('touchstart', pokeTvHud, { passive: true });
+
+  // Инвалидация кэша фокусируемых элементов при изменении раскладки / каталога / вкладок
+  window.addEventListener('storm:layout-changed', invalidateFocusableCache, { passive: true });
+  window.addEventListener('storm:catalog-rendered', invalidateFocusableCache, { passive: true });
+  window.addEventListener('storm:bookmarks-updated', invalidateFocusableCache, { passive: true });
+  window.addEventListener('storm:continue-watching-updated', invalidateFocusableCache, { passive: true });
+  window.addEventListener('storm:tab-changed', invalidateFocusableCache, { passive: true });
 
   // Автоматический трекер модальных окон для HUD и фокуса
   setupModalFocusWatcher();
@@ -207,6 +245,7 @@ export function toggleTvMode(forceState = null, silent = false) {
   const stateChanged = prevActive !== isTvModeActive;
   document.body.classList.toggle('tv-mode', isTvModeActive);
   localStorage.setItem('storm_tv_mode', isTvModeActive ? 'true' : 'false');
+  invalidateFocusableCache();
 
   const tvBtn = document.getElementById('toggle-tv-mode-btn');
   if (tvBtn) {
@@ -237,7 +276,7 @@ export function toggleTvMode(forceState = null, silent = false) {
     if (hasConnectedGamepad()) {
       startGamepadPolling();
     }
-    trackClientAction('use_gamepad');
+    trackClientActionLazy('use_gamepad');
   } else {
     if (!silent && stateChanged) {
       showToast('Режим Smart TV выключен', 'info');
@@ -478,6 +517,7 @@ function setupModalFocusWatcher() {
 
     if (currentState !== lastState) {
       lastState = currentState;
+      invalidateFocusableCache();
       updateTvHudContext();
 
       if (isTvModeActive) {
@@ -836,6 +876,7 @@ function switchAdjacentPlayerEpisode(direction) {
   if (newIndex >= episodes.length) newIndex = episodes.length - 1;
 
   episodes[newIndex].click();
+  invalidateFocusableCache();
   setFocusTo(episodes[newIndex]);
   playTvSelectSound();
 }
@@ -850,6 +891,7 @@ function switchAdjacentProfileTab(direction) {
   if (newIndex >= tabs.length) newIndex = 0;
 
   tabs[newIndex].click();
+  invalidateFocusableCache();
   setFocusTo(tabs[newIndex]);
   playTvSelectSound();
 }
@@ -1384,81 +1426,104 @@ function handleSpatialKeyboard(e) {
 // ==========================================
 // 7. ДВИЖОК ПРОСТРАНСТВЕННОГО ФОКУСА (SPATIAL ENGINE)
 // ==========================================
+const SCOPED_DROPDOWN_MENUS = [
+  { id: 'player-source-menu', itemSelector: '.player-dropdown-item, button:not([disabled])' },
+  { id: 'quick-season-menu', itemSelector: '.quick-dropdown-item, button:not([disabled]), [tabindex="0"]' },
+  { id: 'quick-episode-menu', itemSelector: '.quick-dropdown-item, button:not([disabled]), [tabindex="0"]' },
+  { id: 'quick-voiceover-menu', itemSelector: '.quick-dropdown-item, button:not([disabled]), [tabindex="0"]' },
+  { id: 'player-collection-menu', itemSelector: '.storm-dropdown-item, input:not([disabled]), button:not([disabled]), [tabindex="0"]' }
+];
+
+const FOCUSABLE_BASE_SELECTOR = [
+  'button:not([disabled])',
+  '[tabindex="0"]',
+  '.media-card',
+  '.media-detailed-card',
+  '.media-table-table tbody tr',
+  '.series-episode-card',
+  '.series-season-tab',
+  '.episode-pill',
+  '.voiceover-pill',
+  '.filter-chip',
+  '.cinema-actor-chip',
+  '.quick-genre-chip',
+  '.profile-tab-link',
+  '.profile-avatar-preset-item',
+  '.action-sheet-btn',
+  '.cal-card',
+  '.epg-show-card',
+  '.rail-card',
+  '.hero-slide',
+  '.hero-btn-play',
+  '.hero-btn-bookmark',
+  '.hero-btn-trailer',
+  '.storm-tab-btn',
+  '.storm-filters-toggle-btn',
+  '.quick-dropdown-trigger',
+  '.player-dropdown-trigger',
+  '.player-dropdown-item',
+  '.player-fallback-btn',
+  '#under-player-lift-download-btn',
+  '.storm-modal-tool-btn',
+  '.storm-modal-fullscreen-btn',
+  '.storm-modal-close',
+  '.storm-focusable',
+  'select:not([disabled])',
+  'input:not([disabled])'
+].join(', ');
+
+const FOCUSABLE_CINEMA_SELECTOR = '.cinema-player-container, .player-video-box, ' + FOCUSABLE_BASE_SELECTOR;
+
+function isFastVisibleFocusable(el) {
+  if (!el || el.hidden || el.getAttribute('aria-hidden') === 'true') return false;
+  return el.offsetParent !== null;
+}
+
 function getFocusableElements() {
   const activeModal = getTopmostOpenOverlay();
   const root = activeModal || document;
 
-  const isVisibleEl = (el) => {
-    if (!el) return false;
-    const cs = window.getComputedStyle(el);
-    return el.offsetParent !== null && cs.display !== 'none' && cs.visibility !== 'hidden';
-  };
-
   // Если открыто выпадающее меню выбора плеера, сезона, серии, озвучки или коллекций - ограничиваем фокус его элементами
-  const scopedMenus = [
-    { id: 'player-source-menu', itemSelector: '.player-dropdown-item, button:not([disabled])' },
-    { id: 'quick-season-menu', itemSelector: '.quick-dropdown-item, button:not([disabled]), [tabindex="0"]' },
-    { id: 'quick-episode-menu', itemSelector: '.quick-dropdown-item, button:not([disabled]), [tabindex="0"]' },
-    { id: 'quick-voiceover-menu', itemSelector: '.quick-dropdown-item, button:not([disabled]), [tabindex="0"]' },
-    { id: 'player-collection-menu', itemSelector: '.storm-dropdown-item, input:not([disabled]), button:not([disabled]), [tabindex="0"]' }
-  ];
-  for (const menuDef of scopedMenus) {
+  for (let i = 0; i < SCOPED_DROPDOWN_MENUS.length; i++) {
+    const menuDef = SCOPED_DROPDOWN_MENUS[i];
     const menuEl = document.getElementById(menuDef.id);
-    if (menuEl && (!activeModal || activeModal.contains(menuEl)) && isVisibleEl(menuEl)) {
-      const menuItems = Array.from(menuEl.querySelectorAll(menuDef.itemSelector)).filter(isVisibleEl);
-      if (menuItems.length > 0) return menuItems;
+    if (menuEl && (!activeModal || activeModal.contains(menuEl)) && isFastVisibleFocusable(menuEl)) {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (focusableCache.items && focusableCache.scope === menuEl && (now - focusableCache.ts) < FOCUSABLE_CACHE_TTL_MS) {
+        return focusableCache.items;
+      }
+      const menuItems = Array.from(menuEl.querySelectorAll(menuDef.itemSelector)).filter(isFastVisibleFocusable);
+      if (menuItems.length > 0) {
+        focusableCache = { scope: menuEl, items: menuItems, ts: now };
+        return menuItems;
+      }
     }
   }
 
-  const isCinemaModalOpen = Boolean(activeModal && activeModal.id === 'cinema-modal');
-  const selector = `
-    ${isCinemaModalOpen ? '.cinema-player-container, .player-video-box,' : ''}
-    button:not([disabled]),
-    [tabindex="0"],
-    .media-card,
-    .media-detailed-card,
-    .media-table-table tbody tr,
-    .series-episode-card,
-    .series-season-tab,
-    .episode-pill,
-    .voiceover-pill,
-    .filter-chip,
-    .cinema-actor-chip,
-    .quick-genre-chip,
-    .profile-tab-link,
-    .profile-avatar-preset-item,
-    .action-sheet-btn,
-    .cal-card,
-    .epg-show-card,
-    .rail-card,
-    .hero-slide,
-    .hero-btn-play,
-    .hero-btn-bookmark,
-    .hero-btn-trailer,
-    .storm-tab-btn,
-    .storm-filters-toggle-btn,
-    .quick-dropdown-trigger,
-    .player-dropdown-trigger,
-    .player-dropdown-item,
-    .player-fallback-btn,
-    #under-player-lift-download-btn,
-    .storm-modal-tool-btn,
-    .storm-modal-fullscreen-btn,
-    .storm-modal-close,
-    .storm-focusable,
-    select:not([disabled]),
-    input:not([disabled])
-  `;
+  const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  if (focusableCache.items && focusableCache.scope === root && (now - focusableCache.ts) < FOCUSABLE_CACHE_TTL_MS) {
+    return focusableCache.items;
+  }
 
-  return Array.from(root.querySelectorAll(selector)).filter(el => {
-    if (el.classList.contains('media-card-menu-btn')) return false;
-    if (el.matches('.storm-inplayer-overlay:not(.controls-visible) .inplayer-ctrl-btn')) return false;
+  const isCinemaModalOpen = Boolean(activeModal && activeModal.id === 'cinema-modal');
+  const selector = isCinemaModalOpen ? FOCUSABLE_CINEMA_SELECTOR : FOCUSABLE_BASE_SELECTOR;
+  const rawNodes = root.querySelectorAll(selector);
+  const result = [];
+
+  for (let i = 0; i < rawNodes.length; i++) {
+    const el = rawNodes[i];
+    if (!isFastVisibleFocusable(el)) continue;
+    if (el.classList.contains('media-card-menu-btn')) continue;
+    if (el.classList.contains('inplayer-ctrl-btn') && el.closest('.storm-inplayer-overlay:not(.controls-visible)')) continue;
     if (el.classList.contains('player-video-box')) {
       const parentContainer = el.closest('.cinema-player-container');
-      if (parentContainer && isVisibleEl(parentContainer)) return false;
+      if (parentContainer && isFastVisibleFocusable(parentContainer)) continue;
     }
-    return isVisibleEl(el);
-  });
+    result.push(el);
+  }
+
+  focusableCache = { scope: root, items: result, ts: now };
+  return result;
 }
 
 function moveFocus(direction) {
@@ -1472,11 +1537,13 @@ function moveFocus(direction) {
     return;
   }
 
-  const currentRect = currentFocusedElement.getBoundingClientRect();
   let bestCandidate = null;
   let bestDistance = Infinity;
+  let currentRect = null;
+  let currCenter = 0;
+  let measured = null;
 
-  // 1. Приоритетная последовательная навигация по сетке постеров, вкладкам и каруселям
+  // 1. Приоритетная последовательная навигация по сетке постеров, вкладкам и каруселям (без замеров геометрии)
   if (direction === 'left' || direction === 'right') {
     const parentRail = currentFocusedElement.closest('#media-render-container.view-grid, .rail-carousel, .storm-tabs-inner, .bookmarks-subnav-container, .series-seasons-tabs, .player-series-quick-bar, .storm-quick-genres-container, .inplayer-season-chips-bar, .profile-tab-links, .cinema-cast-scroll');
     if (parentRail) {
@@ -1491,11 +1558,24 @@ function moveFocus(direction) {
     }
   }
 
-  // 2. Геометрический поиск кандидатов для перемещения фокуса
+  // Однократный пакетный замер getBoundingClientRect() (P0-1101: 0 вызовов getBoundingClientRect внутри filter/sort)
   if (!bestCandidate) {
-    focusables.forEach(el => {
-      if (el === currentFocusedElement) return;
-      const rect = el.getBoundingClientRect();
+    currentRect = currentFocusedElement.getBoundingClientRect();
+    currCenter = currentRect.left + currentRect.width / 2;
+    measured = new Array(focusables.length);
+    for (let i = 0; i < focusables.length; i++) {
+      const el = focusables[i];
+      measured[i] = {
+        el,
+        rect: el === currentFocusedElement ? currentRect : el.getBoundingClientRect()
+      };
+    }
+
+    // 2. Геометрический поиск кандидатов для перемещения фокуса
+    for (let i = 0; i < measured.length; i++) {
+      const item = measured[i];
+      if (item.el === currentFocusedElement) continue;
+      const rect = item.rect;
 
       let isMatch = false;
       let dist = Infinity;
@@ -1516,137 +1596,121 @@ function moveFocus(direction) {
 
       if (isMatch && dist < bestDistance) {
         bestDistance = dist;
-        bestCandidate = el;
+        bestCandidate = item.el;
       }
-    });
+    }
   }
 
   // 3. Умный переход между зонами экрана (Шапка/Тулбар/Подменю закладок <-> Основной контент) или скролл активного модального окна
-  if (!bestCandidate && direction === 'down') {
+  if (!bestCandidate && direction === 'down' && measured && currentRect) {
+    const scrollBehavior = getTvScrollBehavior();
     if (topOverlay) {
       const modalScrollEl = getModalScrollableContainer(topOverlay, currentFocusedElement);
-      const modalBelow = focusables.filter(el => topOverlay.contains(el) && el.getBoundingClientRect().top > currentRect.top + 15);
+      const modalBelow = measured.filter(m => m.el !== currentFocusedElement && topOverlay.contains(m.el) && m.rect.top > currentRect.top + 15);
       if (modalBelow.length > 0) {
-        modalBelow.sort((a, b) => {
-          const ra = a.getBoundingClientRect();
-          const rb = b.getBoundingClientRect();
-          return Math.hypot(ra.left - currentRect.left, ra.top - currentRect.top) - Math.hypot(rb.left - currentRect.left, rb.top - currentRect.top);
-        });
-        bestCandidate = modalBelow[0];
+        modalBelow.sort((a, b) =>
+          Math.hypot(a.rect.left - currentRect.left, a.rect.top - currentRect.top) -
+          Math.hypot(b.rect.left - currentRect.left, b.rect.top - currentRect.top)
+        );
+        bestCandidate = modalBelow[0].el;
       } else if (modalScrollEl) {
-        modalScrollEl.scrollBy({ top: 240, behavior: 'smooth' });
+        modalScrollEl.scrollBy({ top: 240, behavior: scrollBehavior });
       }
     } else {
       const mainArea = document.querySelector('.storm-main-container') || document.getElementById('media-render-container');
       const isTopArea = currentFocusedElement.closest('.storm-navbar, .storm-sticky-header-container, .storm-header, .storm-tabs-bar, .storm-toolbar, .storm-filters-collapsible, .storm-quick-genres-container, .bookmarks-subnav-container, #bookmarks-subnav-container');
 
-      // Если фокус в тулбаре или вкладках, а ниже открыто подменю закладок - переходим в него
       const bSubnav = document.getElementById('bookmarks-subnav-container');
       const isInsideSubnav = currentFocusedElement.closest('.bookmarks-subnav-container, #bookmarks-subnav-container');
       if (!isInsideSubnav && bSubnav && bSubnav.style.display !== 'none' && bSubnav.offsetHeight > 0) {
-        const subnavChips = focusables.filter(el => bSubnav.contains(el));
+        const subnavChips = measured.filter(m => bSubnav.contains(m.el));
         if (subnavChips.length > 0) {
-          const activeChip = subnavChips.find(c => c.classList.contains('active')) || subnavChips[0];
-          bestCandidate = activeChip;
+          const activeChip = subnavChips.find(c => c.el.classList.contains('active')) || subnavChips[0];
+          bestCandidate = activeChip.el;
         }
       }
 
       if (!bestCandidate && mainArea && isTopArea) {
-        const candidates = focusables.filter(el => mainArea.contains(el));
+        const candidates = measured.filter(m => mainArea.contains(m.el));
         if (candidates.length > 0) {
-          // Находим верхний видимый ряд контента (minTop + 60px)
           let minTop = Infinity;
-          candidates.forEach(c => {
-            const t = c.getBoundingClientRect().top;
-            if (t < minTop) minTop = t;
-          });
-          const topRowCandidates = candidates.filter(c => c.getBoundingClientRect().top <= minTop + 60);
+          for (let i = 0; i < candidates.length; i++) {
+            if (candidates[i].rect.top < minTop) minTop = candidates[i].rect.top;
+          }
+          const topRowCandidates = candidates.filter(c => c.rect.top <= minTop + 60);
           topRowCandidates.sort((a, b) => {
-            const ra = a.getBoundingClientRect();
-            const rb = b.getBoundingClientRect();
-            const aCenter = ra.left + ra.width / 2;
-            const bCenter = rb.left + rb.width / 2;
-            const currCenter = currentRect.left + currentRect.width / 2;
+            const aCenter = a.rect.left + a.rect.width / 2;
+            const bCenter = b.rect.left + b.rect.width / 2;
             return Math.abs(aCenter - currCenter) - Math.abs(bCenter - currCenter);
           });
-          bestCandidate = topRowCandidates[0];
+          bestCandidate = topRowCandidates[0].el;
           if (typeof window.toggleFiltersCollapsible === 'function' && document.body.classList.contains('tv-mode')) {
             window.toggleFiltersCollapsible(true);
           }
         }
       } else if (mainArea && mainArea.contains(currentFocusedElement)) {
-        const belowCandidates = focusables.filter(el => mainArea.contains(el) && el.getBoundingClientRect().top > currentRect.top + 15);
+        const belowCandidates = measured.filter(m => m.el !== currentFocusedElement && mainArea.contains(m.el) && m.rect.top > currentRect.top + 15);
         if (belowCandidates.length > 0) {
-          belowCandidates.sort((a, b) => {
-            const ra = a.getBoundingClientRect();
-            const rb = b.getBoundingClientRect();
-            return Math.hypot(ra.left - currentRect.left, ra.top - currentRect.top) - Math.hypot(rb.left - currentRect.left, rb.top - currentRect.top);
-          });
-          bestCandidate = belowCandidates[0];
+          belowCandidates.sort((a, b) =>
+            Math.hypot(a.rect.left - currentRect.left, a.rect.top - currentRect.top) -
+            Math.hypot(b.rect.left - currentRect.left, b.rect.top - currentRect.top)
+          );
+          bestCandidate = belowCandidates[0].el;
         } else {
-          window.scrollBy({ top: 320, behavior: 'smooth' });
+          window.scrollBy({ top: 320, behavior: scrollBehavior });
         }
       }
     }
   }
 
-  if (!bestCandidate && direction === 'up') {
+  if (!bestCandidate && direction === 'up' && measured && currentRect) {
+    const scrollBehavior = getTvScrollBehavior();
     const mainArea = document.querySelector('.storm-main-container') || document.getElementById('media-render-container');
     if (topOverlay) {
       const modalScrollEl = getModalScrollableContainer(topOverlay, currentFocusedElement);
-      const modalAbove = focusables.filter(el => topOverlay.contains(el) && el.getBoundingClientRect().bottom < currentRect.bottom - 15);
+      const modalAbove = measured.filter(m => m.el !== currentFocusedElement && topOverlay.contains(m.el) && m.rect.bottom < currentRect.bottom - 15);
       if (modalAbove.length > 0) {
-        modalAbove.sort((a, b) => {
-          const ra = a.getBoundingClientRect();
-          const rb = b.getBoundingClientRect();
-          return Math.hypot(ra.left - currentRect.left, currentRect.bottom - ra.bottom) - Math.hypot(rb.left - currentRect.left, currentRect.bottom - rb.bottom);
-        });
-        bestCandidate = modalAbove[0];
+        modalAbove.sort((a, b) =>
+          Math.hypot(a.rect.left - currentRect.left, currentRect.bottom - a.rect.bottom) -
+          Math.hypot(b.rect.left - currentRect.left, currentRect.bottom - b.rect.bottom)
+        );
+        bestCandidate = modalAbove[0].el;
       } else if (modalScrollEl) {
-        modalScrollEl.scrollBy({ top: -240, behavior: 'smooth' });
+        modalScrollEl.scrollBy({ top: -240, behavior: scrollBehavior });
       }
     } else if (mainArea && mainArea.contains(currentFocusedElement)) {
-      const aboveCandidates = focusables.filter(el => mainArea.contains(el) && el.getBoundingClientRect().bottom < currentRect.bottom - 15);
+      const aboveCandidates = measured.filter(m => m.el !== currentFocusedElement && mainArea.contains(m.el) && m.rect.bottom < currentRect.bottom - 15);
       if (aboveCandidates.length > 0) {
-        aboveCandidates.sort((a, b) => {
-          const ra = a.getBoundingClientRect();
-          const rb = b.getBoundingClientRect();
-          return Math.hypot(ra.left - currentRect.left, currentRect.bottom - ra.bottom) - Math.hypot(rb.left - currentRect.left, currentRect.bottom - ra.bottom);
-        });
-        bestCandidate = aboveCandidates[0];
+        aboveCandidates.sort((a, b) =>
+          Math.hypot(a.rect.left - currentRect.left, currentRect.bottom - a.rect.bottom) -
+          Math.hypot(b.rect.left - currentRect.left, currentRect.bottom - b.rect.bottom)
+        );
+        bestCandidate = aboveCandidates[0].el;
       } else {
-        // Мы в верхнем ряду контента: если активно подменю закладок, переходим в него
         const bSubnav = document.getElementById('bookmarks-subnav-container');
         if (bSubnav && bSubnav.style.display !== 'none' && bSubnav.offsetHeight > 0) {
-          const subnavChips = focusables.filter(el => bSubnav.contains(el));
+          const subnavChips = measured.filter(m => bSubnav.contains(m.el));
           if (subnavChips.length > 0) {
             subnavChips.sort((a, b) => {
-              const ra = a.getBoundingClientRect();
-              const rb = b.getBoundingClientRect();
-              const aCenter = ra.left + ra.width / 2;
-              const bCenter = rb.left + rb.width / 2;
-              const currCenter = currentRect.left + currentRect.width / 2;
+              const aCenter = a.rect.left + a.rect.width / 2;
+              const bCenter = b.rect.left + b.rect.width / 2;
               return Math.abs(aCenter - currCenter) - Math.abs(bCenter - currCenter);
             });
-            bestCandidate = subnavChips[0];
+            bestCandidate = subnavChips[0].el;
           }
         }
 
-        // Если подменю нет, бесшовный переход в тулбар или панель вкладок
         if (!bestCandidate) {
           const topArea = document.querySelector('.storm-toolbar') || document.querySelector('.storm-tabs-bar') || document.querySelector('.storm-navbar');
           if (topArea) {
-            const candidates = focusables.filter(el => topArea.contains(el));
+            const candidates = measured.filter(m => topArea.contains(m.el));
             if (candidates.length > 0) {
               candidates.sort((a, b) => {
-                const ra = a.getBoundingClientRect();
-                const rb = b.getBoundingClientRect();
-                const aCenter = ra.left + ra.width / 2;
-                const bCenter = rb.left + rb.width / 2;
-                const currCenter = currentRect.left + currentRect.width / 2;
+                const aCenter = a.rect.left + a.rect.width / 2;
+                const bCenter = b.rect.left + b.rect.width / 2;
                 return Math.abs(aCenter - currCenter) - Math.abs(bCenter - currCenter);
               });
-              bestCandidate = candidates[0];
+              bestCandidate = candidates[0].el;
             }
           }
         }
@@ -1662,43 +1726,37 @@ function moveFocus(direction) {
 
 function setFocusTo(element) {
   if (!element) return;
-  clearFocusRing();
-  currentFocusedElement = element;
-  element.classList.add('tv-focused');
-  if (!element.getAttribute('tabindex') && !['BUTTON', 'SELECT', 'INPUT', 'A'].includes(element.tagName)) {
-    element.setAttribute('tabindex', '0');
-  }
-  element.focus();
 
-  // 1. Плавный горизонтальный скролл внутри каруселей и списков: гарантированная центровка активной карточки
+  // READ PHASE: считываем все необходимые rect ДО мутации .tv-focused и вызова focus() (P0-1101)
+  const scrollBehavior = getTvScrollBehavior();
+  const eRect = element.getBoundingClientRect();
+
   const railContainer = element.closest('.rail-carousel, .storm-tabs-inner, .bookmarks-subnav-container, .series-seasons-tabs, .player-series-quick-bar, .inplayer-season-chips-bar, .profile-tab-links, .cinema-cast-scroll, .storm-quick-genres-container');
+  let railScrollLeftTarget = null;
   if (railContainer) {
     const pRect = railContainer.getBoundingClientRect();
-    const eRect = element.getBoundingClientRect();
-    const scrollTarget = railContainer.scrollLeft + (eRect.left - pRect.left) - (pRect.width / 2) + (eRect.width / 2);
-    railContainer.scrollTo({ left: Math.max(0, scrollTarget), behavior: 'smooth' });
+    railScrollLeftTarget = Math.max(0, railContainer.scrollLeft + (eRect.left - pRect.left) - (pRect.width / 2) + (eRect.width / 2));
   }
 
-  // 2. Интеллектуальный вертикальный скролл экрана ТВ с защитой от обрезания обложек (Plex & Emby Style)
   const topOverlay = getTopmostOpenOverlay();
+  let modalBody = null;
+  let modalDeltaY = 0;
+  let shouldScrollWindowTop = false;
+  let windowDeltaY = 0;
+
   if (topOverlay && topOverlay.contains(element)) {
-    const modalBody = getModalScrollableContainer(topOverlay, element);
+    modalBody = getModalScrollableContainer(topOverlay, element);
     if (modalBody) {
       const mbRect = modalBody.getBoundingClientRect();
-      const elRect = element.getBoundingClientRect();
-      const deltaY = (elRect.top + elRect.height / 2) - (mbRect.top + mbRect.height / 2);
-      if (Math.abs(deltaY) > 16) {
-        modalBody.scrollBy({ top: deltaY, behavior: 'smooth' });
-      }
+      const d = (eRect.top + eRect.height / 2) - (mbRect.top + mbRect.height / 2);
+      if (Math.abs(d) > 16) modalDeltaY = d;
     }
   } else {
-    // В основном интерфейсе: если фокус в шапке или панели вкладок - прокручиваем на самый верх
     const isTopHeader = Boolean(element.closest('.storm-sticky-header-container, .storm-navbar, .storm-tabs-bar, .storm-toolbar, #bookmarks-subnav-container'));
     if (isTopHeader) {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      shouldScrollWindowTop = true;
     } else {
-      // P1-302: Зажимаем вертикальный скролл так, чтобы сфокусированная карточка НИКОГДА не уходила под HUD (62px) или шапку
-      const cardRect = element.getBoundingClientRect();
+      const cardRect = eRect;
       const stickyHeader = document.querySelector('.storm-sticky-header-container');
       const headerH = stickyHeader ? stickyHeader.getBoundingClientRect().height : 110;
       const vh = window.innerHeight;
@@ -1721,7 +1779,7 @@ function setFocusTo(element) {
         }
       } else {
         const railOrCard = element.closest('.storm-media-rail, .hero-showcase-container, .media-detailed-card') || element;
-        const rRect = railOrCard.getBoundingClientRect();
+        const rRect = railOrCard === element ? cardRect : railOrCard.getBoundingClientRect();
         const targetCenterY = safeTop + (availableBand / 2);
         const currentCenterY = rRect.top + (rRect.height / 2);
         deltaY = currentCenterY - targetCenterY;
@@ -1734,9 +1792,35 @@ function setFocusTo(element) {
         }
       }
       if (Math.abs(deltaY) > 6) {
-        window.scrollBy({ top: deltaY, behavior: 'smooth' });
+        windowDeltaY = deltaY;
       }
     }
+  }
+
+  // WRITE PHASE: мутируем .tv-focused, вызываем focus({ preventScroll: true }) и скроллим
+  if (currentFocusedElement && currentFocusedElement !== element) {
+    currentFocusedElement.classList.remove('tv-focused');
+  }
+  currentFocusedElement = element;
+  element.classList.add('tv-focused');
+  if (!element.getAttribute('tabindex') && !['BUTTON', 'SELECT', 'INPUT', 'A'].includes(element.tagName)) {
+    element.setAttribute('tabindex', '0');
+  }
+  try {
+    element.focus({ preventScroll: true });
+  } catch (_) {
+    element.focus();
+  }
+
+  if (railContainer && railScrollLeftTarget !== null) {
+    railContainer.scrollTo({ left: railScrollLeftTarget, behavior: scrollBehavior });
+  }
+  if (modalBody && modalDeltaY !== 0) {
+    modalBody.scrollBy({ top: modalDeltaY, behavior: scrollBehavior });
+  } else if (shouldScrollWindowTop) {
+    window.scrollTo({ top: 0, behavior: scrollBehavior });
+  } else if (windowDeltaY !== 0) {
+    window.scrollBy({ top: windowDeltaY, behavior: scrollBehavior });
   }
 }
 
@@ -1763,18 +1847,23 @@ function focusInitialElement() {
 }
 
 function clearFocusRing() {
-  document.querySelectorAll('.tv-focused').forEach(el => el.classList.remove('tv-focused'));
+  if (currentFocusedElement) {
+    currentFocusedElement.classList.remove('tv-focused');
+    currentFocusedElement = null;
+  }
 }
 
 function pressFocusedElement() {
   if (currentFocusedElement) {
     playTvSelectSound();
+    invalidateFocusableCache();
     currentFocusedElement.click();
   }
 }
 
 function closeActiveModalOrBack() {
   playTvBackSound();
+  invalidateFocusableCache();
 
   const topOverlay = getTopmostOpenOverlay();
   if (topOverlay) {
@@ -1828,6 +1917,7 @@ function switchAdjacentTab(direction) {
   if (newIndex >= tabs.length) newIndex = 0;
 
   playTvFocusSound();
+  invalidateFocusableCache();
   tabs[newIndex].click();
   setFocusTo(tabs[newIndex]);
 }
@@ -1972,4 +2062,5 @@ if (typeof window !== 'undefined') {
   };
   window.updateTvHudContext = updateTvHudContext;
   window.pokeTvHud = pokeTvHud;
+  window.invalidateStormTvFocusableCache = invalidateFocusableCache;
 }

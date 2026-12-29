@@ -1,13 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
-  <circle cx="60" cy="60" r="58" fill="#0d0b18" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.5"/>
+  <circle cx="60" cy="60" r="58" fill="#0d0b18" stroke="#22d3ee" stroke-width="2.5"/>
   <circle cx="60" cy="60" r="54" fill="#141026" opacity="0.72"/>
-  <circle cx="60" cy="60" r="50" fill="none" stroke="var(--ico-violet, #c084fc)" stroke-opacity="0.35" stroke-width="1.5" stroke-dasharray="8 6"/>
-  <circle cx="60" cy="60" r="44" fill="none" stroke="var(--ico-sky, #38bdf8)" stroke-opacity="0.22" stroke-width="1"/>
-  <circle cx="60" cy="46" r="18" fill="var(--ico-sky, #38bdf8)"/>
+  <circle cx="60" cy="60" r="50" fill="none" stroke="#c084fc" stroke-opacity="0.40" stroke-width="1.5" stroke-dasharray="8 6"/>
+  <circle cx="60" cy="60" r="44" fill="none" stroke="#38bdf8" stroke-opacity="0.26" stroke-width="1"/>
+  <circle cx="60" cy="46" r="18" fill="#38bdf8"/>
   <circle cx="60" cy="46" r="13.5" fill="#141026"/>
-  <circle cx="60" cy="46" r="9.5" fill="var(--ico-cyan, #22d3ee)"/>
-  <path d="M 28 98 C 28 78, 42 70, 60 70 C 78 70, 92 78, 92 98 Z" fill="var(--ico-violet, #c084fc)"/>
+  <circle cx="60" cy="46" r="9.5" fill="#22d3ee"/>
+  <path d="M 28 98 C 28 78, 42 70, 60 70 C 78 70, 92 78, 92 98 Z" fill="#c084fc"/>
   <path d="M 33 98 C 33 82, 44 74, 60 74 C 76 74, 87 82, 87 98 Z" fill="#141026"/>
-  <path d="M 39 98 C 39 86, 48 80, 60 80 C 72 80, 81 86, 81 98 Z" fill="var(--ico-indigo, #818cf8)" opacity="0.65"/>
-  <polyline points="58,82 63,87 59,91 64,96" fill="none" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M 39 98 C 39 86, 48 80, 60 80 C 72 80, 81 86, 81 98 Z" fill="#818cf8" opacity="0.65"/>
+  <polyline points="58,82 63,87 59,91 64,96" fill="none" stroke="#22d3ee" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

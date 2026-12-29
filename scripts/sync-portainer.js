@@ -166,8 +166,8 @@ export async function syncToPortainer(options = {}) {
   if (!uploadRes.ok) throw new Error('Upload error: ' + uploadRes.status);
   console.log('[Portainer Sync] Файлы успешно обновлены.');
 
-  console.log('[Portainer Sync] Перезапуск контейнера...');
-  const restartRes = await fetch(`http://${host}:${port}/api/endpoints/${epId}/docker/containers/${stormContainer.Id}/restart?t=2`, {
+  console.log('[Portainer Sync] Перезапуск контейнера (graceful timeout 10s)...');
+  const restartRes = await fetch(`http://${host}:${port}/api/endpoints/${epId}/docker/containers/${stormContainer.Id}/restart?t=10`, {
     method: 'POST',
     headers: { 'Authorization': 'Bearer ' + jwt }
   });
@@ -178,6 +178,7 @@ export async function syncToPortainer(options = {}) {
 
   let verifiedLocal = false;
   let lastLocalVersion = '';
+  let lastLocalDbHealth = null;
   for (let i = 0; i < 20; i++) {
     await new Promise(r => setTimeout(r, 1000));
     try {
@@ -185,7 +186,16 @@ export async function syncToPortainer(options = {}) {
       if (hRes.ok) {
         const hJson = await hRes.json();
         lastLocalVersion = String(hJson.version || '').trim();
-        console.log(`[Portainer Sync] Сервер онлайн (версия ${lastLocalVersion}, ожидалось ${expectedVersion}, БД: ${hJson.database?.driver})`);
+        const dbInfo = hJson.database || {};
+        const dbDriver = dbInfo.driver || (dbInfo.mariadbConnected || dbInfo.connected ? 'mariadb+sqlite' : 'sqlite-only');
+        const mariadbConnected = typeof dbInfo.mariadbConnected === 'boolean' ? dbInfo.mariadbConnected : Boolean(dbInfo.connected);
+        const sqliteOk = dbInfo.sqliteOk;
+        const pendingQueue = Number.isFinite(Number(dbInfo.pendingQueue)) ? Number(dbInfo.pendingQueue) : 0;
+        lastLocalDbHealth = { driver: dbDriver, mariadbConnected, sqliteOk, pendingQueue };
+        console.log(
+          `[Portainer Sync] Сервер онлайн (версия ${lastLocalVersion}, ожидалось ${expectedVersion}, ` +
+          `БД: driver=${dbDriver}, mariadbConnected=${mariadbConnected}, sqliteOk=${sqliteOk}, pendingQueue=${pendingQueue})`
+        );
         if (lastLocalVersion === expectedVersion) {
           verifiedLocal = true;
           break;
@@ -198,16 +208,44 @@ export async function syncToPortainer(options = {}) {
     throw new Error(`Version verification failed on http://${host}:3900/api/health: expected ${expectedVersion}, observed ${lastLocalVersion || 'unreachable'}`);
   }
 
+  if (!lastLocalDbHealth || lastLocalDbHealth.sqliteOk !== true) {
+    console.error(
+      `[Portainer Sync] КРИТИЧЕСКАЯ ОШИБКА БД: sqliteOk=${lastLocalDbHealth?.sqliteOk}, ` +
+      `driver=${lastLocalDbHealth?.driver}, mariadbConnected=${lastLocalDbHealth?.mariadbConnected}, pendingQueue=${lastLocalDbHealth?.pendingQueue}`
+    );
+    throw new Error(`Database health verification failed: sqliteOk must be true (observed ${String(lastLocalDbHealth?.sqliteOk)})`);
+  }
+
+  if (!lastLocalDbHealth.mariadbConnected) {
+    console.warn(
+      `[Portainer Sync] ВНИМАНИЕ: MariaDB не подключена (driver=${lastLocalDbHealth.driver}, pendingQueue=${lastLocalDbHealth.pendingQueue}). ` +
+      'Сервер работает в автономном режиме SQLite с очередью отложенной синхронизации.'
+    );
+  } else if (lastLocalDbHealth.pendingQueue > 0) {
+    console.warn(`[Portainer Sync] ВНИМАНИЕ: В очереди mariadb_sync_queue осталось ${lastLocalDbHealth.pendingQueue} записей.`);
+  }
+
   if (publicHealthUrl) {
     let verifiedPublic = false;
     let lastPublicVersion = '';
+    let lastPublicDbHealth = null;
     for (let i = 0; i < 8; i++) {
       try {
         const pubRes = await fetch(publicHealthUrl, { signal: AbortSignal.timeout(5000) });
         if (pubRes.ok) {
           const pubJson = await pubRes.json();
           lastPublicVersion = String(pubJson.version || '').trim();
-          console.log(`[Portainer Sync] Публичный health (${publicHealthUrl}): версия ${lastPublicVersion}`);
+          const pubDb = pubJson.database || {};
+          lastPublicDbHealth = {
+            driver: pubDb.driver || 'unknown',
+            mariadbConnected: typeof pubDb.mariadbConnected === 'boolean' ? pubDb.mariadbConnected : Boolean(pubDb.connected),
+            sqliteOk: pubDb.sqliteOk,
+            pendingQueue: Number.isFinite(Number(pubDb.pendingQueue)) ? Number(pubDb.pendingQueue) : 0
+          };
+          console.log(
+            `[Portainer Sync] Публичный health (${publicHealthUrl}): версия ${lastPublicVersion}, ` +
+            `БД: driver=${lastPublicDbHealth.driver}, mariadbConnected=${lastPublicDbHealth.mariadbConnected}, sqliteOk=${lastPublicDbHealth.sqliteOk}, pendingQueue=${lastPublicDbHealth.pendingQueue}`
+          );
           if (lastPublicVersion === expectedVersion) {
             verifiedPublic = true;
             break;
@@ -218,6 +256,9 @@ export async function syncToPortainer(options = {}) {
     }
     if (!verifiedPublic) {
       throw new Error(`Public health version mismatch at ${publicHealthUrl}: expected ${expectedVersion}, observed ${lastPublicVersion || 'unreachable'}`);
+    }
+    if (lastPublicDbHealth && lastPublicDbHealth.sqliteOk !== true) {
+      throw new Error(`Public health DB check failed at ${publicHealthUrl}: sqliteOk=${String(lastPublicDbHealth.sqliteOk)}`);
     }
   }
 }

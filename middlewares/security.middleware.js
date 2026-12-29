@@ -26,7 +26,7 @@ export function helmetSecurityHeadersMiddleware(req, res, next) {
 export function isRequestSecure(req) {
   if (!req) return false;
   if (req.secure) return true;
-  const proto = String(req.headers?.['x-forwarded-proto'] || '').toLowerCase();
+  const proto = String(req.headers?.['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
   return proto === 'https';
 }
 
@@ -62,7 +62,7 @@ export function setVaultCookieOnly(res, vaultTokens = [], req = null) {
   const secureFlag = isRequestSecure(req) ? '; Secure' : '';
   const cleanList = Array.from(new Set((vaultTokens || []).map(t => String(t || '').trim()).filter(t => /^[a-zA-Z0-9_-]{16,256}$/.test(t)))).slice(0, 8);
   if (cleanList.length === 0) {
-    res.setHeader('Set-Cookie', 'storm_vault=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
+    res.setHeader('Set-Cookie', `storm_vault=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureFlag}`);
   } else {
     res.setHeader('Set-Cookie', `storm_vault=${cleanList.join('.')}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secureFlag}`);
   }
@@ -88,13 +88,13 @@ export function clearSecureSessionCookie(res, req = null, remainingVaultTokens =
   if (!res) return;
   const maxAge = 30 * 24 * 3600;
   const secureFlag = isRequestSecure(req) ? '; Secure' : '';
-  const cookies = ['storm_token=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0'];
+  const cookies = [`storm_token=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureFlag}`];
   if (Array.isArray(remainingVaultTokens)) {
     const cleanList = Array.from(new Set(remainingVaultTokens.map(t => String(t || '').trim()).filter(t => /^[a-zA-Z0-9_-]{16,256}$/.test(t)))).slice(0, 8);
     if (cleanList.length > 0) {
       cookies.push(`storm_vault=${cleanList.join('.')}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secureFlag}`);
     } else {
-      cookies.push('storm_vault=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
+      cookies.push(`storm_vault=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secureFlag}`);
     }
   }
   res.setHeader('Set-Cookie', cookies);

@@ -2,11 +2,15 @@ import express from 'express';
 import {
   getUserStats,
   updateUserSettings,
+  sanitizePublicUserSettings,
+  PROTECTED_SECURITY_SETTINGS_KEYS,
+  normalizeIdentity,
+  verifyUserPasswordByIdAsync,
+  consumeTwoFactorBackupCode,
   getUserBookmarks,
   getContinueWatching,
   getCustomLists,
   getUserFamilyProfiles,
-  saveUserFamilyProfiles,
   getUserActiveSessions,
   revokeUserSessionByPrefix,
   logoutAllUserSessions,
@@ -41,8 +45,87 @@ import {
 } from '../middlewares/security.middleware.js';
 import { dispatchTelegramNotification } from '../services/release-notifier.js';
 
+export { consumeTwoFactorBackupCode };
+
+// Строгий in-memory rate limiter (5 запросов / 15 минут на IP + на нормализованный логин) - P1-1003
+const strictAuthRateBuckets = new Map();
+
+function consumeRateBucket(key, maxRequests, windowMs, now) {
+  let rec = strictAuthRateBuckets.get(key);
+  if (!rec || (now - rec.startTime) >= windowMs) {
+    rec = { count: 1, startTime: now };
+    strictAuthRateBuckets.set(key, rec);
+    return { allowed: true, retryAfter: 0 };
+  }
+  rec.count += 1;
+  if (rec.count > maxRequests) {
+    const retryAfter = Math.max(1, Math.ceil((rec.startTime + windowMs - now) / 1000));
+    return { allowed: false, retryAfter };
+  }
+  return { allowed: true, retryAfter: 0 };
+}
+
+function createStrictAuthRateLimiter({ prefix, maxRequests = 5, windowMs = 15 * 60 * 1000, getIdentityKey = null }) {
+  return (req, res, next) => {
+    const now = Date.now();
+    if (strictAuthRateBuckets.size > 5000) {
+      for (const [k, v] of strictAuthRateBuckets.entries()) {
+        if (now - v.startTime >= windowMs) strictAuthRateBuckets.delete(k);
+      }
+    }
+    const rawIp = String(req.ip || req.headers['x-forwarded-for'] || req.socket?.remoteAddress || '127.0.0.1')
+      .split(',')[0]
+      .trim();
+    const ipCheck = consumeRateBucket(`${prefix}:ip:${rawIp}`, maxRequests, windowMs, now);
+    let identityCheck = { allowed: true, retryAfter: 0 };
+    if (typeof getIdentityKey === 'function') {
+      const idVal = normalizeIdentity(getIdentityKey(req));
+      if (idVal) {
+        identityCheck = consumeRateBucket(`${prefix}:id:${idVal}`, maxRequests, windowMs, now);
+      }
+    }
+    if (!ipCheck.allowed || !identityCheck.allowed) {
+      const retryAfter = Math.max(ipCheck.retryAfter, identityCheck.retryAfter);
+      res.setHeader('Retry-After', String(retryAfter));
+      return res.status(429).json({
+        error: `Слишком много попыток. Повторите через ${retryAfter} сек.`,
+        retryAfter
+      });
+    }
+    next();
+  };
+}
+
 export function createAuthRouter({ requireAuth }) {
   const router = express.Router();
+
+  const telegramResetRateLimiter = createStrictAuthRateLimiter({
+    prefix: 'pw_req_tg',
+    maxRequests: 5,
+    windowMs: 15 * 60 * 1000,
+    getIdentityKey: (req) => req.body?.login || ''
+  });
+
+  const passwordResetConfirmRateLimiter = createStrictAuthRateLimiter({
+    prefix: 'pw_reset_confirm',
+    maxRequests: 5,
+    windowMs: 15 * 60 * 1000,
+    getIdentityKey: (req) => req.body?.login || ''
+  });
+
+  const twoFactorVerifyRateLimiter = createStrictAuthRateLimiter({
+    prefix: '2fa_verify',
+    maxRequests: 5,
+    windowMs: 15 * 60 * 1000,
+    getIdentityKey: (req) => req.user?.username || String(req.user?.id || '')
+  });
+
+  const twoFactorDisableRateLimiter = createStrictAuthRateLimiter({
+    prefix: '2fa_disable',
+    maxRequests: 5,
+    windowMs: 15 * 60 * 1000,
+    getIdentityKey: (req) => req.user?.username || String(req.user?.id || '')
+  });
 
   // Активные сессии и устройства (Пункт 3.10)
   router.get('/api/auth/sessions', requireAuth, (req, res) => {
@@ -98,6 +181,7 @@ export function createAuthRouter({ requireAuth }) {
         issuer: 'STORM MULTIMEDIA'
       });
       const backupCodes = generateBackupCodes(8);
+      // saveUserTotpConfig хеширует backupCodes at-rest; открытые коды возвращаются пользователю один раз
       saveUserTotpConfig(req.user.id, {
         enabled: false,
         secret,
@@ -114,22 +198,21 @@ export function createAuthRouter({ requireAuth }) {
     }
   });
 
-  router.post('/api/auth/2fa/verify', requireAuth, (req, res) => {
+  router.post('/api/auth/2fa/verify', requireAuth, twoFactorVerifyRateLimiter, (req, res) => {
     try {
       const code = String(req.body?.code || '').trim();
       const cfg = getUserTotpConfig(req.user.id);
       if (!cfg.secret) {
         return res.status(400).json({ error: 'Сначала инициализируйте 2FA' });
       }
-      const isValid = verifyTotpCode(cfg.secret, code, 1) || (cfg.backupCodes || []).includes(code.toUpperCase());
-      if (!isValid) {
+      const isValidTotp = verifyTotpCode(cfg.secret, code, 1);
+      const isValidBackup = !isValidTotp && consumeTwoFactorBackupCode(req.user.id, code);
+      if (!isValidTotp && !isValidBackup) {
         return res.status(400).json({ error: 'Неверный код 2FA' });
       }
-      const updatedCodes = (cfg.backupCodes || []).filter(c => c !== code.toUpperCase());
       saveUserTotpConfig(req.user.id, {
         enabled: true,
-        secret: cfg.secret,
-        backupCodes: updatedCodes
+        secret: cfg.secret
       });
       res.json({ success: true, enabled: true, message: 'Двухфакторная аутентификация (2FA TOTP) активирована' });
     } catch (err) {
@@ -137,8 +220,28 @@ export function createAuthRouter({ requireAuth }) {
     }
   });
 
-  router.post('/api/auth/2fa/disable', requireAuth, (req, res) => {
+  router.post('/api/auth/2fa/disable', requireAuth, twoFactorDisableRateLimiter, async (req, res) => {
     try {
+      const currentPassword = String(req.body?.password ?? req.body?.currentPassword ?? '');
+      const code = String(req.body?.code ?? req.body?.totpCode ?? '').trim();
+      if (!currentPassword) {
+        return res.status(400).json({ error: 'Для отключения 2FA введите текущий пароль' });
+      }
+      const passwordOk = await verifyUserPasswordByIdAsync(req.user.id, currentPassword);
+      if (!passwordOk) {
+        return res.status(403).json({ error: 'Текущий пароль указан неверно' });
+      }
+      const cfg = getUserTotpConfig(req.user.id);
+      if (cfg.enabled && cfg.secret) {
+        if (!code) {
+          return res.status(400).json({ error: 'Для отключения 2FA введите код 2FA TOTP или резервный код' });
+        }
+        const isValidTotp = verifyTotpCode(cfg.secret, code, 1);
+        const isValidBackup = !isValidTotp && consumeTwoFactorBackupCode(req.user.id, code);
+        if (!isValidTotp && !isValidBackup) {
+          return res.status(403).json({ error: 'Неверный код 2FA или резервный код' });
+        }
+      }
       saveUserTotpConfig(req.user.id, {
         enabled: false,
         secret: '',
@@ -149,7 +252,6 @@ export function createAuthRouter({ requireAuth }) {
       res.status(500).json({ error: err.message });
     }
   });
-
 
   // =========================================================================
   // БЫСТРОЕ ПЕРЕКЛЮЧЕНИЕ АККАУНТОВ (ACCOUNT SWITCHER)
@@ -200,7 +302,10 @@ export function createAuthRouter({ requireAuth }) {
       res.json({
         success: true,
         token: match.token,
-        user: match.user,
+        user: {
+          ...match.user,
+          settings: sanitizePublicUserSettings(match.user.settings || {})
+        },
         stats,
         savedAccounts: accounts,
         vaultTokens: validTokens
@@ -264,7 +369,7 @@ export function createAuthRouter({ requireAuth }) {
       res.json({
         success: true,
         recoveryCodes,
-        message: 'Новые резервные коды восстановления сгенерированы'
+        message: 'Новые резервные коды восстановления сгенерированы (сохраните их сейчас - повторно они не отображаются)'
       });
     } catch (err) {
       res.status(500).json({ error: err.message });
@@ -299,29 +404,42 @@ export function createAuthRouter({ requireAuth }) {
     }
   });
 
-  router.post('/api/auth/password/request-telegram', async (req, res) => {
+  router.post('/api/auth/password/request-telegram', telegramResetRateLimiter, async (req, res) => {
     try {
       const login = String(req.body?.login || '').trim();
-      const { user, telegramChatId, code } = createTelegramPasswordResetOtp(login);
-      const delivered = await dispatchTelegramNotification(
-        telegramChatId,
-        `🔑 <b>STORM MULTIMEDIA - Восстановление пароля</b>\n\nАккаунт: <b>${user.username}</b>\nОдноразовый код сброса пароля: <code>${code}</code>\n\n⏳ Код действителен в течение 10 минут.`
-      );
-      if (!delivered) {
-        return res.status(400).json({
-          error: 'Не удалось отправить сообщение через Telegram Bot API (проверьте TELEGRAM_BOT_TOKEN или используйте один из 8 резервных кодов восстановления / 2FA TOTP).'
+      if (!login) {
+        return res.status(400).json({ error: 'Укажите имя пользователя или email' });
+      }
+      // Проверяем TELEGRAM_BOT_TOKEN ДО генерации и записи OTP (P1-1003)
+      if (!String(process.env.TELEGRAM_BOT_TOKEN || '').trim()) {
+        return res.status(503).json({
+          error: 'Отправка кодов через Telegram на сервере не настроена. Используйте один из резервных кодов восстановления или 2FA TOTP.'
         });
+      }
+
+      // Единый неперечислимый (non-enumerating) ответ независимо от существования аккаунта или привязки Telegram
+      const genericSuccessMessage = 'Если аккаунт найден и к нему привязан Telegram, одноразовый 6-значный код отправлен.';
+      try {
+        const { user, telegramChatId, code } = createTelegramPasswordResetOtp(login);
+        if (telegramChatId && code) {
+          await dispatchTelegramNotification(
+            telegramChatId,
+            `🔑 <b>STORM MULTIMEDIA - Восстановление пароля</b>\n\nАккаунт: <b>${user.username}</b>\nОдноразовый код сброса пароля: <code>${code}</code>\n\n⏳ Код действителен в течение 10 минут.`
+          );
+        }
+      } catch (_) {
+        // Не раскрываем факт существования логина или отсутствия Telegram Chat ID
       }
       res.json({
         success: true,
-        message: `Одноразовый 6-значный код отправлен в привязанный Telegram для «${user.username}»`
+        message: genericSuccessMessage
       });
     } catch (err) {
       res.status(400).json({ error: err.message });
     }
   });
 
-  router.post('/api/auth/password/reset-confirm', (req, res) => {
+  router.post('/api/auth/password/reset-confirm', passwordResetConfirmRateLimiter, (req, res) => {
     try {
       const { login, code, newPassword } = req.body || {};
       const ua = String(req.headers['user-agent'] || '');
@@ -342,7 +460,10 @@ export function createAuthRouter({ requireAuth }) {
         success: true,
         methodUsed,
         token: session.token,
-        user: session.user,
+        user: {
+          ...session.user,
+          settings: sanitizePublicUserSettings(session.user.settings || {})
+        },
         savedAccounts: vaultRes.accounts,
         vaultTokens: vaultRes.validTokens,
         message: `Пароль для «${session.user.username}» успешно обновлён!`
@@ -378,7 +499,7 @@ export function createAuthRouter({ requireAuth }) {
     if (!req.user) {
       return res.json({ authenticated: false, settings: {}, kv: {} });
     }
-    const settings = req.user.settings || {};
+    const settings = sanitizePublicUserSettings(req.user.settings || {});
     res.json({
       authenticated: true,
       settings,
@@ -388,11 +509,16 @@ export function createAuthRouter({ requireAuth }) {
 
   router.post('/api/user/settings', requireAuth, (req, res) => {
     try {
-      const currentSettings = { ...(req.user.settings || {}) };
+      const currentSettings = sanitizePublicUserSettings({ ...(req.user.settings || {}) });
       const body = req.body || {};
 
       if (body.settings && typeof body.settings === 'object') {
-        Object.assign(currentSettings, sanitizeXSS(body.settings));
+        const sanitizedIncoming = sanitizeXSS(body.settings);
+        for (const [k, v] of Object.entries(sanitizedIncoming)) {
+          // Блокируем перезапись критических ключей безопасности через /api/user/settings (P0-1008)
+          if (PROTECTED_SECURITY_SETTINGS_KEYS.has(k)) continue;
+          currentSettings[k] = v;
+        }
       }
       if (body.kv && typeof body.kv === 'object') {
         const kvStore = { ...(currentSettings.kv_store || {}) };
@@ -457,8 +583,8 @@ export function createAuthRouter({ requireAuth }) {
         currentSettings.active_family_profile_id = String(body.activeFamilyProfileId || 'main').slice(0, 64);
       }
 
-      updateUserSettings(req.user.id, currentSettings);
-      res.json({ success: true, settings: currentSettings });
+      const saved = updateUserSettings(req.user.id, currentSettings);
+      res.json({ success: true, settings: sanitizePublicUserSettings(saved) });
     } catch (err) {
       res.status(500).json({ error: err.message });
     }
@@ -468,7 +594,10 @@ export function createAuthRouter({ requireAuth }) {
   router.get('/api/user/bootstrap', (req, res) => {
     try {
       const isExplicitGuest = req.headers['x-storm-guest-mode'] === '1';
-      const vaultBootstrap = getSavedAccountsByTokens([req.token, ...parseVaultTokensFromReq(req)], (!isExplicitGuest && req.user?.id) ? req.user.id : null);
+      const vaultBootstrap = getSavedAccountsByTokens(
+        [req.token, ...parseVaultTokensFromReq(req)],
+        (!isExplicitGuest && req.user?.id) ? req.user.id : null
+      );
       if (!req.user || isExplicitGuest) {
         return res.json({
           authenticated: false,
@@ -487,7 +616,7 @@ export function createAuthRouter({ requireAuth }) {
         });
       }
       const userId = req.user.id;
-      const settings = req.user.settings || {};
+      const settings = sanitizePublicUserSettings(req.user.settings || {});
       const stats = getUserStats(userId);
       const bookmarks = getUserBookmarks(userId);
       const continueWatching = getContinueWatching(userId, 16);
@@ -561,10 +690,7 @@ export function createAuthRouter({ requireAuth }) {
 
       const cleanUser = { ...req.user };
       delete cleanUser.settings_json;
-      if (cleanUser.settings) {
-        cleanUser.settings = { ...cleanUser.settings };
-        delete cleanUser.settings.kv_store;
-      }
+      cleanUser.settings = { ...cleanSettings };
 
       res.json({
         authenticated: true,

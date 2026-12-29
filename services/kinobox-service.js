@@ -4,6 +4,13 @@
  * AniXart, AniLibria, Kodik, Lift, Alloha, Collaps, HDRezka, FanFilm4K, Videocdn, Kinobox
  */
 
+import {
+  classifyMediaQuality,
+  scorePlayerSourceCandidate,
+  normalizeCanonicalMediaType
+} from './quality-intel.js';
+import { isBalancerDegraded } from './balancer-health.js';
+
 const KINOBOX_CACHE_TTL_MS = 15 * 60 * 1000;
 const KINOBOX_CACHE_MAX_ENTRIES = 400;
 const _kinoboxPlayersCache = new Map();
@@ -43,16 +50,17 @@ function normalizeKinoboxBalancerKey(rawType = '') {
 }
 
 /**
- * Приоритет источников воспроизведения по типу контента (P0-107):
- * - Аниме: AniXart -> AniLibria HLS -> Kodik -> Kinobox -> Lift 4K -> HDRezka/Alloha/Collaps -> VK/RuTube -> WebTorrent
- * - Кино и сериалы: Lift 4K -> Alloha -> Collaps -> HDRezka -> FanFilm4K (только прямой URL) -> VideoCDN -> Kinobox -> VK/RuTube -> WebTorrent
+ * Приоритет источников воспроизведения по типу контента (базовый tie-breaker):
+ * - Аниме: AniXart -> AniLibria HLS -> Kodik -> Kinobox -> Lift -> HDRezka/Alloha/Collaps -> VK/RuTube -> WebTorrent
+ * - Кино и сериалы: Lift -> FanFilm4K / Alloha / Collaps / HDRezka -> VideoCDN -> Kinobox -> VK/RuTube -> WebTorrent
  */
-export function getPlayerPriorityRank(player, { isAnime = false } = {}) {
+export function getPlayerPriorityRank(player, { isAnime = false, mediaType = '', isRussian = false } = {}) {
   if (!player) return 999;
   const id = String(player.id || player.balancer || '').toLowerCase().trim();
   const type = String(player.type || '').toLowerCase().trim();
+  const normMt = mediaType ? normalizeCanonicalMediaType(mediaType) : (isAnime ? 'anime-series' : 'movie');
 
-  if (isAnime) {
+  if (isAnime || normMt === 'anime-series' || normMt === 'anime-movie') {
     if (id === 'anixart_stream' || id === 'anixart') return 10;
     if (id === 'anilibria_hls' || id === 'anilibria' || (type === 'hls' && id.includes('anilibria'))) return 20;
     if (id === 'kodik_direct' || id === 'kodik') return 30;
@@ -68,11 +76,47 @@ export function getPlayerPriorityRank(player, { isAnime = false } = {}) {
     return 85;
   }
 
+  if (normMt === 'show') {
+    if (id === 'rutube_stream' || id === 'rutube' || id === 'rutube_direct_hls') return 10;
+    if (id === 'vk_video_stream' || id === 'vk_video') return 20;
+    if (id === 'lift_adfree' || id === 'lift') return 30;
+    if (id === 'alloha_stream' || id === 'alloha') return 40;
+    if (id === 'collaps_stream' || id === 'collaps') return 50;
+    if (id === 'hdrezka_stream' || id === 'hdrezka') return 60;
+    if (id === 'kinobox_universal' || id === 'kinobox') return 70;
+    return 85;
+  }
+
+  if (isRussian) {
+    if (id === 'lift_adfree' || id === 'lift') return 10;
+    if (id === 'rutube_stream' || id === 'rutube' || id === 'rutube_direct_hls') return 20;
+    if (id === 'vk_video_stream' || id === 'vk_video') return 30;
+    if (id === 'alloha_stream' || id === 'alloha') return 40;
+    if (id === 'collaps_stream' || id === 'collaps') return 50;
+    if (id === 'hdrezka_stream' || id === 'hdrezka') return 60;
+    return 80;
+  }
+
+  if (normMt === 'series' || normMt === 'cartoon-series') {
+    if (id === 'lift_adfree' || id === 'lift') return 10;
+    if (id === 'hdrezka_stream' || id === 'hdrezka') return 20;
+    if (id === 'alloha_stream' || id === 'alloha') return 30;
+    if (id === 'collaps_stream' || id === 'collaps') return 40;
+    if (id === 'fanfilm4k_uhd' || id === 'fanfilm_4k') return 50;
+    if (id === 'videocdn_stream' || id === 'videocdn') return 60;
+    if (id === 'kinobox_universal' || id === 'kinobox' || id === 'kinobox_all') return 70;
+    if (id === 'vk_video_stream' || id === 'vk_video') return 80;
+    if (id === 'rutube_stream' || id === 'rutube' || id === 'rutube_direct_hls') return 82;
+    if (id === 'kodik_direct' || id === 'kodik') return 85;
+    if (id === 'webtorrent' || type === 'webtorrent') return 95;
+    return 90;
+  }
+
   if (id === 'lift_adfree' || id === 'lift') return 10;
-  if (id === 'alloha_stream' || id === 'alloha') return 20;
-  if (id === 'collaps_stream' || id === 'collaps') return 30;
-  if (id === 'hdrezka_stream' || id === 'hdrezka') return 40;
-  if (id === 'fanfilm4k_uhd' || id === 'fanfilm_4k') return 50;
+  if (id === 'fanfilm4k_uhd' || id === 'fanfilm_4k') return 20;
+  if (id === 'alloha_stream' || id === 'alloha') return 30;
+  if (id === 'collaps_stream' || id === 'collaps') return 40;
+  if (id === 'hdrezka_stream' || id === 'hdrezka') return 50;
   if (id === 'videocdn_stream' || id === 'videocdn') return 60;
   if (id === 'kinobox_universal' || id === 'kinobox' || id === 'kinobox_all') return 70;
   if (id === 'vk_video_stream' || id === 'vk_video') return 80;
@@ -87,9 +131,18 @@ export function getPlayerPriorityRank(player, { isAnime = false } = {}) {
 
 /**
  * Живой запрос к API балансеров Kinobox (Alloha / Collaps / HDRezka / VideoCDN / Kodik)
- * Возвращает список реальных рабочих iframe-плееров с кэшированием и строгим таймаутом.
+ * Возвращает список реальных рабочих iframe-плееров с сохранением raw_quality, translations и quality_info.
  */
-export async function getKinoboxPlayers({ kp_id = '', imdb_id = '', title = '', original_title = '', year = '', timeoutMs = 2400 } = {}) {
+export async function getKinoboxPlayers({
+  kp_id = '',
+  imdb_id = '',
+  title = '',
+  original_title = '',
+  year = '',
+  media_type = '',
+  release_window = null,
+  timeoutMs = 2400
+} = {}) {
   const cleanKp = String(kp_id || '').replace(/^kp_/i, '').trim();
   const numericKp = /^\d{3,10}$/.test(cleanKp) ? cleanKp : '';
   const cleanImdb = /^tt\d{5,10}$/i.test(String(imdb_id || '').trim()) ? String(imdb_id).trim() : '';
@@ -152,12 +205,33 @@ export async function getKinoboxPlayers({ kp_id = '', imdb_id = '', title = '', 
 
         const rawType = String(entry.type || entry.source || entry.name || 'kinobox').trim();
         const balancer = normalizeKinoboxBalancerKey(rawType);
+        const rawQuality = String(entry.quality || '').trim();
+        const translations = Array.isArray(entry.translations) ? entry.translations : [];
+        const qualityInfo = classifyMediaQuality({
+          rawQuality,
+          title: cleanTitle,
+          streamUrl: iframeUrl,
+          audioTracks: translations,
+          translations,
+          releaseWindow: release_window,
+          mediaType: media_type || 'movie',
+          source: balancer
+        });
+
         normalized.push({
           balancer,
           source: rawType,
           iframeUrl,
-          quality: String(entry.quality || '').trim(),
-          translations: Array.isArray(entry.translations) ? entry.translations : []
+          raw_quality: rawQuality,
+          quality: qualityInfo.quality_badge || rawQuality,
+          translations,
+          quality_info: qualityInfo,
+          quality_tier: qualityInfo.quality_tier,
+          quality_badge: qualityInfo.quality_badge,
+          is_cam_or_ts: qualityInfo.is_cam_or_ts,
+          is_verified_4k: qualityInfo.is_verified_4k,
+          has_betting_ad_dub: qualityInfo.has_betting_ad_dub,
+          degraded: isBalancerDegraded(balancer)
         });
       }
 
@@ -193,19 +267,24 @@ export function getKinoboxPlayerConfig(params = {}) {
     title: title || query || '',
     url,
     sources: [
-      { name: 'Alloha', description: 'Стабильные потоки и высокое качество видео' },
-      { name: 'Collaps', description: 'Фильмы и зарубежные сериалы в Full HD и 4K' },
+      { name: 'Alloha', description: 'Стабильные потоки и адаптивное качество видео' },
+      { name: 'Collaps', description: 'Фильмы и зарубежные сериалы в адаптивном качестве' },
       { name: 'HDRezka', description: 'Официальные студийные переводы и авторские озвучки' },
       { name: 'Kodik', description: 'Огромная база аниме, дорам и сериалов с озвучками' },
-      { name: 'Videocdn', description: 'Популярные новинки кинопроката' }
+      { name: 'Videocdn', description: 'Популярные новинки кинопроката и сериалы' }
     ]
   };
 }
 
+function detectIsRussianContent(countries, originalLanguage) {
+  if (String(originalLanguage || '').toLowerCase().trim() === 'ru') return true;
+  const cStr = (Array.isArray(countries) ? countries.join(' ') : String(countries || '')).toLowerCase();
+  return /росси|russia|ссср|ussr|беларус|казахстан|\bru\b|\bsu\b/i.test(cStr);
+}
+
 /**
- * Получение расширенного набора плееров с умным приоритетом по типу контента:
- * - Аниме: AniXart (#1) -> AniLibria HLS (#2) -> Kodik (#3) -> Kinobox (#4) -> Lift 4K (#5) -> HDRezka/Alloha/Collaps -> WebTorrent
- * - Кино/Сериалы: Lift 4K (#1) -> Alloha (#2) -> Collaps (#3) -> HDRezka (#4) -> FanFilm4K (direct only, #5) -> VideoCDN (#6) -> Kinobox (#7) -> VK/RuTube (#8) -> WebTorrent (#9)
+ * Получение расширенного набора плееров с Quality-First + Media-Type-Aware ранжированием.
+ * Generic-карточки НЕ заявляют ложный верифицированный 4K до проверки реального потока.
  */
 export function getAvailablePlayers({
   id,
@@ -219,11 +298,16 @@ export function getAvailablePlayers({
   year,
   media_type,
   genres,
+  countries,
+  original_language,
+  is_russian,
   source,
   fanfilm_4k_url,
   fanfilm_hd_url,
   trailer_url,
-  is_upcoming
+  is_upcoming,
+  device_profile,
+  quality_map
 }) {
   const players = [];
 
@@ -239,7 +323,12 @@ export function getAvailablePlayers({
   const isAnime = media_type === 'anime-movie' || media_type === 'anime-movies' || media_type === 'anime-series' || media_type === 'anime' ||
     source === 'anilibria' || source === 'anixart' || source === 'shikimori' || Boolean(anixart_id) || Boolean(shikimori_id) ||
     (genres && (Array.isArray(genres) ? genres.some(g => String(g).toLowerCase().includes('аним')) : String(genres).toLowerCase().includes('аним')));
-  const isSeries = media_type === 'series' || media_type === 'cartoon-series' || media_type === 'anime-series';
+  const normalizedMediaType = normalizeCanonicalMediaType(
+    media_type || (isAnime ? 'anime-series' : 'movie'),
+    isAnime ? 'anime-series' : 'movie'
+  );
+  const isSeries = normalizedMediaType === 'series' || normalizedMediaType === 'cartoon-series' || normalizedMediaType === 'anime-series' || normalizedMediaType === 'show';
+  const isRussian = typeof is_russian === 'boolean' ? is_russian : detectIsRussianContent(countries, original_language);
   const episodeParam = isSeries ? '&season=1&episode=1' : '';
 
   const resolvedLiftId = lift_id
@@ -253,9 +342,9 @@ export function getAvailablePlayers({
   const shikiParam = shikimori_id && /^\d+$/.test(String(shikimori_id)) ? `&shikimori_id=${encodeURIComponent(String(shikimori_id))}` : '';
   const origTitleParam = safeOrigTitle ? `&original_title=${safeOrigTitle}` : '';
   const seriesFlagParam = isSeries ? '&is_series=1' : '';
-  const mediaTypeParam = media_type ? `&media_type=${encodeURIComponent(media_type)}` : '';
+  const mediaTypeParam = normalizedMediaType ? `&media_type=${encodeURIComponent(normalizedMediaType)}` : '';
 
-  // FanFilm 4K Ultra HD - СТРОГО только при наличии реальной прямой ссылки (никогда do=search)
+  // FanFilm 4K - СТРОГО только при наличии реальной прямой ссылки (никогда do=search)
   let resolvedFanfilmUrl = fanfilm_4k_url ? String(fanfilm_4k_url).replace(/v1[4-6]\.fanfilm4k\.media/gi, 'v17.fanfilm4k.media').trim() : '';
   if (!resolvedFanfilmUrl) {
     const rawId = String(kp_id || '').trim();
@@ -265,7 +354,6 @@ export function getAvailablePlayers({
   }
   const hasDirectFanfilmUrl = Boolean(resolvedFanfilmUrl && !resolvedFanfilmUrl.includes('do=search'));
 
-  // Проверка эксклюзивного отечественного сериала «Ландыши»
   const isLandyshi = (cleanTitle || '').toLowerCase().includes('ландыши') || (rawTitle || '').toLowerCase().includes('ландыши') || (cleanTitle || '').toLowerCase().includes('landyshi');
   const effectiveLiftIdParam = liftIdParam || (isLandyshi ? '&lift_id=79849' : '');
 
@@ -274,29 +362,40 @@ export function getAvailablePlayers({
   const yearQuery = releaseYear ? `&year=${encodeURIComponent(releaseYear)}` : '';
   const commonParams = `&title=${safeTitle}${origTitleParam}${yearQuery}${effectiveLiftIdParam}${kpParam}${imdbParam}${shikiParam}${mediaTypeParam}${seriesFlagParam}${episodeParam}`;
 
+  const baseUnverifiedMeta = {
+    raw_quality: '',
+    translations: [],
+    quality_verified: false,
+    is_verified_4k: false,
+    is_cam_or_ts: false,
+    quality_tier: 'unknown',
+    quality_badge: '',
+    quality_info: null
+  };
+
   if (isAnime) {
-    // 1. AniXart Stream (#1 приоритет для аниме)
     players.push({
+      ...baseUnverifiedMeta,
       id: 'anixart_stream',
+      balancer: 'anixart',
       name: 'AniXart Stream (Аниме-релизы и фандаб)',
       type: 'iframe',
-      quality: '1080p FHD',
+      quality: 'Адаптивно (HD / FHD)',
       badge: 'ANIXART',
       status: 'working',
       status_label: '🟢 Онлайн',
       audio_info: 'AniLibria, StudioBand, AniDub, SHIZA, Jam, DreamCast',
       speed: '⚡ Скоростной поток',
-      url: `/api/player/anixart-embed?title=${safeTitle}${origTitleParam}${yearQuery}${anixartIdParam}${shikiParam}${kpParam}${imdbParam}${mediaTypeParam}${seriesFlagParam}${episodeParam}`,
-      is_recommended: true,
-      recommended_badge: '🔥 Рекомендуемый'
+      url: `/api/player/anixart-embed?title=${safeTitle}${origTitleParam}${yearQuery}${anixartIdParam}${shikiParam}${kpParam}${imdbParam}${mediaTypeParam}${seriesFlagParam}${episodeParam}`
     });
 
-    // 2. Kodik Аниме Плеер (#3, после AniLibria HLS если подключен сервером)
     players.push({
+      ...baseUnverifiedMeta,
       id: 'kodik_direct',
+      balancer: 'kodik',
       name: 'Kodik Аниме Плеер (Все озвучки)',
       type: 'iframe',
-      quality: '1080p FHD',
+      quality: 'Адаптивно (HD / FHD)',
       badge: 'KODIK',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -305,12 +404,13 @@ export function getAvailablePlayers({
       url: `/api/player/kinobox-embed?balancer=kodik${commonParams}`
     });
 
-    // 3. Kinobox Аниме Мультиплеер (#4)
     players.push({
+      ...baseUnverifiedMeta,
       id: 'kinobox_universal',
+      balancer: 'kinobox',
       name: 'Kinobox Аниме Мультиплеер (Kodik, Alloha, Collaps)',
       type: 'iframe',
-      quality: '1080p FHD / 4K',
+      quality: 'Адаптивно (FHD / 4K)',
       badge: 'KINOBOX',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -319,12 +419,13 @@ export function getAvailablePlayers({
       url: `/api/player/kinobox-embed?balancer=kinobox${commonParams}`
     });
 
-    // 4. Lift 4K Ad-Free (#5 для аниме)
     players.push({
+      ...baseUnverifiedMeta,
       id: 'lift_adfree',
-      name: 'Lift 4K и FHD плеер (Без рекламы - Все озвучки)',
+      balancer: 'lift',
+      name: 'Lift Плеер (Без рекламы - Все озвучки)',
       type: 'iframe',
-      quality: '4K UHD / 1080p',
+      quality: 'Адаптивно (FHD / 4K)',
       badge: 'LIFT БЕЗ РЕКЛАМЫ',
       status: 'working',
       status_label: '🟢 Без рекламы',
@@ -333,12 +434,13 @@ export function getAvailablePlayers({
       url: `/api/player/lift-embed?title=${safeTitle}${origTitleParam}${yearQuery}${effectiveLiftIdParam}${kpParam}${imdbParam}${mediaTypeParam}${seriesFlagParam}${episodeParam}`
     });
 
-    // 5. HDRezka / Alloha / Collaps (#6)
     players.push({
+      ...baseUnverifiedMeta,
       id: 'hdrezka_stream',
+      balancer: 'hdrezka',
       name: 'HDRezka Anime (Дубляж и многоголосый)',
       type: 'iframe',
-      quality: '1080p FHD',
+      quality: 'Адаптивно (HD / FHD)',
       badge: 'HDREZKA',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -348,10 +450,12 @@ export function getAvailablePlayers({
     });
 
     players.push({
+      ...baseUnverifiedMeta,
       id: 'alloha_stream',
+      balancer: 'alloha',
       name: 'Alloha Anime (Полнометражное и сериалы)',
       type: 'iframe',
-      quality: '1080p FHD',
+      quality: 'Адаптивно (HD / FHD)',
       badge: 'ALLOHA',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -361,10 +465,12 @@ export function getAvailablePlayers({
     });
 
     players.push({
+      ...baseUnverifiedMeta,
       id: 'collaps_stream',
+      balancer: 'collaps',
       name: 'Collaps Anime (Full HD балансер)',
       type: 'iframe',
-      quality: '1080p FHD',
+      quality: 'Адаптивно (HD / FHD)',
       badge: 'COLLAPS',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -374,10 +480,12 @@ export function getAvailablePlayers({
     });
 
     players.push({
+      ...baseUnverifiedMeta,
       id: 'vk_video_stream',
+      balancer: 'vk',
       name: 'VK Видео Аниме (Фандаб сообщества)',
       type: 'iframe',
-      quality: '1080p FHD',
+      quality: 'Адаптивно (HD / FHD)',
       badge: 'VK ВИДЕО',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -387,10 +495,12 @@ export function getAvailablePlayers({
     });
 
     players.push({
+      ...baseUnverifiedMeta,
       id: 'rutube_stream',
+      balancer: 'rutube',
       name: 'RuTube Аниме (Резервный поток)',
       type: 'iframe',
-      quality: '1080p FHD',
+      quality: 'Адаптивно (HD / FHD)',
       badge: 'RUTUBE',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -399,12 +509,13 @@ export function getAvailablePlayers({
       url: `/api/player/rutube-search-embed?title=${safeTitle}${origTitleParam}${yearQuery}${episodeParam}`
     });
 
-    // 7. P2P WebTorrent
     players.push({
+      ...baseUnverifiedMeta,
       id: 'webtorrent',
-      name: 'P2P WebTorrent / AniLibria Seed (1080p / 4K)',
+      balancer: 'webtorrent',
+      name: 'P2P WebTorrent / AniLibria Seed (Адаптивно)',
       type: 'webtorrent',
-      quality: '1080p / 4K',
+      quality: 'P2P (FHD / 4K)',
       badge: 'TORRENT',
       status: 'working',
       status_label: '🟢 P2P Поток',
@@ -413,43 +524,43 @@ export function getAvailablePlayers({
       url: 'webtorrent://direct'
     });
   } else {
-    // Фильмы, сериалы и мультфильмы
-    // 1. Lift 4K Ad-Free (#1 приоритет)
     players.push({
+      ...baseUnverifiedMeta,
       id: 'lift_adfree',
-      name: 'Lift 4K и FHD плеер (Без рекламы - Все озвучки)',
+      balancer: 'lift',
+      name: 'Lift Плеер (Без рекламы - Все озвучки)',
       type: 'iframe',
-      quality: '4K UHD / 1080p',
+      quality: 'Адаптивно (FHD / 4K)',
       badge: 'LIFT БЕЗ РЕКЛАМЫ',
       status: 'working',
       status_label: '🟢 Без рекламы',
       audio_info: 'Дубляж, RHS, TVShows, LostFilm, HDRezka, Кубик в Кубе + субтитры',
       speed: '💎 Прямой поток 0% рекламы',
-      url: `/api/player/lift-embed?title=${safeTitle}${origTitleParam}${yearQuery}${effectiveLiftIdParam}${kpParam}${imdbParam}${mediaTypeParam}${seriesFlagParam}${episodeParam}`,
-      is_recommended: true,
-      recommended_badge: '🔥 Без рекламы 4K'
+      url: `/api/player/lift-embed?title=${safeTitle}${origTitleParam}${yearQuery}${effectiveLiftIdParam}${kpParam}${imdbParam}${mediaTypeParam}${seriesFlagParam}${episodeParam}`
     });
 
-    // 2. Alloha Плеер (#2)
     players.push({
+      ...baseUnverifiedMeta,
       id: 'alloha_stream',
+      balancer: 'alloha',
       name: 'Alloha Плеер (Скоростной CDN новинок)',
       type: 'iframe',
-      quality: '1080p FHD / 4K',
+      quality: 'Адаптивно (FHD / 4K)',
       badge: 'ALLOHA',
       status: 'working',
       status_label: '🟢 Онлайн',
-      audio_info: 'Премьерные релизы 2025-2026 и студийный звук',
+      audio_info: 'Премьерные релизы и студийный звук',
       speed: '⚡ Премиум поток',
       url: `/api/player/kinobox-embed?balancer=alloha${commonParams}`
     });
 
-    // 3. Collaps / AllPlay (#3)
     players.push({
+      ...baseUnverifiedMeta,
       id: 'collaps_stream',
-      name: 'Collaps и AllPlay (Full HD и 4K балансер)',
+      balancer: 'collaps',
+      name: 'Collaps и AllPlay (Адаптивный балансер)',
       type: 'iframe',
-      quality: '1080p FHD / 4K',
+      quality: 'Адаптивно (FHD / 4K)',
       badge: 'COLLAPS',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -458,12 +569,13 @@ export function getAvailablePlayers({
       url: `/api/player/kinobox-embed?balancer=collaps${commonParams}`
     });
 
-    // 4. HDRezka Studio (#4)
     players.push({
+      ...baseUnverifiedMeta,
       id: 'hdrezka_stream',
+      balancer: 'hdrezka',
       name: 'HDRezka Studio (Дубляж и авторские озвучки)',
       type: 'iframe',
-      quality: '1080p FHD / 4K',
+      quality: 'Адаптивно (FHD / 4K)',
       badge: 'HDREZKA',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -472,45 +584,48 @@ export function getAvailablePlayers({
       url: `/api/player/kinobox-embed?balancer=hdrezka${commonParams}`
     });
 
-    // 5. FanFilm 4K Ultra HD (#5 - ТОЛЬКО если есть прямой URL страницы/потока, никогда do=search)
     if (hasDirectFanfilmUrl && !isLandyshi) {
       const proxiedFanfilmUrl = resolvedFanfilmUrl.startsWith('/api/player/fanfilm-embed')
         ? resolvedFanfilmUrl
         : `/api/player/fanfilm-embed?url=${encodeURIComponent(resolvedFanfilmUrl)}&title=${safeTitle}${yearQuery}${episodeParam}`;
       players.push({
+        ...baseUnverifiedMeta,
         id: 'fanfilm4k_uhd',
-        name: '4K Ultra HD плеер (FanFilm4K)',
+        balancer: 'fanfilm4k',
+        name: 'FanFilm Плеер (Адаптивный поток)',
         type: 'iframe',
-        quality: '4K UHD',
-        badge: 'FANFILM 4K',
+        quality: 'Адаптивно (FHD / 4K)',
+        badge: 'FANFILM',
         status: 'working',
         status_label: '🟢 Онлайн',
-        audio_info: 'Многоканальный звук Dolby Digital и 4K Ultra HD',
-        speed: '💎 Премиум 4K CDN',
+        audio_info: 'Многоканальный звук и адаптивное качество',
+        speed: '💎 Прямой CDN',
         url: proxiedFanfilmUrl
       });
     }
 
-    // 6. VideoCDN и Lumex (#6)
     players.push({
+      ...baseUnverifiedMeta,
       id: 'videocdn_stream',
+      balancer: 'videocdn',
       name: 'VideoCDN и Lumex (Кинопрокат и сериалы)',
       type: 'iframe',
-      quality: '1080p FHD',
+      quality: 'Адаптивно (HD / FHD)',
       badge: 'VIDEOCDN',
       status: 'working',
       status_label: '🟢 Онлайн',
-      audio_info: 'База кинопроката, сериалов и классики в Full HD',
+      audio_info: 'База кинопроката, сериалов и классики',
       speed: '⚡ Мульти-поток',
       url: `/api/player/kinobox-embed?balancer=videocdn${commonParams}`
     });
 
-    // 7. Kinobox Мультиплеер (#7)
     players.push({
+      ...baseUnverifiedMeta,
       id: 'kinobox_universal',
+      balancer: 'kinobox',
       name: 'Kinobox Мультиплеер (Alloha, Collaps, HDRezka, Videocdn, Kodik)',
       type: 'iframe',
-      quality: '1080p FHD / 4K',
+      quality: 'Адаптивно (FHD / 4K)',
       badge: 'KINOBOX',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -519,12 +634,13 @@ export function getAvailablePlayers({
       url: `/api/player/kinobox-embed?balancer=kinobox${commonParams}`
     });
 
-    // 8. VK Видео и RuTube (#8)
     players.push({
+      ...baseUnverifiedMeta,
       id: 'vk_video_stream',
+      balancer: 'vk',
       name: isLandyshi ? 'VK Видео (Официальный плеер)' : 'VK Видео (Фильмы, сериалы и дубляж)',
       type: 'iframe',
-      quality: '1080p FHD / 4K',
+      quality: 'Адаптивно (HD / FHD)',
       badge: 'VK ВИДЕО',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -534,10 +650,12 @@ export function getAvailablePlayers({
     });
 
     players.push({
+      ...baseUnverifiedMeta,
       id: 'rutube_stream',
+      balancer: 'rutube',
       name: isLandyshi ? 'RuTube (Официальный поток и Wink)' : 'RuTube и Wink (Лицензионный поток)',
       type: 'iframe',
-      quality: '1080p FHD',
+      quality: 'Адаптивно (HD / FHD)',
       badge: 'RUTUBE',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -548,12 +666,13 @@ export function getAvailablePlayers({
         : `/api/player/rutube-search-embed?title=${safeTitle}${origTitleParam}${yearQuery}${episodeParam}`
     });
 
-    // Дополнительные резервные балансеры
     players.push({
+      ...baseUnverifiedMeta,
       id: 'kodik_direct',
+      balancer: 'kodik',
       name: 'Kodik Плеер (Сериалы, кино и озвучки)',
       type: 'iframe',
-      quality: '1080p FHD',
+      quality: 'Адаптивно (HD / FHD)',
       badge: 'KODIK',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -563,10 +682,12 @@ export function getAvailablePlayers({
     });
 
     players.push({
+      ...baseUnverifiedMeta,
       id: 'rhs_stream',
+      balancer: 'rhs',
       name: 'Red Head Sound и LostFilm (Студийный дубляж)',
       type: 'iframe',
-      quality: '1080p FHD / 4K',
+      quality: 'Адаптивно (FHD / 4K)',
       badge: 'RHS / LOSTFILM',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -576,10 +697,12 @@ export function getAvailablePlayers({
     });
 
     players.push({
+      ...baseUnverifiedMeta,
       id: 'bazon_stream',
-      name: 'Bazon и CDNMovies (Резервный 1080p поток)',
+      balancer: 'bazon',
+      name: 'Bazon и CDNMovies (Резервный поток)',
       type: 'iframe',
-      quality: '1080p FHD',
+      quality: 'Адаптивно (HD / FHD)',
       badge: 'BAZON',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -589,10 +712,12 @@ export function getAvailablePlayers({
     });
 
     players.push({
+      ...baseUnverifiedMeta,
       id: 'vidsrc_player',
+      balancer: 'vidsrc',
       name: 'Vidsrc Cinema (Original и субтитры)',
       type: 'iframe',
-      quality: '1080p FHD',
+      quality: 'Адаптивно (HD / FHD)',
       badge: 'VIDSRC',
       status: 'working',
       status_label: '🟢 Онлайн',
@@ -601,32 +726,74 @@ export function getAvailablePlayers({
       url: `/api/player/kinobox-embed?balancer=vidsrc${commonParams}`
     });
 
-    // 9. P2P WebTorrent / TorrServer (#9)
     players.push({
+      ...baseUnverifiedMeta,
       id: 'webtorrent',
-      name: 'P2P WebTorrent и TorrServer (4K UHD / 1080p)',
+      balancer: 'webtorrent',
+      name: 'P2P WebTorrent и TorrServer (Адаптивно)',
       type: 'webtorrent',
-      quality: '4K UHD / 1080p',
-      badge: 'TORRENT 4K',
+      quality: 'P2P (FHD / 4K)',
+      badge: 'TORRENT',
       status: 'working',
       status_label: '🟢 P2P Поток',
       audio_info: 'Максимальный битрейт без сжатия напрямую из P2P-сети',
-      speed: '🚀 BitTorrent 4K',
+      speed: '🚀 BitTorrent',
       url: 'webtorrent://direct'
     });
   }
 
-  players.sort((a, b) => getPlayerPriorityRank(a, { isAnime }) - getPlayerPriorityRank(b, { isAnime }));
+  // Обогащаем статусом здоровья и композитным Quality-First рейтингом
+  for (const p of players) {
+    const qOverride = quality_map && typeof quality_map === 'object' ? (quality_map[p.id] || quality_map[p.balancer] || null) : null;
+    if (qOverride && typeof qOverride === 'object') {
+      p.quality_info = qOverride;
+      p.quality_tier = qOverride.quality_tier || 'unknown';
+      p.quality_badge = qOverride.quality_badge || '';
+      p.is_verified_4k = Boolean(qOverride.is_verified_4k);
+      p.is_cam_or_ts = Boolean(qOverride.is_cam_or_ts);
+      p.quality_verified = p.quality_tier !== 'unknown';
+      if (qOverride.quality_badge) {
+        p.quality = qOverride.quality_badge;
+      }
+    }
+    const degraded = isBalancerDegraded(p.id) || isBalancerDegraded(p.balancer);
+    p.degraded = degraded;
+    p.composite_score = scorePlayerSourceCandidate({
+      id: p.id,
+      balancer: p.balancer || p.id,
+      available: p.status !== 'unavailable',
+      qualityInfo: p.quality_info || null,
+      mediaType: normalizedMediaType,
+      isRussian,
+      isDegraded: degraded,
+      deviceProfile: device_profile || null
+    });
+  }
 
-  // Гарантируем, что ровно один рабочий плеер отмечен как рекомендуемый
+  players.sort((a, b) => {
+    const diff = (b.composite_score || 0) - (a.composite_score || 0);
+    if (diff !== 0) return diff;
+    return getPlayerPriorityRank(a, { isAnime, mediaType: normalizedMediaType, isRussian }) -
+           getPlayerPriorityRank(b, { isAnime, mediaType: normalizedMediaType, isRussian });
+  });
+
+  // Ровно один рабочий не-webtorrent плеер отмечается рекомендуемым (без ложного 4K-бейджа)
   players.forEach(p => {
     p.is_recommended = false;
     p.recommended_badge = '';
   });
-  const topPlayer = players.find(p => p.status === 'working' && p.id !== 'webtorrent') || players[0];
+  const topPlayer = players.find(p => p.status === 'working' && !p.is_cam_or_ts && p.id !== 'webtorrent') ||
+                    players.find(p => p.status === 'working' && p.id !== 'webtorrent') ||
+                    players[0];
   if (topPlayer) {
     topPlayer.is_recommended = true;
-    topPlayer.recommended_badge = topPlayer.id === 'lift_adfree' ? '🔥 Без рекламы 4K' : '🔥 Рекомендуемый';
+    if (topPlayer.is_verified_4k) {
+      topPlayer.recommended_badge = topPlayer.id === 'lift_adfree' ? '🔥 Без рекламы 4K' : '🔥 4K Рекомендуемый';
+    } else if (topPlayer.is_cam_or_ts) {
+      topPlayer.recommended_badge = '⚠ Экранка (CAM/TS)';
+    } else {
+      topPlayer.recommended_badge = topPlayer.id === 'lift_adfree' ? '🔥 Без рекламы' : '🔥 Рекомендуемый';
+    }
   }
 
   return players;

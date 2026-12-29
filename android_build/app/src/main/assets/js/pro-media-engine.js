@@ -12,7 +12,7 @@
  * - Студийный 10-полосный параметрический эквалайзер и Subwoofer Bass Boost
  */
 
-import { showToast } from './auth.js?v=1.9.4';
+import { showToast } from './auth.js?v=1.9.5';
 
 // ==========================================
 // 0. ПРОФИЛЬ АППАРАТНЫХ ВОЗМОЖНОСТЕЙ УСТРОЙСТВА (KICKPI KP1 / ANDROID TV)
@@ -251,9 +251,17 @@ const DEFAULT_AUDIO_SETTINGS = {
   eqPreset: 'flat',
   eqBands: [...EQ_PRESETS.flat],
   preampGain: 1.0, // 0.5 - 2.0
-  audioDelayMs: 0, // -1000 to +1000 ms
+  audioDelayMs: 0, // 0 to +1500 ms (WebAudio DelayNode)
   passthroughMode: null // null => auto (true on Android TV / HDMI / S/PDIF)
 };
+
+function clampAudioDelayMs(ms) {
+  const num = Number(ms);
+  if (!Number.isFinite(num)) return 0;
+  return Math.max(0, Math.min(1500, Math.round(num)));
+}
+
+const PRO_CLOSE_ICON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-orange, #fb923c)"/></svg>';
 
 export let proAudioSettings = { ...DEFAULT_AUDIO_SETTINGS };
 
@@ -320,6 +328,7 @@ try {
   if (savedAudio) {
     proAudioSettings = { ...DEFAULT_AUDIO_SETTINGS, ...JSON.parse(savedAudio) };
   }
+  proAudioSettings.audioDelayMs = clampAudioDelayMs(proAudioSettings.audioDelayMs);
   const savedPassthrough = localStorage.getItem('storm_audio_passthrough');
   if (savedPassthrough === 'true' || savedPassthrough === 'false') {
     proAudioSettings.passthroughMode = savedPassthrough === 'true';
@@ -330,13 +339,38 @@ try {
   }
 } catch {}
 
+let _isDispatchingNightAudioEvent = false;
+
 export function setProAudioNightMode(enabled) {
   proAudioSettings.nightMode = !!enabled;
   try {
     localStorage.setItem('storm_pro_audio_settings', JSON.stringify(proAudioSettings));
     localStorage.setItem('storm_night_audio', proAudioSettings.nightMode ? 'true' : 'false');
   } catch {}
+
+  const nightBtn = typeof document !== 'undefined' ? document.getElementById('toggle-night-audio-btn') : null;
+  if (nightBtn) {
+    nightBtn.classList.toggle('active', proAudioSettings.nightMode);
+    const badge = nightBtn.querySelector('.night-audio-badge');
+    if (badge) {
+      badge.textContent = proAudioSettings.nightMode ? 'ВКЛ' : 'ВЫКЛ';
+      badge.style.color = proAudioSettings.nightMode ? 'var(--storm-accent-green, #10b981)' : 'var(--text-muted)';
+    }
+  }
+
   applyProAudioSettings();
+
+  if (typeof window !== 'undefined' && !_isDispatchingNightAudioEvent) {
+    _isDispatchingNightAudioEvent = true;
+    try {
+      window.dispatchEvent(new CustomEvent('storm:night-audio-changed', {
+        detail: { enabled: proAudioSettings.nightMode }
+      }));
+    } finally {
+      _isDispatchingNightAudioEvent = false;
+    }
+  }
+
   return proAudioSettings.nightMode;
 }
 
@@ -568,7 +602,15 @@ export function initVideoUpscalerShaders(video) {
   const container = video.closest('.player-video-box') || video.parentElement;
   if (!container) return;
 
-  if (!glCanvas) {
+  if (video._stormGlTainted) {
+    stopVideoUpscalerShaders();
+    return;
+  }
+
+  if (!glCanvas || !glCanvas.isConnected || glCanvas.parentElement !== container) {
+    if (glCanvas && glCanvas.parentElement) {
+      try { glCanvas.remove(); } catch (_) {}
+    }
     glCanvas = document.createElement('canvas');
     glCanvas.id = 'storm-pro-webgl-canvas';
     glCanvas.className = 'storm-pro-webgl-canvas';
@@ -670,7 +712,20 @@ function startGlRenderLoop(video) {
 
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, glTexture);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+      try {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
+      } catch (err) {
+        const isSecErr = err && (err.name === 'SecurityError' || /tainted|cross-origin|security/i.test(String(err.message || '')));
+        console.warn('WebGL texImage2D fallback to SVG CAS:', err?.message || err);
+        video._stormGlTainted = true;
+        stopVideoUpscalerShaders();
+        video.style.opacity = '1';
+        if (isSecErr || err) {
+          ensureSvgFiltersInjected();
+          applyProVideoSettings(video);
+        }
+        return;
+      }
 
       gl.bindBuffer(gl.ARRAY_BUFFER, glPositionBuffer);
       gl.enableVertexAttribArray(posLoc);
@@ -738,7 +793,70 @@ function ensureSvgFiltersInjected() {
   document.body.appendChild(svg);
 }
 
-export function applyProVideoSettings(target = null) {
+let _isDispatchingAspectEvent = false;
+let _lastDispatchedProAspect = proVideoSettings.aspectRatio || '16:9';
+
+function syncUnifiedAspectClasses(aspectRatio, activeTarget, container, { notify = false } = {}) {
+  const playerContainer = document.getElementById('cinema-player-container');
+  const aspectBtn = document.getElementById('player-aspect-btn');
+  const isCustomProAspect = aspectRatio === '21:9' || aspectRatio === 'fit';
+
+  // Всегда снимаем конфликтующие классы .aspect-fill / .aspect-original при применении Pro Video aspect ratio, чтобы исключить двойной зум
+  if (isCustomProAspect || notify) {
+    if (playerContainer) {
+      playerContainer.classList.remove('aspect-fill', 'aspect-original');
+    }
+    if (container && container !== playerContainer) {
+      container.classList.remove('aspect-fill', 'aspect-original');
+    }
+    if (aspectBtn) {
+      aspectBtn.classList.toggle('active', isCustomProAspect);
+    }
+    if (notify) {
+      try {
+        localStorage.setItem('storm_aspect_ratio_mode', aspectRatio === '21:9' ? 'fill' : (aspectRatio === 'fit' ? 'original' : 'default'));
+      } catch (_) {}
+    }
+  }
+
+  if (notify || _lastDispatchedProAspect !== aspectRatio) {
+    _lastDispatchedProAspect = aspectRatio;
+    if (typeof window !== 'undefined' && !_isDispatchingAspectEvent) {
+      _isDispatchingAspectEvent = true;
+      try {
+        window.dispatchEvent(new CustomEvent('storm:aspect-ratio-changed', {
+          detail: { aspectRatio, source: 'pro-video' }
+        }));
+      } finally {
+        _isDispatchingAspectEvent = false;
+      }
+    }
+  }
+}
+
+if (typeof window !== 'undefined' && !window._stormProAspectListenerAttached) {
+  window._stormProAspectListenerAttached = true;
+  window.addEventListener('storm:aspect-ratio-changed', (e) => {
+    if (_isDispatchingAspectEvent || !e?.detail || e.detail.source === 'pro-video') return;
+    const mode = String(e.detail.aspectRatio || e.detail.mode || '16:9');
+    if (mode === 'fill' || mode === '21:9') proVideoSettings.aspectRatio = '21:9';
+    else if (mode === 'original' || mode === 'fit') proVideoSettings.aspectRatio = 'fit';
+    else proVideoSettings.aspectRatio = '16:9';
+    _lastDispatchedProAspect = proVideoSettings.aspectRatio;
+    try {
+      localStorage.setItem('storm_pro_video_settings', JSON.stringify(proVideoSettings));
+    } catch (_) {}
+    const activeTarget = document.getElementById('storm-video-player') || document.querySelector('.cinema-player-iframe');
+    if (activeTarget) {
+      activeTarget.style.transform = 'scale(1)';
+    }
+    document.querySelectorAll('#pro-video-panel [data-aspect]').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.aspect === proVideoSettings.aspectRatio);
+    });
+  });
+}
+
+export function applyProVideoSettings(target = null, options = {}) {
   const allowTvGpuShaders = (() => {
     try { return localStorage.getItem('storm_allow_gpu_shaders_tv') === 'true'; } catch (_) { return false; }
   })();
@@ -758,6 +876,19 @@ export function applyProVideoSettings(target = null) {
   const effectiveCasSharpness = bypassHeavyGpuFilters ? 'off' : (s.casSharpness || 'off');
   const effectiveFilmGrain = bypassHeavyGpuFilters ? 'off' : (s.filmGrain || 'off');
   const effectiveUpscalerShader = bypassHeavyGpuFilters ? 'off' : (s.upscalerShader || 'off');
+
+  // Для iframe-плееров и cross-origin <video> (tainted canvas) маппим WebGL-апскейлер в реальный SVG CAS фильтр резкости
+  const isSvgUpscalerFallback = Boolean(
+    !bypassHeavyGpuFilters &&
+    effectiveUpscalerShader !== 'off' &&
+    (!videoEl || videoEl.tagName !== 'VIDEO' || videoEl._stormGlTainted)
+  );
+  let resolvedCasForFilter = effectiveCasSharpness;
+  if (isSvgUpscalerFallback && resolvedCasForFilter === 'off') {
+    if (effectiveUpscalerShader === 'cas') resolvedCasForFilter = 'soft';
+    else if (effectiveUpscalerShader === 'anime4k') resolvedCasForFilter = 'standard';
+    else if (effectiveUpscalerShader === 'fsr') resolvedCasForFilter = 'ultra';
+  }
 
   // 1. Базовые CSS фильтры калибровки и пресетов
   let brightness = s.brightness / 100;
@@ -819,7 +950,7 @@ export function applyProVideoSettings(target = null) {
     Math.abs(saturation - 1) < 0.005 &&
     sepia === 0 &&
     hueRotate === 0 &&
-    effectiveCasSharpness === 'off' &&
+    resolvedCasForFilter === 'off' &&
     effectiveFilmGrain === 'off'
   );
 
@@ -839,11 +970,11 @@ export function applyProVideoSettings(target = null) {
 
     // На Mali-G31 / Android TV SVG <feConvolveMatrix> и <feTurbulence> отключены для сохранения HWC overlay plane (P0-205)
     if (!bypassHeavyGpuFilters) {
-      if (effectiveCasSharpness === 'soft') {
+      if (resolvedCasForFilter === 'soft') {
         filterParts.push('url(#storm-cas-soft)');
-      } else if (effectiveCasSharpness === 'standard') {
+      } else if (resolvedCasForFilter === 'standard') {
         filterParts.push('url(#storm-cas-std)');
-      } else if (effectiveCasSharpness === 'ultra') {
+      } else if (resolvedCasForFilter === 'ultra') {
         filterParts.push('url(#storm-cas-ultra)');
       }
 
@@ -861,6 +992,7 @@ export function applyProVideoSettings(target = null) {
   // 2. Соотношение сторон и кадрирование (Aspect Ratio / 21:9 Cinemascope)
   const container = activeTarget.closest('.player-video-box') || activeTarget.parentElement;
   if (container) {
+    syncUnifiedAspectClasses(s.aspectRatio || '16:9', activeTarget, container, { notify: Boolean(options && options.fromAspectControl) });
     if (s.aspectRatio === '21:9') {
       // 21:9 Cinemascope - масштабируем изображение по высоте, убирая черные полосы
       activeTarget.style.transform = 'scale(1.33)';
@@ -877,12 +1009,14 @@ export function applyProVideoSettings(target = null) {
   }
 
   // 3. WebGL шейдерный апскейлер (FSR 1.0, CAS, Anime4K) - отключен по умолчанию на Android TV / Mali-G31
-  if (videoEl && videoEl.tagName === 'VIDEO') {
+  if (videoEl && videoEl.tagName === 'VIDEO' && !videoEl._stormGlTainted) {
     if (!bypassHeavyGpuFilters && effectiveUpscalerShader !== 'off') {
       initVideoUpscalerShaders(videoEl);
     } else {
       stopVideoUpscalerShaders();
     }
+  } else {
+    stopVideoUpscalerShaders();
   }
 
   // Сохраняем в память
@@ -1230,14 +1364,16 @@ export function applyProAudioSettings(options = {}) {
       proMasterGain.gain.setTargetAtTime(neutralBypass ? 1.0 : (s.preampGain || 1.0), now, 0.05);
     }
 
-    // 7. Синхронизация задержки
+    // 7. Синхронизация задержки (0..+1500 мс)
     if (proDelayNode) {
-      const delaySec = neutralBypass ? 0 : Math.max(0, Math.min(1.5, (s.audioDelayMs || 0) / 1000));
+      s.audioDelayMs = clampAudioDelayMs(s.audioDelayMs);
+      const delaySec = neutralBypass ? 0 : (s.audioDelayMs / 1000);
       proDelayNode.delayTime.setTargetAtTime(delaySec, now, 0.05);
     }
   }
 
   // Трансляция настроек во все активные iframe (FanFilm4K, Stravers) с флагом passthrough
+  s.audioDelayMs = clampAudioDelayMs(s.audioDelayMs);
   const broadcastPayload = {
     ...s,
     passthroughMode: passthroughOn,
@@ -1271,15 +1407,19 @@ export function renderProVideoPanel(hostElement) {
   if (!hostElement) return;
 
   const s = proVideoSettings;
+  const inStudioDrawer = Boolean(hostElement.closest && hostElement.closest('#player-studio-drawer'));
+  const hasDirectVideo = Boolean(document.getElementById('storm-video-player'));
+  const hasIframePlayer = !hasDirectVideo && Boolean(document.querySelector('.cinema-player-iframe, #cinema-player-wrapper iframe'));
+  const lowPowerGpu = isLowPowerGpuDevice();
 
   hostElement.innerHTML = `
-    <div class="pro-engine-panel" id="pro-video-panel">
+    <div class="pro-engine-panel" id="pro-video-panel" style="color: var(--hyp-fg, var(--text-primary));">
       <div class="pro-engine-header">
         <div class="pro-engine-title">
           <span>🎛️</span>
           <span>Профессиональные настройки изображения</span>
         </div>
-        <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="close-pro-video-btn" style="padding: 4px 8px;">✕</button>
+        ${inStudioDrawer ? '' : `<button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="close-pro-video-btn" aria-label="Закрыть" style="padding: 4px 8px; display: inline-flex; align-items: center;">${PRO_CLOSE_ICON_SVG}</button>`}
       </div>
 
       <!-- Секция 1: Цветопередача и HDR Режимы -->
@@ -1343,20 +1483,22 @@ export function renderProVideoPanel(hostElement) {
 
       <!-- Секция: Нейросетевой апскейлер 4K (WebGL GPU Shaders) -->
       <div class="pro-engine-section">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 8px; flex-wrap: wrap;">
           <div class="pro-section-title" style="margin: 0;">Шейдерный апскейлер 4K (WebGL GPU Shaders)</div>
-          <span style="font-size: 11px; color: var(--accent); font-weight: 700;">${isLowPowerGpuDevice() ? 'HWC Zero-Copy TV' : '60 FPS GPU'}</span>
+          <span style="font-size: 11px; color: var(--accent); font-weight: 700;">${lowPowerGpu ? 'HWC Zero-Copy TV' : (hasIframePlayer ? 'SVG CAS (iframe)' : '60 FPS GPU')}</span>
         </div>
         <div style="font-size: 11px; color: var(--text-muted); margin-bottom: 8px;">
-          ${isLowPowerGpuDevice()
+          ${lowPowerGpu
             ? 'На Android TV / Mali-G31 WebGL-шейдеры и SVG-фильтры отключены по умолчанию для сохранения аппаратного HWC Zero-Copy 4K-оверлея'
-            : 'Аппаратное масштабирование и повышение четкости классических релизов прямо в веб-плеере'}
+            : (hasIframePlayer
+              ? 'Для iframe-плееров режимы AMD CAS / Anime4K / FSR автоматически переключаются на SVG CAS фильтр резкости поверх кадра'
+              : 'Аппаратное масштабирование и повышение четкости классических релизов прямо в веб-плеере')}
         </div>
         <div class="pro-pill-group">
           <button type="button" class="pro-pill-btn ${s.upscalerShader === 'off' ? 'active' : ''}" data-upscaler="off">Выкл</button>
-          <button type="button" class="pro-pill-btn ${s.upscalerShader === 'cas' ? 'active' : ''}" data-upscaler="cas">AMD CAS</button>
-          <button type="button" class="pro-pill-btn ${s.upscalerShader === 'anime4k' ? 'active' : ''}" data-upscaler="anime4k">Anime4K Bilateral</button>
-          <button type="button" class="pro-pill-btn ${s.upscalerShader === 'fsr' ? 'active' : ''}" data-upscaler="fsr">AMD FSR 1.0 Spatial</button>
+          <button type="button" class="pro-pill-btn ${s.upscalerShader === 'cas' ? 'active' : ''}" data-upscaler="cas" title="${hasIframePlayer ? 'В iframe применяется SVG CAS (мягкая резкость)' : 'WebGL AMD CAS'}">AMD CAS${hasIframePlayer ? ' (SVG)' : ''}</button>
+          <button type="button" class="pro-pill-btn ${s.upscalerShader === 'anime4k' ? 'active' : ''}" data-upscaler="anime4k" title="${hasIframePlayer ? 'В iframe применяется SVG CAS (стандартная резкость)' : 'WebGL Anime4K Bilateral'}">Anime4K Bilateral${hasIframePlayer ? ' (SVG)' : ''}</button>
+          <button type="button" class="pro-pill-btn ${s.upscalerShader === 'fsr' ? 'active' : ''}" data-upscaler="fsr" title="${hasIframePlayer ? 'В iframe применяется SVG CAS (ультра резкость)' : 'WebGL AMD FSR 1.0 Spatial'}">AMD FSR 1.0 Spatial${hasIframePlayer ? ' (SVG)' : ''}</button>
         </div>
       </div>
 
@@ -1503,7 +1645,7 @@ export function renderProVideoPanel(hostElement) {
         proVideoSettings.aspectRatio = btn.dataset.aspect;
         showToast(`Соотношение сторон: ${btn.textContent.trim()}`, 'info');
       }
-      applyProVideoSettings();
+      applyProVideoSettings(null, { fromAspectControl: true });
     };
   });
 
@@ -1531,7 +1673,7 @@ export function renderProVideoPanel(hostElement) {
   if (resetBtn) {
     resetBtn.onclick = () => {
       proVideoSettings = { ...DEFAULT_VIDEO_SETTINGS };
-      applyProVideoSettings();
+      applyProVideoSettings(null, { fromAspectControl: true });
       renderProVideoPanel(hostElement);
     };
   }
@@ -1552,21 +1694,71 @@ export function renderProVideoPanel(hostElement) {
 // ==========================================
 // 6. РЕНДЕРИНГ ПАНЕЛИ PRO ЗВУК (UI)
 // ==========================================
+function resolveAudioDspStatusMeta(passthroughOn) {
+  const videoEl = typeof document !== 'undefined' ? document.getElementById('storm-video-player') : null;
+  if (videoEl) {
+    if (passthroughOn) {
+      return {
+        label: 'HDMI / S/PDIF Passthrough (DSP в обходе)',
+        tone: 'var(--accent)',
+        icon: '🔊'
+      };
+    }
+    return {
+      label: 'Direct WebAudio DSP активен',
+      tone: '#10b981',
+      icon: '🟢'
+    };
+  }
+  const iframeEl = typeof document !== 'undefined'
+    ? document.querySelector('.cinema-player-iframe, #cinema-player-wrapper iframe')
+    : null;
+  if (iframeEl) {
+    const src = String(iframeEl.getAttribute('src') || iframeEl.src || '');
+    const isBridged = /\/api\/player\/(?:lift-embed|fanfilm|rutube|proxy)|liftw\.ws|stravers/i.test(src)
+      || (src.startsWith('/') && !src.startsWith('//'));
+    if (isBridged) {
+      return {
+        label: 'Мост Lift / FanFilm / RuTube iframe активен',
+        tone: '#10b981',
+        icon: '🟢'
+      };
+    }
+    return {
+      label: 'Ограничено политикой cross-origin стороннего iframe',
+      tone: '#f59e0b',
+      icon: '🟡'
+    };
+  }
+  return {
+    label: 'Ожидание активного видеопотока',
+    tone: 'var(--text-muted)',
+    icon: '⚪'
+  };
+}
+
 export function renderProAudioPanel(hostElement) {
   if (!hostElement) return;
 
+  proAudioSettings.audioDelayMs = clampAudioDelayMs(proAudioSettings.audioDelayMs);
   const s = proAudioSettings;
   const passthroughOn = isAudioPassthroughEnabled();
   const lowPowerGpu = isLowPowerGpuDevice();
+  const inStudioDrawer = Boolean(hostElement.closest && hostElement.closest('#player-studio-drawer'));
+  const dspStatus = resolveAudioDspStatusMeta(passthroughOn);
 
   hostElement.innerHTML = `
-    <div class="pro-engine-panel" id="pro-audio-panel">
+    <div class="pro-engine-panel" id="pro-audio-panel" style="color: var(--hyp-fg, var(--text-primary));">
       <div class="pro-engine-header">
-        <div class="pro-engine-title">
+        <div class="pro-engine-title" style="flex-wrap: wrap; gap: 8px;">
           <span>🔊</span>
           <span>Профессиональная студия звука и эквалайзер</span>
+          <span id="pro-audio-dsp-status-pill" style="display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--hyp-surf-2, var(--bg-tertiary)); border: 1px solid var(--hyp-border, var(--border-subtle)); color: ${dspStatus.tone};">
+            <span>${dspStatus.icon}</span>
+            <span>${dspStatus.label}</span>
+          </span>
         </div>
-        <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="close-pro-audio-btn" style="padding: 4px 8px;">✕</button>
+        ${inStudioDrawer ? '' : `<button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="close-pro-audio-btn" aria-label="Закрыть" style="padding: 4px 8px; display: inline-flex; align-items: center;">${PRO_CLOSE_ICON_SVG}</button>`}
       </div>
 
       <!-- Секция 0: Аппаратный HDMI / S/PDIF Bitstream Passthrough (P0-201) -->
@@ -1708,16 +1900,16 @@ export function renderProAudioPanel(hostElement) {
       <div class="pro-engine-section" style="margin-bottom: 12px;">
         <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
           <div>
-            <div class="pro-section-title" style="margin-bottom: 2px;">Синхронизация звука и видео (Bluetooth Latency)</div>
-            <div style="font-size: 11px; color: var(--text-muted);">Устранение задержки аудио дорожки для беспроводных наушников</div>
+            <div class="pro-section-title" style="margin-bottom: 2px;">Синхронизация звука и видео (0..+1500 мс)</div>
+            <div style="font-size: 11px; color: var(--text-muted);">Точная задержка аудио дорожки (WebAudio DelayNode, от 0 до +1500 мс)</div>
           </div>
           <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
             <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="audio-delay-test-btn" title="Проверить синхронизацию вспышкой и звуком">⚡ Тест синхронизации</button>
-            <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="audio-delay-minus">-50 мс</button>
+            <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="audio-delay-minus" ${s.audioDelayMs <= 0 ? 'disabled' : ''}>-50 мс</button>
             <span id="audio-delay-val" style="font-size: 13px; font-weight: 800; min-width: 70px; text-align: center; color: var(--accent);">
               ${s.audioDelayMs > 0 ? '+' + s.audioDelayMs : s.audioDelayMs} мс
             </span>
-            <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="audio-delay-plus">+50 мс</button>
+            <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="audio-delay-plus" ${s.audioDelayMs >= 1500 ? 'disabled' : ''}>+50 мс</button>
             <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="audio-delay-reset">Сброс</button>
           </div>
         </div>
@@ -1737,7 +1929,7 @@ export function renderProAudioPanel(hostElement) {
             <button type="button" class="pro-pill-btn ${currentVisualizerMode === 'matrix' ? 'active' : ''}" data-visualizer="matrix">Матрица</button>
           </div>
         </div>
-        <div style="background: rgba(0, 0, 0, 0.4); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 8px; text-align: center;">
+        <div style="background: var(--hyp-surf-2, var(--bg-tertiary)); border: 1px solid var(--hyp-border, var(--border-subtle)); border-radius: 8px; padding: 8px; text-align: center;">
           <canvas id="pro-audio-visualizer-canvas" width="480" height="64" style="width: 100%; height: 64px; display: block; border-radius: 4px;"></canvas>
         </div>
       </div>
@@ -1813,25 +2005,6 @@ export function renderProAudioPanel(hostElement) {
         proAudioSettings.spatialMode = btn.dataset.spatial;
         const name = btn.querySelector('.pro-card-name')?.textContent || btn.textContent.trim();
         showToast(`🎧 3D Звук: ${name}`, 'info');
-      }
-      applyProAudioSettings();
-    };
-  });
-
-  // Выделение речи (с поддержкой отключения повторным кликом)
-  hostElement.querySelectorAll('[data-voice]').forEach(btn => {
-    btn.onclick = () => {
-      const isAlreadyActive = btn.classList.contains('active') && proAudioSettings.voiceBoost === btn.dataset.voice;
-      hostElement.querySelectorAll('[data-voice]').forEach(b => b.classList.remove('active'));
-      if (isAlreadyActive || btn.dataset.voice === 'off') {
-        proAudioSettings.voiceBoost = 'off';
-        const offBtn = hostElement.querySelector('[data-voice="off"]');
-        if (offBtn) offBtn.classList.add('active');
-        showToast('Выделение речи отключено', 'info');
-      } else {
-        btn.classList.add('active');
-        proAudioSettings.voiceBoost = btn.dataset.voice;
-        showToast(`🎙️ Выделение речи: ${btn.textContent.trim()}`, 'info');
       }
       applyProAudioSettings();
     };
@@ -1920,12 +2093,17 @@ export function renderProAudioPanel(hostElement) {
     };
   });
 
-  // Синхронизация задержки
+  // Синхронизация задержки (0..+1500 мс)
+  const delayMinus = hostElement.querySelector('#audio-delay-minus');
+  const delayPlus = hostElement.querySelector('#audio-delay-plus');
   const updateDelayUi = () => {
+    proAudioSettings.audioDelayMs = clampAudioDelayMs(proAudioSettings.audioDelayMs);
     const valEl = hostElement.querySelector('#audio-delay-val');
     if (valEl) {
       valEl.textContent = `${proAudioSettings.audioDelayMs > 0 ? '+' + proAudioSettings.audioDelayMs : proAudioSettings.audioDelayMs} мс`;
     }
+    if (delayMinus) delayMinus.disabled = proAudioSettings.audioDelayMs <= 0;
+    if (delayPlus) delayPlus.disabled = proAudioSettings.audioDelayMs >= 1500;
   };
 
   const testDelayBtn = hostElement.querySelector('#audio-delay-test-btn');
@@ -1935,19 +2113,17 @@ export function renderProAudioPanel(hostElement) {
     };
   }
 
-  const delayMinus = hostElement.querySelector('#audio-delay-minus');
   if (delayMinus) {
     delayMinus.onclick = () => {
-      proAudioSettings.audioDelayMs = Math.max(-1000, proAudioSettings.audioDelayMs - 50);
+      proAudioSettings.audioDelayMs = clampAudioDelayMs(proAudioSettings.audioDelayMs - 50);
       updateDelayUi();
       applyProAudioSettings();
     };
   }
 
-  const delayPlus = hostElement.querySelector('#audio-delay-plus');
   if (delayPlus) {
     delayPlus.onclick = () => {
-      proAudioSettings.audioDelayMs = Math.min(1000, proAudioSettings.audioDelayMs + 50);
+      proAudioSettings.audioDelayMs = clampAudioDelayMs(proAudioSettings.audioDelayMs + 50);
       updateDelayUi();
       applyProAudioSettings();
     };
@@ -1974,9 +2150,8 @@ export function renderProAudioPanel(hostElement) {
       };
       try {
         localStorage.removeItem('storm_audio_passthrough');
-        localStorage.setItem('storm_night_audio', 'false');
       } catch (_) {}
-      applyProAudioSettings();
+      setProAudioNightMode(false);
       renderProAudioPanel(hostElement);
     };
   }

@@ -2,7 +2,7 @@
    STORM MULTIMEDIA - МОДУЛЬ АУТЕНТИФИКАЦИИ И ПРОФИЛЯ ПОЛЬЗОВАТЕЛЯ
    ========================================================================== */
 
-import { t, formatDate } from './i18n.js?v=1.9.4';
+import { t, formatDate } from './i18n.js?v=1.9.5';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -171,10 +171,15 @@ export async function checkAuth() {
     if (currentToken) {
       headers['Authorization'] = `Bearer ${currentToken}`;
     }
+    const vaultTokens = typeof getLocalVaultTokens === 'function' ? getLocalVaultTokens() : [];
+    if (vaultTokens.length > 0) {
+      headers['X-Storm-Vault'] = vaultTokens.join('.');
+    }
 
     const res = await fetch('/api/auth/me', {
+      credentials: 'same-origin',
       headers,
-      signal: AbortSignal.timeout(2500)
+      signal: AbortSignal.timeout(6000)
     });
     if (typeof window !== 'undefined') window.__STORM_BACKEND_ONLINE__ = true;
 
@@ -183,12 +188,18 @@ export async function checkAuth() {
       if (data && data.user && data.user.id) {
         const prevUserId = localStorage.getItem('storm_active_user_id');
         if (prevUserId && String(prevUserId) !== String(data.user.id)) {
-          clearUserSessionLocalCache();
+          clearUserSessionLocalCache({ restoreGuestVault: false });
         }
         currentUser = data.user;
         currentUser.stats = data.stats;
         if (data.token) {
           currentToken = data.token;
+        }
+        if (typeof window !== 'undefined') {
+          window.__STORM_CURRENT_USER__ = currentUser;
+          window.__STORM_CURRENT_TOKEN__ = currentToken;
+        }
+        if (data.token) {
           localStorage.setItem('storm_token', currentToken);
         }
         localStorage.setItem('storm_active_user_id', String(data.user.id));
@@ -196,7 +207,7 @@ export async function checkAuth() {
         if (Array.isArray(data.vaultTokens)) saveLocalVaultTokens(data.vaultTokens);
         if (Array.isArray(data.savedAccounts)) cachedSavedAccounts = data.savedAccounts;
         updateAuthUI();
-  if (typeof window !== 'undefined') { window.updateMobileDrawerUser?.(); window.syncUnifiedSettingsUI?.(); }
+        if (typeof window !== 'undefined') { window.updateMobileDrawerUser?.(); window.syncUnifiedSettingsUI?.(); }
         notifyAuthChanged();
         return currentUser;
       } else {
@@ -409,7 +420,92 @@ export async function register(username, email, password) {
   } else {
     showToast(`✅ Аккаунт «${currentUser.username}» успешно создан!`, 'success');
   }
+  if (Array.isArray(data.recovery_codes) && data.recovery_codes.length > 0) {
+    showRecoveryCodesModal(data.recovery_codes);
+  }
   return currentUser;
+}
+
+function showRecoveryCodesModal(codes = []) {
+  if (typeof document === 'undefined' || !Array.isArray(codes) || codes.length === 0) return;
+  const cleanCodes = codes.map(c => String(c || '').trim()).filter(Boolean);
+  if (cleanCodes.length === 0) return;
+
+  let modal = document.getElementById('storm-recovery-codes-modal');
+  if (!modal) {
+    modal = document.createElement('div');
+    modal.id = 'storm-recovery-codes-modal';
+    modal.className = 'storm-modal-backdrop';
+    modal.style.zIndex = '10050';
+    document.body.appendChild(modal);
+  }
+
+  const copyPayload = cleanCodes.join('\n');
+  modal.innerHTML = `
+    <div class="storm-modal" style="max-width: 460px; width: 92%;" role="dialog" aria-modal="true" aria-labelledby="storm-rec-codes-title">
+      <div class="storm-modal-header">
+        <h3 class="storm-modal-title" id="storm-rec-codes-title">Одноразовые коды восстановления</h3>
+        <button type="button" class="storm-modal-close" id="storm-rec-codes-close" aria-label="Закрыть">✕</button>
+      </div>
+      <div class="storm-modal-body" style="display: flex; flex-direction: column; gap: 14px;">
+        <p style="margin: 0; font-size: 13px; color: var(--text-secondary); line-height: 1.5;">
+          Сохраните эти коды в надёжном месте. Они показываются только один раз и позволят восстановить доступ к аккаунту без Telegram.
+        </p>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 12px; border-radius: 6px; background: var(--bg-tertiary); border: 1px solid var(--border-subtle); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; font-weight: 700; letter-spacing: 0.06em;">
+          ${cleanCodes.map(c => `<div style="padding: 6px 8px; border-radius: 4px; background: var(--bg-card); border: 1px solid var(--border-subtle); text-align: center; user-select: all;">${escapeHtml(c)}</div>`).join('')}
+        </div>
+        <div style="display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap;">
+          <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="storm-rec-codes-copy-btn">Скопировать все коды</button>
+          <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="storm-rec-codes-done-btn">Я сохранил коды</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  const closeModal = () => {
+    modal.classList.remove('is-open');
+    if (typeof window.unregisterEscapeHandler === 'function') {
+      window.unregisterEscapeHandler('storm-recovery-codes-modal');
+    }
+    if (!document.querySelector('.storm-modal-backdrop.is-open')) {
+      document.body.classList.remove('modal-open');
+    }
+  };
+
+  modal.querySelector('#storm-rec-codes-close')?.addEventListener('click', closeModal);
+  modal.querySelector('#storm-rec-codes-done-btn')?.addEventListener('click', closeModal);
+  modal.querySelector('#storm-rec-codes-copy-btn')?.addEventListener('click', async () => {
+    let copied = false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(copyPayload);
+        copied = true;
+      }
+    } catch (_) {}
+    if (!copied) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = copyPayload;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        copied = document.execCommand('copy');
+        ta.remove();
+      } catch (_) {}
+    }
+    showToast(copied ? 'Коды восстановления скопированы в буфер обмена' : 'Выделите и скопируйте коды вручную', copied ? 'success' : 'info');
+  });
+
+  modal.classList.add('is-open');
+  document.body.classList.add('modal-open');
+  if (typeof window.registerEscapeHandler === 'function') {
+    window.registerEscapeHandler('storm-recovery-codes-modal', () => {
+      if (!modal.classList.contains('is-open')) return false;
+      closeModal();
+      return true;
+    });
+  }
 }
 
 export async function login(loginStr, password) {
@@ -420,13 +516,18 @@ export async function login(loginStr, password) {
     throw new Error('Пожалуйста, введите логин и пароль');
   }
 
+  const vaultTokens = typeof getLocalVaultTokens === 'function' ? getLocalVaultTokens() : [];
+  const reqHeaders = { 'Content-Type': 'application/json' };
+  if (vaultTokens.length > 0) reqHeaders['X-Storm-Vault'] = vaultTokens.join('.');
+
   let res;
   try {
     res = await fetch('/api/auth/login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      headers: reqHeaders,
       body: JSON.stringify({ login: lStr, password: pStr }),
-      signal: AbortSignal.timeout(4000)
+      signal: AbortSignal.timeout(12000)
     });
     if (typeof window !== 'undefined') window.__STORM_BACKEND_ONLINE__ = true;
   } catch (netErr) {
@@ -442,9 +543,10 @@ export async function login(loginStr, password) {
     }
     res = await fetch('/api/auth/login', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      headers: reqHeaders,
       body: JSON.stringify({ login: lStr, password: pStr, totpCode: String(totpCode).trim() }),
-      signal: AbortSignal.timeout(4000)
+      signal: AbortSignal.timeout(12000)
     });
     data = await res.json().catch(() => ({}));
   }
@@ -454,11 +556,17 @@ export async function login(loginStr, password) {
 
   const prevUserId = localStorage.getItem('storm_active_user_id');
   if (prevUserId && String(prevUserId) !== String(data.user.id)) {
-    clearUserSessionLocalCache();
+    clearUserSessionLocalCache({ restoreGuestVault: false });
   }
+  localStorage.removeItem('storm_explicit_guest_mode');
 
   currentToken = data.token;
   currentUser = data.user;
+  if (data.stats) currentUser.stats = data.stats;
+  if (typeof window !== 'undefined') {
+    window.__STORM_CURRENT_USER__ = currentUser;
+    window.__STORM_CURRENT_TOKEN__ = currentToken;
+  }
   localStorage.setItem('storm_active_user_id', String(data.user.id));
   localStorage.setItem('storm_token', currentToken);
   localStorage.setItem('storm_user', JSON.stringify(currentUser));
@@ -876,18 +984,40 @@ export async function updateProfile(username, email, avatar, bio = '') {
 export async function changePassword(oldPassword, newPassword) {
   if (!currentUser) return false;
   try {
+    const tok = getToken() || localStorage.getItem('storm_token') || '';
     const res = await fetch('/api/auth/profile/password', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${localStorage.getItem('storm_token')}`
+        ...(tok ? { 'Authorization': `Bearer ${tok}` } : {})
       },
       body: JSON.stringify({ oldPassword, newPassword })
     });
 
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const err = await res.json();
-      throw new Error(err.error || 'Ошибка смены пароля');
+      throw new Error(data.error || 'Ошибка смены пароля');
+    }
+
+    if (data && data.token) {
+      currentToken = data.token;
+      if (typeof window !== 'undefined') {
+        window.__STORM_CURRENT_TOKEN__ = currentToken;
+      }
+      localStorage.setItem('storm_token', currentToken);
+    }
+    if (data && data.user) {
+      currentUser = { ...(currentUser || {}), ...data.user };
+      if (typeof window !== 'undefined') {
+        window.__STORM_CURRENT_USER__ = currentUser;
+      }
+      localStorage.setItem('storm_user', JSON.stringify(currentUser));
+    }
+    if (Array.isArray(data?.vaultTokens)) {
+      saveLocalVaultTokens(data.vaultTokens);
+    } else if (data?.token) {
+      saveLocalVaultTokens(getLocalVaultTokens());
     }
 
     showToast('Пароль успешно изменен!', 'success');
@@ -1211,18 +1341,18 @@ export function openProfileModal() {
   if (profileLangSelect) {
     profileLangSelect.value = localStorage.getItem('storm_lang') || 'ru';
     profileLangSelect.onchange = (e) => {
-      import('./i18n.js?v=1.9.4').then(m => m.setLanguage(e.target.value));
+      import('./i18n.js?v=1.9.5').then(m => m.setLanguage(e.target.value));
       showToast('🌐 Язык интерфейса обновлён', 'info');
     };
   }
 
   // Синхронизируем счётчик достижений на вкладке сразу при открытии профиля
-  import('./achievements.js?v=1.9.4').then(achMod => {
+  import('./achievements.js?v=1.9.5').then(achMod => {
     achMod.autoSyncAchievementsFromState?.();
   }).catch(() => {});
 
   // Тема оформления, акцент, шрифт и масштаб в настройках профиля
-  import('./theme.js?v=1.9.4').then(themeMod => {
+  import('./theme.js?v=1.9.5').then(themeMod => {
     const currentTheme = themeMod.getTheme ? themeMod.getTheme() : (localStorage.getItem('storm_theme') || 'midnight');
     const currentAccent = themeMod.getAccent ? themeMod.getAccent() : (localStorage.getItem('storm_accent') || 'default');
     const currentFont = themeMod.getFont ? themeMod.getFont() : (localStorage.getItem('storm_font') || 'Century Gothic');
@@ -1251,135 +1381,20 @@ export function openProfileModal() {
       };
     }
 
+    // #profile-font-select и #profile-scale-select обрабатываются централизованно в app.js (без дублирования onchange)
     const profileFontSelect = document.getElementById('profile-font-select');
-    if (profileFontSelect) {
+    if (profileFontSelect && profileFontSelect.value !== currentFont) {
       profileFontSelect.value = currentFont;
-      profileFontSelect.onchange = (e) => {
-        themeMod.setFont(e.target.value);
-        showToast(`🔤 Шрифт интерфейса: ${e.target.value}`, 'info');
-      };
     }
 
     const profileScaleSelect = document.getElementById('profile-scale-select');
-    if (profileScaleSelect) {
+    if (profileScaleSelect && profileScaleSelect.value !== String(currentScale)) {
       profileScaleSelect.value = String(currentScale);
-      profileScaleSelect.onchange = (e) => {
-        themeMod.setUiScale(e.target.value);
-        showToast(`🔍 Масштаб интерфейса: ${Math.round(Number(e.target.value) * 100)}%`, 'info');
-      };
     }
   }).catch(() => {});
 
   // Настройки плеера по умолчанию, AdShield, CleanView, Smart Skip и Ambilight
-  try {
-    if (!localStorage.getItem('storm_default_player_v42_migrated')) {
-      localStorage.setItem('storm_default_player', 'lift_adfree');
-      localStorage.setItem('storm_default_player_v42_migrated', '1');
-    }
-  } catch (_) {}
-
-  const defaultPlayerSelect = document.getElementById('profile-default-player-select');
-  if (defaultPlayerSelect) {
-    const savedDefaultPlayer = localStorage.getItem('storm_default_player') || 'lift_adfree';
-    defaultPlayerSelect.value = savedDefaultPlayer;
-    defaultPlayerSelect.onchange = (e) => {
-      const val = e.target.value || 'lift_adfree';
-      localStorage.setItem('storm_default_player', val);
-      localStorage.setItem('storm_default_player_v42_migrated', '1');
-      import('./player.js?v=1.9.4').then(m => {
-        if (m.setPreferredDefaultPlayerId) m.setPreferredDefaultPlayerId(val);
-      }).catch(() => {});
-      const selectedOptionText = defaultPlayerSelect.options[defaultPlayerSelect.selectedIndex]?.text || val;
-      showToast(`🎬 Плеер по умолчанию: ${selectedOptionText}`, 'success');
-    };
-  }
-
-  const adblockToggle = document.getElementById('profile-adblock-toggle');
-  if (adblockToggle) {
-    adblockToggle.checked = localStorage.getItem('storm_adblock_enabled') !== 'false';
-    adblockToggle.onchange = (e) => {
-      const enabled = e.target.checked;
-      localStorage.setItem('storm_adblock_enabled', enabled ? 'true' : 'false');
-      import('./player.js?v=1.9.4').then(m => {
-        if (m.setAdblockEnabled) m.setAdblockEnabled(enabled);
-      }).catch(() => {});
-      import('./ad-shield.js?v=1.9.4').then(m => {
-        if (m.setAdShieldEnabled) m.setAdShieldEnabled(enabled);
-      }).catch(() => {});
-      showToast(enabled ? '🛡️ Защита от рекламы AdShield включена' : '⚪ Блокировка рекламы отключена', 'info');
-    };
-  }
-
-  const cleanviewToggle = document.getElementById('profile-cleanview-toggle');
-  if (cleanviewToggle) {
-    try {
-      const rawClean = localStorage.getItem('storm_cleanview_settings');
-      const parsedClean = rawClean ? JSON.parse(rawClean) : {};
-      cleanviewToggle.checked = Boolean(parsedClean.watermarkMaskEnabled);
-    } catch (_) {
-      cleanviewToggle.checked = false;
-    }
-    cleanviewToggle.onchange = (e) => {
-      const enabled = e.target.checked;
-      try {
-        const raw = localStorage.getItem('storm_cleanview_settings');
-        const parsed = raw ? JSON.parse(raw) : {};
-        parsed.watermarkMaskEnabled = enabled;
-        localStorage.setItem('storm_cleanview_settings', JSON.stringify(parsed));
-      } catch (_) {}
-      import('./ad-shield.js?v=1.9.4').then(m => {
-        if (m.setCleanViewMaskEnabled) m.setCleanViewMaskEnabled(enabled);
-      }).catch(() => {});
-      showToast(enabled ? '✂️ Маскирование водяных знаков CleanView включено' : '⚪ Маска водяных знаков выключена', 'info');
-    };
-  }
-
-  const autoskipToggle = document.getElementById('profile-autoskip-toggle');
-  if (autoskipToggle) {
-    autoskipToggle.checked = localStorage.getItem('storm_autoskip_intro') !== 'false';
-    autoskipToggle.onchange = (e) => {
-      const enabled = e.target.checked;
-      localStorage.setItem('storm_autoskip_intro', enabled ? 'true' : 'false');
-      import('./smart-skip.js?v=1.9.4').then(m => {
-        if (m.setAutoSkipIntroEnabled) m.setAutoSkipIntroEnabled(enabled);
-      }).catch(() => {});
-      showToast(enabled ? '⏩ Автопропуск заставок и титров включен' : '⚪ Автопропуск заставок выключен', 'info');
-    };
-  }
-
-  const autonextToggle = document.getElementById('profile-autonext-toggle');
-  if (autonextToggle) {
-    autonextToggle.checked = localStorage.getItem('storm_autonext_enabled') !== 'false';
-    autonextToggle.onchange = (e) => {
-      const enabled = e.target.checked;
-      localStorage.setItem('storm_autonext_enabled', enabled ? 'true' : 'false');
-      import('./player.js?v=1.9.4').then(m => {
-        if (m.setAutoNextEnabled) m.setAutoNextEnabled(enabled);
-      }).catch(() => {});
-      showToast(enabled ? '⏭ Автопереключение серий и резервный плеер включены' : '⚪ Автопереключение серий выключено', 'info');
-    };
-  }
-
-  const ambilightToggle = document.getElementById('profile-ambilight-toggle');
-  if (ambilightToggle) {
-    ambilightToggle.checked = localStorage.getItem('storm_ambilight') !== 'false';
-    ambilightToggle.onchange = (e) => {
-      const enabled = e.target.checked;
-      localStorage.setItem('storm_ambilight', enabled ? 'true' : 'false');
-      const ambiAura = document.getElementById('player-ambilight-aura');
-      if (ambiAura) {
-        ambiAura.classList.toggle('active', enabled);
-        ambiAura.style.opacity = enabled ? '0.85' : '0';
-      }
-      import('./player.js?v=1.9.4').then(m => {
-        if (m.setAmbilightEnabled) m.setAmbilightEnabled(enabled);
-      }).catch(() => {});
-      if (enabled) {
-        import('./achievements.js?v=1.9.4').then(m => m.trackClientAction?.('use_ambilight')).catch(() => {});
-      }
-      showToast(enabled ? '✨ Подсветка Ambilight включена' : '⚪ Подсветка Ambilight выключена', 'info');
-    };
-  }
+  bindAndSyncPlayerSettingsControls();
 
   // Настройки безопасности: Детский безопасный режим и история
   const kidModeToggle = document.getElementById('profile-security-kid-toggle');
@@ -1608,12 +1623,193 @@ export function switchProfileTab(tabName) {
   if (achievements) {
     achievements.style.display = tabName === 'achievements' ? 'block' : 'none';
     if (tabName === 'achievements') {
-      import('./achievements.js?v=1.9.4').then(m => m.renderProfileAchievements(achievements));
+      import('./achievements.js?v=1.9.5').then(m => m.renderProfileAchievements(achievements));
     }
   }
 }
 
+let _isDispatchingPlayerSetting = false;
+
+export function bindAndSyncPlayerSettingsControls() {
+  if (typeof document === 'undefined') return;
+  try {
+    if (!localStorage.getItem('storm_default_player_v42_migrated')) {
+      localStorage.setItem('storm_default_player', 'lift_adfree');
+      localStorage.setItem('storm_default_player_v42_migrated', '1');
+    }
+  } catch (_) {}
+
+  const dispatchSettingChanged = (key, value) => {
+    if (typeof window === 'undefined' || _isDispatchingPlayerSetting) return;
+    _isDispatchingPlayerSetting = true;
+    try {
+      window.dispatchEvent(new CustomEvent('storm:setting-changed', {
+        detail: { key, value }
+      }));
+    } finally {
+      _isDispatchingPlayerSetting = false;
+    }
+  };
+
+  const defaultPlayerSelect = document.getElementById('profile-default-player-select');
+  if (defaultPlayerSelect) {
+    const savedDefaultPlayer = localStorage.getItem('storm_default_player') || 'lift_adfree';
+    if (defaultPlayerSelect.value !== savedDefaultPlayer) {
+      defaultPlayerSelect.value = savedDefaultPlayer;
+    }
+    if (defaultPlayerSelect.dataset.stormPlayerSettingBound !== '1') {
+      defaultPlayerSelect.dataset.stormPlayerSettingBound = '1';
+      defaultPlayerSelect.addEventListener('change', (e) => {
+        const val = e.target.value || 'lift_adfree';
+        localStorage.setItem('storm_default_player', val);
+        localStorage.setItem('storm_default_player_v42_migrated', '1');
+        import('./player.js?v=1.9.5').then(m => {
+          if (m.setPreferredDefaultPlayerId) m.setPreferredDefaultPlayerId(val);
+        }).catch(() => {});
+        dispatchSettingChanged('default_player', val);
+        const selectedOptionText = defaultPlayerSelect.options[defaultPlayerSelect.selectedIndex]?.text || val;
+        showToast(`🎬 Плеер по умолчанию: ${selectedOptionText}`, 'success');
+      });
+    }
+  }
+
+  const adblockToggle = document.getElementById('profile-adblock-toggle');
+  if (adblockToggle) {
+    adblockToggle.checked = localStorage.getItem('storm_adblock_enabled') !== 'false';
+    if (adblockToggle.dataset.stormPlayerSettingBound !== '1') {
+      adblockToggle.dataset.stormPlayerSettingBound = '1';
+      adblockToggle.addEventListener('change', (e) => {
+        const enabled = e.target.checked;
+        localStorage.setItem('storm_adblock_enabled', enabled ? 'true' : 'false');
+        import('./player.js?v=1.9.5').then(m => {
+          if (m.setAdblockEnabled) m.setAdblockEnabled(enabled);
+        }).catch(() => {});
+        import('./ad-shield.js?v=1.9.5').then(m => {
+          if (m.setAdShieldEnabled) m.setAdShieldEnabled(enabled);
+        }).catch(() => {});
+        dispatchSettingChanged('adblock', enabled);
+        showToast(enabled ? '🛡️ Защита от рекламы AdShield включена' : '⚪ Блокировка рекламы отключена', 'info');
+      });
+    }
+  }
+
+  const cleanviewToggle = document.getElementById('profile-cleanview-toggle');
+  if (cleanviewToggle) {
+    try {
+      const rawClean = localStorage.getItem('storm_cleanview_settings');
+      const parsedClean = rawClean ? JSON.parse(rawClean) : {};
+      cleanviewToggle.checked = Boolean(parsedClean.watermarkMaskEnabled);
+    } catch (_) {
+      cleanviewToggle.checked = false;
+    }
+    if (cleanviewToggle.dataset.stormPlayerSettingBound !== '1') {
+      cleanviewToggle.dataset.stormPlayerSettingBound = '1';
+      cleanviewToggle.addEventListener('change', (e) => {
+        const enabled = e.target.checked;
+        try {
+          const raw = localStorage.getItem('storm_cleanview_settings');
+          const parsed = raw ? JSON.parse(raw) : {};
+          parsed.watermarkMaskEnabled = enabled;
+          localStorage.setItem('storm_cleanview_settings', JSON.stringify(parsed));
+        } catch (_) {}
+        import('./ad-shield.js?v=1.9.5').then(m => {
+          if (m.setCleanViewMaskEnabled) m.setCleanViewMaskEnabled(enabled);
+        }).catch(() => {});
+        dispatchSettingChanged('cleanview', enabled);
+        showToast(enabled ? '✂️ Маскирование водяных знаков CleanView включено' : '⚪ Маска водяных знаков выключена', 'info');
+      });
+    }
+  }
+
+  const autoskipToggle = document.getElementById('profile-autoskip-toggle');
+  if (autoskipToggle) {
+    autoskipToggle.checked = localStorage.getItem('storm_autoskip_intro') !== 'false';
+    if (autoskipToggle.dataset.stormPlayerSettingBound !== '1') {
+      autoskipToggle.dataset.stormPlayerSettingBound = '1';
+      autoskipToggle.addEventListener('change', (e) => {
+        const enabled = e.target.checked;
+        localStorage.setItem('storm_autoskip_intro', enabled ? 'true' : 'false');
+        import('./smart-skip.js?v=1.9.5').then(m => {
+          if (m.setAutoSkipIntroEnabled) m.setAutoSkipIntroEnabled(enabled);
+        }).catch(() => {});
+        dispatchSettingChanged('autoskip', enabled);
+        showToast(enabled ? '⏩ Автопропуск заставок и титров включен' : '⚪ Автопропуск заставок выключен', 'info');
+      });
+    }
+  }
+
+  const autonextToggle = document.getElementById('profile-autonext-toggle');
+  if (autonextToggle) {
+    autonextToggle.checked = localStorage.getItem('storm_autonext_enabled') !== 'false';
+    if (autonextToggle.dataset.stormPlayerSettingBound !== '1') {
+      autonextToggle.dataset.stormPlayerSettingBound = '1';
+      autonextToggle.addEventListener('change', (e) => {
+        const enabled = e.target.checked;
+        localStorage.setItem('storm_autonext_enabled', enabled ? 'true' : 'false');
+        import('./player.js?v=1.9.5').then(m => {
+          if (m.setAutoNextEnabled) m.setAutoNextEnabled(enabled);
+        }).catch(() => {});
+        dispatchSettingChanged('autonext', enabled);
+        showToast(enabled ? '⏭ Автопереключение серий и резервный плеер включены' : '⚪ Автопереключение серий выключено', 'info');
+      });
+    }
+  }
+
+  const ambilightToggle = document.getElementById('profile-ambilight-toggle');
+  if (ambilightToggle) {
+    ambilightToggle.checked = localStorage.getItem('storm_ambilight') !== 'false';
+    if (ambilightToggle.dataset.stormPlayerSettingBound !== '1') {
+      ambilightToggle.dataset.stormPlayerSettingBound = '1';
+      ambilightToggle.addEventListener('change', (e) => {
+        const enabled = e.target.checked;
+        localStorage.setItem('storm_ambilight', enabled ? 'true' : 'false');
+        const ambiAura = document.getElementById('player-ambilight-aura');
+        if (ambiAura) {
+          ambiAura.classList.toggle('active', enabled);
+          ambiAura.style.opacity = enabled ? '0.85' : '0';
+        }
+        import('./player.js?v=1.9.5').then(m => {
+          if (m.setAmbilightEnabled) m.setAmbilightEnabled(enabled);
+        }).catch(() => {});
+        if (enabled) {
+          import('./achievements.js?v=1.9.5').then(m => m.trackClientAction?.('use_ambilight')).catch(() => {});
+        }
+        dispatchSettingChanged('ambilight', enabled);
+        showToast(enabled ? '✨ Подсветка Ambilight включена' : '⚪ Подсветка Ambilight выключена', 'info');
+      });
+    }
+  }
+
+  if (typeof window !== 'undefined' && !window.__STORM_PLAYER_SETTINGS_SYNC_BOUND__) {
+    window.__STORM_PLAYER_SETTINGS_SYNC_BOUND__ = true;
+    window.addEventListener('storm:setting-changed', (ev) => {
+      if (_isDispatchingPlayerSetting || !ev || !ev.detail) return;
+      const { key, value } = ev.detail;
+      if (key === 'adblock') {
+        const el = document.getElementById('profile-adblock-toggle');
+        if (el) el.checked = Boolean(value);
+      } else if (key === 'cleanview') {
+        const el = document.getElementById('profile-cleanview-toggle');
+        if (el) el.checked = Boolean(value);
+      } else if (key === 'autoskip') {
+        const el = document.getElementById('profile-autoskip-toggle');
+        if (el) el.checked = Boolean(value);
+      } else if (key === 'autonext') {
+        const el = document.getElementById('profile-autonext-toggle');
+        if (el) el.checked = Boolean(value);
+      } else if (key === 'ambilight') {
+        const el = document.getElementById('profile-ambilight-toggle');
+        if (el) el.checked = Boolean(value);
+      } else if (key === 'default_player') {
+        const el = document.getElementById('profile-default-player-select');
+        if (el && value) el.value = String(value);
+      }
+    });
+  }
+}
+
 export function initProfileHandlers() {
+  bindAndSyncPlayerSettingsControls();
   // Переключение вкладок модалки профиля
   document.querySelectorAll('.profile-tab-link').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -1691,7 +1887,7 @@ export function initProfileHandlers() {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 2000);
-        import('./achievements.js?v=1.9.4').then(m => m.trackClientAction?.('sync_data')).catch(() => {});
+        import('./achievements.js?v=1.9.5').then(m => m.trackClientAction?.('sync_data')).catch(() => {});
         showToast('📥 Резервная копия базы успешно сохранена!', 'success');
       } catch (err) {
         showToast('Ошибка экспорта базы: ' + err.message, 'error');
@@ -1863,9 +2059,11 @@ export function initProfileHandlers() {
       }
 
       try {
-        await changePassword(oldPass, newPass);
-        changePasswordForm.reset();
-        switchProfileTab('overview');
+        const changed = await changePassword(oldPass, newPass);
+        if (changed) {
+          changePasswordForm.reset();
+          switchProfileTab('overview');
+        }
       } catch (err) {
         showToast(err.message, 'error');
       }
@@ -3362,7 +3560,8 @@ export async function switchSavedAccount(targetUserId) {
   }
 
   const keepVault = Array.isArray(data.vaultTokens) ? data.vaultTokens : vaultTokens;
-  clearUserSessionLocalCache();
+  clearUserSessionLocalCache({ restoreGuestVault: false });
+  localStorage.removeItem('storm_explicit_guest_mode');
   currentToken = data.token;
   currentUser = data.user;
   if (data.stats) currentUser.stats = data.stats;
@@ -3578,7 +3777,8 @@ export async function confirmPasswordReset(loginStr, codeStr, newPasswordStr) {
   }
 
   const keepVault = Array.isArray(data.vaultTokens) ? data.vaultTokens : vaultTokens;
-  clearUserSessionLocalCache();
+  clearUserSessionLocalCache({ restoreGuestVault: false });
+  localStorage.removeItem('storm_explicit_guest_mode');
   currentToken = data.token;
   currentUser = data.user;
   if (typeof window !== 'undefined') {

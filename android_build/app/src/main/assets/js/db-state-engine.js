@@ -44,16 +44,44 @@
 
   let guestVaultCache = loadGuestVaultFromDisk();
   let guestVaultSaveTimer = null;
+  let guestVaultIdleId = null;
+  let guestVaultDirty = false;
+
+  function flushGuestVaultToDiskImmediate() {
+    if (guestVaultSaveTimer) {
+      clearTimeout(guestVaultSaveTimer);
+      guestVaultSaveTimer = null;
+    }
+    if (guestVaultIdleId && typeof window.cancelIdleCallback === 'function') {
+      try { window.cancelIdleCallback(guestVaultIdleId); } catch (_) {}
+      guestVaultIdleId = null;
+    }
+    if (!guestVaultDirty || !nativeLSRef) return;
+    guestVaultDirty = false;
+    try {
+      nativeLSRef.setItem(GUEST_VAULT_KEY, JSON.stringify(guestVaultCache));
+    } catch (_) {}
+  }
 
   function persistGuestVaultToDisk() {
     if (!nativeLSRef) return;
+    guestVaultDirty = true;
     if (guestVaultSaveTimer) clearTimeout(guestVaultSaveTimer);
+    if (guestVaultIdleId && typeof window.cancelIdleCallback === 'function') {
+      try { window.cancelIdleCallback(guestVaultIdleId); } catch (_) {}
+      guestVaultIdleId = null;
+    }
     guestVaultSaveTimer = setTimeout(() => {
       guestVaultSaveTimer = null;
-      try {
-        nativeLSRef.setItem(GUEST_VAULT_KEY, JSON.stringify(guestVaultCache));
-      } catch (_) {}
-    }, 80);
+      if (typeof window.requestIdleCallback === 'function') {
+        guestVaultIdleId = window.requestIdleCallback(() => {
+          guestVaultIdleId = null;
+          flushGuestVaultToDiskImmediate();
+        }, { timeout: 3000 });
+      } else {
+        flushGuestVaultToDiskImmediate();
+      }
+    }, 2000);
   }
 
   try {
@@ -111,6 +139,15 @@
   let syncTimer = null;
   const dirtyKv = {};
 
+  function isVolatilePlaybackKey(key) {
+    if (!key || typeof key !== 'string') return false;
+    return (
+      key.startsWith('storm_ep_watchtime_') ||
+      key.startsWith('storm_resume_state_') ||
+      key.startsWith('storm_real_watchtime_')
+    );
+  }
+
   function shouldPersistKeyToDatabase(key) {
     if (!key || typeof key !== 'string') return false;
     if (
@@ -137,10 +174,16 @@
     syncTimer = setTimeout(async () => {
       syncTimer = null;
       if (!isRealAuthenticatedSession()) return;
-      const keysToSync = Object.keys(dirtyKv);
+      const keysToSync = Object.keys(dirtyKv).filter(k => !isVolatilePlaybackKey(k));
+      for (const k of Object.keys(dirtyKv)) {
+        if (isVolatilePlaybackKey(k)) delete dirtyKv[k];
+      }
       if (keysToSync.length === 0) return;
-      const payloadKv = { ...dirtyKv };
-      for (const k of keysToSync) delete dirtyKv[k];
+      const payloadKv = {};
+      for (const k of keysToSync) {
+        payloadKv[k] = dirtyKv[k];
+        delete dirtyKv[k];
+      }
 
       try {
         const headers = { 'Content-Type': 'application/json' };
@@ -174,7 +217,7 @@
         } catch (_) {}
 
         if (isRealAuthenticatedSession()) {
-          if (!window.__STORM_SUPPRESS_DB_SYNC__ && shouldPersistKeyToDatabase(k)) {
+          if (!window.__STORM_SUPPRESS_DB_SYNC__ && shouldPersistKeyToDatabase(k) && !isVolatilePlaybackKey(k)) {
             dirtyKv[k] = v;
             scheduleDatabaseSettingsSync();
           }
@@ -193,7 +236,7 @@
         } catch (_) {}
 
         if (isRealAuthenticatedSession()) {
-          if (!window.__STORM_SUPPRESS_DB_SYNC__ && shouldPersistKeyToDatabase(k)) {
+          if (!window.__STORM_SUPPRESS_DB_SYNC__ && shouldPersistKeyToDatabase(k) && !isVolatilePlaybackKey(k)) {
             dirtyKv[k] = null;
             scheduleDatabaseSettingsSync();
           }
@@ -285,11 +328,15 @@
   window.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
       flushClientProgressBatch();
+      flushGuestVaultToDiskImmediate();
     }
     // Авто-заморозка фоновых анимаций при неактивной вкладке (Пункт 5.10)
     document.body.classList.toggle('storm-tab-hidden', document.hidden);
   });
-  window.addEventListener('pagehide', flushClientProgressBatch);
+  window.addEventListener('pagehide', () => {
+    flushClientProgressBatch();
+    flushGuestVaultToDiskImmediate();
+  });
 
   // 3. Гидратация всех данных и настроек пользователя напрямую из БД (/api/user/bootstrap)
   async function hydrateStateFromDatabase() {
@@ -427,29 +474,7 @@
     setTimeout(() => { if (banner.parentNode) banner.remove(); }, 18000);
   }
 
-  // 5. Плавная рамка фокуса для ТВ (Floating Focus Aura - Пункт 5.6)
-  function initTvFloatingFocusAura() {
-    let aura = document.querySelector('.storm-tv-focus-aura');
-    if (!aura) {
-      aura = document.createElement('div');
-      aura.className = 'storm-tv-focus-aura';
-      document.body.appendChild(aura);
-    }
-    document.addEventListener('focusin', (e) => {
-      const target = e.target;
-      if (!target || !(target instanceof HTMLElement)) return;
-      if (!document.body.classList.contains('tv-mode') && document.documentElement.getAttribute('data-tv-mode') !== 'true') {
-        aura.style.opacity = '0';
-        return;
-      }
-      const rect = target.getBoundingClientRect();
-      if (rect.width < 10 || rect.height < 10) return;
-      aura.style.opacity = '1';
-      aura.style.transform = `translate3d(${Math.round(rect.left - 4)}px, ${Math.round(rect.top - 4)}px, 0)`;
-      aura.style.width = `${Math.round(rect.width + 8)}px`;
-      aura.style.height = `${Math.round(rect.height + 8)}px`;
-    }, { passive: true });
-  }
+  // 5. Плавная рамка фокуса для ТВ отключена (P0-1101: .storm-tv-focus-aura скрыта CSS и вызывала синхронный layout на каждый focusin)
 
   // 6. Глобальные горячие клавиши ПК и Omnisearch по '/' (Пункт 4.2, 4.3)
   function initGlobalHotkeysAndOmnisearch() {
@@ -502,46 +527,7 @@
     });
   }
 
-  // 7. Асинхронное декодирование обложек img.decode() вне главного потока (Пункт 5.5)
-  function initAsyncImageDecoderObserver() {
-    if (!('IntersectionObserver' in window)) return;
-    const decodeObserver = new IntersectionObserver((entries, obs) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        const img = entry.target;
-        obs.unobserve(img);
-        if (img instanceof HTMLImageElement && typeof img.decode === 'function' && !img.complete) {
-          img.decode().then(() => {
-            img.classList.add('storm-img-decoded');
-          }).catch(() => {
-            img.classList.add('storm-img-decoded');
-          });
-        } else {
-          img.classList.add('storm-img-decoded');
-        }
-      }
-    }, { rootMargin: '240px 0px' });
-
-    const mutObs = new MutationObserver((mutations) => {
-      for (const m of mutations) {
-        for (const node of m.addedNodes) {
-          if (!(node instanceof HTMLElement)) continue;
-          const imgs = node.tagName === 'IMG' ? [node] : Array.from(node.querySelectorAll('img'));
-          for (const img of imgs) {
-            decodeObserver.observe(img);
-          }
-        }
-      }
-    });
-
-    if (document.body) {
-      mutObs.observe(document.body, { childList: true, subtree: true });
-    } else {
-      window.addEventListener('DOMContentLoaded', () => {
-        mutObs.observe(document.body, { childList: true, subtree: true });
-      });
-    }
-  }
+  // 7. Асинхронное декодирование обложек полагается на нативные loading="lazy" decoding="async" (P0-1102: удален глобальный subtree MutationObserver)
 
   // 8. Панель 2FA TOTP и Активных Сессий в модальном окне профиля (Пункты 3.6, 3.10)
   async function injectSecurityPanelIntoProfileModal() {
@@ -781,17 +767,13 @@
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => {
       hydrateStateFromDatabase();
-      initTvFloatingFocusAura();
       initGlobalHotkeysAndOmnisearch();
-      initAsyncImageDecoderObserver();
       initPlayerAdvancedExtensions();
       setTimeout(injectSecurityPanelIntoProfileModal, 1200);
     });
   } else {
     hydrateStateFromDatabase();
-    initTvFloatingFocusAura();
     initGlobalHotkeysAndOmnisearch();
-    initAsyncImageDecoderObserver();
     initPlayerAdvancedExtensions();
     setTimeout(injectSecurityPanelIntoProfileModal, 1200);
   }
