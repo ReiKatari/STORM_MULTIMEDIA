@@ -52,9 +52,9 @@
   });
 })();
 
-import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=1.9.7';
-import { setLanguage, applyTranslations, t } from './i18n.js?v=1.9.7';
-import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, bindAndSyncPlayerSettingsControls, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=1.9.7';
+import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=2.0.0';
+import { setLanguage, applyTranslations, t } from './i18n.js?v=2.0.0';
+import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, bindAndSyncPlayerSettingsControls, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=2.0.0';
 
 // Centralized LIFO Escape Stack (Law 76 - ported from STORM MINERVA)
 const stormEscapeStack = (typeof window !== 'undefined'
@@ -79,12 +79,12 @@ if (typeof window !== 'undefined') {
   window.registerEscapeHandler = registerEscapeHandler;
   window.unregisterEscapeHandler = unregisterEscapeHandler;
 }
-import { fetchUserBookmarks, getMemoryBookmarksCache, fetchContinueWatching, getLocalContinueWatching, qualifiesForContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchWatchHistory, clearAllWatchHistory, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=1.9.7';
+import { fetchUserBookmarks, getMemoryBookmarksCache, fetchContinueWatching, getLocalContinueWatching, qualifiesForContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchWatchHistory, clearAllWatchHistory, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=2.0.0';
 let _baselineMod = null;
 let _baselineModPromise = null;
 function loadBaselineCatalogMod() {
   if (_baselineMod) return Promise.resolve(_baselineMod);
-  return (_baselineModPromise ||= import('./catalog-baseline.js?v=1.9.7').then(m => (_baselineMod = m)).catch(() => null));
+  return (_baselineModPromise ||= import('./catalog-baseline.js?v=2.0.0').then(m => (_baselineMod = m)).catch(() => null));
 }
 function getBaselineCatalog(category) {
   if (_baselineMod && typeof _baselineMod.getBaselineCatalog === 'function') {
@@ -104,9 +104,9 @@ function searchBaselineCatalog(q) {
   }
   return [];
 }
-import { getStatusIconSvg } from './status-icons.js?v=1.9.7';
-import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=1.9.7';
-import { initFormFactorEngine } from './form-factor.js?v=1.9.7';
+import { getStatusIconSvg } from './status-icons.js?v=2.0.0';
+import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.0.0';
+import { initFormFactorEngine } from './form-factor.js?v=2.0.0';
 
 const _ico = (name, size = 15, cls = '') => {
   const fn = typeof stormIcon === 'function'
@@ -137,7 +137,7 @@ const _sourceIco = (id, size = 14) => {
 };
 
 // Ленивая подгрузка тяжёлых подсистем по требованию (Code-Splitting: -75% стартового JS)
-const STORM_ASSET_VER = '1.9.7';
+const STORM_ASSET_VER = '2.0.0';
 
 let _playerModLoaded = null;
 let _playerModPromise = null;
@@ -1531,6 +1531,7 @@ export function switchTab(tab, options = {}) {
   // Мгновенный переключатель вкладок каталога: единый ключ getTabCacheKey() без мерцания скелетона
   const targetCategory = tab === 'home' ? 'popular' : tab;
   const targetKey = getTabCacheKey(targetCategory, 1, currentSource);
+  let renderedCachedKey = null;
   if (clientTabCache.has(targetKey)) {
     const cached = clientTabCache.get(targetKey);
     const items = Array.isArray(cached) ? cached : (cached?.items || []);
@@ -1540,6 +1541,7 @@ export function switchTab(tab, options = {}) {
       totalCatalogPages = cached?.totalPages || 1;
       totalCatalogItems = cached?.totalItems || items.length;
       renderFilteredCatalog();
+      renderedCachedKey = targetKey;
     } else {
       rawCatalogItems = [];
       rawCatalogItemsTab = tab;
@@ -1554,6 +1556,7 @@ export function switchTab(tab, options = {}) {
       totalCatalogPages = persistent.totalPages || 1;
       totalCatalogItems = persistent.totalItems || persistent.items.length;
       renderFilteredCatalog();
+      renderedCachedKey = targetKey;
     } else {
       const baseline = getBaselineCatalog(targetCategory);
       if (baseline && baseline.length > 0) {
@@ -1562,6 +1565,7 @@ export function switchTab(tab, options = {}) {
         totalCatalogPages = 1;
         totalCatalogItems = baseline.length;
         renderFilteredCatalog();
+        renderedCachedKey = targetKey;
       } else {
         rawCatalogItems = [];
         rawCatalogItemsTab = tab;
@@ -1570,7 +1574,7 @@ export function switchTab(tab, options = {}) {
     }
   }
 
-  loadCurrentTab();
+  loadCurrentTab({ skipCachedRenderKey: renderedCachedKey });
 }
 
 if (typeof window !== 'undefined') {
@@ -3010,6 +3014,7 @@ export function handleGlobalImageError(imgEl) {
   }
   imgEl.dataset.stormFallbackDone = '1';
   imgEl.onerror = null;
+  if (imgEl.parentElement) imgEl.parentElement.classList.add('poster-loaded');
   if (imgEl.classList.contains('user-avatar') || imgEl.id === 'user-avatar-img') {
     imgEl.src = 'assets/avatar_default.svg';
   } else {
@@ -3135,7 +3140,7 @@ export function getMediaCardImgHtml(posterUrl, title = '', extraClass = '', prio
   } else if (priorityMode === 'low') {
     priorityAttr = ' loading="lazy" decoding="async" fetchpriority="low"';
   }
-  return `<img${classAttr} src="${safePoster}"${dimAttr} data-raw-url="${safeRawAttr}" data-title="${cleanTitle}" alt="${cleanTitle}"${priorityAttr} onerror="window.__stormHandleImgError && window.__stormHandleImgError(this)">`;
+  return `<img${classAttr} src="${safePoster}"${dimAttr} data-raw-url="${safeRawAttr}" data-title="${cleanTitle}" alt="${cleanTitle}"${priorityAttr} onload="this.parentElement && this.parentElement.classList.add('poster-loaded')" onerror="window.__stormHandleImgError && window.__stormHandleImgError(this)">`;
 }
 
 export function getSafeNumericRating(rawVal) {
@@ -3764,14 +3769,19 @@ async function loadWatchHistoryTab(existingLoadSeq = null) {
   (continueList || []).forEach(pushHistItem);
   combinedHistory.sort((a, b) => (b.viewed_at || 0) - (a.viewed_at || 0));
 
-  rawCatalogItems = deduplicateMediaList(combinedHistory);
+  const dedupedHist = deduplicateMediaList(combinedHistory);
+  const histPageSize = 36;
+  totalCatalogItems = dedupedHist.length;
+  totalCatalogPages = Math.max(1, Math.ceil(totalCatalogItems / histPageSize));
+  if (currentPage > totalCatalogPages) currentPage = 1;
+  const histStart = (currentPage - 1) * histPageSize;
+  rawCatalogItems = dedupedHist.slice(histStart, histStart + histPageSize);
   rawCatalogItemsTab = 'history';
-  totalCatalogPages = 1;
-  totalCatalogItems = rawCatalogItems.length;
   renderFilteredCatalog();
 }
 
-async function loadCurrentTab() {
+async function loadCurrentTab(opts = {}) {
+  const skipCachedRenderKey = opts && typeof opts === 'object' ? (opts.skipCachedRenderKey || null) : null;
   const container = document.getElementById('media-render-container');
   if (!container) return;
 
@@ -3869,16 +3879,20 @@ async function loadCurrentTab() {
           next_up_badge: nextBadge
         };
       });
-    rawCatalogItems = deduplicateMediaList(rawItems);
+    const dedupedContinue = deduplicateMediaList(rawItems);
+    const contPageSize = 36;
+    totalCatalogItems = dedupedContinue.length;
+    totalCatalogPages = Math.max(1, Math.ceil(totalCatalogItems / contPageSize));
+    if (currentPage > totalCatalogPages) currentPage = 1;
+    const contStart = (currentPage - 1) * contPageSize;
+    rawCatalogItems = dedupedContinue.slice(contStart, contStart + contPageSize);
     rawCatalogItemsTab = 'continue';
-    totalCatalogPages = 1;
-    totalCatalogItems = rawCatalogItems.length;
     renderFilteredCatalog();
     return;
   }
 
   if (currentTab === 'bookmarks') {
-    // Мгновенный рендер из локального кэша закладок без ожидания сетевого ответа
+    const bmPageSize = 36;
     const memBookmarks = (typeof getMemoryBookmarksCache === 'function') ? getMemoryBookmarksCache() : [];
     if (memBookmarks && memBookmarks.length > 0) {
       const rawItems = memBookmarks.map(b => ({
@@ -3896,10 +3910,13 @@ async function loadCurrentTab() {
         total_episodes: b.total_episodes,
         updated_at: b.updated_at
       }));
-      rawCatalogItems = deduplicateMediaList(rawItems);
+      const dedupedMemBm = deduplicateMediaList(rawItems);
+      totalCatalogItems = dedupedMemBm.length;
+      totalCatalogPages = Math.max(1, Math.ceil(totalCatalogItems / bmPageSize));
+      if (currentPage > totalCatalogPages) currentPage = 1;
+      const bmStart = (currentPage - 1) * bmPageSize;
+      rawCatalogItems = dedupedMemBm.slice(bmStart, bmStart + bmPageSize);
       rawCatalogItemsTab = 'bookmarks';
-      totalCatalogPages = 1;
-      totalCatalogItems = rawCatalogItems.length;
       renderFilteredCatalog();
     } else {
       renderSkeletonGrid();
@@ -3926,10 +3943,13 @@ async function loadCurrentTab() {
         total_episodes: b.total_episodes,
         updated_at: b.updated_at
       }));
-      rawCatalogItems = deduplicateMediaList(rawItems);
+      const dedupedBm = deduplicateMediaList(rawItems);
+      totalCatalogItems = dedupedBm.length;
+      totalCatalogPages = Math.max(1, Math.ceil(totalCatalogItems / bmPageSize));
+      if (currentPage > totalCatalogPages) currentPage = 1;
+      const bmStart = (currentPage - 1) * bmPageSize;
+      rawCatalogItems = dedupedBm.slice(bmStart, bmStart + bmPageSize);
       rawCatalogItemsTab = 'bookmarks';
-      totalCatalogPages = 1;
-      totalCatalogItems = rawCatalogItems.length;
     } catch (err) {
       if (loadSeq !== activeTabLoadSeq || currentTab !== 'bookmarks') return;
       console.warn('Error loading bookmarks:', err);
@@ -4020,17 +4040,21 @@ async function loadCurrentTab() {
   );
 
   if (clientTabCache.has(cacheKey)) {
-    const cached = clientTabCache.get(cacheKey);
-    let items = Array.isArray(cached) ? cached : (cached?.items || []);
-    if (currentPage > 1 && !hasFilterActive) {
-      items = filterPageDuplicates(items, category, currentPage);
+    if (skipCachedRenderKey && skipCachedRenderKey === cacheKey && rawCatalogItems.length > 0) {
+      scheduleNextPagePrefetch(category, currentPage, currentSource);
+    } else {
+      const cached = clientTabCache.get(cacheKey);
+      let items = Array.isArray(cached) ? cached : (cached?.items || []);
+      if (currentPage > 1 && !hasFilterActive) {
+        items = filterPageDuplicates(items, category, currentPage);
+      }
+      rawCatalogItems = items;
+      rawCatalogItemsTab = tabAtStart;
+      totalCatalogPages = cached?.totalPages || 1;
+      totalCatalogItems = cached?.totalItems || items.length;
+      renderFilteredCatalog();
+      scheduleNextPagePrefetch(category, currentPage, currentSource);
     }
-    rawCatalogItems = items;
-    rawCatalogItemsTab = tabAtStart;
-    totalCatalogPages = cached?.totalPages || 1;
-    totalCatalogItems = cached?.totalItems || items.length;
-    renderFilteredCatalog();
-    scheduleNextPagePrefetch(category, currentPage, currentSource);
   } else {
     const persistent = (currentPage === 1 && !hasFilterActive) ? getPersistentTabCache(cacheKey) : null;
     if (persistent && Array.isArray(persistent.items) && persistent.items.length > 0) {
@@ -5176,8 +5200,8 @@ function createRailCardHtml(item, idx, isWide = false, railId = '') {
   return `
     <div class="rail-item ${isWide ? 'rail-item-wide' : ''}">
       <div class="storm-card media-card storm-focusable" data-id="${item.id}" data-source="${item.source}" tabindex="0" role="button" aria-label="${formattedTitle}">
-        <div class="media-card-poster${displayPercent > 0 ? ' has-progress' : ''}">
-          ${getMediaCardImgHtml(poster, item.title, '', (idx < 4 && (railId === 'rail-continue' || railId === 'rail-trending')) ? 'high' : (idx >= 8 ? 'low' : false), isWide)}
+        <div class="media-card-poster${displayPercent > 0 ? ' has-progress' : ''}" data-poster-title="${escapeHtml(item.title || '')}">
+          ${getMediaCardImgHtml(poster, item.title, '', idx < 6 ? 'high' : (idx >= 10 ? 'low' : false), isWide)}
           <span class="media-card-mobile-type">${catLabel}</span>
           <span class="media-card-mobile-strip ${mobileStripTone}">${mobileStripText}</span>
           <div class="media-card-badges">
@@ -7084,7 +7108,7 @@ function renderMediaItems(items) {
 
       return `
       <div class="storm-card media-card storm-focusable" data-id="${item.id}" data-source="${item.source}" tabindex="0" role="button" aria-label="${formattedTitle}">
-        <div class="media-card-poster${item.progress_percent > 0 ? ' has-progress' : ''}">
+        <div class="media-card-poster${item.progress_percent > 0 ? ' has-progress' : ''}" data-poster-title="${escapeHtml(item.title || '')}">
           ${getMediaCardImgHtml(poster, item.title, '', idx < 6 ? 'high' : (idx >= 12 ? 'low' : false))}
           <span class="media-card-mobile-type">${escapeHtml(catLabel)}</span>
           <div class="media-card-mobile-strip ${mobileStripTone}">${escapeHtml(mobileStripText)}</div>
@@ -7770,7 +7794,7 @@ function initSearch() {
 
   if (!input) return;
 
-  // Горячая клавиша / для мгновенной фокусировки поиска (Ctrl+K выделен исключительно под Палитру команд STORM MONOLITH)
+  // Горячая клавиша / для мгновенной фокусировки поиска (Ctrl+K выделен исключительно под Палитру команд STORM PRISM)
   document.addEventListener('keydown', (e) => {
     if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
       e.preventDefault();
@@ -8626,7 +8650,7 @@ function bindCustomListsEvents() {
         e.stopPropagation();
         const list = cachedCustomLists.find(l => String(l.id) === String(listId));
         const title = list ? list.title : 'Коллекция';
-        if (confirm(`Удалить коллекцию «${title}»?`)) {
+        if (await (window.StormDialog?.confirm ? window.StormDialog.confirm(`Удалить коллекцию «${title}»?`) : Promise.resolve(false))) {
           await deleteCustomListApi(listId);
           cachedCustomLists = cachedCustomLists.filter(l => String(l.id) !== String(listId));
           renderFilteredCatalog();
@@ -8689,7 +8713,7 @@ function renderCustomListDetailView(listData) {
     if (backBtn) backBtn.onclick = () => { activeViewingCustomList = null; renderFilteredCatalog(); };
     const delBtn = document.getElementById('delete-current-custom-list-btn');
     if (delBtn) delBtn.onclick = async () => {
-      if (confirm(`Удалить коллекцию «${listData.title}»?`)) {
+      if (await (window.StormDialog?.confirm ? window.StormDialog.confirm(`Удалить коллекцию «${listData.title}»?`) : Promise.resolve(false))) {
         await deleteCustomListApi(listData.id);
         cachedCustomLists = cachedCustomLists.filter(l => String(l.id) !== String(listData.id));
         activeViewingCustomList = null;
@@ -8783,7 +8807,7 @@ function renderCustomListDetailView(listData) {
   if (backBtn) backBtn.onclick = () => { activeViewingCustomList = null; renderFilteredCatalog(); };
   const delBtn = document.getElementById('delete-current-custom-list-btn');
   if (delBtn) delBtn.onclick = async () => {
-    if (confirm(`Удалить коллекцию «${listData.title}»?`)) {
+    if (await (window.StormDialog?.confirm ? window.StormDialog.confirm(`Удалить коллекцию «${listData.title}»?`) : Promise.resolve(false))) {
       await deleteCustomListApi(listData.id);
       cachedCustomLists = cachedCustomLists.filter(l => String(l.id) !== String(listData.id));
       activeViewingCustomList = null;

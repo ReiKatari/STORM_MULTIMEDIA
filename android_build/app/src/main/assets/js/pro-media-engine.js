@@ -12,8 +12,8 @@
  * - Студийный 10-полосный параметрический эквалайзер и Subwoofer Bass Boost
  */
 
-import { showToast } from './auth.js?v=1.9.7';
-import { stormIcon } from './storm-icons.js?v=1.9.7';
+import { showToast } from './auth.js?v=2.0.0';
+import { stormIcon } from './storm-icons.js?v=2.0.0';
 
 // ==========================================
 // 0. ПРОФИЛЬ АППАРАТНЫХ ВОЗМОЖНОСТЕЙ УСТРОЙСТВА (KICKPI KP1 / ANDROID TV)
@@ -698,7 +698,8 @@ function startGlRenderLoop(video) {
   const resLoc = gl.getUniformLocation(glProgram, 'u_resolution');
 
   const render = () => {
-    if (proVideoSettings.upscalerShader === 'off' || !glCanvas || glCanvas.style.display === 'none') {
+    if (proVideoSettings.upscalerShader === 'off' || !glCanvas || !glCanvas.isConnected || glCanvas.style.display === 'none' || (video && !video.isConnected)) {
+      glRafId = null;
       return;
     }
 
@@ -2259,7 +2260,9 @@ function startVisualizerLoop() {
   if (!ctx) return;
 
   const render = () => {
-    if (currentVisualizerMode === 'off' || !canvas.isConnected) {
+    const cinemaModal = document.getElementById('cinema-modal');
+    const isModalHidden = cinemaModal && !cinemaModal.classList.contains('is-open');
+    if (currentVisualizerMode === 'off' || !canvas.isConnected || isModalHidden || document.hidden) {
       visualizerRaf = null;
       return;
     }
@@ -2355,6 +2358,54 @@ export function getAudioVisualizerMode() {
 
 export function getProAudioAnalyser() {
   return proAnalyser;
+}
+
+export function teardownProMediaEngine() {
+  try {
+    stopVideoUpscalerShaders();
+  } catch (err) {
+    void err;
+  }
+  if (visualizerRaf) {
+    try { cancelAnimationFrame(visualizerRaf); } catch (err) { void err; }
+    visualizerRaf = null;
+  }
+  const nodesToDisconnect = [
+    proSpeechSplitter, proSpeechMerger, proSpeechHighPass, proSpeechPeaking,
+    proSpeechMidGain, proSpeechSideGain, proBassFilter, proVoiceFilter,
+    ...(Array.isArray(proEqFilters) ? proEqFilters : []),
+    proDelayNode, proConvolver, proWetGain, proDryGain, proMasterGain,
+    proAnalyser, proCompressor
+  ];
+  for (const node of nodesToDisconnect) {
+    if (node && typeof node.disconnect === 'function') {
+      try { node.disconnect(); } catch (err) { void err; }
+    }
+  }
+  if (proSourceNode && typeof proSourceNode.disconnect === 'function') {
+    try { proSourceNode.disconnect(); } catch (err) { void err; }
+  }
+  attachedMediaElement = null;
+  proSourceNode = null;
+  proBassFilter = null;
+  proVoiceFilter = null;
+  proEqFilters = [];
+  proDelayNode = null;
+  proConvolver = null;
+  proWetGain = null;
+  proDryGain = null;
+  proMasterGain = null;
+  proAnalyser = null;
+  proCompressor = null;
+  proSpeechSplitter = null;
+  proSpeechMerger = null;
+  proSpeechHighPass = null;
+  proSpeechPeaking = null;
+  proSpeechMidGain = null;
+  proSpeechSideGain = null;
+  if (proAudioCtx && proAudioCtx.state === 'running' && typeof proAudioCtx.suspend === 'function') {
+    proAudioCtx.suspend().catch((err) => { void err; });
+  }
 }
 
 

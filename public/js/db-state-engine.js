@@ -530,7 +530,7 @@
       const activeTag = (document.activeElement?.tagName || '').toLowerCase();
       const isTyping = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select' || document.activeElement?.isContentEditable;
 
-      // Быстрый вызов живого поиска по '/' (Ctrl+K зарезервирован за Command Palette STORM MONOLITH)
+      // Быстрый вызов живого поиска по '/' (Ctrl+K зарезервирован за Command Palette STORM PRISM)
       if (e.key === '/' && !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         const searchInput = document.getElementById('global-search-input') || document.querySelector('input[type="search"], .storm-search-input');
@@ -744,7 +744,11 @@
           if (vData.success) {
             box.innerHTML = `<div style="color:var(--ico-emerald, #34d399);font-weight:700;display:flex;align-items:center;gap:6px;">${_ico('check-circle', 15)}<span>${vData.message}</span></div>`;
           } else {
-            alert(vData.error || 'Неверный код 2FA');
+            if (window.StormDialog?.alert) {
+              window.StormDialog.alert(vData.error || 'Неверный код 2FA', 'Ошибка 2FA');
+            } else {
+              box.innerHTML = `<div style="color:#f87171;font-weight:700;">${vData.error || 'Неверный код 2FA'}</div>`;
+            }
           }
         });
       } catch (e) {

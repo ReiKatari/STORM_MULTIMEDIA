@@ -320,9 +320,9 @@ class MainActivity : ComponentActivity() {
 
     private fun getInstalledApkVersion(): String {
         return try {
-            packageManager.getPackageInfo(packageName, 0).versionName?.takeIf { it.isNotBlank() } ?: "1.9.7"
+            packageManager.getPackageInfo(packageName, 0).versionName?.takeIf { it.isNotBlank() } ?: "2.0.0"
         } catch (_: Throwable) {
-            "1.9.7"
+            "2.0.0"
         }
     }
 
@@ -4139,12 +4139,12 @@ class MainActivity : ComponentActivity() {
             val validHex = if (Regex("^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$").matches(cleanHex)) {
                 cleanHex
             } else {
-                if (isLight) "#f8fafc" else "#0a0d14"
+                if (isLight) "#f8fafc" else "#0a091c"
             }
             val parsedColor = try {
                 Color.parseColor(validHex)
             } catch (_: Throwable) {
-                Color.parseColor(if (isLight) "#f8fafc" else "#0a0d14")
+                Color.parseColor(if (isLight) "#f8fafc" else "#0a091c")
             }
             runOnUiIfTrustedOrigin {
                 window.statusBarColor = parsedColor

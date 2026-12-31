@@ -4,12 +4,12 @@
    Leanback HUD 2.0 с динамическим авто-затуханием и полной навигацией во всех меню
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.7';
-import { stormIcon } from './storm-icons.js?v=1.9.7';
+import { showToast } from './auth.js?v=2.0.0';
+import { stormIcon } from './storm-icons.js?v=2.0.0';
 
 let _achModPromise = null;
 function trackClientActionLazy(action, meta) {
-  (_achModPromise ||= import('./achievements.js?v=1.9.7'))
+  (_achModPromise ||= import('./achievements.js?v=2.0.0'))
     .then(m => m.trackClientAction?.(action, meta))
     .catch(() => {});
 }

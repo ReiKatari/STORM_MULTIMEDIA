@@ -1,11 +1,11 @@
 /* ==========================================================================
    STORM MULTIMEDIA - КАЛЕНДАРЬ РЕЛИЗОВ И РАСПИСАНИЕ СЕРИЙ
    Мгновенный SWR + фоновая инкрементальная SSE-синхронизация (без 60с ожидания)
-   с переключением недель, фильтрами в памяти, EPG-сеткой и STORM MONOLITH UI
+   с переключением недель, фильтрами в памяти, EPG-сеткой и STORM PRISM UI
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.7';
-import { stormIcon } from './storm-icons.js?v=1.9.7';
+import { showToast } from './auth.js?v=2.0.0';
+import { stormIcon } from './storm-icons.js?v=2.0.0';
 
 const openPlayerModal = (...args) => (typeof window !== 'undefined' && window.openPlayerModal ? window.openPlayerModal(...args) : console.warn('Player modal not ready'));
 

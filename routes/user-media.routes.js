@@ -11,7 +11,8 @@ import {
   reorderCustomListItems,
   getReleaseSubscriptions,
   toggleReleaseSubscription,
-  getVectorRecommendationsForUser
+  getVectorRecommendationsForUser,
+  queryCatalogItems
 } from '../db.js';
 import { validateBodyMiddleware } from '../middlewares/security.middleware.js';
 
@@ -165,7 +166,8 @@ export function createUserMediaRouter({ requireAuth }) {
         return res.json({ success: true, recommendations: [] });
       }
       const limit = Math.min(Math.max(Number(req.query.limit) || 24, 4), 60);
-      const recommendations = getVectorRecommendationsForUser(req.user.id, limit);
+      const candidates = (queryCatalogItems({ limit: 200 })?.items) || [];
+      const recommendations = getVectorRecommendationsForUser(req.user.id, candidates, limit);
       res.json({ success: true, recommendations });
     } catch (err) {
       res.status(500).json({ error: err.message });

@@ -4,22 +4,22 @@
    Ambilight эффекта, пропуска интро/аутро, PiP, субтитров и совместного просмотра
    ========================================================================== */
 
-import { saveBookmarkStatus, deleteBookmark, syncWatchProgress, fetchCustomLists, addItemToCollection, createCustomCollection, detectClientMediaType, detectClientYear, resolveMediaUserStatus, saveSeriesCompletedMeta } from './bookmarks.js?v=1.9.7';
-import { getUser, showToast } from './auth.js?v=1.9.7';
-import { t } from './i18n.js?v=1.9.7';
-import { trackClientAction } from './achievements.js?v=1.9.7';
-import { renderReviewsSection } from './reviews.js?v=1.9.7';
-import { attachPlayerToRoom, detachPlayerFromRoom, handleIframeSyncTelemetry, isApplyingRemoteWatchSync, isUserHost, createWatchRoom, joinWatchRoom, leaveWatchRoom, getActiveRoom, broadcastEpisodeSync, broadcastMediaChange, openOrFocusWatchRoomPanel } from './watch-together.js?v=1.9.7';
-import { initSubtitlesManager, renderSubtitlesControls } from './subtitles-manager.js?v=1.9.7';
-import { initSmartSkip, renderChaptersOnTrack, setSmartSkipIntervals } from './smart-skip.js?v=1.9.7';
-import { getSmartLightsConfig, sendSmartLightsFrame, renderSmartLightsSettings } from './smart-lights.js?v=1.9.7';
-import { saveMediaForOffline } from './offline-storage.js?v=1.9.7';
-import { renderTorrServerSettings } from './torrserver-client.js?v=1.9.7';
-import { applyProVideoSettings, initProAudioEngine, initVideoUpscalerShaders, stopVideoUpscalerShaders, renderProVideoPanel, renderProAudioPanel, setProAudioNightMode, getProAudioNightMode, applyProAudioSettings, getStormNativeDeviceProfile, isAudioPassthroughEnabled, hasActiveProAudioDsp, getVideoUpscalerShader, isLowPowerGpuDevice } from './pro-media-engine.js?v=1.9.7';
-import { getStatusIconSvg, getStatusLabel, STATUS_LIST } from './status-icons.js?v=1.9.7';
-import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=1.9.7';
-import { mountCleanViewOverlay, toggleCleanViewModal, initAdSkipper, applyMaskSettings } from './ad-shield.js?v=1.9.7';
-import { resolveFanFilmUrl } from './fanfilm-catalog-intel.js?v=1.9.7';
+import { saveBookmarkStatus, deleteBookmark, syncWatchProgress, fetchCustomLists, addItemToCollection, createCustomCollection, detectClientMediaType, detectClientYear, resolveMediaUserStatus, saveSeriesCompletedMeta } from './bookmarks.js?v=2.0.0';
+import { getUser, showToast } from './auth.js?v=2.0.0';
+import { t } from './i18n.js?v=2.0.0';
+import { trackClientAction } from './achievements.js?v=2.0.0';
+import { renderReviewsSection } from './reviews.js?v=2.0.0';
+import { attachPlayerToRoom, detachPlayerFromRoom, handleIframeSyncTelemetry, isApplyingRemoteWatchSync, isUserHost, createWatchRoom, joinWatchRoom, leaveWatchRoom, getActiveRoom, broadcastEpisodeSync, broadcastMediaChange, openOrFocusWatchRoomPanel } from './watch-together.js?v=2.0.0';
+import { initSubtitlesManager, renderSubtitlesControls } from './subtitles-manager.js?v=2.0.0';
+import { initSmartSkip, renderChaptersOnTrack, setSmartSkipIntervals } from './smart-skip.js?v=2.0.0';
+import { getSmartLightsConfig, sendSmartLightsFrame, renderSmartLightsSettings } from './smart-lights.js?v=2.0.0';
+import { saveMediaForOffline } from './offline-storage.js?v=2.0.0';
+import { renderTorrServerSettings } from './torrserver-client.js?v=2.0.0';
+import { applyProVideoSettings, initProAudioEngine, initVideoUpscalerShaders, stopVideoUpscalerShaders, teardownProMediaEngine, renderProVideoPanel, renderProAudioPanel, setProAudioNightMode, getProAudioNightMode, applyProAudioSettings, getStormNativeDeviceProfile, isAudioPassthroughEnabled, hasActiveProAudioDsp, getVideoUpscalerShader, isLowPowerGpuDevice } from './pro-media-engine.js?v=2.0.0';
+import { getStatusIconSvg, getStatusLabel, STATUS_LIST } from './status-icons.js?v=2.0.0';
+import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.0.0';
+import { mountCleanViewOverlay, toggleCleanViewModal, initAdSkipper, applyMaskSettings } from './ad-shield.js?v=2.0.0';
+import { resolveFanFilmUrl } from './fanfilm-catalog-intel.js?v=2.0.0';
 
 const _ico = (name, size = 15, cls = '') => {
   const fn = typeof stormIcon === 'function'
@@ -90,6 +90,22 @@ const CLIENT_BETTING_AD_DUB_REGEX =
 
 let activeLiftStreamMeta = null;
 let activeStudioDrawerApi = null;
+let _activeRuTubeShieldCleanup = null;
+let _activeJogTimeTrackerTimer = null;
+
+function stopActiveJogTracking() {
+  if (_activeJogTimeTrackerTimer) {
+    clearInterval(_activeJogTimeTrackerTimer);
+    _activeJogTimeTrackerTimer = null;
+  }
+}
+
+function teardownActiveRuTubeShield() {
+  if (typeof _activeRuTubeShieldCleanup === 'function') {
+    try { _activeRuTubeShieldCleanup(); } catch (err) { void err; }
+    _activeRuTubeShieldCleanup = null;
+  }
+}
 
 function isCamOrTsClient(text) {
   if (!text) return false;
@@ -5172,6 +5188,11 @@ export function closePlayerModal(options = {}) {
     activeLiftStreamMeta = null;
     renderCamQualityInfoBanner(false);
     stopAmbilight();
+    stopActiveJogTracking();
+    teardownActiveRuTubeShield();
+    if (typeof teardownProMediaEngine === 'function') {
+      try { teardownProMediaEngine(); } catch (err) { void err; }
+    }
     resetNativeAutoFrameRate();
     syncAndroidMediaSession(null, false);
     releaseScreenWakeLock();
@@ -11041,6 +11062,7 @@ if (typeof window !== 'undefined' && !window._stormGlobalControlsListenersAttach
  */
 export function mountRuTubeShield(videoBox, iframeEl) {
   if (!videoBox) return;
+  teardownActiveRuTubeShield();
   const oldShield = videoBox.querySelector('#storm-rutube-shield');
   if (oldShield) oldShield.remove();
 
@@ -11134,6 +11156,15 @@ export function mountRuTubeShield(videoBox, iframeEl) {
   };
 
   window.addEventListener('message', onMessage);
+  _activeRuTubeShieldCleanup = () => {
+    window.removeEventListener('message', onMessage);
+    videoBox.removeEventListener('mousemove', onActivity);
+    videoBox.removeEventListener('touchstart', onActivity);
+    if (idleTimer) {
+      clearTimeout(idleTimer);
+      idleTimer = null;
+    }
+  };
 }
 
 export function mountInPlayerOverlay(videoBox) {
@@ -11437,14 +11468,17 @@ export function mountInPlayerOverlay(videoBox) {
   const startJogTracking = () => {
     stopJogTracking();
     updateJogDisplay();
-    jogTimeTrackerTimer = setInterval(updateJogDisplay, 350);
+    _activeJogTimeTrackerTimer = setInterval(() => {
+      if (!overlay.isConnected) {
+        stopActiveJogTracking();
+        return;
+      }
+      updateJogDisplay();
+    }, 350);
   };
 
   const stopJogTracking = () => {
-    if (jogTimeTrackerTimer) {
-      clearInterval(jogTimeTrackerTimer);
-      jogTimeTrackerTimer = null;
-    }
+    stopActiveJogTracking();
   };
 
   if (jogBtn && jogWidget) {
@@ -16161,10 +16195,18 @@ export function copyMediaShareLink() {
     navigator.clipboard.writeText(currentUrl).then(() => {
       showToast('Прямая ссылка скопирована в буфер обмена', 'success');
     }).catch(() => {
-      prompt('Скопируйте ссылку на релиз:', currentUrl);
+      if (window.StormDialog?.prompt) {
+        window.StormDialog.prompt('Скопируйте ссылку на релиз:', currentUrl, 'Поделиться ссылкой');
+      } else {
+        showToast('Ссылка: ' + currentUrl, 'info');
+      }
     });
   } else {
-    prompt('Скопируйте ссылку на релиз:', currentUrl);
+    if (window.StormDialog?.prompt) {
+      window.StormDialog.prompt('Скопируйте ссылку на релиз:', currentUrl, 'Поделиться ссылкой');
+    } else {
+      showToast('Ссылка: ' + currentUrl, 'info');
+    }
   }
 }
 

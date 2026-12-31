@@ -339,7 +339,7 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-let APP_VERSION = '1.9.7';
+let APP_VERSION = '2.0.0';
 try {
   const pkgJson = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
   if (pkgJson && pkgJson.version) APP_VERSION = String(pkgJson.version).trim();
@@ -368,6 +368,7 @@ const watchRooms = new Map();
 const watchRoomManager = createWatchRoomManager({
   watchRooms,
   getUserByToken,
+  getUserByTokenAsync,
   saveWatchRoomDb,
   getWatchRoomDb,
   deleteWatchRoomDb,
@@ -418,7 +419,22 @@ if (!IS_TEST_RUNTIME) {
 }
 
 const remoteSessions = new Map();
-const remoteSessionTokens = new Map();
+const remoteSessionTokens = new BoundedLruMap(2000);
+const remoteRegisterRateMap = new BoundedLruMap(2000);
+
+function allowRemoteHostRegistration(ipOrKey) {
+  const key = String(ipOrKey || 'unknown').slice(0, 64);
+  const now = Date.now();
+  const entry = remoteRegisterRateMap.get(key);
+  if (!entry || (now - entry.windowStart) > 60000) {
+    remoteRegisterRateMap.set(key, { windowStart: now, count: 1 });
+    return true;
+  }
+  if (entry.count >= 20) return false;
+  entry.count += 1;
+  remoteRegisterRateMap.set(key, entry);
+  return true;
+}
 
 export function createRemotePairingSession(requestedSession = '', existingToken = '') {
   const cleanReq = String(requestedSession || '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48);
@@ -529,6 +545,11 @@ wss.on('connection', (ws, req) => {
           break;
         }
         case 'register_remote_host': {
+          const remoteIp = String(req?.socket?.remoteAddress || 'ws').slice(0, 64);
+          if (!allowRemoteHostRegistration(remoteIp)) {
+            ws.send(JSON.stringify({ type: 'error', code: 'RATE_LIMITED', message: 'Слишком частая регистрация пульта. Подождите 1 минуту.' }));
+            break;
+          }
           const sess = String(data.session || data.roomCode || '').trim();
           if (!sess) break;
           const hostToken = String(data.pairingToken || data.token || '').trim();
@@ -978,7 +999,48 @@ function isNonFanfilmDirectCdnHost(rawUrl) {
   }
 }
 
-async function streamWebBodyToExpress(upstreamResp, req, res, abortController, { maxCacheBytes = 0, onCompleteCache = null } = {}) {
+async function readResponseTextWithTimeout(upstreamResp, abortController, timeoutMs = 15000, maxBytes = 8 * 1024 * 1024) {
+  if (!upstreamResp || !upstreamResp.body) {
+    return typeof upstreamResp?.text === 'function' ? await upstreamResp.text() : '';
+  }
+  const reader = upstreamResp.body.getReader();
+  const chunks = [];
+  let totalBytes = 0;
+  try {
+    while (true) {
+      let timer = null;
+      let timedOut = false;
+      const readRes = await Promise.race([
+        reader.read(),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            timedOut = true;
+            try { abortController?.abort?.(); } catch (err) { void err; }
+            reject(new Error('Upstream text read idle timeout'));
+          }, timeoutMs);
+          if (typeof timer.unref === 'function') timer.unref();
+        })
+      ]);
+      if (timer) clearTimeout(timer);
+      if (timedOut) break;
+      const { done, value } = readRes;
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      totalBytes += value.byteLength;
+      if (totalBytes > maxBytes) {
+        try { abortController?.abort?.(); } catch (err) { void err; }
+        throw new Error('Upstream text response exceeds maximum allowed size');
+      }
+      chunks.push(Buffer.from(value.buffer, value.byteOffset, value.byteLength));
+    }
+    return Buffer.concat(chunks).toString('utf8');
+  } finally {
+    try { reader.cancel().catch((err) => { void err; }); } catch (err) { void err; }
+    try { reader.releaseLock(); } catch (err) { void err; }
+  }
+}
+
+async function streamWebBodyToExpress(upstreamResp, req, res, abortController, { maxCacheBytes = 0, onCompleteCache = null, idleTimeoutMs = 20000 } = {}) {
   if (!upstreamResp || !upstreamResp.body) {
     if (!res.writableEnded) res.end();
     return;
@@ -1003,7 +1065,19 @@ async function streamWebBodyToExpress(upstreamResp, req, res, abortController, {
   let totalBytes = 0;
   try {
     while (!clientClosed && !res.writableEnded) {
-      const { done, value } = await reader.read();
+      let idleTimer = null;
+      const { done, value } = await Promise.race([
+        reader.read(),
+        new Promise((_, reject) => {
+          idleTimer = setTimeout(() => {
+            try { abortController?.abort?.(); } catch (err) { void err; }
+            reject(new Error('Upstream stream idle timeout'));
+          }, idleTimeoutMs);
+          if (typeof idleTimer.unref === 'function') idleTimer.unref();
+        })
+      ]).finally(() => {
+        if (idleTimer) clearTimeout(idleTimer);
+      });
       if (done) break;
       if (!value || value.byteLength === 0) continue;
       const buf = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
@@ -1252,44 +1326,8 @@ app.use(async (req, res, next) => {
   return res.end(body);
 });
 
-// Lightweight non-blocking async gzip for /api/ JSON responses (> 1536 bytes, excluding SSE/streams)
-app.use('/api', (req, res, next) => {
-  const originalJson = res.json.bind(res);
-  res.json = function(body) {
-    if (res.headersSent) return originalJson(body);
-
-    const acceptEnc = String(req.headers['accept-encoding'] || '');
-    if (!acceptEnc.includes('gzip')) {
-      return originalJson(body);
-    }
-
-    const cType = res.getHeader('content-type');
-    if (cType && String(cType).includes('text/event-stream')) {
-      return originalJson(body);
-    }
-
-    try {
-      const jsonStr = typeof body === 'string' ? body : JSON.stringify(body);
-      const buf = Buffer.from(jsonStr, 'utf8');
-      if (buf.length > 1536) {
-        nodeZlib.gzip(buf, { level: 4 }, (err, gzipped) => {
-          if (err || !gzipped || res.headersSent) {
-            return originalJson(body);
-          }
-          res.setHeader('Content-Type', 'application/json; charset=utf-8');
-          res.setHeader('Content-Encoding', 'gzip');
-          res.setHeader('Vary', 'Accept-Encoding');
-          res.setHeader('Content-Length', gzipped.length);
-          return res.send(gzipped);
-        });
-        return res;
-      }
-    } catch (_) { /* storm-monolith handled */ void _; }
-
-    return originalJson(body);
-  };
-  next();
-});
+const inFlightCatalogRequests = new Map();
+const inFlightSearchRequests = new Map();
 
 app.use(compression({
   level: 6,
@@ -4072,7 +4110,7 @@ app.get(['/api/media/image-proxy', '/api/proxy/image'], async (req, res) => {
         }
       }
 
-      if (diskCacheFilePath && fs.existsSync(diskCacheFilePath)) {
+      if (diskCacheFilePath) {
         try {
           const fileBuf = await fs.promises.readFile(diskCacheFilePath);
           const cType = extMimeMap[ext] || `image/${ext}`;
@@ -4092,14 +4130,18 @@ app.get(['/api/media/image-proxy', '/api/proxy/image'], async (req, res) => {
             res.setHeader('X-Storm-Image-Cache', 'HIT-DISK');
             return res.send(fileBuf);
           }
-        } catch (_) { /* storm-monolith handled */ void _; }
+        } catch (readErr) {
+          if (readErr?.code !== 'ENOENT') {
+            void readErr;
+          }
+        }
       }
     }
 
     // 1. Если передана прямая ссылка (включая static.anixart.tv / tmdb / kinopoisk / shikimori):
     // Сервер загружает бинарный буфер, валидирует от заглушек/одноцветных плиток, оптимизирует через Sharp и отдаёт браузеру
     if (normalizedUrl && !isPlaceholderImage(normalizedUrl) && isSafeExternalHttpUrl(normalizedUrl)) {
-      const img = await fetchImageBuffer(normalizedUrl, 5000);
+      const img = await fetchImageBuffer(normalizedUrl, 2800);
       if (img && await isValidPosterImageBuffer(img.buffer, img.contentType)) {
         const optimized = await transformImageWithSharp(img, req);
         if (optimized?.buffer && await isValidPosterImageBuffer(optimized.buffer, optimized.contentType)) {
@@ -4119,10 +4161,28 @@ app.get(['/api/media/image-proxy', '/api/proxy/image'], async (req, res) => {
       if (diskCacheFilePath) fs.promises.unlink(diskCacheFilePath).catch(() => {});
     }
 
-    // 2. Если по переданной ссылке получить обложку не удалось или она оказалась одноцветной заглушкой - подключаем интеллектуальный каскад
+    // 2. Если по переданной ссылке получить обложку не удалось или она оказалась одноцветной заглушкой - подключаем интеллектуальный каскад (с быстрым дедлайном 2.6с и фоновым прогревом кэша)
     if (title || orig) {
-      const resolvedImg = await resolveUniversalMediaPosterBuffer(title, orig, mediaType, year);
-      if (resolvedImg && await isValidPosterImageBuffer(resolvedImg.buffer, resolvedImg.contentType)) {
+      const resolvePromise = resolveUniversalMediaPosterBuffer(title, orig, mediaType, year);
+      const warmCacheLater = () => resolvePromise.then(async (lateImg) => {
+        if (lateImg && await isValidPosterImageBuffer(lateImg.buffer, lateImg.contentType)) {
+          const lateOpt = await transformImageWithSharp(lateImg, req);
+          if (lateOpt?.buffer && await isValidPosterImageBuffer(lateOpt.buffer, lateOpt.contentType)) {
+            setHotImage(diskHash, lateOpt.buffer, lateOpt.contentType);
+            if (diskCacheFilePath) fs.promises.writeFile(diskCacheFilePath, lateOpt.buffer).catch(() => {});
+          }
+        }
+      }).catch((err) => { void err; });
+      const resolvedImg = await Promise.race([
+        resolvePromise,
+        new Promise((resolve) => {
+          const t = setTimeout(() => { resolve(null); }, 2600);
+          if (typeof t.unref === 'function') t.unref();
+        })
+      ]);
+      if (!resolvedImg) {
+        warmCacheLater();
+      } else if (await isValidPosterImageBuffer(resolvedImg.buffer, resolvedImg.contentType)) {
         const optimized = await transformImageWithSharp(resolvedImg, req);
         if (optimized?.buffer && await isValidPosterImageBuffer(optimized.buffer, optimized.contentType)) {
           setHotImage(diskHash, optimized.buffer, optimized.contentType);
@@ -4138,7 +4198,7 @@ app.get(['/api/media/image-proxy', '/api/proxy/image'], async (req, res) => {
       }
     }
 
-    // 3. Безотказная генерация стильного кинематографического SVG-постера 600x900 (0 ошибок 404)
+    // 3. Безотказная генерация стильного кинематографического SVG-постера 600x900 (STORM PRISM / MIDNIGHT, 0 ошибок 404)
     const fallbackTitle = String(title || orig || 'STORM MULTIMEDIA')
       .replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
       .slice(0, 64);
@@ -4156,16 +4216,16 @@ app.get(['/api/media/image-proxy', '/api/proxy/image'], async (req, res) => {
     if (curLine) lines.push(curLine);
 
     const svgPoster = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 900" width="600" height="900">
-      <rect width="600" height="900" fill="#0d0b18"/>
-      <rect x="18" y="18" width="564" height="864" rx="28" fill="#141026" opacity="0.92"/>
-      <circle cx="300" cy="280" r="180" fill="#06b6d4" opacity="0.06"/>
-      <rect x="28" y="28" width="544" height="844" rx="24" fill="none" stroke="#06b6d4" stroke-opacity="0.28" stroke-width="2"/>
-      <rect x="210" y="90" width="180" height="38" rx="19" fill="#06b6d4" opacity="0.18"/>
-      <text x="300" y="115" text-anchor="middle" fill="#06b6d4" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="800" letter-spacing="2">STORM MEDIA</text>
-      <circle cx="300" cy="310" r="64" fill="#06b6d4" opacity="0.12" stroke="#06b6d4" stroke-opacity="0.4" stroke-width="2"/>
-      <polygon points="282,280 282,340 334,310" fill="#06b6d4"/>
-      ${lines.map((ln, idx) => `<text x="300" y="${510 + idx * 46}" text-anchor="middle" fill="#f8fafc" font-family="system-ui, -apple-system, sans-serif" font-size="34" font-weight="800">${ln}</text>`).join('')}
-      <text x="300" y="810" text-anchor="middle" fill="#64748b" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" letter-spacing="3">STORM MULTIMEDIA</text>
+      <rect width="600" height="900" fill="#0a091c"/>
+      <rect x="18" y="18" width="564" height="864" rx="8" fill="#15112b" opacity="0.96"/>
+      <circle cx="300" cy="280" r="180" fill="#8b5cf6" opacity="0.08"/>
+      <rect x="28" y="28" width="544" height="844" rx="6" fill="none" stroke="#8b5cf6" stroke-opacity="0.34" stroke-width="2"/>
+      <rect x="200" y="88" width="200" height="36" rx="6" fill="#8b5cf6" opacity="0.22" stroke="#8b5cf6" stroke-opacity="0.45" stroke-width="1"/>
+      <text x="300" y="112" text-anchor="middle" fill="#c4b5fd" font-family="Century Gothic, system-ui, sans-serif" font-size="16" font-weight="700" letter-spacing="2">STORM PRISM</text>
+      <circle cx="300" cy="310" r="64" fill="#38bdf8" opacity="0.12" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="2"/>
+      <polygon points="282,280 282,340 334,310" fill="#38bdf8"/>
+      ${lines.map((ln, idx) => `<text x="300" y="${510 + idx * 46}" text-anchor="middle" fill="#f8fafc" font-family="Century Gothic, system-ui, sans-serif" font-size="34" font-weight="700">${ln}</text>`).join('')}
+      <text x="300" y="810" text-anchor="middle" fill="#94a3b8" font-family="Century Gothic, system-ui, sans-serif" font-size="16" font-weight="700" letter-spacing="3">STORM MULTIMEDIA</text>
     </svg>`;
 
     res.status(200);
@@ -5775,8 +5835,15 @@ app.get('/api/media/catalog', async (req, res) => {
       });
     }
 
-    // 3. Ограниченный живой запрос к провайдерам + сохранение в media_catalog_items + повторный SQL запрос
-    const fetched = await executeCatalogFetch(category, page, source, extraFilters);
+    // 3. Ограниченный живой запрос к провайдерам (с дедупликацией in-flight) + сохранение в media_catalog_items + повторный SQL запрос
+    let catalogPromise = inFlightCatalogRequests.get(cacheKey);
+    if (!catalogPromise) {
+      catalogPromise = Promise.resolve(executeCatalogFetch(category, page, source, extraFilters)).finally(() => {
+        inFlightCatalogRequests.delete(cacheKey);
+      });
+      inFlightCatalogRequests.set(cacheKey, catalogPromise);
+    }
+    const fetched = await catalogPromise;
     const liveItems = Array.isArray(fetched?.items) ? fetched.items : [];
     if (liveItems.length > 0 && typeof upsertCatalogItems === 'function') {
       try {
@@ -6650,7 +6717,14 @@ app.get('/api/media/search', async (req, res) => {
       });
     }
 
-    const items = await executeUnifiedSearch(query, source);
+    let searchPromise = inFlightSearchRequests.get(cacheKey);
+    if (!searchPromise) {
+      searchPromise = Promise.resolve(executeUnifiedSearch(query, source)).finally(() => {
+        inFlightSearchRequests.delete(cacheKey);
+      });
+      inFlightSearchRequests.set(cacheKey, searchPromise);
+    }
+    const items = await searchPromise;
     if (items.length > 0) {
       setMemorySearchEntry(cacheKey, { items, timestamp: now });
     }
@@ -6782,7 +6856,7 @@ app.get('/api/media/rutube-proxy', async (req, res) => {
 
     // Если это m3u8 плейлист качества, перезаписываем сегменты
     if (cType.includes('mpegurl') || targetUrl.includes('.m3u8')) {
-      const subText = await pRes.text();
+      const subText = await readResponseTextWithTimeout(pRes, abortController, 15000, 8 * 1024 * 1024);
       const lines = subText.split('\n').map(line => {
         const trimmed = line.trim();
         if (trimmed && !trimmed.startsWith('#')) {
@@ -14111,7 +14185,7 @@ app.get('/api/player/hls-vpn-proxy', chunkProxyRateLimiter, async (req, res) => 
       return;
     }
 
-    const bodyText = await upstream.text();
+    const bodyText = await readResponseTextWithTimeout(upstream, abortController, 15000, 8 * 1024 * 1024);
     if (!bodyText.trim().startsWith('#EXTM3U')) {
       res.setHeader('Content-Type', cType || 'text/plain; charset=utf-8');
       return res.send(bodyText);
@@ -17595,6 +17669,16 @@ app.get('/api/local-library/stream', requireAdmin, (req, res) => {
       }
       const chunkSize = (end - start) + 1;
       const stream = fs.createReadStream(filePath, { start, end });
+      const destroyStream = () => { if (!stream.destroyed) stream.destroy(); };
+      res.once('close', destroyStream);
+      stream.once('error', (streamErr) => {
+        logger.warn('Local stream read error', { error: streamErr?.message });
+        if (!res.headersSent) {
+          res.status(500).send('Local stream error');
+        } else if (!res.writableEnded) {
+          res.end();
+        }
+      });
       res.writeHead(206, {
         'Content-Range': `bytes ${start}-${end}/${fileSize}`,
         'Accept-Ranges': 'bytes',
@@ -17603,16 +17687,123 @@ app.get('/api/local-library/stream', requireAdmin, (req, res) => {
       });
       stream.pipe(res);
     } else {
+      const stream = fs.createReadStream(filePath);
+      const destroyStream = () => { if (!stream.destroyed) stream.destroy(); };
+      res.once('close', destroyStream);
+      stream.once('error', (streamErr) => {
+        logger.warn('Local stream read error', { error: streamErr?.message });
+        if (!res.headersSent) {
+          res.status(500).send('Local stream error');
+        } else if (!res.writableEnded) {
+          res.end();
+        }
+      });
       res.writeHead(200, {
         'Content-Length': fileSize,
         'Accept-Ranges': 'bytes',
         'Content-Type': contentType
       });
-      fs.createReadStream(filePath).pipe(res);
+      stream.pipe(res);
     }
   } catch (err) {
     res.status(500).send(err.message);
   }
+});
+
+// Law 84 (DEF-037): Legal pages (/cookies, /privacy, /terms) styled in STORM PRISM / STORM MIDNIGHT
+function renderStormLegalPage(title, subtitle, bodyHtml) {
+  return `<!DOCTYPE html>
+<html lang="ru" data-theme="midnight" data-hyp-theme="t03" data-design-system="STORM PRISM">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${title} - STORM MULTIMEDIA</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin: 0; font-family: "Century Gothic", system-ui, -apple-system, sans-serif; background: #0a091c; color: #f8fafc; line-height: 1.6; }
+    .wrap { max-width: 820px; margin: 0 auto; padding: 32px 20px 56px; }
+    .card { background: rgba(21, 17, 43, 0.92); border: 1px solid rgba(139, 92, 246, 0.32); border-radius: 8px; padding: 28px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .badge { display: inline-block; padding: 4px 10px; font-size: 12px; font-weight: 700; border-radius: 6px; border: 1px solid rgba(139, 92, 246, 0.45); background: rgba(139, 92, 246, 0.16); color: #ffffff; }
+    h1 { margin: 0 0 8px; font-size: 24px; }
+    h2 { margin: 22px 0 8px; font-size: 17px; color: #c4b5fd; }
+    p, li { font-size: 14px; color: #e2e8f0; }
+    a { color: #a78bfa; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .actions { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 10px; }
+    .btn { display: inline-block; padding: 8px 14px; border-radius: 6px; background: #7c3aed; color: #ffffff; font-weight: 700; font-size: 13px; border: 1px solid rgba(255,255,255,0.2); }
+    footer { margin-top: 24px; font-size: 12px; color: #94a3b8; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 14px; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <article class="card">
+      <div class="badges">
+        <span class="badge" data-design-system="STORM PRISM">STORM PRISM</span>
+        <span class="badge storm-version-badge" data-app-version="2.0.0">2.0.0</span>
+      </div>
+      <h1>${title}</h1>
+      <p>${subtitle}</p>
+      ${bodyHtml}
+      <div class="actions">
+        <a class="btn" href="/">Вернуться в STORM MULTIMEDIA</a>
+        <a class="btn" style="background:rgba(255,255,255,0.08)" href="/cookies">Cookies</a>
+        <a class="btn" style="background:rgba(255,255,255,0.08)" href="/privacy">Конфиденциальность</a>
+        <a class="btn" style="background:rgba(255,255,255,0.08)" href="/terms">Условия</a>
+      </div>
+      <footer class="storm-legal-footer">
+        <span>© 2026 STORM TEAM. Все права защищены.</span>
+        <span>STORM MULTIMEDIA 2.0.0</span>
+      </footer>
+    </article>
+  </main>
+</body>
+</html>`;
+}
+
+app.get('/cookies', (req, res) => {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.send(renderStormLegalPage(
+    'Политика использования Cookies',
+    'Краткое описание файлов cookie и локального хранилища в STORM MULTIMEDIA.',
+    `<h2>1. Обязательные технические данные</h2>
+     <ul>
+       <li><strong>storm_token / storm_vault</strong> - защищенные HttpOnly cookie сессии авторизации.</li>
+       <li><strong>storm_cookie_consent_v1</strong> - сохраняет ваш выбор согласия на использование cookie.</li>
+     </ul>
+     <h2>2. Настройки интерфейса</h2>
+     <p>Тема оформления (по умолчанию STORM MIDNIGHT), выбранный язык, комплект иконок, масштаб и состояние плеера сохраняются локально в браузере (localStorage) и не передаются сторонним рекламным сетям.</p>
+     <h2>3. Управление согласием</h2>
+     <p>Вы можете в любой момент сбросить сохраненный выбор в настройках приложения или очистив данные сайта в браузере.</p>`
+  ));
+});
+
+app.get('/privacy', (req, res) => {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.send(renderStormLegalPage(
+    'Политика конфиденциальности',
+    'Обработка данных осуществляется в соответствии с принципами минимизации, 152-ФЗ и GDPR.',
+    `<h2>1. Какие данные обрабатываются</h2>
+     <p>При использовании аккаунта сохраняются имя пользователя, хэш пароля (scrypt), настройки интерфейса, закладки, история и прогресс просмотра. Пароли никогда не хранятся в открытом виде.</p>
+     <h2>2. Хранение и защита</h2>
+     <p>Данные хранятся на вашем локальном сервере (SQLite и опциональная MariaDB) с защитой от XSS, CSRF, SSRF и IDOR. Доступ к административным маршрутам ограничен ролью администратора.</p>
+     <h2>3. Права пользователя</h2>
+     <p>В личном кабинете доступны экспорт данных, управление сессиями, выход со всех устройств и удаление аккаунта.</p>`
+  ));
+});
+
+app.get('/terms', (req, res) => {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  return res.send(renderStormLegalPage(
+    'Условия использования',
+    'Правила работы с веб-порталом и приложением STORM MULTIMEDIA.',
+    `<h2>1. Назначение</h2>
+     <p>STORM MULTIMEDIA - агрегатор метаданных и мультимедийный интерфейс с поддержкой персональных списков, синхронизации, совместного просмотра и локальной библиотеки.</p>
+     <h2>2. Контент сторонних источников</h2>
+     <p>Видеопотоки и метаданные предоставляются внешними провайдерами. STORM MULTIMEDIA не размещает сторонние защищенные файлы на серверах приложения и уважает обращения правообладателей (DMCA).</p>
+     <h2>3. Ответственность и безопасность</h2>
+     <p>Запрещено использовать встроенные прокси и комнаты совместного просмотра для несанкционированного доступа, перегрузки сервиса или рассылки вредоносных ссылок.</p>`
+  ));
 });
 
 // Фронтенд fallback с защитой от возврата HTML на API, статические ассеты и вложенные iframe
@@ -17688,8 +17879,10 @@ async function startServer() {
           return {
             ...row,
             last_page: row.last_page_synced,
+            freshness_page: Number.isFinite(Number(row.freshness_page)) ? Math.max(0, Number(row.freshness_page)) : 0,
+            backfill_page: Number.isFinite(Number(row.backfill_page)) ? Math.max(0, Number(row.backfill_page)) : 0,
             last_synced_at: row.last_success_at,
-            last_fresh_at: row.last_success_at
+            last_fresh_at: Number(row.last_fresh_at) || 0
           };
         },
         updateCatalogSyncState: (categoryOrKey, providerOrPatch, maybePatch) => {
@@ -17698,8 +17891,11 @@ async function startServer() {
           const rawPatch = hasTwoKeyArgs ? maybePatch : (providerOrPatch || {});
           return updateCatalogSyncState(key, {
             last_page_synced: rawPatch.last_page_synced ?? rawPatch.last_page ?? rawPatch.backfill_page,
+            freshness_page: rawPatch.freshness_page,
+            backfill_page: rawPatch.backfill_page,
             remote_total_pages: rawPatch.remote_total_pages,
             last_success_at: rawPatch.last_error ? undefined : (rawPatch.last_success_at ?? rawPatch.last_synced_at ?? Date.now()),
+            last_fresh_at: rawPatch.last_fresh_at,
             last_error: rawPatch.last_error === null ? '' : rawPatch.last_error,
             consecutive_errors: rawPatch.last_error ? 1 : 0
           });
@@ -17764,6 +17960,10 @@ process.on('uncaughtException', (err) => {
   logger.error('Uncaught exception', { error: err?.message, stack: err?.stack });
   try { flushWatchProgressBatch(); } catch (_) { /* storm-monolith handled */ void _; }
   try { checkpointWal(); } catch (_) { /* storm-monolith handled */ void _; }
+  if (!IS_TEST_RUNTIME && process.env.STORM_WATCHDOG_MANAGED === '1') {
+    const exitTimer = setTimeout(() => process.exit(1), 400);
+    if (typeof exitTimer.unref === 'function') exitTimer.unref();
+  }
 });
 
 process.on('unhandledRejection', (reason) => {
@@ -17785,6 +17985,7 @@ async function handleGracefulShutdown(signal) {
 
   try { stopBalancerDaemons(); } catch (_) { /* storm-monolith handled */ void _; }
   try { catalogSyncDaemonHandle?.stop?.(); } catch (_) { /* storm-monolith handled */ void _; }
+  try { scheduleService?.stopScheduleBackgroundScheduler?.(); } catch (_schedErr) { void _schedErr; }
   try { if (wsHeartbeatTimer) clearInterval(wsHeartbeatTimer); } catch (_) { /* storm-monolith handled */ void _; }
   try { notifyAllSocketsServerRestarting(wss); } catch (_) { /* storm-monolith handled */ void _; }
   try {

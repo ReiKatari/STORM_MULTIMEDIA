@@ -4,9 +4,9 @@
    уровня сигнала (VU-Meter), потоковое и серверное распознавание речи 16 кГц
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.7';
-import { trackClientAction } from './achievements.js?v=1.9.7';
-import { stormIcon } from './storm-icons.js?v=1.9.7';
+import { showToast } from './auth.js?v=2.0.0';
+import { trackClientAction } from './achievements.js?v=2.0.0';
+import { stormIcon } from './storm-icons.js?v=2.0.0';
 
 let recognition = null;
 let isListening = false;

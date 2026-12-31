@@ -1,6 +1,6 @@
 ---
 name: storm-team-multimedia
-description: ALWAYS-ON проектный AAA-совет STORM TEAM v7.0 (G-STORM-TEAM-ALWAYS-ON) для STORM MULTIMEDIA (39 Master/Principal/Tier-1 специалистов; подключается при КАЖДЫХ изменениях без исключений, Rust-First по подтверждению, STORM HYPER VELVET 2.0.0 + audit-design, 3-фазный цикл Audit->Build->Verify).
+description: STORM TEAM 13 (13.0.0) Always-On council (G-STORM-TEAM-ALWAYS-ON, G-STORM-ARTIST-ALWAYS-ON, STORM PRISM).
 ---
 
 # STORM TEAM Project Council: STORM MULTIMEDIA (39 специалистов, Tier-1)
@@ -24,7 +24,7 @@ description: ALWAYS-ON проектный AAA-совет STORM TEAM v7.0 (G-STOR
 6. **Тихий фон и лимиты**: `STORM_QA_SILENT_BG=1`, `BelowNormal`, >=1 свободное ядро ЦП, только ASCII `-` (`#2093`).
 
 <!-- STORM_INOCULATION_START -->
-## Активный реестр нулевого повтора ошибок (`G-ZERO-REPEAT-ERRORS`, epoch=34)
+## Активный реестр нулевого повтора ошибок (`G-ZERO-REPEAT-ERRORS`, epoch=45)
 - **Безусловное Always-On подключение (`G-STORM-TEAM-ALWAYS-ON`) и 0 пропущенных находок (`G-ZERO-DROPPED-FINDINGS`)**: совет подключается при КАЖДЫХ изменениях; 100% находок `P0/P1/P2` закрываются и сверяются `verify-ledger --strict`.
 - **Автономный цикл самопроверки (`G-AUTONOMOUS-SELF-VERIFY-LOOP`)**: до показа результата пользователю ОБЯЗАТЕЛЕН цикл `AUTHOR -> независимый VERIFIER -> verify-release --strict -> исправление -> повторная проверка` до `0 P0 / 0 P1 / 0 P2`.
 - **Жесткий предрелизный гейт (`G-PRE-DELIVERY-HARD-GATE`)**: `python "F:\STORM TEAM\tools\storm_team_cli.py" verify-release --project-dir "<PROJECT_DIR>" [--ui-target "<URL_OR_HTML>"] [--test-cmd "<CMD>"] --strict`.
@@ -63,6 +63,16 @@ description: ALWAYS-ON проектный AAA-совет STORM TEAM v7.0 (G-STOR
   - `DEF-032` (`P1`, Law 72 / Law 79, `SWITCH_VERTICAL_ALIGNMENT_VIOLATION`): Toggle switch thumb and housing vertical off-centering or border flush clip inside switch track and toggle card
   - `DEF-033` (`P1`, Law 72 / Law 79, `BUTTON_TO_BLOCK_ZERO_GAP_VIOLATION`): Zero vertical or horizontal clearance gap between buttons/action bars and adjacent cards or blocks
   - `DEF-034` (`P1`, Law 82, `CONTEXT_MENU_MISSING_OR_UNSTYLED_VIOLATION`): Missing or unstyled browser right-click context menus across app menus, tabs, settings, tables, and workspace
+  - `DEF-035` (`P1`, Law 83, `PLATFORM_FLAG_OR_MONOLITH_BADGE_VIOLATION`): Generic placeholder platform icons, missing real SVG language flags, or missing visible STORM MONOLITH design indicator
+  - `DEF-036` (`P1`, Law 73 / Law 76 / Law 79, `TEXT_OVERFLOW_OUTSIDE_BORDER_VIOLATION`): Text bleeding outside non-button badge/banner borders (white-space: nowrap) and oversized 7-16px button/card border-radii slipping past static/runtime guards
+  - `DEF-037` (`P1`, Law 84, `VERSION_COOKIES_FOOTER_SHIELD_VIOLATION`): Missing visible clean-semver version badge, website Cookies/legal notices, compact STORM TEAM rights footer, or anti-copy site shield (or shield breaking file workflows)
+  - `DEF-038` (`P1`, Law 65 / Law 76 / Law 79, `DEFAULT_THEME_NOT_MIDNIGHT_VIOLATION`): Default theme in programs or installers set to STORM DAY or non-midnight instead of STORM MIDNIGHT
+  - `DEF-039` (`P1`, Law 85, `SOVEREIGN_LAWS85_89_VIOLATION`): Raw browser title/select/alert-confirm-prompt, missing Command Palette, Toast Undo, Skeleton, or specular rim
+  - `DEF-040` (`P1`, Law 86, `SOVEREIGN_LAWS85_89_VIOLATION`): Missing 152-FZ/GDPR consent log, EULA/license/DMCA/ERID legal helpers, skip-link, context help, or WCAG AAA dual status
+  - `DEF-041` (`P0`, Law 87, `SOVEREIGN_LAWS85_89_VIOLATION`): Unsanitized raw innerHTML without Trusted Types policy, missing DLP watermark, 30s clipboard wipe, session lock, or SHA-256 badge
+  - `DEF-042` (`P1`, Law 88, `SOVEREIGN_LAWS85_89_VIOLATION`): Non-virtualized 100k+ tables, Eco-Perf dropping Law 80 modal blur below 10px, or missing CrashShield Safe Mode/watchdog
+  - `DEF-043` (`P1`, Law 89, `INSTALLER_OPTICAL_DOTGRID_MISSING`): Flat/static generic program icons, legacy removed icon packs, or installers missing phase-aligned 22px Optical Dot-Field and STORM PRISM chrome
+  - `DEF-044` (`P1`, Law 90, `PROMPT_TAX_OR_GUARDRAIL_HOOK_VIOLATION`): Bloated always-loaded rules wasting prompt tokens, unstable cache prefixes, or missing automatic PostToolUse code-first guardrail hook
 - Полные правила профилактики: `F:\STORM TEAM\standards\defect_inoculation_registry.json`.
 <!-- STORM_INOCULATION_END -->
 

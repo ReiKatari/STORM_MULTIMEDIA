@@ -487,6 +487,7 @@ try { db.exec('ALTER TABLE media_cache ADD COLUMN updated_at INTEGER;'); } catch
 try { db.exec('ALTER TABLE watch_rooms ADD COLUMN is_private INTEGER DEFAULT 0;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 try { db.exec('ALTER TABLE watch_rooms ADD COLUMN is_locked INTEGER DEFAULT 0;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 try { db.exec("ALTER TABLE watch_rooms ADD COLUMN control_mode TEXT DEFAULT 'host_only';"); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec('ALTER TABLE watch_rooms ADD COLUMN host_secret_hash TEXT;'); } catch (_stormErr) { /* storm-prism handled */ void _stormErr; }
 
 // Backfill Unicode NFC lowercase колонок username_norm и email_norm в SQLite
 try {
@@ -615,20 +616,28 @@ try {
 
     CREATE INDEX IF NOT EXISTS idx_mci_type_year_pop ON media_catalog_items(media_type, is_upcoming, premiere_year DESC, popularity DESC);
     CREATE INDEX IF NOT EXISTS idx_mci_new ON media_catalog_items(is_upcoming, premiere_year DESC, release_date DESC, popularity DESC);
+    CREATE INDEX IF NOT EXISTS idx_mci_cat_rating_year ON media_catalog_items(media_type, rating DESC, premiere_year DESC);
+    CREATE INDEX IF NOT EXISTS idx_mci_cat_updated ON media_catalog_items(media_type, updated_at DESC);
     CREATE INDEX IF NOT EXISTS idx_mci_title_norm ON media_catalog_items(title_norm);
     CREATE INDEX IF NOT EXISTS idx_mci_synced ON media_catalog_items(synced_at);
 
     CREATE TABLE IF NOT EXISTS media_catalog_sync_state (
       sync_key TEXT PRIMARY KEY,
       last_page_synced INTEGER DEFAULT 0,
+      freshness_page INTEGER DEFAULT 1,
+      backfill_page INTEGER DEFAULT 1,
       remote_total_pages INTEGER DEFAULT 0,
       last_success_at INTEGER DEFAULT 0,
+      last_fresh_at INTEGER DEFAULT 0,
       last_error TEXT DEFAULT '',
       consecutive_errors INTEGER DEFAULT 0,
       next_run_at INTEGER DEFAULT 0
     );
   `);
 } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec('ALTER TABLE media_catalog_sync_state ADD COLUMN freshness_page INTEGER DEFAULT 1;'); } catch (_stormErr) { /* storm-prism handled */ void _stormErr; }
+try { db.exec('ALTER TABLE media_catalog_sync_state ADD COLUMN backfill_page INTEGER DEFAULT 1;'); } catch (_stormErr) { /* storm-prism handled */ void _stormErr; }
+try { db.exec('ALTER TABLE media_catalog_sync_state ADD COLUMN last_fresh_at INTEGER DEFAULT 0;'); } catch (_stormErr) { /* storm-prism handled */ void _stormErr; }
 
 // Регистрация Write-Ahead Queue для MariaDB
 registerSqliteQueuePersister((sql, params) => {
@@ -700,10 +709,13 @@ export function saveWatchRoomDb(room) {
     const isPrivate = Boolean(room.isPrivate ?? room.is_private);
     const isLocked = Boolean(room.isLocked ?? room.is_locked);
     const controlMode = (room.controlMode ?? room.control_mode) === 'everyone' ? 'everyone' : 'host_only';
+    const hostSecretHash = typeof room.hostSecretHash === 'string' && room.hostSecretHash.trim()
+      ? room.hostSecretHash.trim()
+      : (typeof room.host_secret_hash === 'string' && room.host_secret_hash.trim() ? room.host_secret_hash.trim() : null);
     const currentMediaJson = room.currentMedia ? JSON.stringify(room.currentMedia) : null;
     const stmt = db.prepare(`
-      INSERT INTO watch_rooms (room_id, name, host_id, host_name, current_media_json, is_playing, current_time, is_private, is_locked, control_mode, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO watch_rooms (room_id, name, host_id, host_name, current_media_json, is_playing, current_time, is_private, is_locked, control_mode, host_secret_hash, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(room_id) DO UPDATE SET
         name = excluded.name,
         host_id = excluded.host_id,
@@ -714,6 +726,7 @@ export function saveWatchRoomDb(room) {
         is_private = excluded.is_private,
         is_locked = excluded.is_locked,
         control_mode = excluded.control_mode,
+        host_secret_hash = COALESCE(excluded.host_secret_hash, watch_rooms.host_secret_hash),
         updated_at = excluded.updated_at
     `);
     stmt.run(
@@ -727,6 +740,7 @@ export function saveWatchRoomDb(room) {
       isPrivate ? 1 : 0,
       isLocked ? 1 : 0,
       controlMode,
+      hostSecretHash,
       createdAt,
       updatedAt
     );
@@ -759,6 +773,7 @@ export function getWatchRoomDb(roomId) {
       isPrivate: Boolean(row.is_private),
       isLocked: Boolean(row.is_locked),
       controlMode: row.control_mode === 'everyone' ? 'everyone' : 'host_only',
+      hostSecretHash: row.host_secret_hash || null,
       createdAt: Number(row.created_at) || 0,
       updated_at: Number(row.updated_at) || 0,
       lastActivityAt: Number(row.updated_at) || 0
@@ -782,6 +797,7 @@ export function getAllWatchRoomsDb() {
       isPrivate: Boolean(row.is_private),
       isLocked: Boolean(row.is_locked),
       controlMode: row.control_mode === 'everyone' ? 'everyone' : 'host_only',
+      hostSecretHash: row.host_secret_hash || null,
       createdAt: Number(row.created_at) || 0,
       updated_at: Number(row.updated_at) || 0,
       lastActivityAt: Number(row.updated_at) || 0
@@ -2835,7 +2851,7 @@ export function logWatchProgress(userId, data, opts = {}) {
     nextUpdatedAt
   );
 
-  mariaSaveWatchHistory({
+  watchProgressBatchBuffer.set(`${userId}|${String(media_id)}`, {
     user_id: userId,
     media_id: String(media_id),
     source,
@@ -2852,6 +2868,9 @@ export function logWatchProgress(userId, data, opts = {}) {
     device_name: cleanDevice,
     updated_at: nextUpdatedAt
   });
+  if (watchProgressBatchBuffer.size >= 50) {
+    flushWatchProgressBatch();
+  }
 
     return {
       media_id,
@@ -5356,6 +5375,19 @@ export function markReleaseSubscriptionNotified(subId, state = 'released', messa
 
 // 8. Векторный гибридный рекомендательный движок (Cosine Affinity Scoring)
 export function getVectorRecommendationsForUser(userId, candidateItems = [], limit = 20) {
+  if (typeof candidateItems === 'number') {
+    limit = candidateItems;
+    candidateItems = [];
+  }
+  if (!Array.isArray(candidateItems) || candidateItems.length === 0) {
+    try {
+      const fb = queryCatalogItems({ limit: Math.min(200, Math.max(40, Number(limit) * 6 || 120)) });
+      candidateItems = Array.isArray(fb?.items) ? fb.items : [];
+    } catch (_vecErr) {
+      void _vecErr;
+      candidateItems = [];
+    }
+  }
   if (!Array.isArray(candidateItems) || candidateItems.length === 0) return [];
   const bookmarks = userId ? db.prepare('SELECT * FROM bookmarks WHERE user_id = ?').all(userId) : [];
   const history = userId ? db.prepare('SELECT * FROM watch_history WHERE user_id = ? ORDER BY updated_at DESC LIMIT 100').all(userId) : [];
@@ -6511,6 +6543,8 @@ export function upsertCatalogItems(items = []) {
   return upsertedCount;
 }
 
+const catalogCountLruCache = new Map();
+
 export function queryCatalogItems(opts = {}) {
   const {
     category = 'all',
@@ -6657,8 +6691,20 @@ export function queryCatalogItems(opts = {}) {
     orderSql = 'ORDER BY popularity DESC, rating DESC, premiere_year DESC, updated_at DESC';
   }
 
-  const totalRow = db.prepare(`SELECT COUNT(*) AS total FROM media_catalog_items ${whereSql}`).get(...params);
-  const totalItems = Number(totalRow?.total || 0);
+  const countCacheKey = `${whereSql}|${JSON.stringify(params)}`;
+  let totalItems = 0;
+  const cachedCount = catalogCountLruCache.get(countCacheKey);
+  if (cachedCount && (Date.now() - cachedCount.ts) < 15000) {
+    totalItems = cachedCount.total;
+  } else {
+    const totalRow = db.prepare(`SELECT COUNT(*) AS total FROM media_catalog_items ${whereSql}`).get(...params);
+    totalItems = Number(totalRow?.total || 0);
+    if (catalogCountLruCache.size >= 256) {
+      const oldestKey = catalogCountLruCache.keys().next().value;
+      if (oldestKey !== undefined) catalogCountLruCache.delete(oldestKey);
+    }
+    catalogCountLruCache.set(countCacheKey, { total: totalItems, ts: Date.now() });
+  }
   const rows = db.prepare(
     `SELECT * FROM media_catalog_items ${whereSql} ${orderSql} LIMIT ? OFFSET ?`
   ).all(...params, safeLimit, offset);
@@ -6937,8 +6983,11 @@ export function getCatalogSyncState(syncKey) {
   return {
     sync_key: row.sync_key,
     last_page_synced: Number(row.last_page_synced) || 0,
+    freshness_page: Number.isFinite(Number(row.freshness_page)) ? Math.max(0, Number(row.freshness_page)) : 0,
+    backfill_page: Number.isFinite(Number(row.backfill_page)) ? Math.max(0, Number(row.backfill_page)) : 0,
     remote_total_pages: Number(row.remote_total_pages) || 0,
     last_success_at: Number(row.last_success_at) || 0,
+    last_fresh_at: Number(row.last_fresh_at) || 0,
     last_error: row.last_error || '',
     consecutive_errors: Number(row.consecutive_errors) || 0,
     next_run_at: Number(row.next_run_at) || 0
@@ -6951,8 +7000,11 @@ export function updateCatalogSyncState(syncKey, patch = {}) {
   const existing = getCatalogSyncState(key) || {
     sync_key: key,
     last_page_synced: 0,
+    freshness_page: 0,
+    backfill_page: 0,
     remote_total_pages: 0,
     last_success_at: 0,
+    last_fresh_at: 0,
     last_error: '',
     consecutive_errors: 0,
     next_run_at: 0
@@ -6960,8 +7012,11 @@ export function updateCatalogSyncState(syncKey, patch = {}) {
   const next = {
     sync_key: key,
     last_page_synced: patch.last_page_synced !== undefined ? (parseInt(patch.last_page_synced, 10) || 0) : existing.last_page_synced,
+    freshness_page: patch.freshness_page !== undefined ? Math.max(0, parseInt(patch.freshness_page, 10) || 0) : existing.freshness_page,
+    backfill_page: patch.backfill_page !== undefined ? Math.max(0, parseInt(patch.backfill_page, 10) || 0) : existing.backfill_page,
     remote_total_pages: patch.remote_total_pages !== undefined ? (parseInt(patch.remote_total_pages, 10) || 0) : existing.remote_total_pages,
     last_success_at: patch.last_success_at !== undefined ? (Number(patch.last_success_at) || 0) : existing.last_success_at,
+    last_fresh_at: patch.last_fresh_at !== undefined ? (Number(patch.last_fresh_at) || 0) : existing.last_fresh_at,
     last_error: patch.last_error !== undefined ? String(patch.last_error || '') : existing.last_error,
     consecutive_errors: patch.consecutive_errors !== undefined ? (parseInt(patch.consecutive_errors, 10) || 0) : existing.consecutive_errors,
     next_run_at: patch.next_run_at !== undefined ? (Number(patch.next_run_at) || 0) : existing.next_run_at
@@ -6969,21 +7024,27 @@ export function updateCatalogSyncState(syncKey, patch = {}) {
 
   db.prepare(`
     INSERT INTO media_catalog_sync_state (
-      sync_key, last_page_synced, remote_total_pages, last_success_at,
-      last_error, consecutive_errors, next_run_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?)
+      sync_key, last_page_synced, freshness_page, backfill_page, remote_total_pages,
+      last_success_at, last_fresh_at, last_error, consecutive_errors, next_run_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(sync_key) DO UPDATE SET
       last_page_synced = excluded.last_page_synced,
+      freshness_page = excluded.freshness_page,
+      backfill_page = excluded.backfill_page,
       remote_total_pages = excluded.remote_total_pages,
       last_success_at = excluded.last_success_at,
+      last_fresh_at = excluded.last_fresh_at,
       last_error = excluded.last_error,
       consecutive_errors = excluded.consecutive_errors,
       next_run_at = excluded.next_run_at
   `).run(
     next.sync_key,
     next.last_page_synced,
+    next.freshness_page,
+    next.backfill_page,
     next.remote_total_pages,
     next.last_success_at,
+    next.last_fresh_at,
     next.last_error,
     next.consecutive_errors,
     next.next_run_at

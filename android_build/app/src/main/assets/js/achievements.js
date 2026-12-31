@@ -3,8 +3,8 @@
    Гибридный движок: 100% поддержка Гостевого (локального) и Облачного режимов
    ========================================================================== */
 
-import { getUser } from './auth.js?v=1.9.7';
-import { stormIcon, legacyEmojiToStormIcon } from './storm-icons.js?v=1.9.7';
+import { getUser } from './auth.js?v=2.0.0';
+import { stormIcon, legacyEmojiToStormIcon } from './storm-icons.js?v=2.0.0';
 
 function renderAchievementIcon(icon, size = 24) {
   return legacyEmojiToStormIcon(icon || 'trophy', size);

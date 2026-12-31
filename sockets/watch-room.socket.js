@@ -317,6 +317,7 @@ function serializeRoomSnapshot(room) {
 export function createWatchRoomManager({
   watchRooms,
   getUserByToken,
+  getUserByTokenAsync,
   saveWatchRoomDb,
   getWatchRoomDb,
   deleteWatchRoomDb,
@@ -384,6 +385,9 @@ export function createWatchRoomManager({
       room.lastSavedAt = saveTs;
       room.saveTimer = null;
       const activityTs = Number(room.lastActivityAt || room.updatedAt) || saveTs;
+      const hostSecretHash = room.hostSecret
+        ? cryptoLib.createHash('sha256').update(String(room.hostSecret)).digest('hex')
+        : (room.hostSecretHash || null);
       try {
         saveWatchRoomDb({
           id: room.code,
@@ -396,6 +400,7 @@ export function createWatchRoomManager({
           isPrivate: Boolean(room.isPrivate),
           isLocked: Boolean(room.isLocked),
           controlMode: room.controlMode === 'everyone' ? 'everyone' : 'host_only',
+          hostSecretHash,
           createdAt: Number(room.createdAt) || activityTs,
           updatedAt: activityTs,
           lastActivityAt: activityTs
@@ -510,6 +515,7 @@ export function createWatchRoomManager({
       hostName: dbRec.hostName || 'Хост',
       hostClientId: null,
       hostSecret: null,
+      hostSecretHash: dbRec.hostSecretHash || dbRec.host_secret_hash || null,
       media: sanitizeMedia(dbRec.currentMedia),
       isPrivate: Boolean(dbRec.isPrivate ?? dbRec.is_private),
       isLocked: Boolean(dbRec.isLocked ?? dbRec.is_locked),
@@ -971,14 +977,17 @@ export function createWatchRoomManager({
     return listRooms({ includePrivate: false, includeAdminMeta: false });
   }
 
-  function resolveAuthenticatedUser(data, req) {
-    if (typeof getUserByToken !== 'function') return null;
+  async function resolveAuthenticatedUser(data, req) {
     const token = sanitizeText(data?.token || '', 256) || extractTokenFromReq(req);
     if (!token) return null;
     try {
-      const user = getUserByToken(token);
+      let user = typeof getUserByToken === 'function' ? getUserByToken(token) : null;
+      if ((!user || user.id === undefined || user.id === null) && typeof getUserByTokenAsync === 'function') {
+        user = await getUserByTokenAsync(token);
+      }
       return user && user.id !== undefined && user.id !== null ? user : null;
-    } catch (_) {
+    } catch (_authErr) {
+      void _authErr;
       return null;
     }
   }
@@ -1109,98 +1118,119 @@ export function createWatchRoomManager({
           return true;
         }
 
-        const authUser = resolveAuthenticatedUser(data, req);
-        const hasValidHostSecret = Boolean(
-          room.hostSecret &&
-          typeof data.hostSecret === 'string' &&
-          safeTimingEqual(cryptoLib, data.hostSecret.trim(), room.hostSecret)
-        );
-        const isAuthenticatedHost = Boolean(
-          authUser &&
-          room.hostUserId !== null &&
-          room.hostUserId !== undefined &&
-          String(authUser.id) === String(room.hostUserId)
-        );
-        // Never trust raw client data.user.id for host authorization.
-        // Only authenticated DB user match OR valid hostSecret (or orphaned DB-restored room with 0 users and no host credentials) grants host.
-        const isOrphanedRestoredRoom = Boolean(
-          room.participants.size === 0 &&
-          !room.hostSecret &&
-          (room.hostUserId === null || room.hostUserId === undefined)
-        );
-        const shouldBeHost = isAuthenticatedHost || hasValidHostSecret || isOrphanedRestoredRoom;
+        const completeJoinRoom = (authUser) => {
+          if (ws.readyState !== undefined && ws.readyState !== 1) return;
+          const providedSecret = typeof data.hostSecret === 'string' ? data.hostSecret.trim() : '';
+          const providedSecretHash = providedSecret
+            ? cryptoLib.createHash('sha256').update(providedSecret).digest('hex')
+            : '';
+          const hasValidHostSecret = Boolean(
+            (room.hostSecret && providedSecret && safeTimingEqual(cryptoLib, providedSecret, room.hostSecret)) ||
+            (room.hostSecretHash && providedSecretHash && safeTimingEqual(cryptoLib, providedSecretHash, room.hostSecretHash))
+          );
+          const isAuthenticatedHost = Boolean(
+            authUser &&
+            room.hostUserId !== null &&
+            room.hostUserId !== undefined &&
+            String(authUser.id) === String(room.hostUserId)
+          );
+          // Security (P1-1604): Never grant host to an unverified anonymous stranger on a restored room.
+          const shouldBeHost = isAuthenticatedHost || hasValidHostSecret;
 
-        if (room.isLocked && !shouldBeHost) {
-          safeSend(ws, { type: 'error', code: 'ROOM_LOCKED', message: 'Комната закрыта хостом' });
-          return true;
-        }
+          if (room.isLocked && !shouldBeHost) {
+            safeSend(ws, { type: 'error', code: 'ROOM_LOCKED', message: 'Комната закрыта хостом' });
+            return;
+          }
 
-        // If socket was in another room, cleanly detach first
-        if (ws.__watchRoomCode) {
-          detachSocketFromRoom(ws, { emitSystemLeave: ws.__watchRoomCode !== room.code });
-        }
+          if (ws.__watchRoomCode) {
+            detachSocketFromRoom(ws, { emitSystemLeave: ws.__watchRoomCode !== room.code });
+          }
+          if (room.cleanupTimer) {
+            clearTimeout(room.cleanupTimer);
+            room.cleanupTimer = null;
+          }
 
-        // Cancel scheduled empty-room cleanup timer
-        if (room.cleanupTimer) {
-          clearTimeout(room.cleanupTimer);
-          room.cleanupTimer = null;
-        }
+          const clientId = `c_${cryptoLib.randomBytes(8).toString('hex')}`;
+          const rawUsername = authUser?.username || data.user?.username || 'Гость';
+          const rawAvatar = authUser?.avatar || data.user?.avatar || null;
+          const participant = {
+            clientId,
+            id: authUser ? authUser.id : `guest_${clientId}`,
+            username: sanitizeUsername(rawUsername),
+            avatar: sanitizeSafeUrl(rawAvatar),
+            isHost: shouldBeHost,
+            isAuthenticated: Boolean(authUser),
+            isBuffering: false,
+            bufferPercent: 100,
+            latencyMs: 0,
+            isReady: null,
+            joinedAt: Date.now()
+          };
 
-        const clientId = `c_${cryptoLib.randomBytes(8).toString('hex')}`;
-        const rawUsername = authUser?.username || data.user?.username || 'Гость';
-        const rawAvatar = authUser?.avatar || data.user?.avatar || null;
-        const participant = {
-          clientId,
-          id: authUser ? authUser.id : `guest_${clientId}`,
-          username: sanitizeUsername(rawUsername),
-          avatar: sanitizeSafeUrl(rawAvatar),
-          isHost: shouldBeHost,
-          isAuthenticated: Boolean(authUser),
-          isBuffering: false,
-          bufferPercent: 100,
-          latencyMs: 0,
-          isReady: null,
-          joinedAt: Date.now()
+          if (shouldBeHost) {
+            room.hostClientId = participant.clientId;
+            room.hostName = participant.username;
+            if (authUser) room.hostUserId = authUser.id;
+            if (hasValidHostSecret && !room.hostSecret && providedSecret) {
+              room.hostSecret = providedSecret;
+            }
+          }
+
+          room.participants.set(ws, participant);
+          ws.__watchRoomCode = room.code;
+          ws.__watchClientId = participant.clientId;
+          const now = Date.now();
+          touchRoomActivity(room, { persist: true, now });
+          safeSend(ws, {
+            type: 'room_joined',
+            roomCode: room.code,
+            clientId: participant.clientId,
+            isHost: participant.isHost,
+            room: serializeRoomSnapshot(room),
+            media: room.media,
+            playback: { ...room.playback, serverTime: now },
+            episodeState: room.episodeState,
+            controlMode: room.controlMode,
+            isLocked: room.isLocked,
+            pinnedMessage: room.pinnedMessage,
+            readyCheck: serializeReadyCheck(room.readyCheck),
+            participants: serializeParticipants(room),
+            messages: room.messages,
+            serverTime: now
+          });
+
+          broadcastRoom(room, {
+            type: 'participant_update',
+            participants: serializeParticipants(room),
+            joinedUser: serializeParticipant(participant)
+          }, ws);
+
+          appendAndBroadcastSystemEvent(room, `${participant.username} вошёл в кинозал`, 'join');
         };
 
-        if (shouldBeHost) {
-          room.hostClientId = participant.clientId;
-          room.hostName = participant.username;
-          if (authUser) room.hostUserId = authUser.id;
-        } else if (room.participants.size === 0 && !room.hostClientId) {
-          // Room has no active host connected yet, keep original host reservation until host returns
+        const syncUser = (() => {
+          if (typeof getUserByToken !== 'function') return null;
+          const token = sanitizeText(data?.token || '', 256) || extractTokenFromReq(req);
+          if (!token) return null;
+          try {
+            const u = getUserByToken(token);
+            return u && u.id !== undefined && u.id !== null ? u : undefined;
+          } catch (_err) {
+            void _err;
+            return undefined;
+          }
+        })();
+
+        if (syncUser !== undefined || typeof getUserByTokenAsync !== 'function') {
+          completeJoinRoom(syncUser || null);
+        } else {
+          resolveAuthenticatedUser(data, req)
+            .then(completeJoinRoom)
+            .catch((joinErr) => {
+              void joinErr;
+              completeJoinRoom(null);
+            });
         }
-
-        room.participants.set(ws, participant);
-        ws.__watchRoomCode = room.code;
-        ws.__watchClientId = participant.clientId;
-        const now = Date.now();
-        touchRoomActivity(room, { persist: true, now });
-        safeSend(ws, {
-          type: 'room_joined',
-          roomCode: room.code,
-          clientId: participant.clientId,
-          isHost: participant.isHost,
-          room: serializeRoomSnapshot(room),
-          media: room.media,
-          playback: { ...room.playback, serverTime: now },
-          episodeState: room.episodeState,
-          controlMode: room.controlMode,
-          isLocked: room.isLocked,
-          pinnedMessage: room.pinnedMessage,
-          readyCheck: serializeReadyCheck(room.readyCheck),
-          participants: serializeParticipants(room),
-          messages: room.messages,
-          serverTime: now
-        });
-
-        broadcastRoom(room, {
-          type: 'participant_update',
-          participants: serializeParticipants(room),
-          joinedUser: serializeParticipant(participant)
-        }, ws);
-
-        appendAndBroadcastSystemEvent(room, `${participant.username} вошёл в кинозал`, 'join');
         return true;
       }
 

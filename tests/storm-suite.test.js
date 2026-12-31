@@ -308,7 +308,7 @@ describe('STORM MULTIMEDIA 1.9.4 - Automated Quality & Security Suite', () => {
     const indexHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'index.html'), 'utf8');
 
     // Grid & List selectors match #media-render-container.media-container.view-grid (consolidated into main.css + storm-monolith.css in 1.9.5)
-    const hypCss = fs.readFileSync(path.join(process.cwd(), 'public', 'styles', 'storm-monolith.css'), 'utf8');
+    const hypCss = fs.readFileSync(path.join(process.cwd(), 'public', 'styles', 'storm-prism.css'), 'utf8');
     const combinedGridCss = mainCss + '\n' + hypCss + '\n' + compCss;
     assert.ok(combinedGridCss.includes('#media-render-container.media-container.view-grid:not(.home-rails-active)'), 'CSS must target real view-grid container');
     assert.ok(combinedGridCss.includes('data-mobile-cols="3"'), 'CSS must enforce 3-column mobile layout');
@@ -582,9 +582,9 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     const path = await import('node:path');
     const root = process.cwd();
 
-    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-monolith.css'), 'utf8');
+    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-prism.css'), 'utf8');
     const themeCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-theme.css'), 'utf8');
-    const hypJs = fs.readFileSync(path.join(root, 'public', 'js', 'storm-monolith.js'), 'utf8');
+    const hypJs = fs.readFileSync(path.join(root, 'public', 'js', 'storm-prism.js'), 'utf8');
     const compCss = fs.readFileSync(path.join(root, 'public', 'styles', 'components.css'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
     const remoteHtml = fs.readFileSync(path.join(root, 'public', 'remote.html'), 'utf8');
@@ -639,9 +639,9 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     assert.equal(/input\[type="checkbox"\]:checked::after\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide checkbox ::after checkmark');
 
     // 3. Version 1.9.5 parity & PWA precache
-    assert.ok(appJs.includes("STORM_ASSET_VER = '1.9.7'") || appJs.includes('STORM_ASSET_VER = "1.9.7"'), 'app.js STORM_ASSET_VER must be 1.9.7');
-    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '1.9.7'") || updaterJs.includes('CURRENT_APP_VERSION = "1.9.7"'), 'updater.js CURRENT_APP_VERSION must be 1.9.7');
-    assert.ok(swJs.includes('storm-monolith.css') && swJs.includes('storm-monolith.js'), 'sw.js must precache STORM HYPERION 2026 modules');
+    assert.ok(appJs.includes("STORM_ASSET_VER = '2.0.0'") || appJs.includes('STORM_ASSET_VER = "2.0.0"'), 'app.js STORM_ASSET_VER must be 1.9.7');
+    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '2.0.0'") || updaterJs.includes('CURRENT_APP_VERSION = "2.0.0"'), 'updater.js CURRENT_APP_VERSION must be 1.9.7');
+    assert.ok(swJs.includes('storm-prism.css') && swJs.includes('storm-prism.js'), 'sw.js must precache STORM HYPERION 2026 modules');
 
     // 4. GPL-2.0 anixapi removed; native REST exports preserved
     assert.equal(Boolean(pkgJson.dependencies && pkgJson.dependencies.anixapi), false, 'package.json must not depend on GPL-2.0 anixapi');
@@ -662,7 +662,7 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     const gradRe = new RegExp('<linear' + 'Gradient\\s+[^>]*id\\s*=', 'i');
     assert.equal(gradRe.test(remoteHtml), false, 'remote.html must not contain inline linearGradient id');
     const forbiddenChars = /[\u2012\u2013\u2014\u2015\u00B7]/;
-    for (const rel of ['public/styles/storm-monolith.css', 'public/js/storm-monolith.js', 'public/remote.html', 'public/js/storm-remote.js', 'services/anixart-service.js']) {
+    for (const rel of ['public/styles/storm-prism.css', 'public/js/storm-prism.js', 'public/remote.html', 'public/js/storm-remote.js', 'services/anixart-service.js']) {
       const content = fs.readFileSync(path.join(root, rel), 'utf8');
       assert.equal(forbiddenChars.test(content), false, `Found forbidden Unicode dash or middot in ${rel}`);
     }
@@ -676,7 +676,7 @@ describe('Test 15: Multi-Device HYPERION 2026 Unification, Zero Horizontal Scrol
     const root = process.cwd();
 
     const indexHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
-    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-monolith.css'), 'utf8');
+    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-prism.css'), 'utf8');
     const tvCss = fs.readFileSync(path.join(root, 'public', 'styles', 'tv-mode.css'), 'utf8');
     const compCss = fs.readFileSync(path.join(root, 'public', 'styles', 'components.css'), 'utf8');
     const formFactorJs = fs.readFileSync(path.join(root, 'public', 'js', 'form-factor.js'), 'utf8');
@@ -687,7 +687,7 @@ describe('Test 15: Multi-Device HYPERION 2026 Unification, Zero Horizontal Scrol
     // 1. HYPERION 2026 CSS must load AFTER components.css and main.css
     const idxComp = indexHtml.indexOf('/styles/components.css');
     const idxMain = indexHtml.indexOf('/styles/main.css');
-    const idxHyp = indexHtml.indexOf('/styles/storm-monolith.css');
+    const idxHyp = indexHtml.indexOf('/styles/storm-prism.css');
     assert.ok(idxComp > 0 && idxMain > 0 && idxHyp > idxMain && idxHyp > idxComp, 'storm-monolith.css must load after components.css and main.css');
 
     // 2. TV mode & HYPERION 2026 must NOT use 999px capsule radii or horizontal scrolling tabs
@@ -725,7 +725,7 @@ describe('Test 16: 1.9.2 Dynamic PC Rails, Smart Source Priority, SWR/SSE Calend
     const gpJs = fs.readFileSync(path.join(root, 'public', 'js', 'gamepad-tv.js'), 'utf8');
     const remoteJs = fs.readFileSync(path.join(root, 'public', 'js', 'storm-remote.js'), 'utf8');
     const remoteHtml = fs.readFileSync(path.join(root, 'public', 'remote.html'), 'utf8');
-    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-monolith.css'), 'utf8');
+    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-prism.css'), 'utf8');
     const tvCss = fs.readFileSync(path.join(root, 'public', 'styles', 'tv-mode.css'), 'utf8');
     const serverJs = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
     const dbJs = fs.readFileSync(path.join(root, 'db.js'), 'utf8');
@@ -817,9 +817,9 @@ describe('Test 17: 1.9.3 Kickpi KP1 Hardware TV Optimization & STORM MINERVA v1.
     const voiceJs = fs.readFileSync(path.join(root, 'public', 'js', 'voice-assistant.js'), 'utf8');
     const ffJs = fs.readFileSync(path.join(root, 'public', 'js', 'form-factor.js'), 'utf8');
     const offlineJs = fs.readFileSync(path.join(root, 'public', 'js', 'offline-storage.js'), 'utf8');
-    const hypJs = fs.readFileSync(path.join(root, 'public', 'js', 'storm-monolith.js'), 'utf8');
+    const hypJs = fs.readFileSync(path.join(root, 'public', 'js', 'storm-prism.js'), 'utf8');
     const swJs = fs.readFileSync(path.join(root, 'public', 'sw.js'), 'utf8');
-    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-monolith.css'), 'utf8');
+    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-prism.css'), 'utf8');
     const tvCss = fs.readFileSync(path.join(root, 'public', 'styles', 'tv-mode.css'), 'utf8');
     const compCss = fs.readFileSync(path.join(root, 'public', 'styles', 'components.css'), 'utf8');
     const mainCss = fs.readFileSync(path.join(root, 'public', 'styles', 'main.css'), 'utf8');
@@ -1005,10 +1005,10 @@ describe('Test 21: 1.9.4 STORM HYPERION 2026 Unification, Navigation Deduplicati
     const root = process.cwd();
 
     const indexHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
-    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-monolith.css'), 'utf8');
+    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-prism.css'), 'utf8');
     const hvCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-hyper-velvet.css'), 'utf8');
     const mainCss = fs.readFileSync(path.join(root, 'public', 'styles', 'main.css'), 'utf8');
-    const hypJs = fs.readFileSync(path.join(root, 'public', 'js', 'storm-monolith.js'), 'utf8');
+    const hypJs = fs.readFileSync(path.join(root, 'public', 'js', 'storm-prism.js'), 'utf8');
     const i18nJs = fs.readFileSync(path.join(root, 'public', 'js', 'i18n.js'), 'utf8');
 
     // P0-501 & P0-502: Structure-aware nav deduplication & collapsed sidebar containment
@@ -1350,17 +1350,17 @@ describe('Test 27: 1.9.5 Deep Performance Optimization for Kickpi KP1 & Weak/Leg
     const appJs = fs.readFileSync(path.join(root, 'public', 'js', 'app.js'), 'utf8');
     const dbEngineJs = fs.readFileSync(path.join(root, 'public', 'js', 'db-state-engine.js'), 'utf8');
     const gamepadJs = fs.readFileSync(path.join(root, 'public', 'js', 'gamepad-tv.js'), 'utf8');
-    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-monolith.css'), 'utf8');
+    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-prism.css'), 'utf8');
     const tvCss = fs.readFileSync(path.join(root, 'public', 'styles', 'tv-mode.css'), 'utf8');
     const mainCss = fs.readFileSync(path.join(root, 'public', 'styles', 'main.css'), 'utf8');
     const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
     const gradleKts = fs.readFileSync(path.join(root, 'android_build', 'app', 'build.gradle.kts'), 'utf8');
 
-    assert.equal(pkgJson.version, '1.9.7');
-    assert.ok(gradleKts.includes('versionCode = 80') && gradleKts.includes('versionName = "1.9.7"'));
+    assert.equal(pkgJson.version, '2.0.0');
+    assert.ok(gradleKts.includes('versionCode = 81') && gradleKts.includes('versionName = "2.0.0"'));
     assert.ok(mainKt.includes('public, max-age=31536000, immutable'), 'MainActivity.kt must enable V8 bytecode caching for bundled static assets');
     assert.ok(mainKt.includes('perfTier') && mainKt.includes('storm:memory-trim') && mainKt.includes('pauseTimers()'), 'MainActivity.kt must expose perfTier, memory-trim event, and pauseTimers');
-    assert.ok(swJs.includes("APP_VERSION = '1.9.7'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 1.9.7 and throttle trimCache');
+    assert.ok(swJs.includes("APP_VERSION = '2.0.0'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 1.9.7 and throttle trimCache');
     assert.equal(dbEngineJs.includes('initTvFloatingFocusAura'), false, 'Hidden focus aura layout-thrash must be removed');
     assert.equal(dbEngineJs.includes('initAsyncImageDecoderObserver'), false, 'Global image-decode MutationObserver must be removed');
     assert.ok(gamepadJs.includes('preventScroll: true') && gamepadJs.includes('invalidateFocusableCache'), 'gamepad-tv.js must use preventScroll and cached focusable list');
@@ -1461,6 +1461,8 @@ describe('Test 28: 1.9.6 Unified Law-61 Icons, Bookmarks/Stats Persistence & Wat
     // Admin rename & close broadcast WS events and clean up DB
     const sent = [];
     const mockWs = { readyState: 1, send(s) { sent.push(JSON.parse(s)); } };
+    // P1-1604: locked room requires valid host credentials or unlocked state for viewer join
+    freshHydrated.isLocked = false;
     mgr.handleMessage(mockWs, { type: 'join_room', roomCode: 'PRIV01', user: { username: 'Viewer1' } });
     const renRes = mgr.renameRoom('PRIV01', '  <b>Новое название</b>  ', { actor: { username: 'ReiKatari', role: 'admin' } });
     assert.equal(renRes.ok, true);
@@ -1736,41 +1738,125 @@ describe('Test 30: 1.9.6 Wave 3 Full HD Badges, Rating Sanitization (No Years/Ep
 
 });
 
-describe('Test 31: STORM MONOLITH 4.0.0 parity, TORRENT controls, Q31 shield & emblem hygiene', () => {
-  it('verifies STORM MONOLITH 4.0.0 parity, TORRENT controls, Q31 shield & emblem hygiene', async () => {
+describe('Test 31: STORM PRISM 5.0.0 parity, TORRENT controls, Q31 shield & emblem hygiene', () => {
+  it('verifies STORM PRISM 5.0.0 parity, TORRENT controls, Q31 shield & emblem hygiene', async () => {
     const root = join(dirname(fileURLToPath(import.meta.url)), '..');
     const fs = await import('node:fs');
     const parity = JSON.parse(fs.readFileSync(join(root, '.agents/storm_design_parity.json'), 'utf8'));
-    assert.equal(parity.approved_preset, 'STORM MONOLITH', 'Parity preset must be STORM MONOLITH');
-    assert.equal(parity.design_system_version, '4.0.0', 'Parity design_system_version must be 4.0.0');
+    assert.equal(parity.approved_preset, 'STORM PRISM', 'Parity preset must be STORM PRISM');
+    assert.equal(parity.design_system_version, '5.0.0', 'Parity design_system_version must be 5.0.0');
 
-    const monoCss = fs.readFileSync(join(root, 'public/styles/storm-monolith.css'), 'utf8');
-    for (const token of ['--st-glass-blur', '22px 22px', 'input[type="range"]', 'width: 90%', 'text-transform: none', '.storm-ctx-menu', 'width: 40px', 'top: 50%']) {
-      assert.ok(monoCss.includes(token), `storm-monolith.css missing required token: ${token}`);
+    const monoCss = fs.readFileSync(join(root, 'public/styles/storm-prism.css'), 'utf8');
+    for (const token of ['--st-glass-blur', '--specular-rim', '22px 22px', 'input[type="range"]', 'width: 90%', 'text-transform: none', '.storm-ctx-menu', 'width: 40px', 'top: 50%']) {
+      assert.ok(monoCss.includes(token), `storm-prism.css missing required token: ${token}`);
     }
 
-    const monoJs = fs.readFileSync(join(root, 'public/js/storm-monolith.js'), 'utf8');
-    for (const marker of ['global.StormMonolith =', 'global.StormHyperion = global.StormMonolith', 'syncRangeProgress', 'initStormContextMenu', '.storm-ctx-menu', 'ArrowDown']) {
-      assert.ok(monoJs.includes(marker), `storm-monolith.js missing required marker: ${marker}`);
+    const monoJs = fs.readFileSync(join(root, 'public/js/storm-prism.js'), 'utf8');
+    for (const marker of ['global.STORM_PRISM =', 'global.StormMonolith = _stormPrismApi', 'global.StormHyperion = _stormPrismApi', 'syncRangeProgress', 'initStormContextMenu', '.storm-ctx-menu', 'ArrowDown']) {
+      assert.ok(monoJs.includes(marker), `storm-prism.js missing required marker: ${marker}`);
     }
 
     const indexHtml = fs.readFileSync(join(root, 'public/index.html'), 'utf8');
     const remoteHtml = fs.readFileSync(join(root, 'public/remote.html'), 'utf8');
     assert.equal(indexHtml.includes('HYPERION 2026'), false, 'index.html must not contain legacy HYPERION 2026 labels');
     assert.equal(remoteHtml.includes('HYPERION 2026'), false, 'remote.html must not contain legacy HYPERION 2026 labels');
-    assert.ok(indexHtml.includes('/styles/storm-monolith.css'), 'index.html must load storm-monolith.css');
-    assert.ok(indexHtml.includes('/js/storm-monolith.js'), 'index.html must load storm-monolith.js');
+    assert.ok(indexHtml.includes('/styles/storm-prism.css'), 'index.html must load storm-monolith.css');
+    assert.ok(indexHtml.includes('/js/storm-prism.js'), 'index.html must load storm-monolith.js');
 
     const favSvg = fs.readFileSync(join(root, 'public/assets/favicon.svg'), 'utf8');
     assert.equal(/<linearGradient\b/i.test(favSvg), false, 'favicon.svg must not use linearGradient (Law 61)');
     assert.equal(fs.existsSync(join(root, 'android_build/storm.jks')), false, 'Legacy storm.jks must not remain inside workspace');
 
-    const androidMonoCss = join(root, 'android_build/app/src/main/assets/styles/storm-monolith.css');
+    const androidMonoCss = join(root, 'android_build/app/src/main/assets/styles/storm-prism.css');
     assert.ok(fs.existsSync(androidMonoCss), 'Android assets must mirror storm-monolith.css');
     assert.equal(
-      fs.readFileSync(join(root, 'public/styles/storm-monolith.css'), 'utf8'),
+      fs.readFileSync(join(root, 'public/styles/storm-prism.css'), 'utf8'),
       fs.readFileSync(androidMonoCss, 'utf8'),
       'Android mirrored storm-monolith.css must match public/ exactly'
     );
+  });
+});
+
+describe('Test 32: STORM TEAM 13 + STORM PRISM 5.0.0 (Laws 83-90) + 2.0.0 Stability & Perf Fixes', () => {
+  it('verifies PRISM 5.0.0 modules/badges/8-packs, backend/frontend stability fixes, zero raw dialogs, and Android parity', async () => {
+    const fs = await import('node:fs');
+    const crypto = await import('node:crypto');
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+    // 1. Parity manifest SHA-256 & STORM TEAM 13 metadata
+    const parity = JSON.parse(fs.readFileSync(join(root, '.agents/storm_design_parity.json'), 'utf8'));
+    assert.equal(parity.design_system, 'STORM PRISM');
+    assert.equal(parity.design_system_version, '5.0.0');
+    assert.equal(parity.council_version, '13.0.0');
+    assert.equal(parity.manifest_sha256, 'f181e0730d13bc89153dab737733bc705b281db4a0615c82d06ea6fcc314bf2d');
+
+    // 2. STORM PRISM CSS/JS Law 83-89 + Eco-Perf blur >= 10px + 8 volumetric icon packs + zero inline gradient IDs
+    const prismCss = fs.readFileSync(join(root, 'public/styles/storm-prism.css'), 'utf8');
+    const prismJs = fs.readFileSync(join(root, 'public/js/storm-prism.js'), 'utf8');
+    assert.ok(prismCss.includes('blur(10px)'), 'Eco-Perf modal backdrop must stay >= 10px blur (Law 88)');
+    assert.ok(prismCss.includes('.storm-skip-link') && prismCss.includes('.storm-legal-footer') && prismCss.includes('.storm-version-badge'), 'storm-prism.css must define Law 84/86 chrome');
+    const gradRe = new RegExp('<linear' + 'Gradient\\s+[^>]*id\\s*=', 'i');
+    assert.equal(gradRe.test(prismJs), false, 'storm-prism.js must have 0 literal inline gradient ID tags');
+    for (const packId of ['prism_crystal_3d', 'isometric_diorama_3d', 'candy_lacquer_studio', 'stained_glass_facets', 'cyber_hologram_tube', 'tactile_clay_soft3d', 'horology_microgear', 'obsidian_plasma_core']) {
+      assert.ok(prismJs.includes(`'${packId}'`), `Missing STORM PRISM icon pack ${packId}`);
+    }
+    assert.equal(prismJs.includes('subtree: true'), false, 'Global body subtree MutationObserver must be removed from storm-prism.js');
+
+    // 3. index.html Law 83/84/86 shell & zero raw browser dialogs
+    const indexHtml = fs.readFileSync(join(root, 'public/index.html'), 'utf8');
+    assert.ok(indexHtml.includes('storm-skip-link') && indexHtml.includes('id="main-content"'), 'Missing skip-link or #main-content');
+    assert.ok(indexHtml.includes('data-design-system="STORM PRISM"') && indexHtml.includes('storm-version-badge'), 'Missing PRISM or version badge');
+    assert.ok(indexHtml.includes('storm-legal-footer') && indexHtml.includes('STORM TEAM'), 'Missing legal footer');
+    assert.ok(indexHtml.includes('id="storm-lang-flag-grid"'), 'Missing SVG language flag grid');
+    assert.equal(indexHtml.includes('STORM MONOLITH'), false, 'index.html must not contain legacy STORM MONOLITH labels');
+
+    for (const rel of ['public/js/app.js', 'public/js/auth.js', 'public/js/db-state-engine.js', 'public/js/player.js']) {
+      const code = fs.readFileSync(join(root, rel), 'utf8');
+      assert.equal(/(?<![.\w])(confirm|alert)\s*\(/.test(code.replace(/\/\/.*$/gm, '')), false, `${rel} must not call raw confirm()/alert()`);
+      assert.equal(/window\.prompt\s*\(/.test(code), false, `${rel} must not call raw window.prompt()`);
+    }
+
+    // 4. Backend fixes: vector recs, catalog sync columns, legal routes, double gzip removed, stream cleanup, watch room host guard
+    const dbMod = await import('../db.js');
+    const recs = dbMod.getVectorRecommendationsForUser(null, 5);
+    assert.ok(Array.isArray(recs), 'getVectorRecommendationsForUser must handle numeric limit gracefully');
+    const syncState = dbMod.updateCatalogSyncState('__test_prism_sync__', { freshness_page: 2, backfill_page: 5, last_fresh_at: 123456 });
+    assert.equal(syncState.freshness_page, 2);
+    assert.equal(syncState.backfill_page, 5);
+    assert.equal(syncState.last_fresh_at, 123456);
+
+    const serverJs = fs.readFileSync(join(root, 'server.js'), 'utf8');
+    for (const route of ["app.get('/cookies'", "app.get('/privacy'", "app.get('/terms'"]) {
+      assert.ok(serverJs.includes(route), `server.js missing legal route ${route}`);
+    }
+    assert.equal(serverJs.includes('nodeZlib.gzip(buf, { level: 4 }'), false, 'Duplicate custom /api gzip wrapper must be removed');
+    assert.ok(serverJs.includes('readResponseTextWithTimeout'), 'server.js must guard upstream text() reads with timeout');
+    assert.ok(serverJs.includes('stopScheduleBackgroundScheduler'), 'server.js must stop schedule scheduler on graceful shutdown');
+    assert.ok(serverJs.includes("res.once('close', destroyStream)"), 'server.js must destroy local-library stream on close');
+    assert.ok(serverJs.includes('inFlightCatalogRequests') && serverJs.includes('inFlightSearchRequests'), 'server.js must coalesce concurrent cold API misses');
+
+    const wrJs = fs.readFileSync(join(root, 'sockets/watch-room.socket.js'), 'utf8');
+    assert.equal(wrJs.includes('isOrphanedRestoredRoom'), false, 'Anonymous restored-room host hijack bypass must be removed');
+    assert.ok(wrJs.includes('hostSecretHash') && wrJs.includes('getUserByTokenAsync'), 'Watch room must persist hostSecretHash and await getUserByTokenAsync');
+
+    // 5. Frontend fixes: teardownProMediaEngine, jog/RuTube cleanup, stormShimmerOverlay, modal-open lock, SW normalized catalog key
+    const proJs = fs.readFileSync(join(root, 'public/js/pro-media-engine.js'), 'utf8');
+    const playerJs = fs.readFileSync(join(root, 'public/js/player.js'), 'utf8');
+    const compCss = fs.readFileSync(join(root, 'public/styles/components.css'), 'utf8');
+    const mainCss = fs.readFileSync(join(root, 'public/styles/main.css'), 'utf8');
+    const swJs = fs.readFileSync(join(root, 'public/sw.js'), 'utf8');
+    assert.ok(proJs.includes('export function teardownProMediaEngine'), 'pro-media-engine.js must export teardownProMediaEngine');
+    assert.ok(playerJs.includes('teardownProMediaEngine()') && playerJs.includes('stopActiveJogTracking()') && playerJs.includes('teardownActiveRuTubeShield()'), 'closePlayerModal must tear down engine, jog timer, and RuTube listener');
+    assert.ok(compCss.includes('@keyframes stormShimmerOverlay'), 'components.css must rename duplicate stormShimmer to stormShimmerOverlay');
+    assert.ok(mainCss.includes('body.modal-open {') && mainCss.includes('overflow: hidden !important'), 'main.css must lock scroll on body.modal-open');
+    const catBlock = swJs.slice(swJs.indexOf("url.pathname === '/api/media/catalog'"), swJs.indexOf("url.pathname === '/api/media/image-proxy'"));
+    assert.equal(catBlock.includes('{ ignoreSearch: true }'), false, 'sw.js must not ignoreSearch on /api/media/catalog offline fallback');
+
+    // 6. Android SHA-256 parity
+    for (const rel of ['styles/storm-prism.css', 'js/storm-prism.js', 'index.html', 'remote.html', 'sw.js']) {
+      const hPub = crypto.createHash('sha256').update(fs.readFileSync(join(root, 'public', rel))).digest('hex');
+      const hAnd = crypto.createHash('sha256').update(fs.readFileSync(join(root, 'android_build/app/src/main/assets', rel))).digest('hex');
+      assert.equal(hPub, hAnd, `Android asset SHA-256 mismatch on ${rel}`);
+    }
   });
 });

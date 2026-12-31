@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
   <title>STORM REMOTE 2.0 PRO - Пульт управления</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="styles/storm-hyper-velvet.css?v=1.9.7">
-  <link rel="stylesheet" href="styles/storm-theme.css?v=1.9.7">
-  <link rel="stylesheet" href="styles/storm-monolith.css?v=1.9.7">
-  <link rel="stylesheet" href="styles/main.css?v=1.9.7">
+  <link rel="stylesheet" href="styles/storm-hyper-velvet.css?v=2.0.0">
+  <link rel="stylesheet" href="styles/storm-theme.css?v=2.0.0">
+  <link rel="stylesheet" href="styles/storm-prism.css?v=2.0.0">
+  <link rel="stylesheet" href="styles/main.css?v=2.0.0">
   <script>
     (function () {
       var hypThemeMap = {
@@ -60,11 +60,11 @@
   <style>
     /* ==========================================================================
        STORM REMOTE 2.0 PRO - Photorealistic CNC Hardware Chassis
-       STORM MONOLITH | Pure CSS PBR Materials + Law 61 Multi-Color SVGs
+       STORM PRISM | Pure CSS PBR Materials + Law 61 Multi-Color SVGs
        ========================================================================== */
 
     :root {
-      /* STORM MONOLITH Strict Radius Tokens (DEF-010) */
+      /* STORM PRISM Strict Radius Tokens (DEF-010) */
       --radius-ctrl: 6px;
       --radius-panel: 8px;
 
@@ -137,7 +137,7 @@
     }
 
     /* ==========================================================================
-       Distinct PBR CNC Chassis/Bezel/Edge Tokens for ALL 13 STORM MONOLITH Themes
+       Distinct PBR CNC Chassis/Bezel/Edge Tokens for ALL 13 STORM PRISM Themes
        Legacy body.theme-* / [data-theme] fallbacks yield cleanly to [data-hyp-theme]
        ========================================================================== */
 
@@ -1808,7 +1808,7 @@
 
     <!-- Tactile Volume Rocker Bar & Precision Machined Fader -->
     <div class="remote-volume-box" dir="ltr">
-      <button type="button" class="remote-vol-btn" id="remote-vol-down" aria-label="Уменьшить громкость" title="Уменьшить громкость">
+      <button type="button" class="remote-vol-btn" id="remote-vol-down" aria-label="Уменьшить громкость" data-storm-tip="Уменьшить громкость">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <polygon points="10,6 5.5,9.5 2,9.5 2,14.5 5.5,14.5 10,18" fill="var(--ico-sky, #38bdf8)" fill-opacity="0.26" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linejoin="round"/>
           <line x1="14.5" y1="12" x2="21" y2="12" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.4" stroke-linecap="round"/>
@@ -1820,7 +1820,7 @@
           <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
         </div>
       </div>
-      <button type="button" class="remote-vol-btn" id="remote-vol-up" aria-label="Увеличить громкость" title="Увеличить громкость">
+      <button type="button" class="remote-vol-btn" id="remote-vol-up" aria-label="Увеличить громкость" data-storm-tip="Увеличить громкость">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <polygon points="10,6 5.5,9.5 2,9.5 2,14.5 5.5,14.5 10,18" fill="var(--ico-emerald, #34d399)" fill-opacity="0.26" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linejoin="round"/>
           <line x1="14.5" y1="12" x2="21" y2="12" stroke="var(--ico-teal, #2dd4bf)" stroke-width="2.4" stroke-linecap="round"/>
@@ -1931,7 +1931,7 @@
     <!-- Integrated Bottom Voice & TV Search Dock -->
     <div class="remote-search-wrap">
       <input type="text" id="remote-search-input" class="storm-input remote-search-input" placeholder="Поиск на ТВ с телефона..." aria-label="Поиск на ТВ с телефона">
-      <button type="button" id="remote-voice-btn" class="storm-btn storm-btn-secondary remote-action-btn" title="Голосовой ввод" aria-label="Голосовой ввод">
+      <button type="button" id="remote-voice-btn" class="storm-btn storm-btn-secondary remote-action-btn" data-storm-tip="Голосовой ввод" aria-label="Голосовой ввод">
         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
           <rect x="9" y="3" width="6" height="11" rx="3" fill="var(--ico-rose, #fb7185)" fill-opacity="0.26" stroke="var(--ico-rose, #fb7185)" stroke-width="2"/>
           <path d="M5 11a7 7 0 0 0 14 0" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round"/>
