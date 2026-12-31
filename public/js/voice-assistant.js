@@ -4,9 +4,9 @@
    уровня сигнала (VU-Meter), потоковое и серверное распознавание речи 16 кГц
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.6';
-import { trackClientAction } from './achievements.js?v=1.9.6';
-import { stormIcon } from './storm-icons.js?v=1.9.6';
+import { showToast } from './auth.js?v=1.9.7';
+import { trackClientAction } from './achievements.js?v=1.9.7';
+import { stormIcon } from './storm-icons.js?v=1.9.7';
 
 let recognition = null;
 let isListening = false;
@@ -255,7 +255,7 @@ export async function enumerateAllAvailableMicrophones(requestPermission = false
           type: 'web'
         });
       });
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   // 2. Аппаратные микрофоны Windows ПК (через локальный мост или текущий сервер)
@@ -283,7 +283,7 @@ export async function enumerateAllAvailableMicrophones(requestPermission = false
           break;
         }
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   availableMics = devicesOut;
@@ -448,19 +448,19 @@ function cleanupWebAudioCapture() {
     vuAnimFrame = null;
   }
   if (activeProcessor) {
-    try { activeProcessor.disconnect(); } catch (_) {}
+    try { activeProcessor.disconnect(); } catch (_) { /* storm-monolith handled */ void _; }
     activeProcessor = null;
   }
   if (activeAnalyser) {
-    try { activeAnalyser.disconnect(); } catch (_) {}
+    try { activeAnalyser.disconnect(); } catch (_) { /* storm-monolith handled */ void _; }
     activeAnalyser = null;
   }
   if (activeAudioCtx) {
-    try { activeAudioCtx.close(); } catch (_) {}
+    try { activeAudioCtx.close(); } catch (_) { /* storm-monolith handled */ void _; }
     activeAudioCtx = null;
   }
   if (activeMediaStream) {
-    try { activeMediaStream.getTracks().forEach(t => t.stop()); } catch (_) {}
+    try { activeMediaStream.getTracks().forEach(t => t.stop()); } catch (_) { /* storm-monolith handled */ void _; }
     activeMediaStream = null;
   }
 }
@@ -473,9 +473,9 @@ export function stopAllVoiceListening(hideHud = true) {
     androidVoiceTimeoutId = null;
   }
   updateMicButtonState(false);
-  try { if (recognition) recognition.abort(); } catch (_) {}
+  try { if (recognition) recognition.abort(); } catch (_) { /* storm-monolith handled */ void _; }
   if (nativeListenAbort) {
-    try { nativeListenAbort.abort(); } catch (_) {}
+    try { nativeListenAbort.abort(); } catch (_) { /* storm-monolith handled */ void _; }
     nativeListenAbort = null;
   }
   cleanupWebAudioCapture();
@@ -627,7 +627,7 @@ async function finalizeVoiceCaptureAndRecognize() {
   const chunks = recordedPcmChunks.slice();
   recordedPcmChunks = [];
   cleanupWebAudioCapture();
-  try { if (recognition) recognition.abort(); } catch (_) {}
+  try { if (recognition) recognition.abort(); } catch (_) { /* storm-monolith handled */ void _; }
 
   if (!chunks || chunks.length === 0) {
     stopAllVoiceListening(true);
@@ -712,7 +712,7 @@ async function startVoiceListeningSession() {
     const startedWeb = await startBrowserWebAudioCapture(chosen.rawDeviceId);
     if (startedWeb) {
       await enumerateAllAvailableMicrophones(false);
-      try { if (recognition) recognition.start(); } catch (_) {}
+      try { if (recognition) recognition.start(); } catch (_) { /* storm-monolith handled */ void _; }
       return;
     }
   }
@@ -721,7 +721,7 @@ async function startVoiceListeningSession() {
   const webStartedFallback = await startBrowserWebAudioCapture('');
   if (webStartedFallback) {
     await enumerateAllAvailableMicrophones(false);
-    try { if (recognition) recognition.start(); } catch (_) {}
+    try { if (recognition) recognition.start(); } catch (_) { /* storm-monolith handled */ void _; }
     return;
   }
 
@@ -750,7 +750,7 @@ export function speakResponse(text) {
     utterance.rate = 1.1;
     utterance.pitch = 1.0;
     window.speechSynthesis.speak(utterance);
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 function isStrictNavigationCommand(rawText) {

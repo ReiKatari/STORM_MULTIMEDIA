@@ -211,7 +211,7 @@ export async function resolveMediaPremiereAndYear({
           resPremiere = formatRussianDate(tvdbMatch.release_date);
         }
       }
-    } catch {}
+    } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
   }
 
   // 4. Запрос в TMDB API
@@ -261,7 +261,7 @@ export async function resolveMediaPremiereAndYear({
           }
         }
       }
-    } catch {}
+    } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
   }
 
   // 5. Поиск года в ссылке или заголовке

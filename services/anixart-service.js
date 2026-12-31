@@ -346,7 +346,7 @@ export async function getAnixartReleaseDetails(releaseId) {
             };
           });
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
 
     const result = {

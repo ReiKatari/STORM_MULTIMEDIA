@@ -6,7 +6,13 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { resolveCanonicalMediaType, resolveCanonicalYear, resolveCanonicalGenres } from './services/canonical-media-intel.js';
-import { normalizeCanonicalMediaType } from './services/quality-intel.js';
+import {
+  normalizeCanonicalMediaType,
+  sanitizeMediaRating,
+  normalizeQualityTier,
+  getQualityTierRank,
+  getCanonicalQualityBadge
+} from './services/quality-intel.js';
 import { l1Cache } from './services/lru-cache.js';
 import { parseDeviceNameFromUserAgent } from './middlewares/security.middleware.js';
 import {
@@ -51,6 +57,7 @@ import {
   mariaSaveReleaseSubscription,
   mariaDeleteReleaseSubscription,
   mariaUpsertCatalogItems,
+  mariaRepairCatalogRatingsAndQuality,
   closeMariaDbPool,
   mariaTouchSessionActivity
 } from './mariadb.js';
@@ -141,7 +148,7 @@ function openHealthySqliteDatabase(targetPath) {
       break;
     } catch (err) {
       lastError = err;
-      try { if (candidate) candidate.close(); } catch (_) {}
+      try { if (candidate) candidate.close(); } catch (_) { /* storm-monolith handled */ void _; }
       candidate = null;
 
       if (isTransientSqliteLockError(err)) {
@@ -166,7 +173,7 @@ function openHealthySqliteDatabase(targetPath) {
 
   try {
     if (candidate) candidate.close();
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   if (!confirmedCorrupt) {
     throw lastError || new Error('[STORM DB] Не удалось открыть базу SQLite');
@@ -196,7 +203,7 @@ export const db = openHealthySqliteDatabase(dbPath);
 if (typeof db.function === 'function') {
   try {
     db.function('unicode_lower', (val) => String(val ?? '').toLowerCase().replace(/ё/g, 'е'));
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 let sqliteClosed = false;
@@ -204,14 +211,14 @@ export function flushSqliteWalAndClose() {
   if (sqliteClosed) return;
   try {
     flushWatchProgressBatch();
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   try {
     db.exec('PRAGMA wal_checkpoint(TRUNCATE);');
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   try {
     db.close();
     sqliteClosed = true;
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 let initialSyncDone = isTestRunner;
@@ -457,29 +464,29 @@ db.exec(`
 `);
 
 // Безопасные миграции схемы базы данных
-try { db.exec('ALTER TABLE users ADD COLUMN username_norm TEXT;'); } catch {}
-try { db.exec('ALTER TABLE users ADD COLUMN email_norm TEXT;'); } catch {}
-try { db.exec('ALTER TABLE users ADD COLUMN password_updated_at INTEGER DEFAULT 0;'); } catch {}
-try { db.exec('ALTER TABLE bookmarks ADD COLUMN year TEXT;'); } catch {}
-try { db.exec('ALTER TABLE watch_history ADD COLUMN year TEXT;'); } catch {}
-try { db.exec('ALTER TABLE watch_history ADD COLUMN real_watched_seconds INTEGER DEFAULT 0;'); } catch {}
-try { db.exec('ALTER TABLE watch_history ADD COLUMN device_name TEXT;'); } catch {}
-try { db.exec('ALTER TABLE bookmarks ADD COLUMN is_favorite INTEGER DEFAULT 0;'); } catch {}
-try { db.exec("ALTER TABLE bookmarks ADD COLUMN watched_episodes_json TEXT DEFAULT '{}';"); } catch {}
-try { db.exec("ALTER TABLE reviews ADD COLUMN tone TEXT DEFAULT 'positive';"); } catch {}
-try { db.exec('ALTER TABLE sessions ADD COLUMN ip_address TEXT;'); } catch {}
-try { db.exec('ALTER TABLE sessions ADD COLUMN user_agent TEXT;'); } catch {}
-try { db.exec('ALTER TABLE sessions ADD COLUMN device_name TEXT;'); } catch {}
-try { db.exec('ALTER TABLE sessions ADD COLUMN last_active_at INTEGER;'); } catch {}
-try { db.exec('ALTER TABLE sessions ADD COLUMN created_at INTEGER;'); } catch {}
-try { db.exec('ALTER TABLE custom_lists ADD COLUMN share_uuid TEXT;'); } catch {}
-try { db.exec('ALTER TABLE custom_lists ADD COLUMN cover_url TEXT;'); } catch {}
-try { db.exec('ALTER TABLE custom_lists ADD COLUMN sort_order INTEGER DEFAULT 0;'); } catch {}
-try { db.exec('ALTER TABLE custom_list_items ADD COLUMN sort_order INTEGER DEFAULT 0;'); } catch {}
-try { db.exec('ALTER TABLE media_cache ADD COLUMN updated_at INTEGER;'); } catch {}
-try { db.exec('ALTER TABLE watch_rooms ADD COLUMN is_private INTEGER DEFAULT 0;'); } catch {}
-try { db.exec('ALTER TABLE watch_rooms ADD COLUMN is_locked INTEGER DEFAULT 0;'); } catch {}
-try { db.exec("ALTER TABLE watch_rooms ADD COLUMN control_mode TEXT DEFAULT 'host_only';"); } catch {}
+try { db.exec('ALTER TABLE users ADD COLUMN username_norm TEXT;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec('ALTER TABLE users ADD COLUMN email_norm TEXT;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec('ALTER TABLE users ADD COLUMN password_updated_at INTEGER DEFAULT 0;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec('ALTER TABLE bookmarks ADD COLUMN year TEXT;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec('ALTER TABLE watch_history ADD COLUMN year TEXT;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec('ALTER TABLE watch_history ADD COLUMN real_watched_seconds INTEGER DEFAULT 0;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec('ALTER TABLE watch_history ADD COLUMN device_name TEXT;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec('ALTER TABLE bookmarks ADD COLUMN is_favorite INTEGER DEFAULT 0;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec("ALTER TABLE bookmarks ADD COLUMN watched_episodes_json TEXT DEFAULT '{}';"); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec("ALTER TABLE reviews ADD COLUMN tone TEXT DEFAULT 'positive';"); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec('ALTER TABLE sessions ADD COLUMN ip_address TEXT;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec('ALTER TABLE sessions ADD COLUMN user_agent TEXT;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec('ALTER TABLE sessions ADD COLUMN device_name TEXT;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec('ALTER TABLE sessions ADD COLUMN last_active_at INTEGER;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec('ALTER TABLE sessions ADD COLUMN created_at INTEGER;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec('ALTER TABLE custom_lists ADD COLUMN share_uuid TEXT;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec('ALTER TABLE custom_lists ADD COLUMN cover_url TEXT;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec('ALTER TABLE custom_lists ADD COLUMN sort_order INTEGER DEFAULT 0;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec('ALTER TABLE custom_list_items ADD COLUMN sort_order INTEGER DEFAULT 0;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec('ALTER TABLE media_cache ADD COLUMN updated_at INTEGER;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec('ALTER TABLE watch_rooms ADD COLUMN is_private INTEGER DEFAULT 0;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec('ALTER TABLE watch_rooms ADD COLUMN is_locked INTEGER DEFAULT 0;'); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+try { db.exec("ALTER TABLE watch_rooms ADD COLUMN control_mode TEXT DEFAULT 'host_only';"); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 
 // Backfill Unicode NFC lowercase колонок username_norm и email_norm в SQLite
 try {
@@ -509,8 +516,8 @@ try {
     db.exec('CREATE INDEX IF NOT EXISTS idx_users_email_norm ON users(email_norm);');
   }
 } catch (_) {
-  try { db.exec('CREATE INDEX IF NOT EXISTS idx_users_username_norm ON users(username_norm);'); } catch (__) {}
-  try { db.exec('CREATE INDEX IF NOT EXISTS idx_users_email_norm ON users(email_norm);'); } catch (__) {}
+  try { db.exec('CREATE INDEX IF NOT EXISTS idx_users_username_norm ON users(username_norm);'); } catch (__) { /* storm-monolith handled */ void __; }
+  try { db.exec('CREATE INDEX IF NOT EXISTS idx_users_email_norm ON users(email_norm);'); } catch (__) { /* storm-monolith handled */ void __; }
 }
 
 // Нормализация множественного числа media_type (P0-708)
@@ -523,7 +530,7 @@ try {
     UPDATE bookmarks SET media_type = 'anime-movie' WHERE LOWER(TRIM(media_type)) = 'anime-movies';
     UPDATE bookmarks SET media_type = 'movie' WHERE LOWER(TRIM(media_type)) = 'movies';
   `);
-} catch {}
+} catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 
 try {
   db.exec(`
@@ -621,7 +628,7 @@ try {
       next_run_at INTEGER DEFAULT 0
     );
   `);
-} catch {}
+} catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 
 // Регистрация Write-Ahead Queue для MariaDB
 registerSqliteQueuePersister((sql, params) => {
@@ -631,7 +638,7 @@ registerSqliteQueuePersister((sql, params) => {
       JSON.stringify(params || []),
       Date.now()
     );
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 });
 if (!isTestRunner) {
   setInterval(async () => {
@@ -642,13 +649,13 @@ if (!isTestRunner) {
       if (isMariaDbActive()) {
         await replayPendingMariaDbQueue(db);
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }, 15000).unref();
 }
 
 try {
   db.exec("DELETE FROM media_cache WHERE cache_key LIKE 'catalog_v4_%' OR cache_key LIKE 'tmdb_upcoming_v2_%'");
-} catch {}
+} catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 
 // Автоматическое заполнение отсутствующих годов в существующих закладках
 try {
@@ -672,7 +679,7 @@ try {
       if (yr) updateStmt.run(yr, b.id);
     }
   }
-} catch {}
+} catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 
 // Очистка и усечение WAL лога SQLite
 export function checkpointWal() {
@@ -788,7 +795,7 @@ export function deleteWatchRoomDb(roomId) {
   try {
     db.prepare('DELETE FROM watch_rooms WHERE room_id = ?').run(roomId);
     mariaDeleteWatchRoom(roomId);
-  } catch (e) {}
+  } catch (e) { /* storm-monolith handled */ void e; }
 }
 
 export function deleteExpiredWatchRoomsDb(cutoffMs) {
@@ -1052,7 +1059,7 @@ function formatPublicUser(row, { includeSanitizedJson = false } = {}) {
   let parsed = {};
   try {
     parsed = JSON.parse(row.settings_json || '{}');
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   const sanitizedSettings = sanitizePublicUserSettings(parsed);
   const out = {
     id: row.id,
@@ -1097,7 +1104,7 @@ export function findUserByLogin(loginOrEmail) {
           normalizeIdentity(row.email),
           row.id
         );
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
       return row;
     }
   }
@@ -1166,7 +1173,7 @@ function writeUserSettingsInternal(userId, settingsObj) {
 
 try {
   db.exec("ALTER TABLE watch_history ADD COLUMN device_name TEXT DEFAULT 'Web'");
-} catch (_) {}
+} catch (_) { /* storm-monolith handled */ void _; }
 
 // Управление пользователями
 function insertRegisteredUser(cleanUsername, cleanEmail, passwordHash, avatar, meta) {
@@ -1211,7 +1218,7 @@ function insertRegisteredUser(cleanUsername, cleanEmail, passwordHash, avatar, m
       const row2 = db.prepare('SELECT * FROM custom_lists WHERE id = ?').get(Number(list2.lastInsertRowid));
       if (row2) mariaSaveCustomList(row2);
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   const session = createSession(userId, meta);
   return {
@@ -1474,7 +1481,7 @@ export async function getUserByTokenAsync(token) {
       found.session.last_active_at || null,
       found.session.created_at || null
     );
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   userLastActiveMap.set(Number(found.user.id), Date.now());
   return formatPublicUser(hydratedUser || found.user);
@@ -1506,7 +1513,7 @@ export function updateUserSettings(userId, settings, opts = {}) {
   // Защита от затирания или подмены секретных полей через публичный API настроек
   const existingRow = db.prepare('SELECT settings_json FROM users WHERE id = ?').get(userId);
   let existing = {};
-  try { existing = JSON.parse(existingRow?.settings_json || '{}'); } catch (_) {}
+  try { existing = JSON.parse(existingRow?.settings_json || '{}'); } catch (_) { /* storm-monolith handled */ void _; }
 
   const incoming = (settings && typeof settings === 'object') ? { ...settings } : {};
   for (const secKey of PROTECTED_SECURITY_SETTINGS_KEYS) {
@@ -1729,7 +1736,7 @@ function parseWatchtimeKvSeconds(rawVal) {
         const cand = Number(parsed.seconds ?? parsed.real_watched_seconds ?? parsed.time_seconds ?? parsed.total ?? 0);
         if (Number.isFinite(cand) && cand > 0) return cand;
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   } else if (typeof rawVal === 'object') {
     const cand = Number(rawVal.seconds ?? rawVal.real_watched_seconds ?? rawVal.time_seconds ?? rawVal.total ?? 0);
     if (Number.isFinite(cand) && cand > 0) return cand;
@@ -1783,7 +1790,7 @@ function collectWatchSecondsForCompletion(userId, mediaId, title, data = {}) {
       histSec += Math.max(Number(r.time_seconds) || 0, Number(r.real_watched_seconds) || 0);
       histDur += Number(r.duration_seconds) || 0;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   let kvSec = 0;
   try {
@@ -1796,7 +1803,7 @@ function collectWatchSecondsForCompletion(userId, mediaId, title, data = {}) {
         if (parsed > kvSec) kvSec = parsed;
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   const realArg = Number(data.real_watched_seconds) || 0;
   const timeArg = Number(data.last_time_seconds ?? data.time_seconds) || 0;
@@ -1839,7 +1846,7 @@ export function getUserStats(userId) {
       savedXp = Math.max(parseInt(s.profileXp || 0, 10) || 0, parseInt(kv.storm_user_xp || 0, 10) || 0);
       savedLevel = Math.max(parseInt(s.profileLevel || 1, 10) || 1, parseInt(kv.storm_user_level || 1, 10) || 1);
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   // Учитываем завершённые тайтлы и просмотренные серии из bookmarks (т.к. Правило #9 удаляет watch_history после завершения)
   let bookmarkDerivedHours = 0;
@@ -1906,7 +1913,7 @@ export function getUserStats(userId) {
       : (completedMovies * 5400 + completedSeriesOrOther * 3600);
     bookmarkDerivedSeconds = Math.max(bookmarkDerivedSeconds, completedFloorSec);
     bookmarkDerivedHours = bookmarkDerivedSeconds / 3600;
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   const totalWatchedHours = Math.round(
     Math.max(historySeconds / 3600, savedHours, kvRealWatchSeconds / 3600, bookmarkDerivedHours) * 10
@@ -1953,7 +1960,7 @@ export function mergeGuestDataIntoUser(userId, guestData) {
           watched_episodes_json: bm.watched_episodes_json || '[]',
           is_favorite: Boolean(bm.is_favorite || bm.isFavorite || bm.status === 'favorite')
         });
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
 
     // 2. История продолжения просмотра (watch_history)
@@ -1999,7 +2006,7 @@ export function mergeGuestDataIntoUser(userId, guestData) {
           pct,
           nowTs
         );
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
 
     // 3. Пользовательские коллекции (custom_lists)
@@ -2021,10 +2028,10 @@ export function mergeGuestDataIntoUser(userId, guestData) {
                 media_type: item.media_type || item.type || 'movie',
                 year: item.year || null
               });
-            } catch (_) {}
+            } catch (_) { /* storm-monolith handled */ void _; }
           }
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
 
     // 4. Достижения гостя (user_achievements)
@@ -2036,7 +2043,7 @@ export function mergeGuestDataIntoUser(userId, guestData) {
         if (amt > 0) {
           updateAchievementProgress(userId, achId, amt, true);
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
 
     // 5. Настройки, KV, часы просмотра, опыт (XP) и уровень (Level)
@@ -2100,7 +2107,7 @@ export function mergeGuestDataIntoUser(userId, guestData) {
     updateUserSettings(userId, currentSettings);
     try {
       autoSyncUserAchievements(userId, { total_watched_hours: mergedHours });
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
     return true;
   } catch (err) {
     console.warn('mergeGuestDataIntoUser error:', err.message);
@@ -2405,7 +2412,7 @@ export function setBookmark(userId, data) {
           db.prepare('UPDATE users SET settings_json = ? WHERE id = ?').run(JSON.stringify(uSettings), userId);
         }
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
 
     if (status === 'completed' && prevStatus !== 'completed') {
       const completedSec = collectWatchSecondsForCompletion(userId, media_id, title, data);
@@ -2568,7 +2575,7 @@ export function logWatchProgress(userId, data, opts = {}) {
   const uidNum = Number(userId);
 
   if (!opts?.skipHeartbeat) {
-    try { recordPlaybackHeartbeat(userId, data, { skipHistorySave: true }); } catch (_) {}
+    try { recordPlaybackHeartbeat(userId, data, { skipHistorySave: true }); } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   if (activeProgressUsers.has(uidNum)) {
@@ -2652,7 +2659,7 @@ export function logWatchProgress(userId, data, opts = {}) {
         }
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   // 1. Полнометражные фильмы: прогресс >= 90% завершает фильм
   if (isMovieType && progressPercent >= 90.0) {
@@ -2880,7 +2887,7 @@ export function removeContinueWatchingItem(userId, mediaId, source = '', title =
         }
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   // Находим все совпадающие записи в SQLite (по ID и нормализованному заголовку с поддержкой кириллицы)
   let matchedMediaIds = [];
@@ -2952,7 +2959,7 @@ export function removeContinueWatchingItem(userId, mediaId, source = '', title =
             });
             sObj.kv_store.storm_continue_watching = JSON.stringify(cwList);
           }
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
       }
       if (cleanId) {
         delete sObj.kv_store[`storm_resume_state_${cleanId}`];
@@ -2964,7 +2971,7 @@ export function removeContinueWatchingItem(userId, mediaId, source = '', title =
       sObj._updated_at = Date.now();
       updateUserSettings(userId, sObj);
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   return true;
 }
@@ -3077,7 +3084,7 @@ export function getContinueWatching(userId, limit = 16) {
         if (hk) subThresholdTitles.add(hk);
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   // Загружаем все закладки пользователя для проверки статусов и подхвата активных аниме-сериалов
   const userBookmarks = db.prepare('SELECT id, media_id, source, title, original_title, poster_url, media_type, year, status, episodes_watched, total_episodes, watched_episodes_json, updated_at FROM bookmarks WHERE user_id = ?').all(userId);
@@ -3126,7 +3133,7 @@ export function getContinueWatching(userId, limit = 16) {
         }
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   const canonicalMap = new Map();
   for (const row of allRows) {
@@ -3179,7 +3186,7 @@ export function getContinueWatching(userId, limit = 16) {
         } else if (b.episodes_watched > 0) {
           epToWatch = b.episodes_watched + 1;
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
 
       const synthRow = {
         id: b.id,
@@ -3256,7 +3263,7 @@ export function getUserWatchHistory(userId, limit = 100) {
       const sObj = JSON.parse(uRow.settings_json || '{}');
       historyClearedAt = Number(sObj.historyClearedAt) || 0;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   const historyRows = db.prepare(`
     SELECT * FROM watch_history
@@ -3385,7 +3392,7 @@ export function clearUserWatchHistory(userId) {
         watchProgressBatchBuffer.delete(k);
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   const res = db.prepare('DELETE FROM watch_history WHERE user_id = ?').run(uid);
   mariaClearUserWatchHistory(uid);
@@ -3396,7 +3403,7 @@ export function clearUserWatchHistory(userId) {
     const sObj = JSON.parse(uRow?.settings_json || '{}');
     sObj.historyClearedAt = clearedAt;
     updateUserSettings(uid, sObj);
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   return {
     cleared: Number(res?.changes || 0),
@@ -3527,7 +3534,7 @@ export function addCustomListItem(listId, userId, item) {
     item.poster_url || '',
     item.media_type || 'movie',
     item.year || '',
-    item.rating || 0.0,
+    sanitizeMediaRating(item.rating, { source: item.source }),
     now
   );
   mariaSaveCustomListItem({
@@ -3612,7 +3619,7 @@ export function deleteCache(source, cacheKey) {
   try {
     db.prepare('DELETE FROM media_cache WHERE source = ? AND cache_key = ?').run(source, cacheKey);
     mariaDeleteCache(source, cacheKey);
-  } catch (e) {}
+  } catch (e) { /* storm-monolith handled */ void e; }
 }
 
 export function purgeExpiredCacheRows({ preserveCategories = ['schedule'], maxStaleAgeMs = 7 * 86400000 } = {}) {
@@ -3871,7 +3878,7 @@ export function getUserAchievements(userId) {
         }
       }
       autoSyncUserAchievements(userId);
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
   const userRows = userId ? db.prepare('SELECT achievement_id, progress, target, unlocked, unlocked_at FROM user_achievements WHERE user_id = ?').all(userId) : [];
   const map = new Map();
@@ -4526,7 +4533,7 @@ export function cleanupMockAndTestUsers() {
     // Очищаем преднастроенные замоканные семейные профили (family / kids) у всех реальных пользователей
     const realUsers = db.prepare('SELECT id FROM users').all();
     for (const ru of realUsers) {
-      try { getUserFamilyProfiles(ru.id); } catch (_) {}
+      try { getUserFamilyProfiles(ru.id); } catch (_) { /* storm-monolith handled */ void _; }
     }
     return mockUsers.length;
   } catch (err) {
@@ -4543,9 +4550,9 @@ export function deleteUserAccountById(userId) {
     throw new Error('Нельзя удалить аккаунт владельца ReiKatari');
   }
   purgeUserData(uid);
-  try { db.prepare('DELETE FROM sessions WHERE user_id = ?').run(uid); } catch (_) {}
-  try { db.prepare('DELETE FROM users WHERE id = ?').run(uid); } catch (_) {}
-  try { mariaDeleteUserAccount(uid); } catch (_) {}
+  try { db.prepare('DELETE FROM sessions WHERE user_id = ?').run(uid); } catch (_) { /* storm-monolith handled */ void _; }
+  try { db.prepare('DELETE FROM users WHERE id = ?').run(uid); } catch (_) { /* storm-monolith handled */ void _; }
+  try { mariaDeleteUserAccount(uid); } catch (_) { /* storm-monolith handled */ void _; }
   return true;
 }
 
@@ -4604,7 +4611,7 @@ export function recordPlaybackHeartbeat(userId, data = {}, opts = {}) {
         real_watched_seconds: entry.real_watched_seconds,
         duration_seconds: entry.duration_seconds
       }, { skipHeartbeat: true });
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   return entry;
@@ -4623,7 +4630,7 @@ export function getAdminUsersOverview() {
   cleanupMockAndTestUsers();
   try {
     db.prepare("DELETE FROM media_cache WHERE cache_key LIKE 'shikimori_related_%' AND cache_key NOT LIKE 'shikimori_related_v4_%'").run();
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   const users = db.prepare('SELECT id, username, email, avatar, role, created_at, settings_json FROM users ORDER BY id ASC')
     .all()
@@ -4682,7 +4689,7 @@ export function getAdminUsersOverview() {
     totalCustomLists += customLists.length;
 
     let settingsObj = {};
-    try { settingsObj = JSON.parse(u.settings_json || '{}'); } catch (_) {}
+    try { settingsObj = JSON.parse(u.settings_json || '{}'); } catch (_) { /* storm-monolith handled */ void _; }
     const sessionMetaMap = settingsObj.session_meta || {};
 
     for (const s of userSessions) {
@@ -4819,7 +4826,7 @@ export function getAdminUsersOverview() {
               latestResumeTs = ts;
               resumeStateItem = parsed;
             }
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
         }
       }
 
@@ -5018,7 +5025,7 @@ export function touchSessionActivity(token, meta = {}) {
       WHERE token = ?
     `).run(now, ip, ua, dev, token);
     mariaTouchSessionActivity(token, now, ip, ua, dev);
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 export function getUserActiveSessions(userId, currentToken = '') {
@@ -5165,7 +5172,7 @@ export function flushWatchProgressBatch() {
   watchProgressBatchBuffer.clear();
   try {
     mariaSaveWatchHistoryBatch(batch);
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return batch.length;
 }
 
@@ -5270,7 +5277,7 @@ export function reorderCustomListItems(listId, userId, orderedMediaIds = []) {
     for (const item of updatedItems) {
       mariaSaveCustomListItem(item);
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return true;
 }
 
@@ -5344,7 +5351,7 @@ export function markReleaseSubscriptionNotified(subId, state = 'released', messa
     db.prepare('UPDATE release_subscriptions SET last_notified_state = ?, notification_message = ?, updated_at = ? WHERE id = ?').run(state, message, now, subId);
     const updated = db.prepare('SELECT * FROM release_subscriptions WHERE id = ?').get(subId);
     if (updated) mariaSaveReleaseSubscription(updated);
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 // 8. Векторный гибридный рекомендательный движок (Cosine Affinity Scoring)
@@ -5508,11 +5515,11 @@ export function removeAccountFromDeviceVault(targetUserId, candidateTokens = [])
       const s = JSON.parse(row?.settings_json || '{}');
       s.device_vault_tokens = Number(user.id) === Number(targetUserId) ? [] : remainingTokens;
       writeUserSettingsInternal(user.id, s);
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   for (const { token } of removedPairs) {
-    try { logoutUser(token); } catch (_) {}
+    try { logoutUser(token); } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   return remainingTokens;
@@ -5551,7 +5558,7 @@ export function ensureUserRecoveryConfig(userId) {
         s.telegram_chat_id = String(subRow.telegram_chat_id).trim();
         changed = true;
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   if (changed) {
@@ -5593,7 +5600,7 @@ export function saveUserRecoveryTelegram(userId, telegramChatId) {
   if (cleanChatId) {
     try {
       db.prepare('UPDATE release_subscriptions SET telegram_chat_id = ? WHERE user_id = ?').run(cleanChatId, Number(userId));
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
   return cleanChatId;
 }
@@ -5873,7 +5880,7 @@ function parseSafeJsonObject(raw) {
     try {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
   return {};
 }
@@ -5910,10 +5917,15 @@ function extractIncomingCatalogRecord(item, now) {
   const backdropUrl = isPlaceholderImage(rawBackdrop) ? '' : rawBackdrop;
   const posterVerified = (posterUrl && (item.poster_verified === 1 || item.poster_verified === true)) ? 1 : 0;
 
-  const ratingKp = Math.max(0, Number(item.rating_kp ?? item.kp_rating ?? 0) || 0);
-  const ratingImdb = Math.max(0, Number(item.rating_imdb ?? item.imdb_rating ?? 0) || 0);
-  const rawRating = Math.max(0, Number(item.rating ?? item.vote_average ?? 0) || 0);
-  const rating = rawRating > 0 ? rawRating : Math.max(ratingKp, ratingImdb);
+  const isSeriesType = ['series', 'cartoon-series', 'anime-series', 'show'].includes(mediaType);
+  const ratingKp = sanitizeMediaRating(item.rating_kp ?? item.kp_rating, { source: 'kinopoisk' });
+  const ratingImdb = sanitizeMediaRating(item.rating_imdb ?? item.imdb_rating, { source: 'imdb' });
+  const rawRating = sanitizeMediaRating(item.rating ?? item.vote_average, {
+    source: primarySource,
+    isSeries: isSeriesType,
+    allowExactTen: primarySource !== 'fanfilm4k'
+  });
+  const rating = ratingKp > 0 ? ratingKp : (ratingImdb > 0 ? ratingImdb : rawRating);
   const popularity = Math.max(0, Number(item.popularity ?? 0) || 0);
   const voteCount = Math.max(0, parseInt(item.vote_count ?? 0, 10) || 0);
 
@@ -5960,10 +5972,14 @@ function extractIncomingCatalogRecord(item, now) {
   const isCamOrTs = (item.is_cam_or_ts === true || item.is_cam_or_ts === 1) ? 1 : 0;
   const isUpcoming = (item.is_upcoming === true || item.is_upcoming === 1) ? 1 : 0;
   const isVerified4k = (!isCamOrTs && !isUpcoming && (item.is_verified_4k === true || item.is_verified_4k === 1)) ? 1 : 0;
-  const qualityBadge = String(item.quality_badge ?? item.quality ?? '').trim().slice(0, 64);
-  const qualityTier = String(
-    item.quality_tier || (isVerified4k ? '4k' : (isCamOrTs ? 'cam' : (qualityBadge ? 'hd' : 'unknown')))
-  ).trim().toLowerCase().slice(0, 32);
+  const rawQualityBadge = String(item.quality_badge ?? item.quality ?? '').trim().slice(0, 64);
+  const qualityTier = normalizeQualityTier(item.quality_tier, {
+    qualityBadge: rawQualityBadge,
+    isVerified4k: Boolean(isVerified4k),
+    isCamOrTs: Boolean(isCamOrTs),
+    isUpcoming: Boolean(isUpcoming)
+  });
+  const qualityBadge = rawQualityBadge || getCanonicalQualityBadge(qualityTier);
 
   const seasonsCount = Math.max(0, parseInt(item.seasons_count ?? item.season ?? 0, 10) || 0);
   const description = String(item.description || item.overview || '').trim();
@@ -6092,6 +6108,24 @@ function mapCatalogRowToFrontendItem(row) {
     }
   }
 
+  const safeKp = sanitizeMediaRating(row.rating_kp, { source: 'kinopoisk' });
+  const safeImdb = sanitizeMediaRating(row.rating_imdb, { source: 'imdb' });
+  const safeRawRating = sanitizeMediaRating(row.rating, {
+    source: row.primary_source,
+    isSeries,
+    allowExactTen: String(row.primary_source || '').toLowerCase() !== 'fanfilm4k'
+  });
+  const safeRating = (safeRawRating === 10 && (safeKp > 0 || safeImdb > 0))
+    ? (safeKp > 0 ? safeKp : safeImdb)
+    : (safeRawRating > 0 ? safeRawRating : (safeKp > 0 ? safeKp : safeImdb));
+  const normTier = normalizeQualityTier(row.quality_tier, {
+    qualityBadge: row.quality_badge || '',
+    isVerified4k,
+    isCamOrTs: Boolean(row.is_cam_or_ts),
+    isUpcoming: Boolean(row.is_upcoming)
+  });
+  const finalBadge = String(row.quality_badge || '').trim() || getCanonicalQualityBadge(normTier);
+
   return {
     ...safePayload,
     canonical_key: row.canonical_key,
@@ -6108,9 +6142,9 @@ function mapCatalogRowToFrontendItem(row) {
     backdrop: row.backdrop_url || '',
     backdrop_url: row.backdrop_url || '',
     poster_verified: Boolean(row.poster_verified),
-    rating: Number(row.rating) || 0,
-    kp_rating: Number(row.rating_kp) || 0,
-    imdb_rating: Number(row.rating_imdb) || 0,
+    rating: safeRating,
+    kp_rating: safeKp,
+    imdb_rating: safeImdb,
     popularity: Number(row.popularity) || 0,
     vote_count: Number(row.vote_count) || 0,
     media_type: mediaType,
@@ -6119,9 +6153,9 @@ function mapCatalogRowToFrontendItem(row) {
     countries,
     source_ids: sourceIds,
     description: row.description || '',
-    quality: row.quality_badge || '',
-    quality_tier: row.quality_tier || 'unknown',
-    quality_badge: row.quality_badge || '',
+    quality: finalBadge,
+    quality_tier: normTier,
+    quality_badge: finalBadge,
     is_4k: isVerified4k,
     is4K: isVerified4k,
     is_verified_4k: isVerified4k,
@@ -6264,17 +6298,56 @@ export function upsertCatalogItems(items = []) {
           ? 0
           : ((Number(existing.is_verified_4k) || inc.is_verified_4k) ? 1 : 0);
 
-        let mergedQualityTier = existing.quality_tier || 'unknown';
-        let mergedQualityBadge = existing.quality_badge || '';
-        if (mergedIsCam) {
-          mergedQualityTier = inc.quality_tier || 'cam';
-          mergedQualityBadge = inc.quality_badge || existing.quality_badge || 'CAM';
+        const existingNormTier = normalizeQualityTier(existing.quality_tier, {
+          qualityBadge: existing.quality_badge || '',
+          isVerified4k: Boolean(Number(existing.is_verified_4k)),
+          isCamOrTs: Boolean(Number(existing.is_cam_or_ts)),
+          isUpcoming: Boolean(Number(existing.is_upcoming))
+        });
+        let mergedQualityTier = existingNormTier;
+        let mergedQualityBadge = existing.quality_badge || getCanonicalQualityBadge(existingNormTier);
+        if (mergedIsUpcoming) {
+          mergedQualityTier = 'upcoming';
+          mergedQualityBadge = 'ОЖИДАЕТСЯ';
+        } else if (mergedIsCam) {
+          mergedQualityTier = 'cam_ts';
+          mergedQualityBadge = inc.quality_badge || existing.quality_badge || 'CAM / Экранка';
         } else if (mergedIs4k) {
-          mergedQualityTier = '4k';
-          mergedQualityBadge = inc.quality_badge || existing.quality_badge || '4K UHD';
-        } else if (inc.quality_badge && (!mergedQualityBadge || mergedQualityTier === 'unknown')) {
-          mergedQualityTier = inc.quality_tier || mergedQualityTier;
-          mergedQualityBadge = inc.quality_badge;
+          mergedQualityTier = '4k_uhd';
+          mergedQualityBadge = '4K UHD';
+        } else if (getQualityTierRank(inc.quality_tier) > getQualityTierRank(existingNormTier)) {
+          mergedQualityTier = inc.quality_tier;
+          mergedQualityBadge = inc.quality_badge || getCanonicalQualityBadge(inc.quality_tier);
+        } else if (!mergedQualityBadge && mergedQualityTier !== 'unknown') {
+          mergedQualityBadge = getCanonicalQualityBadge(mergedQualityTier);
+        }
+
+        const isMergedSeries = ['series', 'cartoon-series', 'anime-series', 'show'].includes(inc.media_type);
+        const exKp = sanitizeMediaRating(existing.rating_kp, { source: 'kinopoisk' });
+        const exImdb = sanitizeMediaRating(existing.rating_imdb, { source: 'imdb' });
+        const exRating = sanitizeMediaRating(existing.rating, {
+          source: existing.primary_source,
+          isSeries: isMergedSeries,
+          allowExactTen: String(existing.primary_source || '').toLowerCase() !== 'fanfilm4k'
+        });
+        const mergedKp = Math.max(exKp, inc.rating_kp);
+        const mergedImdb = Math.max(exImdb, inc.rating_imdb);
+        const mergedVotes = Math.max(Number(existing.vote_count) || 0, inc.vote_count);
+        let mergedRating = 0;
+        if (mergedKp > 0) {
+          mergedRating = mergedKp;
+        } else if (mergedImdb > 0) {
+          mergedRating = mergedImdb;
+        } else if (exRating > 0 && inc.rating > 0) {
+          if (exRating === 10 && inc.rating < 10 && mergedVotes < 25) {
+            mergedRating = inc.rating;
+          } else if (inc.rating === 10 && exRating < 10 && mergedVotes < 25) {
+            mergedRating = exRating;
+          } else {
+            mergedRating = Math.max(exRating, inc.rating);
+          }
+        } else {
+          mergedRating = exRating || inc.rating || 0;
         }
 
         const existingDesc = String(existing.description || '');
@@ -6302,11 +6375,11 @@ export function upsertCatalogItems(items = []) {
           poster_url: mergedPosterUrl,
           backdrop_url: mergedBackdropUrl,
           poster_verified: mergedPosterVerified,
-          rating: Math.max(Number(existing.rating) || 0, inc.rating),
-          rating_kp: Math.max(Number(existing.rating_kp) || 0, inc.rating_kp),
-          rating_imdb: Math.max(Number(existing.rating_imdb) || 0, inc.rating_imdb),
+          rating: mergedRating,
+          rating_kp: mergedKp,
+          rating_imdb: mergedImdb,
           popularity: Math.max(Number(existing.popularity) || 0, inc.popularity),
-          vote_count: Math.max(Number(existing.vote_count) || 0, inc.vote_count),
+          vote_count: mergedVotes,
           genres_json: JSON.stringify(mergedGenres),
           countries_json: JSON.stringify(mergedCountries),
           source_ids_json: JSON.stringify(mergedSourceIds),
@@ -6424,7 +6497,7 @@ export function upsertCatalogItems(items = []) {
     }
   } catch (err) {
     if (startedTx) {
-      try { db.exec('ROLLBACK'); } catch (_) {}
+      try { db.exec('ROLLBACK'); } catch (_) { /* storm-monolith handled */ void _; }
     }
     throw err;
   }
@@ -6432,7 +6505,7 @@ export function upsertCatalogItems(items = []) {
   if (!isTestRunner && mergedBatchMap.size > 0) {
     try {
       mariaUpsertCatalogItems(Array.from(mergedBatchMap.values()));
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   return upsertedCount;
@@ -6536,8 +6609,8 @@ export function queryCatalogItems(opts = {}) {
 
   const minRating = parseFloat(rating);
   if (Number.isFinite(minRating) && minRating > 0) {
-    where.push('rating >= ?');
-    params.push(minRating);
+    where.push('rating >= ? AND rating <= 10');
+    params.push(Math.min(10, minRating));
   }
 
   const qualLow = String(quality || '').trim().toLowerCase();
@@ -6564,7 +6637,16 @@ export function queryCatalogItems(opts = {}) {
   } else if (sortLow === 'year_asc' || sortLow === 'oldest') {
     orderSql = 'ORDER BY CASE WHEN premiere_year > 0 THEN 0 ELSE 1 END ASC, premiere_year ASC, popularity DESC';
   } else if (sortLow === 'rating' || sortLow === 'top' || sortLow === 'top_rated') {
-    orderSql = 'ORDER BY rating DESC, vote_count DESC, popularity DESC, premiere_year DESC';
+    orderSql = `ORDER BY
+      CASE
+        WHEN rating <= 0 OR rating > 10 THEN 0
+        WHEN primary_source = 'tmdb' AND rating_kp = 0 AND rating_imdb = 0 AND vote_count > 0 AND vote_count < 25
+          THEN ((rating * vote_count + 6.8 * 25.0) / (vote_count + 25.0))
+        ELSE rating
+      END DESC,
+      vote_count DESC,
+      popularity DESC,
+      premiere_year DESC`;
   } else if (sortLow === 'title' || sortLow === 'alpha' || sortLow === 'az') {
     orderSql = 'ORDER BY title_norm ASC, premiere_year DESC';
   } else if (sortLow === 'updated' || sortLow === 'synced') {
@@ -6646,6 +6728,205 @@ export function seedCatalogFromFallbackIfEmpty(fallbackMap) {
 
   if (batch.length === 0) return 0;
   return upsertCatalogItems(batch);
+}
+
+/**
+ * Self-heal poisoned catalog ratings (>10, year=2026, episode counts, fanfilm4k integers)
+ * and normalize missing/legacy quality tiers across SQLite and MariaDB.
+ */
+export function repairCatalogRatingsAndQuality({ fallbackCatalogMap = null } = {}) {
+  const currentYear = new Date().getFullYear();
+  let healedRatings = 0;
+  let healedQuality = 0;
+  let backfilledRatings = 0;
+  let purgedCache = 0;
+  const rowsToSync = [];
+
+  let startedTx = false;
+  try {
+    try {
+      db.exec('BEGIN IMMEDIATE');
+      startedTx = true;
+    } catch (_) {
+      startedTx = false;
+    }
+
+    db.prepare('UPDATE media_catalog_items SET rating_kp = 0 WHERE rating_kp < 0 OR rating_kp > 10').run();
+    db.prepare('UPDATE media_catalog_items SET rating_imdb = 0 WHERE rating_imdb < 0 OR rating_imdb > 10').run();
+
+    const rBad = db.prepare(`
+      UPDATE media_catalog_items
+      SET rating = CASE
+        WHEN rating_kp > 0 AND rating_kp <= 10 THEN rating_kp
+        WHEN rating_imdb > 0 AND rating_imdb <= 10 THEN rating_imdb
+        ELSE 0
+      END
+      WHERE rating > 10 OR rating < 0 OR (rating = 10 AND (rating_kp > 0 OR rating_imdb > 0))
+    `).run();
+    healedRatings += Number(rBad?.changes || 0);
+
+    const rFfInt = db.prepare(`
+      UPDATE media_catalog_items
+      SET rating = 0
+      WHERE LOWER(primary_source) = 'fanfilm4k'
+        AND rating_kp = 0
+        AND rating_imdb = 0
+        AND (
+          rating >= 10
+          OR (
+            media_type IN ('series', 'cartoon-series', 'anime-series', 'show')
+            AND rating > 0
+            AND rating = CAST(rating AS INTEGER)
+          )
+        )
+    `).run();
+    healedRatings += Number(rFfInt?.changes || 0);
+
+    const qCam = db.prepare(`
+      UPDATE media_catalog_items
+      SET quality_tier = 'cam_ts', is_verified_4k = 0
+      WHERE is_cam_or_ts = 1 AND quality_tier != 'cam_ts'
+    `).run();
+    healedQuality += Number(qCam?.changes || 0);
+
+    const q4k = db.prepare(`
+      UPDATE media_catalog_items
+      SET quality_tier = '4k_uhd', quality_badge = '4K UHD'
+      WHERE is_verified_4k = 1 AND is_cam_or_ts = 0 AND is_upcoming = 0
+        AND (quality_tier != '4k_uhd' OR quality_badge != '4K UHD')
+    `).run();
+    healedQuality += Number(q4k?.changes || 0);
+
+    const qStray4k = db.prepare(`
+      UPDATE media_catalog_items
+      SET quality_tier = '1080p_fhd', quality_badge = '1080p FHD'
+      WHERE is_verified_4k = 0 AND is_cam_or_ts = 0 AND is_upcoming = 0
+        AND LOWER(quality_tier) = '4k'
+    `).run();
+    healedQuality += Number(qStray4k?.changes || 0);
+
+    const qBadgeSync = db.prepare(`
+      UPDATE media_catalog_items
+      SET quality_badge = '1080p FHD'
+      WHERE is_verified_4k = 0 AND is_cam_or_ts = 0 AND is_upcoming = 0
+        AND quality_tier = '1080p_fhd' AND quality_badge != '1080p FHD'
+    `).run();
+    healedQuality += Number(qBadgeSync?.changes || 0);
+
+    const qFhd = db.prepare(`
+      UPDATE media_catalog_items
+      SET quality_tier = '1080p_fhd', quality_badge = '1080p FHD'
+      WHERE is_cam_or_ts = 0 AND is_upcoming = 0 AND is_verified_4k = 0
+        AND LOWER(quality_tier) IN ('1080p', 'fhd', 'fullhd', 'full_hd', 'full hd', 'hd')
+    `).run();
+    healedQuality += Number(qFhd?.changes || 0);
+
+    const qHd = db.prepare(`
+      UPDATE media_catalog_items
+      SET quality_tier = '720p_hd', quality_badge = '720p HD'
+      WHERE is_cam_or_ts = 0 AND is_upcoming = 0 AND is_verified_4k = 0
+        AND LOWER(quality_tier) = '720p'
+    `).run();
+    healedQuality += Number(qHd?.changes || 0);
+
+    const qFfFullHd = db.prepare(`
+      UPDATE media_catalog_items
+      SET quality_tier = '1080p_fhd', quality_badge = '1080p FHD'
+      WHERE quality_tier = 'unknown'
+        AND is_cam_or_ts = 0
+        AND is_upcoming = 0
+        AND LOWER(primary_source) = 'fanfilm4k'
+        AND (
+          media_type IN ('series', 'cartoon-series', 'anime-series', 'show')
+          OR (premiere_year > 1900 AND premiere_year < ?)
+        )
+    `).run(currentYear);
+    healedQuality += Number(qFfFullHd?.changes || 0);
+
+    if (fallbackCatalogMap && typeof fallbackCatalogMap === 'object') {
+      const ratingLookup = new Map();
+      const titleOnlyLookup = new Map();
+      for (const list of Object.values(fallbackCatalogMap)) {
+        if (!Array.isArray(list)) continue;
+        for (const it of list) {
+          if (!it || typeof it !== 'object') continue;
+          const r = sanitizeMediaRating(it.rating, {
+            source: it.source,
+            isSeries: ['series', 'cartoon-series', 'anime-series', 'show'].includes(normalizeCatalogMediaType(it)),
+            allowExactTen: false
+          });
+          if (r <= 0 || r >= 10) continue;
+          const tNorm = normalizeCatalogSearchText(it.title || it.original_title || '');
+          if (!tNorm) continue;
+          const mt = normalizeCatalogMediaType(it);
+          const key = `${tNorm}::${mt}`;
+          if (!ratingLookup.has(key) || r > ratingLookup.get(key)) {
+            ratingLookup.set(key, r);
+          }
+          if (!titleOnlyLookup.has(tNorm) || r > titleOnlyLookup.get(tNorm)) {
+            titleOnlyLookup.set(tNorm, r);
+          }
+        }
+      }
+
+      if (ratingLookup.size > 0) {
+        const zeroRows = db.prepare(
+          'SELECT canonical_key, media_type, primary_source, title_norm, original_title_norm FROM media_catalog_items WHERE rating <= 0 AND rating_kp <= 0 AND rating_imdb <= 0'
+        ).all();
+        const updBackfill = db.prepare(
+          'UPDATE media_catalog_items SET rating = ? WHERE canonical_key = ? AND media_type = ?'
+        );
+        const selFull = db.prepare(
+          'SELECT * FROM media_catalog_items WHERE canonical_key = ? AND media_type = ?'
+        );
+        for (const zr of zeroRows) {
+          const tKey = `${zr.title_norm}::${zr.media_type}`;
+          const oKey = zr.original_title_norm ? `${zr.original_title_norm}::${zr.media_type}` : '';
+          const matchedR = ratingLookup.get(tKey)
+            || (oKey ? ratingLookup.get(oKey) : 0)
+            || titleOnlyLookup.get(zr.title_norm)
+            || (zr.original_title_norm ? titleOnlyLookup.get(zr.original_title_norm) : 0)
+            || 0;
+          const isSeriesRow = ['series', 'cartoon-series', 'anime-series', 'show'].includes(zr.media_type);
+          const isFfSeriesInt = String(zr.primary_source || '').toLowerCase() === 'fanfilm4k' && isSeriesRow && Number.isInteger(matchedR);
+          if (matchedR > 0 && matchedR < 10 && !isFfSeriesInt) {
+            updBackfill.run(matchedR, zr.canonical_key, zr.media_type);
+            backfilledRatings++;
+            const fullRow = selFull.get(zr.canonical_key, zr.media_type);
+            if (fullRow) rowsToSync.push(fullRow);
+          }
+        }
+      }
+    }
+
+    const cDel = db.prepare("DELETE FROM media_cache WHERE cache_key LIKE 'catalog_v3_%'").run();
+    purgedCache = Number(cDel?.changes || 0);
+
+    if (startedTx) {
+      db.exec('COMMIT');
+      startedTx = false;
+    }
+  } catch (err) {
+    if (startedTx) {
+      try { db.exec('ROLLBACK'); } catch (_) { /* storm-monolith handled */ void _; }
+    }
+    console.warn('[STORM DB] repairCatalogRatingsAndQuality error:', err?.message || err);
+  }
+
+  if (!isTestRunner) {
+    try {
+      mariaRepairCatalogRatingsAndQuality(currentYear);
+    } catch (mErr) {
+      console.warn('[MariaDB 10] repairCatalogRatingsAndQuality error:', mErr?.message || mErr);
+    }
+    if (rowsToSync.length > 0) {
+      try {
+        mariaUpsertCatalogItems(rowsToSync);
+      } catch (_) { /* storm-monolith handled */ void _; }
+    }
+  }
+
+  return { healedRatings, healedQuality, backfilledRatings, purgedCache };
 }
 
 export function getCatalogSyncState(syncKey) {

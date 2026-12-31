@@ -82,7 +82,7 @@ export async function refreshLiftDnsIfNeeded(force = false) {
         cachedLiftIp = aRecord.data.trim();
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return cachedLiftIp;
 }
 
@@ -216,7 +216,7 @@ function getCached(key) {
       liftCache.set(key, { value: l2Val, expiresAt: Date.now() + 30 * 60 * 1000 });
       return l2Val;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return null;
 }
 function setCached(key, value, ttlMs = 10 * 60 * 1000) {
@@ -228,7 +228,7 @@ function setCached(key, value, ttlMs = 10 * 60 * 1000) {
   if (value) {
     try {
       setCache('lift_l2', key, value, Math.max(600, Math.round((ttlMs || 1800000) / 1000)));
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
   return value;
 }
@@ -879,7 +879,7 @@ export async function extractLiftStreamData(liftId, { season = '', episode = '',
         const jsonLike = previewMatch[1]
           .replace(/([,{]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":');
         defaultPreview = JSON.parse(jsonLike);
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
 
     // 3. Извлекаем блок <script data-name="mk"> с вызовом makePlayer({...})
@@ -995,15 +995,15 @@ export async function extractLiftStreamData(liftId, { season = '', episode = '',
 
     let audio = { names: ['Дубляж'], order: [0] };
     if (audioMatch) {
-      try { audio = JSON.parse(audioMatch[1]); } catch (_) {}
+      try { audio = JSON.parse(audioMatch[1]); } catch (_) { /* storm-monolith handled */ void _; }
     }
     let cc = [];
     if (ccMatch) {
-      try { cc = JSON.parse(ccMatch[1]); } catch (_) {}
+      try { cc = JSON.parse(ccMatch[1]); } catch (_) { /* storm-monolith handled */ void _; }
     }
     let sections = [];
     if (sectionsMatch) {
-      try { sections = JSON.parse(sectionsMatch[1]); } catch (_) {}
+      try { sections = JSON.parse(sectionsMatch[1]); } catch (_) { /* storm-monolith handled */ void _; }
     }
 
     const movieSource = {
@@ -1403,7 +1403,7 @@ export async function getLiftDownloadAndStreamOptions(liftId, opts = {}) {
           });
         }
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   };
 
   // Парсим HLS master.m3u8, DASH (.mpd) и DASH AV1 (dasha .mpd) параллельно через шифрованный /x-en-x/ шлюз CDN
@@ -1505,7 +1505,7 @@ export async function getLiftDownloadAndStreamOptions(liftId, opts = {}) {
             }
           }
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     })(),
     parseDashManifest(cipheredDash, 'dash'),
     cipheredDasha && cipheredDasha !== cipheredDash

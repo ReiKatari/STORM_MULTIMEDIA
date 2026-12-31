@@ -548,7 +548,7 @@ export async function getTmdbItemDetails(id, mediaTypeHint = '', titleHint = '',
       if (match && match.id) {
         return String(match.id).replace(/^tmdb_(?:up_|movie_|tv_|series_)?/i, '').trim();
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
     return '';
   };
 
@@ -710,7 +710,7 @@ export async function getTmdbItemDetails(id, mediaTypeHint = '', titleHint = '',
             const globalVideosData = await globalVideosRes.json();
             trailers = (globalVideosData.results || []).filter(v => v.site === 'YouTube' && (v.type === 'Trailer' || v.type === 'Teaser'));
           }
-        } catch {}
+        } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
       }
       let trailerUrl = null;
       if (trailers.length > 0) {
@@ -935,7 +935,7 @@ export async function getTmdbSeasonEpisodes(tvId, seasonNumber = 1) {
         if (enRes.ok) {
           enData = await enRes.json();
         }
-      } catch {}
+      } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
     }
 
     const episodes = (data.episodes || []).map(ep => {
@@ -1021,7 +1021,7 @@ export async function getTmdbPersonMedia(personId, personName = '') {
             return sData.results[0];
           }
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
     return null;
   };

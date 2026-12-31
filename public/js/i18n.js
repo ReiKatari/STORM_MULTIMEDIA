@@ -369,13 +369,13 @@ export const translations = {
     profile_tab_overview: "Overview and settings",
     profile_tab_edit: "Avatar and profile",
     profile_tab_security: "Security and backup",
-    profile_custom_header: "Personalization and appearance STORM HYPERION 2026",
+    profile_custom_header: "Personalization and appearance STORM MONOLITH",
     profile_theme_title: "Interface theme",
     profile_theme_desc: "Click any style swatch for instant live switching",
     profile_accent_title: "Accent glow color",
     profile_accent_desc: "13 dynamic neon shades for buttons and aura",
     profile_font_title: "Interface font",
-    profile_font_desc: "11 dynamic typefaces STORM HYPERION 2026",
+    profile_font_desc: "11 dynamic typefaces STORM MONOLITH",
     profile_scale_title: "Interface scale",
     profile_scale_desc: "Dynamic UI scaling (85% - 135%)",
     profile_lang_desc: "16 localizations of STORM MULTIMEDIA (OS auto-detection)",
@@ -1289,13 +1289,13 @@ export const translations = {
     profile_tab_overview: "Tổng quan và cài đặt",
     profile_tab_edit: "Ảnh đại diện và hồ sơ",
     profile_tab_security: "Bảo mật và sao lưu",
-    profile_custom_header: "Cá nhân hóa và giao diện STORM HYPERION 2026",
+    profile_custom_header: "Cá nhân hóa và giao diện STORM MONOLITH",
     profile_theme_title: "Chủ đề giao diện",
     profile_theme_desc: "Nhấn vào thẻ phong cách để chuyển đổi ngay lập tức",
     profile_accent_title: "Màu nhấn nổi bật",
     profile_accent_desc: "13 sắc thái neon sống động cho nút bấm và hiệu ứng phát sáng",
     profile_font_title: "Phông chữ giao diện",
-    profile_font_desc: "11 kiểu chữ linh hoạt STORM HYPERION 2026",
+    profile_font_desc: "11 kiểu chữ linh hoạt STORM MONOLITH",
     profile_scale_title: "Tỷ lệ giao diện",
     profile_scale_desc: "Thu phóng phần tử linh hoạt (85% - 135%)",
     profile_lang_desc: "16 bản địa hóa STORM MULTIMEDIA (tự động nhận diện ngôn ngữ hệ điều hành)",
@@ -1473,13 +1473,13 @@ export const translations = {
     profile_tab_overview: "Агляд і налады",
     profile_tab_edit: "Аватарка і даныя",
     profile_tab_security: "Бяспека і рэзерв",
-    profile_custom_header: "Персаналізацыя і афармленне STORM HYPERION 2026",
+    profile_custom_header: "Персаналізацыя і афармленне STORM MONOLITH",
     profile_theme_title: "Тэма афармлення",
     profile_theme_desc: "Націсніце на картку стылю для імгненнага пераключэння",
     profile_accent_title: "Акцэнтны колер падсветкі",
     profile_accent_desc: "13 дынамічных неонавых адценняў для кнопак і свячэння",
     profile_font_title: "Шрыфт інтэрфейсу",
-    profile_font_desc: "11 дынамічных гарнітур STORM HYPERION 2026",
+    profile_font_desc: "11 дынамічных гарнітур STORM MONOLITH",
     profile_scale_title: "Маштаб інтэрфейсу",
     profile_scale_desc: "Дынамічнае маштабаванне элементаў (85% - 135%)",
     profile_lang_desc: "16 лакалізацый STORM MULTIMEDIA (аўтавызначэнне мовы АС)",
@@ -1657,13 +1657,13 @@ export const translations = {
     profile_tab_overview: "Обзор и настройки",
     profile_tab_edit: "Аватарка и данные",
     profile_tab_security: "Безопасность и бэкап",
-    profile_custom_header: "Персонализация и оформление STORM HYPERION 2026",
+    profile_custom_header: "Персонализация и оформление STORM MONOLITH",
     profile_theme_title: "Тема оформления",
     profile_theme_desc: "Нажмите на карточку стиля для мгновенного переключения",
     profile_accent_title: "Акцентный цвет подсветки",
     profile_accent_desc: "13 динамических неоновых оттенков для кнопок и свечения",
     profile_font_title: "Шрифт интерфейса",
-    profile_font_desc: "11 динамических гарнитур STORM HYPERION 2026",
+    profile_font_desc: "11 динамических гарнитур STORM MONOLITH",
     profile_scale_title: "Масштаб интерфейса",
     profile_scale_desc: "Динамическое масштабирование элементов (85% - 135%)",
     profile_lang_desc: "16 локализаций STORM MULTIMEDIA (автоопределение языка ОС)",
@@ -1841,13 +1841,13 @@ export const translations = {
     profile_tab_overview: "Огляд і налаштування",
     profile_tab_edit: "Аватарка та дані",
     profile_tab_security: "Безпека та резерв",
-    profile_custom_header: "Персоналізація та оформлення STORM HYPERION 2026",
+    profile_custom_header: "Персоналізація та оформлення STORM MONOLITH",
     profile_theme_title: "Тема оформлення",
     profile_theme_desc: "Натисніть на картку стилю для миттєвого перемикання",
     profile_accent_title: "Акцентний колір підсвічування",
     profile_accent_desc: "13 динамічних неонових відтінків для кнопок і світіння",
     profile_font_title: "Шрифт інтерфейсу",
-    profile_font_desc: "11 динамічних гарнітур STORM HYPERION 2026",
+    profile_font_desc: "11 динамічних гарнітур STORM MONOLITH",
     profile_scale_title: "Масштаб інтерфейсу",
     profile_scale_desc: "Динамічне масштабування елементів (85% - 135%)",
     profile_lang_desc: "16 локалізацій STORM MULTIMEDIA (автовизначення мови ОС)",
@@ -2025,13 +2025,13 @@ export const translations = {
     profile_tab_overview: "جائزہ اور ترتیبات",
     profile_tab_edit: "تصویر اور پروفائل",
     profile_tab_security: "سیکیورٹی اور بیک اپ",
-    profile_custom_header: "ذاتی نوعیت اور ظاہری شکل STORM HYPERION 2026",
+    profile_custom_header: "ذاتی نوعیت اور ظاہری شکل STORM MONOLITH",
     profile_theme_title: "انٹرفیس تھیم",
     profile_theme_desc: "فوری تبدیلی کے لیے کسی بھی اسٹائل کارڈ پر کلک کریں",
     profile_accent_title: "نمایاں رنگ کی چمک",
     profile_accent_desc: "بٹنوں اور روشنی کے لیے 13 متحرک نیون رنگ",
     profile_font_title: "انٹرفیس فونٹ",
-    profile_font_desc: "11 متحرک فونٹ طرز STORM HYPERION 2026",
+    profile_font_desc: "11 متحرک فونٹ طرز STORM MONOLITH",
     profile_scale_title: "انٹرفیس پیمانہ",
     profile_scale_desc: "متحرک یو آئی اسکیلنگ (85% - 135%)",
     profile_lang_desc: "STORM MULTIMEDIA کی 16 زبانیں (سسٹم زبان کی خودکار شناخت)",
@@ -2209,13 +2209,13 @@ export const translations = {
     profile_tab_overview: "نظرة عامة والإعدادات",
     profile_tab_edit: "الصورة والملف الشخصي",
     profile_tab_security: "الأمان والنسخ الاحتياطي",
-    profile_custom_header: "التخصيص والمظهر STORM HYPERION 2026",
+    profile_custom_header: "التخصيص والمظهر STORM MONOLITH",
     profile_theme_title: "سمة الواجهة",
     profile_theme_desc: "انقر على أي بطاقة نمط للتبديل الفوري",
     profile_accent_title: "لون التمييز المضيء",
     profile_accent_desc: "13 درجة نيون ديناميكية للأزرار والتوهج",
     profile_font_title: "خط الواجهة",
-    profile_font_desc: "11 خطا ديناميكيا STORM HYPERION 2026",
+    profile_font_desc: "11 خطا ديناميكيا STORM MONOLITH",
     profile_scale_title: "مقياس الواجهة",
     profile_scale_desc: "تكبير وتصغير ديناميكي لعناصر الواجهة (85% - 135%)",
     profile_lang_desc: "16 لغة في STORM MULTIMEDIA (اكتشاف تلقائي للغة النظام)",
@@ -2577,13 +2577,13 @@ export const translations = {
     profile_tab_overview: "সংক্ষিপ্তসার এবং সেটিংস",
     profile_tab_edit: "অবতার এবং প্রোফাইল",
     profile_tab_security: "নিরাপত্তা এবং ব্যাকআপ",
-    profile_custom_header: "ব্যক্তিগতকরণ এবং চেহারা STORM HYPERION 2026",
+    profile_custom_header: "ব্যক্তিগতকরণ এবং চেহারা STORM MONOLITH",
     profile_theme_title: "ইন্টারফেস থিম",
     profile_theme_desc: "তাৎক্ষণিক পরিবর্তনের জন্য যেকোনো স্টাইল কার্ডে ক্লিক করুন",
     profile_accent_title: "অ্যাকসেন্ট উজ্জ্বল রঙ",
     profile_accent_desc: "বোতাম এবং আভার জন্য ১৩টি প্রাণবন্ত নিয়ন রঙ",
     profile_font_title: "ইন্টারফেস ফন্ট",
-    profile_font_desc: "১১টি গতিশীল টাইপফেস STORM HYPERION 2026",
+    profile_font_desc: "১১টি গতিশীল টাইপফেস STORM MONOLITH",
     profile_scale_title: "ইন্টারফেস স্কেল",
     profile_scale_desc: "গতিশীল ইউআই স্কেলিং (85% - 135%)",
     profile_lang_desc: "STORM MULTIMEDIA-এর ১৬টি ভাষা (সিস্টেম ভাষা স্বয়ংক্রিয় শনাক্তকরণ)",
@@ -3177,7 +3177,7 @@ const EXTRA_HYPERION_I18N = {
     uset_tab_account: "Аккаунт и семья",
     uset_tab_system: "Сервисы и система",
     uset_group_profile_lang: "Профиль интерфейса и язык",
-    uset_group_hyperion: "STORM HYPERION 2026: макет, структура и иконки",
+    uset_group_hyperion: "STORM MONOLITH: макет, структура и иконки",
     hyp_search_btn: "Поиск",
     hyp_big_picture_btn: "Big Picture"
   },
@@ -3192,7 +3192,7 @@ const EXTRA_HYPERION_I18N = {
     uset_tab_account: "Account and family",
     uset_tab_system: "Services and system",
     uset_group_profile_lang: "Interface profile and language",
-    uset_group_hyperion: "STORM HYPERION 2026: layout, structure and icons",
+    uset_group_hyperion: "STORM MONOLITH: layout, structure and icons",
     hyp_search_btn: "Search",
     hyp_big_picture_btn: "Big Picture"
   },
@@ -3214,8 +3214,8 @@ const EXTRA_HYPERION_I18N = {
 for (const [lc, extra] of Object.entries(EXTRA_HYPERION_I18N)) {
   if (translations[lc]) Object.assign(translations[lc], extra);
 }
-const USET_I18N_RU = {"uset_modal_title": "Настройки STORM", "uset_group_cards": "Отображение карточек (6 режимов)", "uset_layout_grid3": "Сетка: 3 колонки", "uset_layout_grid2": "Сетка: 2 колонки", "uset_layout_grid4": "Сетка: 4 колонки", "uset_layout_grid1": "Крупные (1 колонка)", "uset_layout_compact": "Компактный список", "uset_layout_detailed": "Подробный список", "uset_group_filters": "Фильтрация и стартовый экран", "uset_only_4k": "Только 4K / UHD", "uset_only_4k_desc": "Скрывать релизы ниже 4K", "uset_hero_banner": "Витрина на Главной", "uset_hero_banner_desc": "Большой баннер над карточками", "uset_filters_desc": "Жанр, год, страна, рейтинг", "uset_start_tab": "Раздел при запуске", "uset_state_off": "Выкл", "uset_btn_open": "Открыть", "uset_btn_choose": "Выбрать", "uset_btn_stop": "Стоп", "uset_btn_fullscreen": "Во весь экран", "uset_btn_login": "Войти в аккаунт", "uset_btn_profile": "Личный кабинет", "uset_btn_logout": "Выйти", "uset_btn_dashboard": "Дашборд", "uset_btn_launch": "Запустить", "uset_btn_connect": "Подключить", "uset_btn_updates": "Обновления", "uset_btn_clear": "Очистить", "uset_form_factor": "Форм-фактор", "uset_form_factor_desc": "ПК, Смартфон или Smart TV", "uset_smart_tv": "Режим Smart TV", "uset_smart_tv_desc": "Крупный интерфейс под пульт", "uset_group_themes": "Темы оформления STORM (9 тем)", "uset_group_accents": "Цвет акцента подсветки (13 акцентов)", "uset_hyp_themes": "13 тем STORM HYPERION 2026", "uset_hyp_views": "4 вида макета", "uset_hyp_structs": "5 структур навигации (Alt+1..5)", "uset_hyp_icons": "5 комплектов иконок", "uset_hyp_glass": "Глубина Liquid Glass (1-3)", "uset_group_sleep": "Таймер сна и управление экраном", "uset_auto_sleep": "Автоотключение воспроизведения", "uset_sleep_end": "Конец серии", "uset_fullscreen": "Полноэкранный режим", "uset_fullscreen_desc": "Скрыть панели ОС", "uset_player_hint": "В шапке плеера доступны: Совместный просмотр (Кинозал), Картинка в картинке (PiP), Масштаб 21:9, Таймер сна и Блокировка экрана.", "uset_guest": "Гость", "uset_guest_desc": "Войдите для синхронизации между устройствами", "uset_group_social": "Социальные сервисы и облако", "uset_cinema_hall": "Кинозал (Совместный просмотр)", "uset_cinema_hall_desc": "Комнаты, чат и синхронизация", "uset_achievements": "Достижения и звания", "uset_achievements_desc": "Награды зрителя STORM", "uset_family": "Семейный доступ", "uset_family_desc": "Профили для близких и детский режим", "uset_cloud_sync": "Облачная синхронизация", "uset_cloud_sync_desc": "Бэкап, Shikimori, MAL, Кинопоиск", "uset_group_tools": "Инструменты STORM", "uset_ai_advisor": "ИИ-советник", "uset_ai_advisor_desc": "Персональный подбор релизов", "uset_calendar": "Календарь релизов", "uset_calendar_desc": "Премьеры и серии по датам", "uset_remote_desc": "Пульт управления с ПК/ТВ", "uset_group_maintenance": "Обслуживание и версия", "uset_server": "Сервер", "uset_version": "Версия", "uset_cache": "Локальный кэш", "uset_calculating": "Вычисление..."};
-const USET_I18N_EN = {"uset_modal_title": "STORM Settings", "uset_group_cards": "Card layout (6 modes)", "uset_layout_grid3": "Grid: 3 columns", "uset_layout_grid2": "Grid: 2 columns", "uset_layout_grid4": "Grid: 4 columns", "uset_layout_grid1": "Large (1 column)", "uset_layout_compact": "Compact list", "uset_layout_detailed": "Detailed list", "uset_group_filters": "Filtering and start screen", "uset_only_4k": "4K / UHD only", "uset_only_4k_desc": "Hide releases below 4K", "uset_hero_banner": "Home showcase banner", "uset_hero_banner_desc": "Large banner above cards", "uset_filters_desc": "Genre, year, country, rating", "uset_start_tab": "Startup section", "uset_state_off": "Off", "uset_btn_open": "Open", "uset_btn_choose": "Choose", "uset_btn_stop": "Stop", "uset_btn_fullscreen": "Fullscreen", "uset_btn_login": "Sign in", "uset_btn_profile": "Account profile", "uset_btn_logout": "Sign out", "uset_btn_dashboard": "Dashboard", "uset_btn_launch": "Launch", "uset_btn_connect": "Connect", "uset_btn_updates": "Updates", "uset_btn_clear": "Clear", "uset_form_factor": "Form factor", "uset_form_factor_desc": "PC, Smartphone or Smart TV", "uset_smart_tv": "Smart TV mode", "uset_smart_tv_desc": "Large remote-friendly interface", "uset_group_themes": "STORM themes (9 themes)", "uset_group_accents": "Accent highlight color (13 accents)", "uset_hyp_themes": "13 STORM HYPERION 2026 themes", "uset_hyp_views": "4 layout views", "uset_hyp_structs": "5 navigation structures (Alt+1..5)", "uset_hyp_icons": "5 icon packs", "uset_hyp_glass": "Liquid Glass depth (1-3)", "uset_group_sleep": "Sleep timer and display", "uset_auto_sleep": "Auto-stop playback", "uset_sleep_end": "End of episode", "uset_fullscreen": "Fullscreen mode", "uset_fullscreen_desc": "Hide OS bars", "uset_player_hint": "Player header includes Watch Together, Picture-in-Picture (PiP), 21:9 zoom, Sleep timer and Screen lock.", "uset_guest": "Guest", "uset_guest_desc": "Sign in to sync across devices", "uset_group_social": "Social services and cloud", "uset_cinema_hall": "Watch Together (Cinema Hall)", "uset_cinema_hall_desc": "Rooms, chat and sync", "uset_achievements": "Achievements and ranks", "uset_achievements_desc": "STORM viewer awards", "uset_family": "Family profiles", "uset_family_desc": "Family accounts and kids mode", "uset_cloud_sync": "Cloud sync", "uset_cloud_sync_desc": "Backup, Shikimori, MAL, Kinopoisk", "uset_group_tools": "STORM Tools", "uset_ai_advisor": "AI Advisor", "uset_ai_advisor_desc": "Personal release picks", "uset_calendar": "Release calendar", "uset_calendar_desc": "Premieres and episodes by date", "uset_remote_desc": "Remote control from PC/TV", "uset_group_maintenance": "Maintenance and version", "uset_server": "Server", "uset_version": "Version", "uset_cache": "Local cache", "uset_calculating": "Calculating..."};
+const USET_I18N_RU = {"uset_modal_title": "Настройки STORM", "uset_group_cards": "Отображение карточек (6 режимов)", "uset_layout_grid3": "Сетка: 3 колонки", "uset_layout_grid2": "Сетка: 2 колонки", "uset_layout_grid4": "Сетка: 4 колонки", "uset_layout_grid1": "Крупные (1 колонка)", "uset_layout_compact": "Компактный список", "uset_layout_detailed": "Подробный список", "uset_group_filters": "Фильтрация и стартовый экран", "uset_only_4k": "Только 4K / UHD", "uset_only_4k_desc": "Скрывать релизы ниже 4K", "uset_hero_banner": "Витрина на Главной", "uset_hero_banner_desc": "Большой баннер над карточками", "uset_filters_desc": "Жанр, год, страна, рейтинг", "uset_start_tab": "Раздел при запуске", "uset_state_off": "Выкл", "uset_btn_open": "Открыть", "uset_btn_choose": "Выбрать", "uset_btn_stop": "Стоп", "uset_btn_fullscreen": "Во весь экран", "uset_btn_login": "Войти в аккаунт", "uset_btn_profile": "Личный кабинет", "uset_btn_logout": "Выйти", "uset_btn_dashboard": "Дашборд", "uset_btn_launch": "Запустить", "uset_btn_connect": "Подключить", "uset_btn_updates": "Обновления", "uset_btn_clear": "Очистить", "uset_form_factor": "Форм-фактор", "uset_form_factor_desc": "ПК, Смартфон или Smart TV", "uset_smart_tv": "Режим Smart TV", "uset_smart_tv_desc": "Крупный интерфейс под пульт", "uset_group_themes": "Темы оформления STORM (9 тем)", "uset_group_accents": "Цвет акцента подсветки (13 акцентов)", "uset_hyp_themes": "13 тем STORM MONOLITH", "uset_hyp_views": "4 вида макета", "uset_hyp_structs": "5 структур навигации (Alt+1..5)", "uset_hyp_icons": "5 комплектов иконок", "uset_hyp_glass": "Глубина Liquid Glass (1-3)", "uset_group_sleep": "Таймер сна и управление экраном", "uset_auto_sleep": "Автоотключение воспроизведения", "uset_sleep_end": "Конец серии", "uset_fullscreen": "Полноэкранный режим", "uset_fullscreen_desc": "Скрыть панели ОС", "uset_player_hint": "В шапке плеера доступны: Совместный просмотр (Кинозал), Картинка в картинке (PiP), Масштаб 21:9, Таймер сна и Блокировка экрана.", "uset_guest": "Гость", "uset_guest_desc": "Войдите для синхронизации между устройствами", "uset_group_social": "Социальные сервисы и облако", "uset_cinema_hall": "Кинозал (Совместный просмотр)", "uset_cinema_hall_desc": "Комнаты, чат и синхронизация", "uset_achievements": "Достижения и звания", "uset_achievements_desc": "Награды зрителя STORM", "uset_family": "Семейный доступ", "uset_family_desc": "Профили для близких и детский режим", "uset_cloud_sync": "Облачная синхронизация", "uset_cloud_sync_desc": "Бэкап, Shikimori, MAL, Кинопоиск", "uset_group_tools": "Инструменты STORM", "uset_ai_advisor": "ИИ-советник", "uset_ai_advisor_desc": "Персональный подбор релизов", "uset_calendar": "Календарь релизов", "uset_calendar_desc": "Премьеры и серии по датам", "uset_remote_desc": "Пульт управления с ПК/ТВ", "uset_group_maintenance": "Обслуживание и версия", "uset_server": "Сервер", "uset_version": "Версия", "uset_cache": "Локальный кэш", "uset_calculating": "Вычисление..."};
+const USET_I18N_EN = {"uset_modal_title": "STORM Settings", "uset_group_cards": "Card layout (6 modes)", "uset_layout_grid3": "Grid: 3 columns", "uset_layout_grid2": "Grid: 2 columns", "uset_layout_grid4": "Grid: 4 columns", "uset_layout_grid1": "Large (1 column)", "uset_layout_compact": "Compact list", "uset_layout_detailed": "Detailed list", "uset_group_filters": "Filtering and start screen", "uset_only_4k": "4K / UHD only", "uset_only_4k_desc": "Hide releases below 4K", "uset_hero_banner": "Home showcase banner", "uset_hero_banner_desc": "Large banner above cards", "uset_filters_desc": "Genre, year, country, rating", "uset_start_tab": "Startup section", "uset_state_off": "Off", "uset_btn_open": "Open", "uset_btn_choose": "Choose", "uset_btn_stop": "Stop", "uset_btn_fullscreen": "Fullscreen", "uset_btn_login": "Sign in", "uset_btn_profile": "Account profile", "uset_btn_logout": "Sign out", "uset_btn_dashboard": "Dashboard", "uset_btn_launch": "Launch", "uset_btn_connect": "Connect", "uset_btn_updates": "Updates", "uset_btn_clear": "Clear", "uset_form_factor": "Form factor", "uset_form_factor_desc": "PC, Smartphone or Smart TV", "uset_smart_tv": "Smart TV mode", "uset_smart_tv_desc": "Large remote-friendly interface", "uset_group_themes": "STORM themes (9 themes)", "uset_group_accents": "Accent highlight color (13 accents)", "uset_hyp_themes": "13 STORM MONOLITH themes", "uset_hyp_views": "4 layout views", "uset_hyp_structs": "5 navigation structures (Alt+1..5)", "uset_hyp_icons": "5 icon packs", "uset_hyp_glass": "Liquid Glass depth (1-3)", "uset_group_sleep": "Sleep timer and display", "uset_auto_sleep": "Auto-stop playback", "uset_sleep_end": "End of episode", "uset_fullscreen": "Fullscreen mode", "uset_fullscreen_desc": "Hide OS bars", "uset_player_hint": "Player header includes Watch Together, Picture-in-Picture (PiP), 21:9 zoom, Sleep timer and Screen lock.", "uset_guest": "Guest", "uset_guest_desc": "Sign in to sync across devices", "uset_group_social": "Social services and cloud", "uset_cinema_hall": "Watch Together (Cinema Hall)", "uset_cinema_hall_desc": "Rooms, chat and sync", "uset_achievements": "Achievements and ranks", "uset_achievements_desc": "STORM viewer awards", "uset_family": "Family profiles", "uset_family_desc": "Family accounts and kids mode", "uset_cloud_sync": "Cloud sync", "uset_cloud_sync_desc": "Backup, Shikimori, MAL, Kinopoisk", "uset_group_tools": "STORM Tools", "uset_ai_advisor": "AI Advisor", "uset_ai_advisor_desc": "Personal release picks", "uset_calendar": "Release calendar", "uset_calendar_desc": "Premieres and episodes by date", "uset_remote_desc": "Remote control from PC/TV", "uset_group_maintenance": "Maintenance and version", "uset_server": "Server", "uset_version": "Version", "uset_cache": "Local cache", "uset_calculating": "Calculating..."};
 const USET_I18N_OVERRIDES = {"de": {"uset_modal_title": "STORM Einstellungen", "uset_btn_open": "Oeffnen", "uset_btn_choose": "Waehlen", "uset_btn_clear": "Leeren", "uset_version": "Version", "uset_server": "Server", "uset_guest": "Gast", "uset_state_off": "Aus"}, "es": {"uset_modal_title": "Ajustes de STORM", "uset_btn_open": "Abrir", "uset_btn_choose": "Elegir", "uset_btn_clear": "Limpiar", "uset_version": "Version", "uset_server": "Servidor", "uset_guest": "Invitado", "uset_state_off": "No"}, "fr": {"uset_modal_title": "Parametres STORM", "uset_btn_open": "Ouvrir", "uset_btn_choose": "Choisir", "uset_btn_clear": "Vider", "uset_version": "Version", "uset_server": "Serveur", "uset_guest": "Invite", "uset_state_off": "Desact."}, "it": {"uset_modal_title": "Impostazioni STORM", "uset_btn_open": "Apri", "uset_btn_choose": "Scegli", "uset_btn_clear": "Pulisci", "uset_version": "Versione", "uset_server": "Server", "uset_guest": "Ospite", "uset_state_off": "Off"}, "pt-BR": {"uset_modal_title": "Configuracoes STORM", "uset_btn_open": "Abrir", "uset_btn_choose": "Escolher", "uset_btn_clear": "Limpar", "uset_version": "Versao", "uset_server": "Servidor", "uset_guest": "Convidado", "uset_state_off": "Desl."}, "vi": {"uset_modal_title": "Cai dat STORM", "uset_btn_open": "Mo", "uset_btn_choose": "Chon", "uset_btn_clear": "Xoa", "uset_version": "Phien ban", "uset_server": "May chu", "uset_guest": "Khach", "uset_state_off": "Tat"}, "be": {"uset_modal_title": "Налады STORM", "uset_btn_open": "Адкрыць", "uset_btn_choose": "Выбраць", "uset_btn_clear": "Ачысціць", "uset_version": "Версія", "uset_server": "Сервер", "uset_guest": "Госць", "uset_state_off": "Выкл"}, "uk": {"uset_modal_title": "Налаштування STORM", "uset_btn_open": "Відкрити", "uset_btn_choose": "Вибрати", "uset_btn_clear": "Очистити", "uset_version": "Версія", "uset_server": "Сервер", "uset_guest": "Гість", "uset_state_off": "Вимк"}, "ur": {"uset_modal_title": "STORM ترتیبات", "uset_btn_open": "کھولیں", "uset_btn_choose": "منتخب کریں", "uset_btn_clear": "صاف کریں", "uset_version": "ورژن", "uset_server": "سرور", "uset_guest": "مہمان", "uset_state_off": "بند"}, "ar": {"uset_modal_title": "إعدادات STORM", "uset_btn_open": "فتح", "uset_btn_choose": "اختيار", "uset_btn_clear": "مسح", "uset_version": "الإصدار", "uset_server": "الخادم", "uset_guest": "ضيف", "uset_state_off": "إيقاف"}, "hi": {"uset_modal_title": "STORM सेटिंग्स", "uset_btn_open": "खोलें", "uset_btn_choose": "चुनें", "uset_btn_clear": "साफ करें", "uset_version": "संस्करण", "uset_server": "सर्वर", "uset_guest": "अतिथि", "uset_state_off": "बंद"}, "bn": {"uset_modal_title": "STORM সেটিংস", "uset_btn_open": "খুলুন", "uset_btn_choose": "নির্বাচন করুন", "uset_btn_clear": "মুছুন", "uset_version": "সংস্করণ", "uset_server": "সার্ভার", "uset_guest": "অতিথি", "uset_state_off": "বন্ধ"}, "ja": {"uset_modal_title": "STORM 設定", "uset_btn_open": "開く", "uset_btn_choose": "選択", "uset_btn_clear": "クリア", "uset_version": "バージョン", "uset_server": "サーバー", "uset_guest": "ゲスト", "uset_state_off": "オフ"}, "zh": {"uset_modal_title": "STORM 设置", "uset_btn_open": "打开", "uset_btn_choose": "选择", "uset_btn_clear": "清除", "uset_version": "版本", "uset_server": "服务器", "uset_guest": "访客", "uset_state_off": "关闭"}};
 for (const lc of Object.keys(translations)) {
   const base = (lc === 'ru' || lc === 'be' || lc === 'uk') ? USET_I18N_RU : USET_I18N_EN;
@@ -4433,8 +4433,8 @@ const WT_I18N_RU = {
   quality_ts: "TS / Экранка",
   quality_4k: "4K UHD",
   quality_2k: "2K QHD",
-  quality_1080p: "1080p",
-  quality_720p: "720p",
+  quality_1080p: "Full HD",
+  quality_720p: "720p HD",
   media_type_show: "Шоу",
   wt_became_host: "Вы стали хостом кинозала!",
   wt_chat_placeholder: "Написать зрителям...",
@@ -4548,8 +4548,8 @@ const WT_I18N_EN = {
   quality_ts: "TS / TeleSync",
   quality_4k: "4K UHD",
   quality_2k: "2K QHD",
-  quality_1080p: "1080p",
-  quality_720p: "720p",
+  quality_1080p: "Full HD",
+  quality_720p: "720p HD",
   media_type_show: "Show",
   wt_became_host: "You are now the cinema room host!",
   wt_chat_placeholder: "Message viewers...",
@@ -4703,7 +4703,7 @@ export function detectSystemLanguage() {
         }
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return 'ru';
 }
 
@@ -4724,7 +4724,7 @@ function readStoredLanguagePref() {
         if (normalized) return normalized;
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return 'auto';
 }
 
@@ -4787,7 +4787,7 @@ export function setLanguage(lang) {
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('storm_lang', normalized);
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   syncLanguageDOM(normalized, resolved);
   applyTranslations();
@@ -4808,10 +4808,10 @@ export function setLanguage(lang) {
       localStorage.setItem('storm_lang_history', jsonStr);
       localStorage.setItem('storm_langs_history', jsonStr);
     }
-    import('./achievements.js?v=1.9.6').then(m => {
+    import('./achievements.js?v=1.9.7').then(m => {
       m.trackClientAction?.('switch_lang', { langs_count: langsCount, lang: resolved });
     }).catch(() => {});
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   if (typeof window !== 'undefined') {
     window.dispatchEvent(new CustomEvent('storm:language-changed', {

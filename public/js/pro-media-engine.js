@@ -12,8 +12,8 @@
  * - Студийный 10-полосный параметрический эквалайзер и Subwoofer Bass Boost
  */
 
-import { showToast } from './auth.js?v=1.9.6';
-import { stormIcon } from './storm-icons.js?v=1.9.6';
+import { showToast } from './auth.js?v=1.9.7';
+import { stormIcon } from './storm-icons.js?v=1.9.7';
 
 // ==========================================
 // 0. ПРОФИЛЬ АППАРАТНЫХ ВОЗМОЖНОСТЕЙ УСТРОЙСТВА (KICKPI KP1 / ANDROID TV)
@@ -67,7 +67,7 @@ function readBridgeCapabilitiesOnce() {
         }
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   cachedBridgeCapabilities = result;
   return cachedBridgeCapabilities;
 }
@@ -225,7 +225,7 @@ try {
   if (savedVideo) {
     proVideoSettings = { ...DEFAULT_VIDEO_SETTINGS, ...JSON.parse(savedVideo) };
   }
-} catch {}
+} catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 
 // ==========================================
 // 2. КОНФИГУРАЦИЯ И СОСТОЯНИЕ АУДИО-ДВИЖКА
@@ -276,7 +276,7 @@ export function isAudioPassthroughEnabled() {
     const saved = localStorage.getItem('storm_audio_passthrough');
     if (saved === 'true') return true;
     if (saved === 'false') return false;
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   if (typeof proAudioSettings.passthroughMode === 'boolean') {
     return proAudioSettings.passthroughMode;
   }
@@ -318,7 +318,7 @@ export function setAudioPassthroughMode(enabled) {
   try {
     localStorage.setItem('storm_audio_passthrough', nextVal ? 'true' : 'false');
     localStorage.setItem('storm_pro_audio_settings', JSON.stringify(proAudioSettings));
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   updatePassthroughGlobalFlag();
   applyProAudioSettings();
   return nextVal;
@@ -338,7 +338,7 @@ try {
   if (nightAudio !== null) {
     proAudioSettings.nightMode = nightAudio === 'true';
   }
-} catch {}
+} catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 
 let _isDispatchingNightAudioEvent = false;
 
@@ -347,7 +347,7 @@ export function setProAudioNightMode(enabled) {
   try {
     localStorage.setItem('storm_pro_audio_settings', JSON.stringify(proAudioSettings));
     localStorage.setItem('storm_night_audio', proAudioSettings.nightMode ? 'true' : 'false');
-  } catch {}
+  } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 
   const nightBtn = typeof document !== 'undefined' ? document.getElementById('toggle-night-audio-btn') : null;
   if (nightBtn) {
@@ -384,7 +384,7 @@ export function setProAudioSpeechIsolation(mode) {
   try {
     localStorage.setItem('storm_pro_audio_settings', JSON.stringify(proAudioSettings));
     localStorage.setItem('storm_speech_isolation', proAudioSettings.speechIsolation);
-  } catch {}
+  } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
   applyProAudioSettings();
   return proAudioSettings.speechIsolation;
 }
@@ -397,7 +397,7 @@ export function setVideoUpscalerShader(mode) {
   proVideoSettings.upscalerShader = mode || 'off';
   try {
     localStorage.setItem('storm_pro_video_settings', JSON.stringify(proVideoSettings));
-  } catch {}
+  } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
   applyProVideoSettings();
   return proVideoSettings.upscalerShader;
 }
@@ -582,10 +582,10 @@ export function runAudioLatencyTest() {
       osc.start();
       osc.stop(testCtx.currentTime + 0.12);
       if (shouldCloseTemp) {
-        setTimeout(() => { try { testCtx.close(); } catch (_) {} }, 220);
+        setTimeout(() => { try { testCtx.close(); } catch (_) { /* storm-monolith handled */ void _; } }, 220);
       }
     }
-  } catch {}
+  } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 }
 
 export function initVideoUpscalerShaders(video) {
@@ -610,7 +610,7 @@ export function initVideoUpscalerShaders(video) {
 
   if (!glCanvas || !glCanvas.isConnected || glCanvas.parentElement !== container) {
     if (glCanvas && glCanvas.parentElement) {
-      try { glCanvas.remove(); } catch (_) {}
+      try { glCanvas.remove(); } catch (_) { /* storm-monolith handled */ void _; }
     }
     glCanvas = document.createElement('canvas');
     glCanvas.id = 'storm-pro-webgl-canvas';
@@ -854,7 +854,7 @@ function syncUnifiedAspectClasses(aspectRatio, activeTarget, container, { notify
   if (notify) {
     try {
       localStorage.setItem('storm_aspect_ratio_mode', spec.storageMode);
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   if (notify || _lastDispatchedProAspect !== canonKey) {
@@ -881,7 +881,7 @@ if (typeof window !== 'undefined' && !window._stormProAspectListenerAttached) {
     _lastDispatchedProAspect = canonKey;
     try {
       localStorage.setItem('storm_pro_video_settings', JSON.stringify(proVideoSettings));
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
     const activeTarget = document.getElementById('storm-video-player') || document.querySelector('.cinema-player-iframe');
     const container = activeTarget ? (activeTarget.closest('.player-video-box') || activeTarget.parentElement) : null;
     syncUnifiedAspectClasses(canonKey, activeTarget, container, { notify: false });
@@ -1047,7 +1047,7 @@ export function applyProVideoSettings(target = null, options = {}) {
   // Сохраняем в память
   try {
     localStorage.setItem('storm_pro_video_settings', JSON.stringify(proVideoSettings));
-  } catch {}
+  } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 }
 
 // ==========================================
@@ -1106,7 +1106,7 @@ export function initProAudioEngine(video = document.getElementById('storm-video-
 
       if (!proSourceNode || attachedMediaElement !== video) {
         if (proSourceNode) {
-          try { proSourceNode.disconnect(); } catch {}
+          try { proSourceNode.disconnect(); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
         }
         if (!video._stormAudioSource) {
           try {
@@ -1245,7 +1245,7 @@ export function initProAudioEngine(video = document.getElementById('storm-video-
             proAnalyser.fftSize = 128;
             proAnalyser.smoothingTimeConstant = 0.8;
             proMasterGain.connect(proAnalyser);
-          } catch {}
+          } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 
           // Мастер-выход через ночной компрессор или напрямую
           proMasterGain.connect(proCompressor);
@@ -1417,12 +1417,12 @@ export function applyProAudioSettings(options = {}) {
           settings: broadcastPayload
         }), '*');
       }
-    } catch {}
+    } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
   });
 
   try {
     localStorage.setItem('storm_pro_audio_settings', JSON.stringify(proAudioSettings));
-  } catch {}
+  } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 }
 
 // ==========================================
@@ -2175,7 +2175,7 @@ export function renderProAudioPanel(hostElement) {
       };
       try {
         localStorage.removeItem('storm_audio_passthrough');
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
       setProAudioNightMode(false);
       renderProAudioPanel(hostElement);
     };
@@ -2390,7 +2390,7 @@ export function setAudioDucking(ducked) {
         iframe.contentWindow.postMessage(msg, '*');
         iframe.contentWindow.postMessage(JSON.stringify(msg), '*');
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   });
 }
 

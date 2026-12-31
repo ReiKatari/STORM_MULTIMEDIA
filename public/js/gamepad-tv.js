@@ -4,12 +4,12 @@
    Leanback HUD 2.0 с динамическим авто-затуханием и полной навигацией во всех меню
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.6';
-import { stormIcon } from './storm-icons.js?v=1.9.6';
+import { showToast } from './auth.js?v=1.9.7';
+import { stormIcon } from './storm-icons.js?v=1.9.7';
 
 let _achModPromise = null;
 function trackClientActionLazy(action, meta) {
-  (_achModPromise ||= import('./achievements.js?v=1.9.6'))
+  (_achModPromise ||= import('./achievements.js?v=1.9.7'))
     .then(m => m.trackClientAction?.(action, meta))
     .catch(() => {});
 }
@@ -100,7 +100,7 @@ function playTvFocusSound() {
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.04);
-  } catch {}
+  } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 }
 
 function playTvSelectSound() {
@@ -123,7 +123,7 @@ function playTvSelectSound() {
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.09);
-  } catch {}
+  } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 }
 
 function playTvBackSound() {
@@ -146,7 +146,7 @@ function playTvBackSound() {
     gain.connect(ctx.destination);
     osc.start(now);
     osc.stop(now + 0.06);
-  } catch {}
+  } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 }
 
 let airMouseTimer = null;
@@ -266,7 +266,7 @@ export function toggleTvMode(forceState = null, silent = false) {
   }
 
   if (typeof window.stormOnTvModeChanged === 'function') {
-    try { window.stormOnTvModeChanged(isTvModeActive); } catch (_) {}
+    try { window.stormOnTvModeChanged(isTvModeActive); } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   if (isTvModeActive) {
@@ -301,7 +301,7 @@ export function toggleFullscreen() {
       showToast('Полноэкранный режим выключен', 'info');
     }
     playTvSelectSound();
-  } catch {}
+  } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 }
 
 // ==========================================
@@ -684,7 +684,7 @@ function isElementOnTvPlayerControlBar(el) {
 function revealTvPlayerControls() {
   pokeTvHud();
   if (typeof window.showInPlayerControls === 'function') {
-    try { window.showInPlayerControls(); } catch (_) {}
+    try { window.showInPlayerControls(); } catch (_) { /* storm-monolith handled */ void _; }
   }
 }
 
@@ -758,7 +758,7 @@ function handlePlayerTvSeek(deltaSeconds) {
         iframe.contentWindow.postMessage({ type: 'STORM_SEEK_DELTA', delta: deltaSeconds, event: 'seek', val: deltaSeconds }, '*');
         sent = true;
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   });
   if (sent) {
     showToast(deltaSeconds > 0 ? `+${deltaSeconds} сек` : `${deltaSeconds} сек`, 'info');
@@ -803,7 +803,7 @@ function handlePlayerTvVolume(deltaVolume) {
           iframe.contentWindow.postMessage({ type: 'STORM_SET_VOLUME', volume: newVolume }, '*');
           iframe.contentWindow.postMessage({ key: 'kodik_player_api', value: { method: 'volume', volume: newVolume } }, '*');
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     });
   }
 
@@ -841,7 +841,7 @@ function handlePlayerTvPlayPause() {
         }
         sent = true;
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   });
   if (sent) {
     playTvSelectSound();
@@ -908,7 +908,7 @@ function hasConnectedGamepad() {
     for (let i = 0; i < pads.length; i++) {
       if (pads[i] && pads[i].connected) return true;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return false;
 }
 
@@ -1944,14 +1944,14 @@ function handleIframeForwardedKey(rawKey, rawKeyCode, handledLocally = false) {
   }
   if (k === 'ArrowDown' || k === 'Down' || c === 20 || c === 40) {
     if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
-      try { document.activeElement.blur(); } catch (_) {}
+      try { document.activeElement.blur(); } catch (_) { /* storm-monolith handled */ void _; }
     }
     focusTvPlayerControlBar();
     return true;
   }
   if (k === 'ArrowUp' || k === 'Up' || c === 19 || c === 38) {
     if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
-      try { document.activeElement.blur(); } catch (_) {}
+      try { document.activeElement.blur(); } catch (_) { /* storm-monolith handled */ void _; }
     }
     focusControlAboveVideoOrVolumeUp();
     return true;

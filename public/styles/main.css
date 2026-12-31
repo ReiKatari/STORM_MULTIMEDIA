@@ -5,7 +5,7 @@
 
 /* ==========================================================================
    STORM MULTIMEDIA - ОСНОВНЫЕ СТИЛИ МАКЕТА И РЕЖИМОВ ОТОБРАЖЕНИЯ
-   (Canonical 8px Scrollbar SSOT lives in public/styles/storm-hyperion-2026.css)
+   (Canonical 8px Scrollbar SSOT lives in public/styles/storm-monolith.css)
    ========================================================================== */
 
 * {
@@ -3232,7 +3232,7 @@ body.drawer-open {
     }
   }
 
-  /* 3. Вкладки разделов без горизонтального скролла (STORM HYPERION 2026) */
+  /* 3. Вкладки разделов без горизонтального скролла (STORM MONOLITH) */
   .storm-tabs-bar {
     width: 100% !important;
     max-width: 100% !important;
@@ -5388,7 +5388,7 @@ body[data-active-tab="home"] #hero-showcase-container {
   letter-spacing: -0.2px;
 }
 
-/* Стилизованная кнопка «Смотреть все →» (STORM HYPERION 2026) */
+/* Стилизованная кнопка «Смотреть все →» (STORM MONOLITH) */
 .rail-see-all-btn {
   display: inline-flex;
   align-items: center;
@@ -5561,7 +5561,7 @@ body[data-active-tab="home"] #hero-showcase-container {
   box-shadow: 0 6px 14px rgba(0, 0, 0, 0.5), 0 0 12px var(--accent-glow);
 }
 
-/* 4. УНИФИЦИРОВАННАЯ НИЖНЯЯ НАВИГАЦИЯ (STORM HYPERION 2026) */
+/* 4. УНИФИЦИРОВАННАЯ НИЖНЯЯ НАВИГАЦИЯ (STORM MONOLITH) */
 .storm-bottom-nav {
   display: none !important;
 }
@@ -7110,7 +7110,7 @@ body.tv-mode .storm-bottom-nav {
   font-size: 18px;
 }
 
-/* Мобильная лента категорий без горизонтальной прокрутки (STORM HYPERION 2026) */
+/* Мобильная лента категорий без горизонтальной прокрутки (STORM MONOLITH) */
 @media (max-width: 768px) {
   .storm-tabs-bar {
     position: sticky !important;
@@ -8213,7 +8213,7 @@ body.cinema-open .media-play-icon::after {
 
 /* ==========================================================================
    ЧИСТЫЙ МОБИЛЬНЫЙ И ANDROID-ИНТЕРФЕЙС (ПОРТРЕТ И АЛЬБОМНАЯ ОРИЕНТАЦИЯ)
-   STORM HYPERION 2026 - 100% THEME-AWARE (ВСЕ 13 ТЕМ ВКЛЮЧАЯ STORM DAY)
+   STORM MONOLITH - 100% THEME-AWARE (ВСЕ 13 ТЕМ ВКЛЮЧАЯ STORM DAY)
    ========================================================================== */
 @media (max-width: 768px), (max-height: 500px) and (max-width: 960px) {
   body:not(.tv-mode) .storm-sticky-header-container {
@@ -8349,7 +8349,7 @@ body.cinema-open .media-play-icon::after {
     object-fit: cover !important;
   }
 
-  /* Лаконичная плашка типа в левом верхнем углу («Фильм» / «Сериал») в стиле STORM HYPERION 2026 */
+  /* Лаконичная плашка типа в левом верхнем углу («Фильм» / «Сериал») в стиле STORM MONOLITH */
   body:not(.tv-mode) .media-card-mobile-type {
     display: inline-block !important;
     position: absolute !important;
@@ -8372,7 +8372,7 @@ body.cinema-open .media-play-icon::after {
     pointer-events: none !important;
   }
 
-  /* Нижняя информационная полоса поверх постера (P0-506 / P1-602: HYPERION 2026 tokens, 0 legacy green bars) */
+  /* Нижняя информационная полоса поверх постера (P0-506 / P1-602: STORM MONOLITH tokens, 0 legacy green bars) */
   body:not(.tv-mode) .media-card-mobile-strip {
     display: block !important;
     position: absolute !important;
@@ -9473,7 +9473,7 @@ body.form-factor-mobile[data-mobile-cols="4"]:not(.tv-mode) .media-grid {
   }
 }
 
-/* STORM HYPERION 2026 Mobile & Law 73/75 Consolidation */
+/* STORM MONOLITH Mobile & Law 73/75 Consolidation */
 @media (max-width: 768px) {
   .storm-mobile-icon-btn,
   #mobile-menu-toggle-btn,

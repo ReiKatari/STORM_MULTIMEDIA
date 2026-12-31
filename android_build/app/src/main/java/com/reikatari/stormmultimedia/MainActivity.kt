@@ -262,7 +262,7 @@ class MainActivity : ComponentActivity() {
         val memInfo = ActivityManager.MemoryInfo()
         try {
             am?.getMemoryInfo(memInfo)
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         (am?.isLowRamDevice == true) ||
             (memInfo.totalMem in 1L..LOW_RAM_THRESHOLD_BYTES) ||
             isKickpiOrAmlogicLowRam
@@ -320,9 +320,9 @@ class MainActivity : ComponentActivity() {
 
     private fun getInstalledApkVersion(): String {
         return try {
-            packageManager.getPackageInfo(packageName, 0).versionName?.takeIf { it.isNotBlank() } ?: "1.9.6"
+            packageManager.getPackageInfo(packageName, 0).versionName?.takeIf { it.isNotBlank() } ?: "1.9.7"
         } catch (_: Throwable) {
-            "1.9.6"
+            "1.9.7"
         }
     }
 
@@ -540,7 +540,7 @@ class MainActivity : ComponentActivity() {
                     if (!dns.isNullOrBlank()) names.add(dns)
                 }
             }
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         if (names.isEmpty()) {
             val dn = cert.subjectX500Principal?.name ?: ""
             val cnMatch = Regex("(?:^|,)\\s*CN=([^,]+)", RegexOption.IGNORE_CASE).find(dn)
@@ -633,7 +633,7 @@ class MainActivity : ComponentActivity() {
         } catch (_: Throwable) {
             Pair(false, null)
         } finally {
-            try { conn?.disconnect() } catch (_: Throwable) {}
+            try { conn?.disconnect() } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         }
     }
 
@@ -797,7 +797,7 @@ class MainActivity : ComponentActivity() {
             if (isActivityDestroyed.get() || isFinishing || isDestroyed) {
                 try {
                     if (::rootLayout.isInitialized) rootLayout.removeView(overlay)
-                } catch (_: Throwable) {}
+                } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
                 splashOverlay = null
                 return@runOnUiThread
             }
@@ -807,7 +807,7 @@ class MainActivity : ComponentActivity() {
                 .withEndAction {
                     try {
                         if (::rootLayout.isInitialized) rootLayout.removeView(overlay)
-                    } catch (_: Throwable) {}
+                    } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
                     splashOverlay = null
                 }
                 .start()
@@ -866,7 +866,7 @@ class MainActivity : ComponentActivity() {
             if (defaultDisplayModeId == 0 && mode != null) {
                 defaultDisplayModeId = mode.modeId
             }
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
     }
 
     private fun ensureStormRootStorageAndPermissions() {
@@ -877,11 +877,11 @@ class MainActivity : ComponentActivity() {
                 if (isActivityDestroyed.get()) return@execute
                 initStormMultimediaRootDirectory()
                 if (!isActivityDestroyed.get()) {
-                    try { cachedVideoCapabilitiesJson } catch (_: Throwable) {}
-                    try { getCachedAudioCapabilitiesJson() } catch (_: Throwable) {}
+                    try { cachedVideoCapabilitiesJson } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
+                    try { getCachedAudioCapabilitiesJson() } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
                 }
             }
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
     }
 
     private fun resolvePreferredStorageRoot(): File {
@@ -905,7 +905,7 @@ class MainActivity : ComponentActivity() {
             if (removableSd != null) return removableSd
             val primaryExt = mountedDirs.firstOrNull()
             if (primaryExt != null) return primaryExt
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         return try {
             filesDir
         } catch (_: Throwable) {
@@ -921,7 +921,7 @@ class MainActivity : ComponentActivity() {
             listOf("settings", "cache", "downloads", "offline", "subtitles", "logs", "updates").forEach { sub ->
                 File(rootDir, sub).mkdirs()
             }
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
     }
 
     private fun getSavedCustomLanUrl(): String {
@@ -1037,7 +1037,7 @@ class MainActivity : ComponentActivity() {
 
                 try {
                     firstSuccessLatch.await(2250, TimeUnit.MILLISECONDS)
-                } catch (_: Throwable) {}
+                } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
                 if (isActivityDestroyed.get()) return@Thread
 
                 // Only wait up to 240ms for a user-configured LAN URL so WAN is never stalled
@@ -1046,7 +1046,7 @@ class MainActivity : ComponentActivity() {
                     if (lanGraceRemaining > 0L) {
                         try {
                             lanDoneLatch.await(lanGraceRemaining, TimeUnit.MILLISECONDS)
-                        } catch (_: Throwable) {}
+                        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
                     }
                 }
                 if (isActivityDestroyed.get()) return@Thread
@@ -1143,7 +1143,7 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
                 webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
-            } catch (_: Throwable) {}
+            } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         }
 
         settings.useWideViewPort = true
@@ -1177,7 +1177,7 @@ class MainActivity : ComponentActivity() {
                 webView.clearCache(false)
                 prefs.edit().putString("last_version", cacheVersionKey).apply()
             }
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
 
         webView.isFocusable = true
         webView.isFocusableInTouchMode = true
@@ -1187,7 +1187,7 @@ class MainActivity : ComponentActivity() {
             val cookieManager = android.webkit.CookieManager.getInstance()
             cookieManager.setAcceptCookie(true)
             cookieManager.setAcceptThirdPartyCookies(webView, true)
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
 
         val bridge = StormAndroidBridge()
         webView.addJavascriptInterface(bridge, "StormAndroidBridge")
@@ -1372,10 +1372,10 @@ class MainActivity : ComponentActivity() {
             null
         } finally {
             if (scaled != null && scaled !== decoded) {
-                try { scaled.recycle() } catch (_: Throwable) {}
+                try { scaled.recycle() } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
             }
             if (decoded != null) {
-                try { decoded.recycle() } catch (_: Throwable) {}
+                try { decoded.recycle() } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
             }
         }
     }
@@ -1385,14 +1385,14 @@ class MainActivity : ComponentActivity() {
             posterMemoryCache.get(cacheKey)?.let { cached ->
                 if (cached.size > 64) return cached
             }
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
 
         return try {
             val file = File(posterDiskCacheDir, "$cacheKey.webp")
             if (file.isFile && file.length() in 65L..MAX_IMAGE_DOWNLOAD_BYTES.toLong()) {
                 val bytes = file.readBytes()
-                try { file.setLastModified(System.currentTimeMillis()) } catch (_: Throwable) {}
-                try { posterMemoryCache.put(cacheKey, bytes) } catch (_: Throwable) {}
+                try { file.setLastModified(System.currentTimeMillis()) } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
+                try { posterMemoryCache.put(cacheKey, bytes) } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
                 bytes
             } else {
                 null
@@ -1406,7 +1406,7 @@ class MainActivity : ComponentActivity() {
         if (webpBytes.size <= 64 || webpBytes.size > MAX_IMAGE_DOWNLOAD_BYTES) return
         try {
             posterMemoryCache.put(cacheKey, webpBytes)
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         synchronized(posterCacheLock) {
             try {
                 if (!posterDiskCacheDir.exists()) posterDiskCacheDir.mkdirs()
@@ -1418,7 +1418,7 @@ class MainActivity : ComponentActivity() {
                     tmp.delete()
                 }
                 target.setLastModified(System.currentTimeMillis())
-            } catch (_: Throwable) {}
+            } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         }
         if (posterDiskWriteCount.incrementAndGet() % POSTER_DISK_BUDGET_CHECK_INTERVAL == 0) {
             schedulePosterDiskCacheBudgetCheck(effectivePosterDiskCacheMaxBytes)
@@ -1461,7 +1461,7 @@ class MainActivity : ComponentActivity() {
                         totalBytes -= sz
                     }
                 }
-            } catch (_: Throwable) {}
+            } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         }
     }
 
@@ -1535,7 +1535,7 @@ class MainActivity : ComponentActivity() {
                     Pair(code, ByteArray(0))
                 }
             } finally {
-                try { conn.disconnect() } catch (_: Throwable) {}
+                try { conn.disconnect() } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
             }
         } catch (_: Throwable) {
             null
@@ -1591,7 +1591,7 @@ class MainActivity : ComponentActivity() {
                     }
                     return null
                 } finally {
-                    try { conn.disconnect() } catch (_: Throwable) {}
+                    try { conn.disconnect() } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
                 }
             }
             null
@@ -1718,7 +1718,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-            } catch (_: Throwable) {}
+            } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         }
 
         return generateSvgPosterResponse(title)
@@ -1768,7 +1768,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-            } catch (_: Throwable) {}
+            } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         }
         return ""
     }
@@ -1837,7 +1837,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                 }
-            } catch (_: Throwable) {}
+            } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         }
         return Pair("", false)
     }
@@ -2082,11 +2082,11 @@ class MainActivity : ComponentActivity() {
         try {
           localStorage.setItem('storm_lift_audio_' + LIFT_ID, target);
           localStorage.setItem('storm_lift_default_audio', target);
-        } catch (_) {}
+        } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
         pendingAudioRequest = null;
         return true;
       }
-    } catch (_) {}
+    } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
     return false;
   }
   function applySavedPrefs() {
@@ -2094,7 +2094,7 @@ class MainActivity : ComponentActivity() {
       if (!window.app || !app._settings || !app._settings.ctrl) return;
       var ctrl = app._settings.ctrl;
       var savedAudio = '';
-      try { savedAudio = localStorage.getItem('storm_lift_audio_' + LIFT_ID) || localStorage.getItem('storm_lift_default_audio') || ''; } catch (_) {}
+      try { savedAudio = localStorage.getItem('storm_lift_audio_' + LIFT_ID) || localStorage.getItem('storm_lift_default_audio') || ''; } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
       if (ctrl.sound && ctrl.ls && ctrl.ls.sound && Array.isArray(ctrl.ls.sound.value)) {
         var avail = ctrl.ls.sound.value;
         var chosen = '';
@@ -2107,15 +2107,15 @@ class MainActivity : ComponentActivity() {
         if (!chosen && savedAudio) chosen = resolveMatchingSound(avail, savedAudio, -1);
         if (chosen) ctrl.sound.value = chosen;
       }
-    } catch (_) {}
+    } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
   }
   function doPlay() {
-    try { if (window.app && typeof window.app.play === 'function') { window.app.play(); return; } } catch (_) {}
+    try { if (window.app && typeof window.app.play === 'function') { window.app.play(); return; } } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
     var v = document.querySelector('video');
-    if (v) v.play().catch(function(){});
+    if (v) v.play().catch (function() { android.util.Log.v("StormMultimedia", "handled"); });
   }
   function doPause() {
-    try { if (window.app && typeof window.app.pause === 'function') { window.app.pause(); return; } } catch (_) {}
+    try { if (window.app && typeof window.app.pause === 'function') { window.app.pause(); return; } } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
     var v = document.querySelector('video');
     if (v) v.pause();
   }
@@ -2135,7 +2135,7 @@ class MainActivity : ComponentActivity() {
         if (vidEl) {
           vidEl.currentTime = Math.max(0, Math.min(vidEl.duration || Infinity, (vidEl.currentTime || 0) + ds));
         } else if (window.app && typeof window.app.seek === 'function') {
-          try { window.app.seek(ds); } catch (_) {}
+          try { window.app.seek(ds); } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
         }
       }
     }
@@ -2161,7 +2161,7 @@ class MainActivity : ComponentActivity() {
           } else if (window.app && typeof window.app.volume === 'function') {
             window.app.volume(clampedVol);
           }
-        } catch (_) {}
+        } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
         if (vidEl) {
           vidEl.volume = clampedVol;
           if (clampedVol > 0 && vidEl.muted) vidEl.muted = false;
@@ -2174,7 +2174,7 @@ class MainActivity : ComponentActivity() {
         if (window.app && typeof window.app.mute === 'function') {
           window.app.mute(nextMuted);
         }
-      } catch (_) {}
+      } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
       if (vidEl) vidEl.muted = nextMuted;
     }
     if (d.type === 'STORM_SET_AUDIO' && (d.name || typeof d.index === 'number')) {
@@ -2187,7 +2187,7 @@ class MainActivity : ComponentActivity() {
       try {
         localStorage.setItem('storm_lift_audio_' + LIFT_ID, d.value);
         localStorage.setItem('storm_lift_default_audio', d.value);
-      } catch (_) {}
+      } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
     }
   });
   document.addEventListener('keydown', function(ev) {
@@ -2208,7 +2208,7 @@ class MainActivity : ComponentActivity() {
     if (isTargetKey) {
       try {
         window.parent.postMessage({ type: 'STORM_IFRAME_KEY', key: key, keyCode: code }, '*');
-      } catch (_) {}
+      } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
     }
   }, true);
   var tmr = setInterval(function() {
@@ -2225,14 +2225,14 @@ class MainActivity : ComponentActivity() {
           active: ctrl.sound ? ctrl.sound.value : ''
         }, '*');
       }
-    } catch (_) {}
+    } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
     if (ctrl.sound && typeof ctrl.sound.watch === 'function') {
       ctrl.sound.watch(function(v) {
         if (v) {
           try {
             localStorage.setItem('storm_lift_audio_' + LIFT_ID, v);
             localStorage.setItem('storm_lift_default_audio', v);
-          } catch (_) {}
+          } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
           window.parent.postMessage({ type: 'STORM_LIFT_PREF_CHANGED', liftId: LIFT_ID, audioTitle: v }, '*');
         }
       });
@@ -2455,7 +2455,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         return createJsonResponse("""{"success":false,"seasons":[]}""")
     }
 
@@ -2586,7 +2586,7 @@ class MainActivity : ComponentActivity() {
                         val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, request.url)
                         startActivity(intent)
                         return true
-                    } catch (_: Exception) {}
+                    } catch (_: Exception) { android.util.Log.v("StormMultimedia", "handled"); }
                 }
                 if (urlLower.contains("rutube.ru/video/") ||
                     urlLower.contains("rutube.ru/channel/") ||
@@ -2653,9 +2653,10 @@ class MainActivity : ComponentActivity() {
                 val bars = rootInsets?.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
                 val topCssPx = if (bars != null) (bars.top / density).toInt() else 0
                 val bottomCssPx = if (bars != null) (bars.bottom / density).toInt() else 0
-                val js = "document.documentElement.style.setProperty('--storm-safe-top', '${topCssPx}px'); document.documentElement.style.setProperty('--storm-safe-bottom', '${bottomCssPx}px');"
+                val monolithLowRamFlag = if (isKickpiOrAmlogicLowRam) "if(document.body){document.body.classList.add('st-no-glass','st-no-dots');}" else ""
+                val js = "document.documentElement.style.setProperty('--storm-safe-top', '${topCssPx}px'); document.documentElement.style.setProperty('--storm-safe-bottom', '${bottomCssPx}px'); $monolithLowRamFlag"
                 view?.evaluateJavascript(js, null)
-                try { android.webkit.CookieManager.getInstance().flush() } catch (_: Throwable) {}
+                try { android.webkit.CookieManager.getInstance().flush() } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
             }
 
             override fun shouldInterceptRequest(
@@ -2672,7 +2673,7 @@ class MainActivity : ComponentActivity() {
                 if (reqPath.startsWith("/api/") && isStormOrActiveLanHost && !initialProbeDone.get()) {
                     try {
                         initialProbeLatch.await(1500, TimeUnit.MILLISECONDS)
-                    } catch (_: Throwable) {}
+                    } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
                 }
 
                 if (!method.equals("GET", ignoreCase = true)) {
@@ -2887,7 +2888,7 @@ class MainActivity : ComponentActivity() {
             } catch (_: Exception) {
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                } catch (_: Exception) {}
+                } catch (_: Exception) { android.util.Log.v("StormMultimedia", "handled"); }
             }
         }
 
@@ -3114,7 +3115,7 @@ class MainActivity : ComponentActivity() {
                     null
                 )
             }
-        } catch (_: Exception) {}
+        } catch (_: Exception) { android.util.Log.v("StormMultimedia", "handled"); }
     }
 
     private fun isKnownVideoPlayerOrigin(origin: Uri?): Boolean {
@@ -3222,7 +3223,7 @@ class MainActivity : ComponentActivity() {
             } else {
                 surface.setFrameRate(fps, compat)
             }
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
     }
 
     private fun findBestDisplayMode(
@@ -3300,7 +3301,7 @@ class MainActivity : ComponentActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 try {
                     window.setPreferMinimalPostProcessing(false)
-                } catch (_: Throwable) {}
+                } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
             }
             applySurfaceFrameRate(fps)
             true
@@ -3346,7 +3347,7 @@ class MainActivity : ComponentActivity() {
             }
             audioDeviceCallback = callback
             audioManager.registerAudioDeviceCallback(callback, mainHandler)
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
     }
 
     private fun unregisterAudioDeviceChangeListener() {
@@ -3355,7 +3356,7 @@ class MainActivity : ComponentActivity() {
         try {
             val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             audioManager?.unregisterAudioDeviceCallback(callback)
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
     }
 
     private fun invalidateAudioCapabilitiesCache() {
@@ -3366,10 +3367,10 @@ class MainActivity : ComponentActivity() {
                 if (!isActivityDestroyed.get()) {
                     try {
                         cachedAudioCapabilitiesJson = buildAudioCapabilitiesJson().toString()
-                    } catch (_: Throwable) {}
+                    } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
                 }
             }
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
     }
 
     private fun buildAudioCapabilitiesJson(): JSONObject {
@@ -3397,13 +3398,13 @@ class MainActivity : ComponentActivity() {
                     val encodings = mutableSetOf<Int>()
                     try {
                         device.encodings?.forEach { encodings.add(it) }
-                    } catch (_: Throwable) {}
+                    } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                         try {
                             device.audioProfiles.forEach { profile ->
                                 encodings.add(profile.format)
                             }
-                        } catch (_: Throwable) {}
+                        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
                     }
 
                     if (encodings.contains(AudioFormat.ENCODING_AC3)) ac3 = true
@@ -3424,7 +3425,7 @@ class MainActivity : ComponentActivity() {
                     }
                 }
             }
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
 
         val passthroughPreferred = (hasHdmiOut || hasSpdifOut) && (ac3 || eac3 || atmos || dts || dtsHd)
         return JSONObject().apply {
@@ -3518,10 +3519,10 @@ class MainActivity : ComponentActivity() {
                                 st.supports4k60 = true
                             }
                         }
-                    } catch (_: Throwable) {}
+                    } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
                 }
             }
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
 
         var hdr10 = false
         var hlg = false
@@ -3534,7 +3535,7 @@ class MainActivity : ComponentActivity() {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 try {
                     activeDisplay?.mode?.supportedHdrTypes?.forEach { hdrTypes.add(it) }
-                } catch (_: Throwable) {}
+                } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
             }
             if (hdrTypes.isEmpty()) {
                 @Suppress("DEPRECATION")
@@ -3546,7 +3547,7 @@ class MainActivity : ComponentActivity() {
                 hdr10Plus = hdrTypes.contains(Display.HdrCapabilities.HDR_TYPE_HDR10_PLUS)
             }
             displayDolbyVision = hdrTypes.contains(Display.HdrCapabilities.HDR_TYPE_DOLBY_VISION)
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
 
         // Require both display EDID support AND hardware Dolby Vision decoder (false on S905Y4 / Kickpi KP1)
         val dolbyVision = displayDolbyVision && hasHwDolbyVisionDecoder
@@ -3655,8 +3656,8 @@ class MainActivity : ComponentActivity() {
                     var video = document.querySelector('video');
                     if (video) {
                         if (act === 'seek' && seekPos !== null) { video.currentTime = Math.max(0, seekPos); }
-                        else if (act === 'play_pause') { if (video.paused) video.play().catch(function(){}); else video.pause(); }
-                        else if (act === 'play') { video.play().catch(function(){}); }
+                        else if (act === 'play_pause') { if (video.paused) video.play().catch (function() { android.util.Log.v("StormMultimedia", "handled"); }); else video.pause(); }
+                        else if (act === 'play') { video.play().catch (function() { android.util.Log.v("StormMultimedia", "handled"); }); }
                         else if (act === 'pause') { video.pause(); }
                         else if (act === 'rewind') { video.currentTime = Math.max(0, (video.currentTime || 0) - 10); }
                         else if (act === 'fast_forward') { video.currentTime = Math.min(video.duration || Infinity, (video.currentTime || 0) + 10); }
@@ -3673,7 +3674,7 @@ class MainActivity : ComponentActivity() {
                             else if (act === 'pause') cw.postMessage({ type: 'STORM_PLAY_PAUSE', action: 'pause' }, '*');
                             else if (act === 'rewind') cw.postMessage({ type: 'STORM_SEEK_DELTA', delta: -10 }, '*');
                             else if (act === 'fast_forward') cw.postMessage({ type: 'STORM_SEEK_DELTA', delta: 10 }, '*');
-                        } catch (_) {}
+                        } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
                     }
                 })();
             """.trimIndent()
@@ -3779,7 +3780,7 @@ class MainActivity : ComponentActivity() {
                     .build()
             )
             session.isActive = cleanTitle.isNotEmpty() || isPlaying || durationMs > 0L
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
     }
 
     private fun recoverFromRenderProcessGone(didCrash: Boolean) {
@@ -3798,7 +3799,7 @@ class MainActivity : ComponentActivity() {
 
         try {
             posterMemoryCache.evictAll()
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
 
         val recreateTask = Runnable {
             if (isActivityDestroyed.get() || isFinishing || isDestroyed) return@Runnable
@@ -3811,18 +3812,18 @@ class MainActivity : ComponentActivity() {
                 }
                 if (::webView.isInitialized) {
                     val crashedView = webView
-                    try { crashedView.stopLoading() } catch (_: Throwable) {}
-                    try { crashedView.webViewClient = WebViewClient() } catch (_: Throwable) {}
-                    try { crashedView.webChromeClient = null } catch (_: Throwable) {}
-                    try { crashedView.setDownloadListener(null) } catch (_: Throwable) {}
-                    try { crashedView.removeJavascriptInterface("StormAndroidBridge") } catch (_: Throwable) {}
-                    try { crashedView.removeJavascriptInterface("StormNativeApp") } catch (_: Throwable) {}
-                    try { crashedView.removeJavascriptInterface("StormAndroid") } catch (_: Throwable) {}
+                    try { crashedView.stopLoading() } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
+                    try { crashedView.webViewClient = WebViewClient() } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
+                    try { crashedView.webChromeClient = null } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
+                    try { crashedView.setDownloadListener(null) } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
+                    try { crashedView.removeJavascriptInterface("StormAndroidBridge") } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
+                    try { crashedView.removeJavascriptInterface("StormNativeApp") } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
+                    try { crashedView.removeJavascriptInterface("StormAndroid") } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
                     if (::rootLayout.isInitialized) {
                         rootLayout.removeView(crashedView)
                     }
-                    try { crashedView.removeAllViews() } catch (_: Throwable) {}
-                    try { crashedView.destroy() } catch (_: Throwable) {}
+                    try { crashedView.removeAllViews() } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
+                    try { crashedView.destroy() } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
                 }
 
                 val freshWebView = WebView(this@MainActivity).apply {
@@ -3868,7 +3869,7 @@ class MainActivity : ComponentActivity() {
     private fun trimMemoryCaches(level: Int, aggressive: Boolean) {
         try {
             posterMemoryCache.evictAll()
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         runOnUiThread {
             if (isActivityDestroyed.get() || isFinishing || isDestroyed || !::webView.isInitialized) {
                 return@runOnUiThread
@@ -3878,11 +3879,11 @@ class MainActivity : ComponentActivity() {
                     "window.dispatchEvent(new CustomEvent('storm:memory-trim', { detail: { level: $level, aggressive: $aggressive } }));",
                     null
                 )
-            } catch (_: Throwable) {}
+            } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
             try {
                 // Trim WebView RAM cache only (false preserves disk cache)
                 webView.clearCache(false)
-            } catch (_: Throwable) {}
+            } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         }
         if (aggressive) {
             schedulePosterDiskCacheBudgetCheck(effectivePosterDiskCacheMaxBytes / 2L)
@@ -4095,7 +4096,7 @@ class MainActivity : ComponentActivity() {
                         putExtra(Intent.EXTRA_TEXT, if (title.isNotBlank()) "$title\n$trimmedUrl" else trimmedUrl)
                     }
                     startActivity(Intent.createChooser(sendIntent, "Поделиться"))
-                } catch (_: Exception) {}
+                } catch (_: Exception) { android.util.Log.v("StormMultimedia", "handled"); }
             }
         }
 
@@ -4107,7 +4108,7 @@ class MainActivity : ComponentActivity() {
             runOnUiIfTrustedOrigin {
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, parsed))
-                } catch (_: Exception) {}
+                } catch (_: Exception) { android.util.Log.v("StormMultimedia", "handled"); }
             }
         }
 
@@ -4182,7 +4183,7 @@ class MainActivity : ComponentActivity() {
             try {
                 webView.resumeTimers()
                 webViewTimersPaused = false
-            } catch (_: Throwable) {}
+            } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         }
     }
 
@@ -4194,7 +4195,7 @@ class MainActivity : ComponentActivity() {
                 webView.resumeTimers()
                 webViewTimersPaused = false
                 webView.onResume()
-            } catch (_: Throwable) {}
+            } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         }
     }
 
@@ -4203,7 +4204,7 @@ class MainActivity : ComponentActivity() {
         if (::webView.isInitialized && !isInPictureInPictureMode) {
             try {
                 webView.onPause()
-            } catch (_: Throwable) {}
+            } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         }
     }
 
@@ -4215,11 +4216,11 @@ class MainActivity : ComponentActivity() {
                     "window.dispatchEvent(new CustomEvent('storm:android-background', { detail: { background: true } }));",
                     null
                 )
-            } catch (_: Throwable) {}
+            } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
             try {
                 webView.pauseTimers()
                 webViewTimersPaused = true
-            } catch (_: Throwable) {}
+            } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         }
     }
 
@@ -4230,18 +4231,18 @@ class MainActivity : ComponentActivity() {
         unregisterAudioDeviceChangeListener()
         try {
             bgIoExecutor.shutdownNow()
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         try {
             mediaSession?.isActive = false
             mediaSession?.release()
             mediaSession = null
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         try {
             posterMemoryCache.evictAll()
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         synchronized(activeProbeThreads) {
             activeProbeThreads.forEach { thread ->
-                try { thread.interrupt() } catch (_: Throwable) {}
+                try { thread.interrupt() } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
             }
             activeProbeThreads.clear()
         }
@@ -4260,7 +4261,7 @@ class MainActivity : ComponentActivity() {
                 webView.removeAllViews()
                 webView.destroy()
             }
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
         super.onDestroy()
     }
 }

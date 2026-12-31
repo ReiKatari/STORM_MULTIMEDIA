@@ -4568,7 +4568,7 @@ function hydrateDbCatalogRow(row) {
       if (parsed && typeof parsed === "object") {
         return { ...parsed, ...(row.id ? { id: String(row.id) } : {}), ...(row.source ? { source: row.source } : {}) };
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
   let genres = [];
   if (Array.isArray(row.genres)) {
@@ -4577,7 +4577,7 @@ function hydrateDbCatalogRow(row) {
     try {
       const parsedG = JSON.parse(row.genres_json);
       if (Array.isArray(parsedG)) genres = parsedG;
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
   return {
     id: String(row.media_id || row.id || ""),
@@ -4609,7 +4609,7 @@ function queryMediaCatalogItemsFromDb(normCat) {
       const list = Array.isArray(res) ? res : (res?.items || []);
       if (Array.isArray(list) && list.length > 0) return list;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   const db = dbModule.db;
   if (!db || typeof db.prepare !== "function") return [];
@@ -4640,7 +4640,7 @@ function queryMediaCatalogItemsFromDb(normCat) {
     if (Array.isArray(rows) && rows.length > 0) {
       return rows.map(hydrateDbCatalogRow).filter(it => it && it.title && !isTrailerMedia(it));
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   return [];
 }

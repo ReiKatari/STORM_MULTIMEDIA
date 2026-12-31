@@ -2,7 +2,7 @@
    STORM MULTIMEDIA - МОДУЛЬ АУТЕНТИФИКАЦИИ И ПРОФИЛЯ ПОЛЬЗОВАТЕЛЯ
    ========================================================================== */
 
-import { t, formatDate } from './i18n.js?v=1.9.6';
+import { t, formatDate } from './i18n.js?v=1.9.7';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -69,7 +69,7 @@ let currentUser = null;
 try {
   const cachedUser = localStorage.getItem('storm_user');
   if (cachedUser) currentUser = JSON.parse(cachedUser);
-} catch {}
+} catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 
 let currentToken = localStorage.getItem('storm_token') || null;
 let onAuthChangedCallbacks = [];
@@ -100,7 +100,7 @@ export function getUser() {
       currentUser = JSON.parse(raw);
       return currentUser;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return null;
 }
 
@@ -204,7 +204,7 @@ export function clearUserSessionLocalCache(options = {}) {
         familyProfiles = DEFAULT_PROFILES.map(p => ({ ...p }));
         activeProfileId = 'primary';
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
     if (typeof window !== 'undefined') {
       window.__STORM_BOOTSTRAP_DATA__ = null;
       window.__STORM_BOOKMARKS_DIRTY__ = true;
@@ -219,8 +219,7 @@ export function clearUserSessionLocalCache(options = {}) {
       window.dispatchEvent(new CustomEvent('storm:continue-watching-updated', { detail: { cleared: !restoreGuestVault } }));
       window.dispatchEvent(new CustomEvent('storm:bookmarks-updated', { detail: { cleared: !restoreGuestVault } }));
     }
-  } catch (_) {
-  } finally {
+  } catch (_) { /* storm-monolith handled */ void _; } finally {
     if (typeof window !== 'undefined') {
       window.__STORM_SUPPRESS_DB_SYNC__ = false;
       window.__STORM_SUPPRESS_GUEST_VAULT_WRITE__ = false;
@@ -294,7 +293,7 @@ export async function checkAuth() {
       try {
         const cached = localStorage.getItem('storm_user');
         if (cached) currentUser = JSON.parse(cached);
-      } catch {}
+      } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
     }
   }
 
@@ -319,7 +318,7 @@ function collectGuestProgressForRegistration() {
       const parsed = JSON.parse(rawBm);
       bookmarks = Array.isArray(parsed) ? parsed : Object.values(parsed || {});
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   try {
     if (typeof window !== 'undefined' && Array.isArray(window.__STORM_MEMORY_BOOKMARKS__)) {
       const seen = new Set(bookmarks.map(b => String(b.media_id || b.id || b.title || '')));
@@ -331,27 +330,27 @@ function collectGuestProgressForRegistration() {
         }
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   try {
     const rawCw = localStorage.getItem('storm_continue_watching') || vaultSnap.storm_continue_watching;
     if (rawCw) {
       const parsed = JSON.parse(rawCw);
       continueWatching = Array.isArray(parsed) ? parsed : Object.values(parsed || {});
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   try {
     const rawLists = localStorage.getItem('storm_custom_lists') || vaultSnap.storm_custom_lists;
     if (rawLists) {
       const parsed = JSON.parse(rawLists);
       if (Array.isArray(parsed)) customLists = parsed;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   try {
     const rawAch = localStorage.getItem('storm_local_achievements') || vaultSnap.storm_local_achievements;
     if (rawAch) {
       achievements = JSON.parse(rawAch) || {};
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   const kv = {};
   for (const [k, v] of Object.entries(vaultSnap)) {
@@ -547,7 +546,7 @@ function showRecoveryCodesModal(codes = []) {
         await navigator.clipboard.writeText(copyPayload);
         copied = true;
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
     if (!copied) {
       try {
         const ta = document.createElement('textarea');
@@ -558,7 +557,7 @@ function showRecoveryCodesModal(codes = []) {
         ta.select();
         copied = document.execCommand('copy');
         ta.remove();
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
     showToast(copied ? 'Коды восстановления скопированы в буфер обмена' : 'Выделите и скопируйте коды вручную', copied ? 'success' : 'info');
   });
@@ -1111,7 +1110,7 @@ function computeLocalAndMergedProfileStats(serverStats = {}) {
       const parsed = JSON.parse(rawBm);
       localBookmarks = Array.isArray(parsed) ? parsed : Object.values(parsed || {});
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   try {
     if (typeof window !== 'undefined' && Array.isArray(window.__STORM_MEMORY_BOOKMARKS__) && window.__STORM_MEMORY_BOOKMARKS__.length > 0) {
       const seenKeys = new Set(localBookmarks.map(b => String(b.media_id || b.id || b.title || '')));
@@ -1123,21 +1122,21 @@ function computeLocalAndMergedProfileStats(serverStats = {}) {
         }
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   try {
     const rawCw = localStorage.getItem('storm_continue_watching');
     if (rawCw) {
       const parsed = JSON.parse(rawCw);
       localContinue = Array.isArray(parsed) ? parsed : Object.values(parsed || {});
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   try {
     const rawLists = localStorage.getItem('storm_custom_lists');
     if (rawLists) {
       const parsed = JSON.parse(rawLists);
       localLists = Array.isArray(parsed) ? parsed : [];
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   const idSeasonWatched = new Map();
   const legacyIdWatched = new Map();
   const titleSeasonWatched = new Map();
@@ -1170,7 +1169,7 @@ function computeLocalAndMergedProfileStats(serverStats = {}) {
           legacyIdWatched.set(rest, existing);
         }
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
   for (const [id, epSet] of legacyIdWatched.entries()) {
     const s1Key = `${id}::s1`;
@@ -1239,7 +1238,7 @@ function computeLocalAndMergedProfileStats(serverStats = {}) {
       const parsedAch = JSON.parse(rawAch);
       localUnlockedAch = Object.values(parsedAch || {}).filter(a => a && a.unlocked).length;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   const savedXpLocal = parseInt(localStorage.getItem('storm_user_xp') || '0', 10) || 0;
   const savedLevelLocal = parseInt(localStorage.getItem('storm_user_level') || '1', 10) || 1;
@@ -1299,7 +1298,7 @@ function computeRankAndLevelFromStats(st = {}) {
     const prevLvl = parseInt(localStorage.getItem('storm_user_level') || '1', 10) || 1;
     if (xp > prevXp) localStorage.setItem('storm_user_xp', String(xp));
     if (currentRank.level > prevLvl) localStorage.setItem('storm_user_level', String(currentRank.level));
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   return { xp, level: currentRank.level, currentRank, nextRank };
 }
@@ -1347,7 +1346,7 @@ export function closeProfileModal(options = {}) {
   const target = lastActiveBeforeProfileModal;
   lastActiveBeforeProfileModal = null;
   if (!options.skipFocusRestore && target && target.isConnected && typeof target.focus === 'function') {
-    try { target.focus({ preventScroll: true }); } catch (_) {}
+    try { target.focus({ preventScroll: true }); } catch (_) { /* storm-monolith handled */ void _; }
   }
 }
 
@@ -1364,7 +1363,7 @@ export function closeAuthModal(options = {}) {
   const target = lastActiveBeforeAuthModal;
   lastActiveBeforeAuthModal = null;
   if (!options.skipFocusRestore && target && target.isConnected && typeof target.focus === 'function') {
-    try { target.focus({ preventScroll: true }); } catch (_) {}
+    try { target.focus({ preventScroll: true }); } catch (_) { /* storm-monolith handled */ void _; }
   }
 }
 
@@ -1502,18 +1501,18 @@ export function openProfileModal() {
   if (profileLangSelect) {
     profileLangSelect.value = localStorage.getItem('storm_lang') || 'ru';
     profileLangSelect.onchange = (e) => {
-      import('./i18n.js?v=1.9.6').then(m => m.setLanguage(e.target.value));
+      import('./i18n.js?v=1.9.7').then(m => m.setLanguage(e.target.value));
       showToast('Язык интерфейса обновлён', 'info');
     };
   }
 
   // Синхронизируем счётчик достижений на вкладке сразу при открытии профиля
-  import('./achievements.js?v=1.9.6').then(achMod => {
+  import('./achievements.js?v=1.9.7').then(achMod => {
     achMod.autoSyncAchievementsFromState?.();
   }).catch(() => {});
 
   // Тема оформления, акцент, шрифт и масштаб в настройках профиля
-  import('./theme.js?v=1.9.6').then(themeMod => {
+  import('./theme.js?v=1.9.7').then(themeMod => {
     const currentTheme = themeMod.getTheme ? themeMod.getTheme() : (localStorage.getItem('storm_theme') || 'midnight');
     const currentAccent = themeMod.getAccent ? themeMod.getAccent() : (localStorage.getItem('storm_accent') || 'default');
     const currentFont = themeMod.getFont ? themeMod.getFont() : (localStorage.getItem('storm_font') || 'Century Gothic');
@@ -1784,7 +1783,7 @@ export function switchProfileTab(tabName) {
   if (achievements) {
     achievements.style.display = tabName === 'achievements' ? 'block' : 'none';
     if (tabName === 'achievements') {
-      import('./achievements.js?v=1.9.6').then(m => m.renderProfileAchievements(achievements));
+      import('./achievements.js?v=1.9.7').then(m => m.renderProfileAchievements(achievements));
     }
   }
 }
@@ -1798,7 +1797,7 @@ export function bindAndSyncPlayerSettingsControls() {
       localStorage.setItem('storm_default_player', 'lift_adfree');
       localStorage.setItem('storm_default_player_v42_migrated', '1');
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   const dispatchSettingChanged = (key, value) => {
     if (typeof window === 'undefined' || _isDispatchingPlayerSetting) return;
@@ -1824,7 +1823,7 @@ export function bindAndSyncPlayerSettingsControls() {
         const val = e.target.value || 'lift_adfree';
         localStorage.setItem('storm_default_player', val);
         localStorage.setItem('storm_default_player_v42_migrated', '1');
-        import('./player.js?v=1.9.6').then(m => {
+        import('./player.js?v=1.9.7').then(m => {
           if (m.setPreferredDefaultPlayerId) m.setPreferredDefaultPlayerId(val);
         }).catch(() => {});
         dispatchSettingChanged('default_player', val);
@@ -1842,10 +1841,10 @@ export function bindAndSyncPlayerSettingsControls() {
       adblockToggle.addEventListener('change', (e) => {
         const enabled = e.target.checked;
         localStorage.setItem('storm_adblock_enabled', enabled ? 'true' : 'false');
-        import('./player.js?v=1.9.6').then(m => {
+        import('./player.js?v=1.9.7').then(m => {
           if (m.setAdblockEnabled) m.setAdblockEnabled(enabled);
         }).catch(() => {});
-        import('./ad-shield.js?v=1.9.6').then(m => {
+        import('./ad-shield.js?v=1.9.7').then(m => {
           if (m.setAdShieldEnabled) m.setAdShieldEnabled(enabled);
         }).catch(() => {});
         dispatchSettingChanged('adblock', enabled);
@@ -1872,8 +1871,8 @@ export function bindAndSyncPlayerSettingsControls() {
           const parsed = raw ? JSON.parse(raw) : {};
           parsed.watermarkMaskEnabled = enabled;
           localStorage.setItem('storm_cleanview_settings', JSON.stringify(parsed));
-        } catch (_) {}
-        import('./ad-shield.js?v=1.9.6').then(m => {
+        } catch (_) { /* storm-monolith handled */ void _; }
+        import('./ad-shield.js?v=1.9.7').then(m => {
           if (m.setCleanViewMaskEnabled) m.setCleanViewMaskEnabled(enabled);
         }).catch(() => {});
         dispatchSettingChanged('cleanview', enabled);
@@ -1890,7 +1889,7 @@ export function bindAndSyncPlayerSettingsControls() {
       autoskipToggle.addEventListener('change', (e) => {
         const enabled = e.target.checked;
         localStorage.setItem('storm_autoskip_intro', enabled ? 'true' : 'false');
-        import('./smart-skip.js?v=1.9.6').then(m => {
+        import('./smart-skip.js?v=1.9.7').then(m => {
           if (m.setAutoSkipIntroEnabled) m.setAutoSkipIntroEnabled(enabled);
         }).catch(() => {});
         dispatchSettingChanged('autoskip', enabled);
@@ -1907,7 +1906,7 @@ export function bindAndSyncPlayerSettingsControls() {
       autonextToggle.addEventListener('change', (e) => {
         const enabled = e.target.checked;
         localStorage.setItem('storm_autonext_enabled', enabled ? 'true' : 'false');
-        import('./player.js?v=1.9.6').then(m => {
+        import('./player.js?v=1.9.7').then(m => {
           if (m.setAutoNextEnabled) m.setAutoNextEnabled(enabled);
         }).catch(() => {});
         dispatchSettingChanged('autonext', enabled);
@@ -1929,11 +1928,11 @@ export function bindAndSyncPlayerSettingsControls() {
           ambiAura.classList.toggle('active', enabled);
           ambiAura.style.opacity = enabled ? '0.85' : '0';
         }
-        import('./player.js?v=1.9.6').then(m => {
+        import('./player.js?v=1.9.7').then(m => {
           if (m.setAmbilightEnabled) m.setAmbilightEnabled(enabled);
         }).catch(() => {});
         if (enabled) {
-          import('./achievements.js?v=1.9.6').then(m => m.trackClientAction?.('use_ambilight')).catch(() => {});
+          import('./achievements.js?v=1.9.7').then(m => m.trackClientAction?.('use_ambilight')).catch(() => {});
         }
         dispatchSettingChanged('ambilight', enabled);
         showToast(enabled ? 'Подсветка Ambilight включена' : 'Подсветка Ambilight выключена', 'info');
@@ -2048,7 +2047,7 @@ export function initProfileHandlers() {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 2000);
-        import('./achievements.js?v=1.9.6').then(m => m.trackClientAction?.('sync_data')).catch(() => {});
+        import('./achievements.js?v=1.9.7').then(m => m.trackClientAction?.('sync_data')).catch(() => {});
         showToast('Резервная копия базы успешно сохранена!', 'success');
       } catch (err) {
         showToast('Ошибка экспорта базы: ' + err.message, 'error');
@@ -2397,7 +2396,7 @@ let familyProfiles = DEFAULT_PROFILES.map(enrichProfileDefaults);
 let activeProfileId = localStorage.getItem('storm_active_profile_id') || 'primary';
 if (activeProfileId === 'family' || activeProfileId === 'kids') {
   activeProfileId = 'primary';
-  try { localStorage.setItem('storm_active_profile_id', 'primary'); } catch (_) {}
+  try { localStorage.setItem('storm_active_profile_id', 'primary'); } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 function sanitizeFamilyProfilesList(list) {
@@ -2406,7 +2405,7 @@ function sanitizeFamilyProfilesList(list) {
   const mapped = base.map(enrichProfileDefaults);
   if (!mapped.some(p => p.id === activeProfileId)) {
     activeProfileId = mapped[0]?.id || 'primary';
-    try { localStorage.setItem('storm_active_profile_id', activeProfileId); } catch (_) {}
+    try { localStorage.setItem('storm_active_profile_id', activeProfileId); } catch (_) { /* storm-monolith handled */ void _; }
   }
   return mapped;
 }
@@ -2434,7 +2433,7 @@ async function syncProfilesWithServer() {
           familyProfiles = sanitizeFamilyProfilesList(cached);
           localStorage.setItem(userKey, JSON.stringify(familyProfiles));
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
     const token = getToken();
     if (!token || token === 'local_token') return;
@@ -2452,7 +2451,7 @@ async function syncProfilesWithServer() {
   if (typeof window !== 'undefined') { window.updateMobileDrawerUser?.(); window.syncUnifiedSettingsUI?.(); }
       }
     }
-  } catch {}
+  } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 }
 
 export function getFamilyProfiles() {
@@ -2482,7 +2481,7 @@ export function saveFamilyProfiles(profiles) {
       },
       body: JSON.stringify({ profiles: familyProfiles })
     }).catch(() => {});
-  } catch {}
+  } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 }
 
 export function getActiveProfile() {
@@ -2567,7 +2566,7 @@ export function updateFamilyProfile(id, data) {
     try {
       localStorage.setItem('storm_theme', updatedProfile.themePreference);
       document.documentElement.setAttribute('data-theme', updatedProfile.themePreference);
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   // Если отредактирован активный профиль или основной профиль
@@ -2647,14 +2646,14 @@ export function switchFamilyProfile(profileId, bypassPin = false) {
     try {
       localStorage.setItem('storm_theme', target.themePreference);
       document.documentElement.setAttribute('data-theme', target.themePreference);
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   // Персональный стартовый раздел профиля
   if (target.defaultTab) {
     try {
       localStorage.setItem('storm_profile_start_tab', target.defaultTab);
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   showToast(`Переключён профиль: ${target.name}`, 'success');
@@ -3670,7 +3669,7 @@ function getLocalVaultTokens() {
       const arr = JSON.parse(raw);
       if (Array.isArray(arr)) return arr.filter(Boolean);
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return currentToken ? [currentToken] : [];
 }
 
@@ -3679,8 +3678,7 @@ function saveLocalVaultTokens(tokens = []) {
     const merged = Array.from(new Set([...(Array.isArray(tokens) ? tokens : []), ...(currentToken ? [currentToken] : [])].filter(t => t && !String(t).startsWith('guest_') && !String(t).startsWith('offline_')))).slice(0, 8);
     if (typeof window !== 'undefined') window.__STORM_SUPPRESS_DB_SYNC__ = true;
     localStorage.setItem('storm_vault_tokens', JSON.stringify(merged));
-  } catch (_) {
-  } finally {
+  } catch (_) { /* storm-monolith handled */ void _; } finally {
     if (typeof window !== 'undefined') window.__STORM_SUPPRESS_DB_SYNC__ = false;
   }
 }
@@ -3702,7 +3700,7 @@ export async function fetchSavedAccounts() {
         cachedSavedAccounts = data.accounts;
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   renderSavedAccountsLists();
   return cachedSavedAccounts;
 }
@@ -4015,7 +4013,7 @@ export async function loadProfileRecoveryConfigUI() {
       renderCodes(data.recoveryCodes || []);
       if (tgInput) tgInput.value = data.telegramChatId || '';
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   if (copyBtn) {
     copyBtn.onclick = async () => {

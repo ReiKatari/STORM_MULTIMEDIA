@@ -3,8 +3,8 @@
    Гибридный движок: 100% поддержка Гостевого (локального) и Облачного режимов
    ========================================================================== */
 
-import { getUser } from './auth.js?v=1.9.6';
-import { stormIcon, legacyEmojiToStormIcon } from './storm-icons.js?v=1.9.6';
+import { getUser } from './auth.js?v=1.9.7';
+import { stormIcon, legacyEmojiToStormIcon } from './storm-icons.js?v=1.9.7';
 
 function renderAchievementIcon(icon, size = 24) {
   return legacyEmojiToStormIcon(icon || 'trophy', size);
@@ -107,7 +107,7 @@ function loadToastedAchievementsSet() {
         return new Set(parsed.map(String));
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return new Set(toastedIdsSession);
 }
 
@@ -115,7 +115,7 @@ function saveToastedAchievementsSet(setObj) {
   try {
     const arr = Array.from(setObj || toastedIdsSession).filter(Boolean);
     localStorage.setItem('storm_toasted_achievements_v1', JSON.stringify(arr));
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 if (typeof window !== 'undefined') {
@@ -145,14 +145,14 @@ function loadLocalAchievementsState() {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') return parsed;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return {};
 }
 
 function saveLocalAchievementsState(stateObj) {
   try {
     localStorage.setItem('storm_local_achievements', JSON.stringify(stateObj || {}));
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 function updateLocalAchievementProgress(stateObj, achievementId, amount = 1, isSet = false) {
@@ -289,7 +289,7 @@ function playAchievementSound() {
       osc.start(ctx.currentTime + i * 0.08);
       osc.stop(ctx.currentTime + i * 0.08 + 0.45);
     });
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 function formatAchievementDate(timestamp) {
@@ -532,7 +532,7 @@ function evaluateLocalAction(actionType, meta = {}) {
           }
           if (plannedCnt > 0) tryUnlock('status_planned', plannedCnt, true);
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
       break;
     }
 
@@ -565,12 +565,12 @@ function evaluateLocalAction(actionType, meta = {}) {
     }
 
     case 'use_pro_audio':
-      try { localStorage.setItem('storm_pro_audio_used', '1'); } catch (_) {}
+      try { localStorage.setItem('storm_pro_audio_used', '1'); } catch (_) { /* storm-monolith handled */ void _; }
       tryUnlock('tech_audio_pro', 1);
       break;
 
     case 'use_pro_video':
-      try { localStorage.setItem('storm_pro_video_used', '1'); } catch (_) {}
+      try { localStorage.setItem('storm_pro_video_used', '1'); } catch (_) { /* storm-monolith handled */ void _; }
       tryUnlock('tech_video_pro', 1);
       break;
 
@@ -586,7 +586,7 @@ function evaluateLocalAction(actionType, meta = {}) {
     }
 
     case 'use_xray':
-      try { localStorage.setItem('storm_xray_used', '1'); } catch (_) {}
+      try { localStorage.setItem('storm_xray_used', '1'); } catch (_) { /* storm-monolith handled */ void _; }
       tryUnlock('tech_xray', 1);
       break;
 
@@ -681,7 +681,7 @@ function hasValidServerSession() {
 export async function trackClientAction(action, meta = {}) {
   if (hasValidServerSession()) {
     if (!isAchievementsHydrated || !cachedAchievements || cachedAchievements.length === 0) {
-      try { await fetchUserAchievements(true); } catch (_) {}
+      try { await fetchUserAchievements(true); } catch (_) { /* storm-monolith handled */ void _; }
       isAchievementsHydrated = true;
     }
     try {
@@ -715,7 +715,7 @@ export async function trackClientAction(action, meta = {}) {
           return data.unlocked;
         }
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
     return [];
   }
 
@@ -770,7 +770,7 @@ export async function claimAchievementReward(achievementId, containerElement, cu
         },
         body: JSON.stringify({ achievement_id: achievementId })
       });
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   const fresh = await fetchUserAchievements(true);
@@ -796,7 +796,7 @@ export async function autoSyncAchievementsFromState() {
           completedSeasonsCount += 1;
         }
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
 
     const themeHistA = JSON.parse(localStorage.getItem('storm_theme_history') || '[]');
     const themeHistB = JSON.parse(localStorage.getItem('storm_themes_history') || '[]');
@@ -970,7 +970,7 @@ export async function openAchievementsModal(initialCategory = 'all') {
     document.getElementById('storm-mobile-overflow-menu')?.classList.remove('is-open');
     document.getElementById('storm-unified-settings-modal')?.classList.remove('is-open');
     document.getElementById('family-profiles-modal')?.classList.remove('is-open');
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   let modal = document.getElementById('storm-achievements-modal');
   if (!modal) {

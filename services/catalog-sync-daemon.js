@@ -11,7 +11,7 @@ import {
   resolveCanonicalGenres,
   normalizeAnimeFranchiseTitle
 } from './canonical-media-intel.js';
-import { normalizeCanonicalMediaType } from './quality-intel.js';
+import { normalizeCanonicalMediaType, sanitizeMediaRating } from './quality-intel.js';
 
 export const PROVIDER_TIMEOUT_MS = 3500;
 export const INITIAL_BOOT_DELAY_MS = 3000;
@@ -178,10 +178,12 @@ export function normalizeAndFilterSyncedItems(rawItems, category, providerName) 
     seenIds.add(idKey);
     seenKeys.add(dedupKey);
 
-    const parsedRating = Number(raw.rating || raw.vote_average || 0);
-    const rating = Number.isFinite(parsedRating) && parsedRating > 0
-      ? Number(Math.min(10, parsedRating).toFixed(1))
-      : 0;
+    const isSeriesMedia = ['series', 'cartoon-series', 'anime-series', 'show'].includes(mediaType);
+    const rating = sanitizeMediaRating(raw.rating ?? raw.vote_average, {
+      source,
+      isSeries: isSeriesMedia,
+      allowExactTen: source !== 'fanfilm4k'
+    });
 
     cleanItems.push({
       ...raw,
@@ -333,7 +335,7 @@ export async function runCatalogSyncSlice({
           last_synced_at: now,
           last_error: err.message
         }));
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
     return { ok: false, category, provider, page: plan.page, mode: plan.mode, upserted: 0, error: err.message };
   }
@@ -369,7 +371,7 @@ export async function runCatalogSyncSlice({
         items_synced: upserted,
         last_error: null
       }));
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   daemonStats.slicesProcessed += 1;

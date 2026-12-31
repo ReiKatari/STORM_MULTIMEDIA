@@ -1,6 +1,6 @@
 /* ==========================================================================
-   STORM MULTIMEDIA - STORM HYPERION 2026 SMART TV / 10-FOOT LEANBACK UI
-   Full STORM HYPERION 2026 unification:
+   STORM MULTIMEDIA - STORM MONOLITH SMART TV / 10-FOOT LEANBACK UI
+   Full STORM MONOLITH unification:
    - Architectural radii <= 8px (8px cards/modals/HUD, 6px controls/tabs, 4px badges)
    - Zero horizontal scroll on tabs & rails, zero clipped focus/active rings
    - Clean Leanback HUD clearance above pagination and toasts
@@ -159,7 +159,7 @@ body.tv-mode .storm-nav-actions {
   gap: 6px !important;
 }
 
-/* Вкладки категорий в ТВ-режиме: STORM HYPERION 2026 wrap без обрезки фокуса и без горизонтального скролла */
+/* Вкладки категорий в ТВ-режиме: STORM MONOLITH wrap без обрезки фокуса и без горизонтального скролла */
 body.tv-mode .storm-tabs-inner {
   display: flex !important;
   flex-wrap: wrap !important;
@@ -223,7 +223,7 @@ body.tv-mode .mobile-filter-sheet-trigger {
   display: none !important;
 }
 
-/* Сворачиваемая панель фильтров в ТВ-режиме (STORM HYPERION 2026) */
+/* Сворачиваемая панель фильтров в ТВ-режиме (STORM MONOLITH) */
 .storm-filters-toggle-btn {
   display: none;
 }
@@ -261,7 +261,7 @@ body.tv-mode .storm-filters-collapsible.is-collapsed {
   flex-wrap: wrap;
 }
 
-/* Сетка карточек в ТВ-режиме: четкие постеры STORM HYPERION 2026 для 1080p и 720p */
+/* Сетка карточек в ТВ-режиме: четкие постеры STORM MONOLITH для 1080p и 720p */
 body.tv-mode .media-container.view-grid {
   grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)) !important;
   gap: 18px !important;
@@ -519,7 +519,7 @@ body.tv-mode #cinema-modal #cinema-reviews-container {
 }
 
 /* ==========================================================================
-   ПАНЕЛЬ ПОДСКАЗОК ГЕЙМПАДА И ПУЛЬТА LEANBACK HUD 2.0 (HYPERION 2026 GLASS)
+   ПАНЕЛЬ ПОДСКАЗОК ГЕЙМПАДА И ПУЛЬТА LEANBACK HUD 2.0 (STORM MONOLITH GLASS)
    ========================================================================== */
 .storm-tv-hud-bar {
   position: fixed;
@@ -1144,7 +1144,7 @@ body.tv-mode .media-card-menu-btn {
   pointer-events: none !important;
 }
 
-/* Плавный ТВ-фокус карточки STORM HYPERION 2026 (P1-201: Mali-G31 MP2 60fps outline-only) */
+/* Плавный ТВ-фокус карточки STORM MONOLITH (P1-201: Mali-G31 MP2 60fps outline-only) */
 body.tv-mode .media-card:focus,
 body.tv-mode .media-card.tv-focused {
   outline: 2.5px solid var(--accent) !important;

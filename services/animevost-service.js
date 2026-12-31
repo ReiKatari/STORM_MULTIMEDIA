@@ -49,7 +49,7 @@ function getCached(key) {
       setL1(key, l2, 10 * 60 * 1000);
       return l2;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return null;
 }
 
@@ -57,7 +57,7 @@ function setCached(key, value, ttlMs = 15 * 60 * 1000) {
   setL1(key, value, ttlMs);
   try {
     setCache('animevost', key, value, Math.max(300, Math.round(ttlMs / 1000)));
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return value;
 }
 

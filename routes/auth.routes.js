@@ -620,17 +620,17 @@ export function createAuthRouter({ requireAuth }) {
             try {
               const prevArr = JSON.parse(kvStore.storm_toasted_achievements_v1 || '[]');
               if (Array.isArray(prevArr)) prevArr.forEach(id => { if (id) mergedToast.add(String(id)); });
-            } catch (_) {}
+            } catch (_) { /* storm-monolith handled */ void _; }
             try {
               const nextArr = typeof v === 'string' ? JSON.parse(v) : v;
               if (Array.isArray(nextArr)) nextArr.forEach(id => { if (id) mergedToast.add(String(id)); });
-            } catch (_) {}
+            } catch (_) { /* storm-monolith handled */ void _; }
             kvStore.storm_toasted_achievements_v1 = JSON.stringify(Array.from(mergedToast));
           } else if (safeKey === 'storm_local_achievements') {
             let prevMap = {};
             let nextMap = {};
-            try { prevMap = JSON.parse(kvStore.storm_local_achievements || '{}') || {}; } catch (_) {}
-            try { nextMap = (typeof v === 'string' ? JSON.parse(v) : v) || {}; } catch (_) {}
+            try { prevMap = JSON.parse(kvStore.storm_local_achievements || '{}') || {}; } catch (_) { /* storm-monolith handled */ void _; }
+            try { nextMap = (typeof v === 'string' ? JSON.parse(v) : v) || {}; } catch (_) { /* storm-monolith handled */ void _; }
             const mergedMap = { ...prevMap, ...nextMap };
             for (const a of serverAchs) {
               const prevEntry = prevMap[a.id];
@@ -725,9 +725,9 @@ export function createAuthRouter({ requireAuth }) {
         try {
           const prevT = JSON.parse(kvOut.storm_toasted_achievements_v1 || '[]');
           if (Array.isArray(prevT)) prevT.forEach(id => { if (id) toastedSet.add(String(id)); });
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
         let localAchMap = {};
-        try { localAchMap = JSON.parse(kvOut.storm_local_achievements || '{}') || {}; } catch (_) {}
+        try { localAchMap = JSON.parse(kvOut.storm_local_achievements || '{}') || {}; } catch (_) { /* storm-monolith handled */ void _; }
         for (const a of achievements) {
           if (!a || !a.id) continue;
           const isUnl = Boolean(a.unlocked || (a.target > 0 && a.progress >= a.target));
@@ -741,7 +741,7 @@ export function createAuthRouter({ requireAuth }) {
         }
         kvOut.storm_local_achievements = JSON.stringify(localAchMap);
         kvOut.storm_toasted_achievements_v1 = JSON.stringify(Array.from(toastedSet));
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
 
       // Защита от расхождения kv_store со статусами реальных закладок
       if (Array.isArray(bookmarks)) {

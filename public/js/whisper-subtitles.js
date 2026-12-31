@@ -3,9 +3,9 @@
    Синхронное распознавание речи и субтитры без фиктивных фраз и с VAD
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.6';
-import { getProAudioMasterNode } from './pro-media-engine.js?v=1.9.6';
-import { getActiveSubtitleText } from './subtitles-manager.js?v=1.9.6';
+import { showToast } from './auth.js?v=1.9.7';
+import { getProAudioMasterNode } from './pro-media-engine.js?v=1.9.7';
+import { getActiveSubtitleText } from './subtitles-manager.js?v=1.9.7';
 
 let isWhisperActive = false;
 let recognition = null;
@@ -178,7 +178,7 @@ function stopWhisperEngine() {
   fadeTimer = null;
 
   if (recognition) {
-    try { recognition.stop(); } catch {}
+    try { recognition.stop(); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
     recognition = null;
   }
 

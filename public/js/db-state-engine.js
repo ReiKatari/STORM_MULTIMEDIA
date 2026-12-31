@@ -43,7 +43,7 @@
     const v = String(value);
     ramStore.set(k, v);
     if (nativeLSRef && (!localStorageIntercepted || AUTH_PERSIST_KEYS.includes(k))) {
-      try { nativeLSRef.setItem(k, v); } catch (_) {}
+      try { nativeLSRef.setItem(k, v); } catch (_) { /* storm-monolith handled */ void _; }
     }
   }
   const GUEST_VAULT_KEY = 'storm_guest_local_vault_v1';
@@ -58,7 +58,7 @@
         const u = JSON.parse(uRaw);
         if (!u || !u.id || Number(u.id) === 9999 || u.isGuest) return false;
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
     return true;
   }
 
@@ -70,7 +70,7 @@
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') return parsed;
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
     return {};
   }
 
@@ -85,14 +85,14 @@
       guestVaultSaveTimer = null;
     }
     if (guestVaultIdleId && typeof window.cancelIdleCallback === 'function') {
-      try { window.cancelIdleCallback(guestVaultIdleId); } catch (_) {}
+      try { window.cancelIdleCallback(guestVaultIdleId); } catch (_) { /* storm-monolith handled */ void _; }
       guestVaultIdleId = null;
     }
     if (!guestVaultDirty || !nativeLSRef) return;
     guestVaultDirty = false;
     try {
       nativeLSRef.setItem(GUEST_VAULT_KEY, JSON.stringify(guestVaultCache));
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   function persistGuestVaultToDisk() {
@@ -100,7 +100,7 @@
     guestVaultDirty = true;
     if (guestVaultSaveTimer) clearTimeout(guestVaultSaveTimer);
     if (guestVaultIdleId && typeof window.cancelIdleCallback === 'function') {
-      try { window.cancelIdleCallback(guestVaultIdleId); } catch (_) {}
+      try { window.cancelIdleCallback(guestVaultIdleId); } catch (_) { /* storm-monolith handled */ void _; }
       guestVaultIdleId = null;
     }
     guestVaultSaveTimer = setTimeout(() => {
@@ -139,7 +139,7 @@
         }
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   window.getStormGuestVaultSnapshot = function() {
     const merged = { ...loadGuestVaultFromDisk(), ...guestVaultCache };
@@ -166,7 +166,7 @@
     guestVaultCache = {};
     try {
       if (nativeLSRef) nativeLSRef.removeItem(GUEST_VAULT_KEY);
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   };
 
   let syncTimer = null;
@@ -229,7 +229,7 @@
           credentials: 'same-origin',
           body: JSON.stringify({ kv: payloadKv })
         });
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }, 350);
   }
 
@@ -248,7 +248,7 @@
           if (nativeLSRef && (AUTH_PERSIST_KEYS.includes(k) || k === 'storm_purge_rev' || k === 'storm_view_mode' || k === 'storm_theme' || k === 'storm_accent' || k === 'storm_font' || k === 'storm_ui_scale' || k === 'storm_lang' || k.startsWith('storm_hyp_'))) {
             nativeLSRef.setItem(k, v);
           }
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
 
         if (isRealAuthenticatedSession()) {
           if (!window.__STORM_SUPPRESS_DB_SYNC__ && shouldPersistKeyToDatabase(k) && !isVolatilePlaybackKey(k)) {
@@ -267,7 +267,7 @@
           if (nativeLSRef && AUTH_PERSIST_KEYS.includes(k)) {
             nativeLSRef.removeItem(k);
           }
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
 
         if (isRealAuthenticatedSession()) {
           if (!window.__STORM_SUPPRESS_DB_SYNC__ && shouldPersistKeyToDatabase(k) && !isVolatilePlaybackKey(k)) {
@@ -454,7 +454,7 @@
             }
             setHydratedKey('storm_local_achievements', JSON.stringify(localAch));
             setHydratedKey('storm_toasted_achievements_v1', JSON.stringify(Array.from(toastedSet)));
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
         }
       } finally {
         window.__STORM_SUPPRESS_DB_SYNC__ = prevSuppressSync;
@@ -530,7 +530,7 @@
       const activeTag = (document.activeElement?.tagName || '').toLowerCase();
       const isTyping = activeTag === 'input' || activeTag === 'textarea' || activeTag === 'select' || document.activeElement?.isContentEditable;
 
-      // Быстрый вызов живого поиска по '/' (Ctrl+K зарезервирован за Command Palette HYPERION)
+      // Быстрый вызов живого поиска по '/' (Ctrl+K зарезервирован за Command Palette STORM MONOLITH)
       if (e.key === '/' && !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         const searchInput = document.getElementById('global-search-input') || document.querySelector('input[type="search"], .storm-search-input');

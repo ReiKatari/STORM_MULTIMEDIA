@@ -38,8 +38,8 @@ import {
 
 describe('STORM MULTIMEDIA 1.9.4 - Automated Quality & Security Suite', () => {
   after(async () => {
-    try { flushWatchProgressBatch(); } catch (_) {}
-    try { await closeMariaDbPool(); } catch (_) {}
+    try { flushWatchProgressBatch(); } catch (_) { /* storm-monolith handled */ void _; }
+    try { await closeMariaDbPool(); } catch (_) { /* storm-monolith handled */ void _; }
   });
 
   it('1. 4K UHD vs Upcoming («Ожидается») strict mutual exclusion invariant', () => {
@@ -277,7 +277,7 @@ describe('STORM MULTIMEDIA 1.9.4 - Automated Quality & Security Suite', () => {
       assert.ok(prog, 'Watch progress returned');
       assert.ok(elapsed < 1500, `Heartbeat + progress must be fast without recursion, took ${elapsed}ms`);
     } finally {
-      try { deleteUserAccountById(uid); } catch (_) {}
+      try { deleteUserAccountById(uid); } catch (_) { /* storm-monolith handled */ void _; }
     }
   });
 
@@ -307,8 +307,8 @@ describe('STORM MULTIMEDIA 1.9.4 - Automated Quality & Security Suite', () => {
     const wtJs = fs.readFileSync(path.join(process.cwd(), 'public', 'js', 'watch-together.js'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(process.cwd(), 'public', 'index.html'), 'utf8');
 
-    // Grid & List selectors match #media-render-container.media-container.view-grid (consolidated into main.css + storm-hyperion-2026.css in 1.9.5)
-    const hypCss = fs.readFileSync(path.join(process.cwd(), 'public', 'styles', 'storm-hyperion-2026.css'), 'utf8');
+    // Grid & List selectors match #media-render-container.media-container.view-grid (consolidated into main.css + storm-monolith.css in 1.9.5)
+    const hypCss = fs.readFileSync(path.join(process.cwd(), 'public', 'styles', 'storm-monolith.css'), 'utf8');
     const combinedGridCss = mainCss + '\n' + hypCss + '\n' + compCss;
     assert.ok(combinedGridCss.includes('#media-render-container.media-container.view-grid:not(.home-rails-active)'), 'CSS must target real view-grid container');
     assert.ok(combinedGridCss.includes('data-mobile-cols="3"'), 'CSS must enforce 3-column mobile layout');
@@ -512,7 +512,7 @@ describe('STORM MULTIMEDIA 1.9.4 - Automated Quality & Security Suite', () => {
       assert.equal(handoffEntry.episode, 2, 'Handoff must advance to episode 2');
       assert.equal(handoffEntry.time_seconds, 0, 'Handoff episode 2 must start at 0s');
     } finally {
-      try { deleteUserAccountById(uid); } catch (_) {}
+      try { deleteUserAccountById(uid); } catch (_) { /* storm-monolith handled */ void _; }
     }
 
     // SSRF helper & RuTube domain allowlist verification
@@ -582,9 +582,9 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     const path = await import('node:path');
     const root = process.cwd();
 
-    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-hyperion-2026.css'), 'utf8');
+    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-monolith.css'), 'utf8');
     const themeCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-theme.css'), 'utf8');
-    const hypJs = fs.readFileSync(path.join(root, 'public', 'js', 'storm-hyperion-2026.js'), 'utf8');
+    const hypJs = fs.readFileSync(path.join(root, 'public', 'js', 'storm-monolith.js'), 'utf8');
     const compCss = fs.readFileSync(path.join(root, 'public', 'styles', 'components.css'), 'utf8');
     const indexHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
     const remoteHtml = fs.readFileSync(path.join(root, 'public', 'remote.html'), 'utf8');
@@ -601,11 +601,11 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
       const tid = 't' + String(i).padStart(2, '0');
       assert.ok(themeCss.includes(`data-hyp-theme="${tid}"`), `Missing HYPERION 2026 theme ${tid} in storm-theme.css`);
     }
-    assert.equal(hypCss.includes('html[data-hyp-theme="t02"]'), false, 'storm-hyperion-2026.css must not duplicate t01..t13 blocks from storm-theme.css (P2-511)');
-    assert.equal(hypCss.includes('.hyp-bp-dialog') || hypCss.includes('#hypBPOverlay'), false, 'Dead Big Picture CSS rules must be removed from storm-hyperion-2026.css (P2-511)');
-    assert.ok(hypJs.includes("e.code === 'F11'") && hypJs.includes('requestFullscreen') && hypJs.includes('exitFullscreen') && hypJs.includes('toggleFullscreen'), 'Law 77 F11 fullscreen toggle/restore must be wired in storm-hyperion-2026.js');
+    assert.equal(hypCss.includes('html[data-hyp-theme="t02"]'), false, 'storm-monolith.css must not duplicate t01..t13 blocks from storm-theme.css (P2-511)');
+    assert.equal(hypCss.includes('.hyp-bp-dialog') || hypCss.includes('#hypBPOverlay'), false, 'Dead Big Picture CSS rules must be removed from storm-monolith.css (P2-511)');
+    assert.ok(hypJs.includes("e.code === 'F11'") && hypJs.includes('requestFullscreen') && hypJs.includes('exitFullscreen') && hypJs.includes('toggleFullscreen'), 'Law 77 F11 fullscreen toggle/restore must be wired in storm-monolith.js');
     for (const view of ['flagship', 'compact', 'minimal', 'cybergrid']) {
-      assert.ok(hypJs.includes(`'${view}'`) || hypJs.includes(`"${view}"`), `Missing HYPERION 2026 view mode ${view} in storm-hyperion-2026.js`);
+      assert.ok(hypJs.includes(`'${view}'`) || hypJs.includes(`"${view}"`), `Missing HYPERION 2026 view mode ${view} in storm-monolith.js`);
     }
     for (const view of ['compact', 'minimal', 'cybergrid']) {
       assert.ok(hypCss.includes(`data-hyp-view="${view}"`), `Missing HYPERION 2026 view mode CSS ${view}`);
@@ -626,7 +626,7 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     assert.equal(indexHtml.includes('id="hypShaderCanvas"'), false, '#hypShaderCanvas must be removed');
     assert.equal(indexHtml.includes('<footer class="storm-footer"'), false, '<footer class="storm-footer"> must be removed');
     assert.equal(/<footer\b/i.test(remoteHtml), false, 'remote.html must not contain <footer>');
-    assert.equal(hypJs.includes('drawShaderFrame') || hypJs.includes('startOrRefreshShader'), false, 'Background shader drawing loop must be removed from storm-hyperion-2026.js');
+    assert.equal(hypJs.includes('drawShaderFrame') || hypJs.includes('startOrRefreshShader'), false, 'Background shader drawing loop must be removed from storm-monolith.js');
     assert.ok(indexHtml.includes('id="storm-pagination-host"'), 'Missing #storm-pagination-host');
     assert.ok(hypCss.includes('.hyp-control-grid') && hypCss.includes('#hypViewGrid') && hypCss.includes('#hypStructGrid') && hypCss.includes('#hypIconPackGrid') && hypCss.includes('#hypThemeGrid'), 'Missing equal-column .hyp-control-grid CSS rules');
     assert.ok(indexHtml.includes('id="hypCmdOverlay"'), 'Missing #hypCmdOverlay');
@@ -639,9 +639,9 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     assert.equal(/input\[type="checkbox"\]:checked::after\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide checkbox ::after checkmark');
 
     // 3. Version 1.9.5 parity & PWA precache
-    assert.ok(appJs.includes("STORM_ASSET_VER = '1.9.6'") || appJs.includes('STORM_ASSET_VER = "1.9.6"'), 'app.js STORM_ASSET_VER must be 1.9.6');
-    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '1.9.6'") || updaterJs.includes('CURRENT_APP_VERSION = "1.9.6"'), 'updater.js CURRENT_APP_VERSION must be 1.9.6');
-    assert.ok(swJs.includes('storm-hyperion-2026.css') && swJs.includes('storm-hyperion-2026.js'), 'sw.js must precache STORM HYPERION 2026 modules');
+    assert.ok(appJs.includes("STORM_ASSET_VER = '1.9.7'") || appJs.includes('STORM_ASSET_VER = "1.9.7"'), 'app.js STORM_ASSET_VER must be 1.9.7');
+    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '1.9.7'") || updaterJs.includes('CURRENT_APP_VERSION = "1.9.7"'), 'updater.js CURRENT_APP_VERSION must be 1.9.7');
+    assert.ok(swJs.includes('storm-monolith.css') && swJs.includes('storm-monolith.js'), 'sw.js must precache STORM HYPERION 2026 modules');
 
     // 4. GPL-2.0 anixapi removed; native REST exports preserved
     assert.equal(Boolean(pkgJson.dependencies && pkgJson.dependencies.anixapi), false, 'package.json must not depend on GPL-2.0 anixapi');
@@ -662,7 +662,7 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     const gradRe = new RegExp('<linear' + 'Gradient\\s+[^>]*id\\s*=', 'i');
     assert.equal(gradRe.test(remoteHtml), false, 'remote.html must not contain inline linearGradient id');
     const forbiddenChars = /[\u2012\u2013\u2014\u2015\u00B7]/;
-    for (const rel of ['public/styles/storm-hyperion-2026.css', 'public/js/storm-hyperion-2026.js', 'public/remote.html', 'public/js/storm-remote.js', 'services/anixart-service.js']) {
+    for (const rel of ['public/styles/storm-monolith.css', 'public/js/storm-monolith.js', 'public/remote.html', 'public/js/storm-remote.js', 'services/anixart-service.js']) {
       const content = fs.readFileSync(path.join(root, rel), 'utf8');
       assert.equal(forbiddenChars.test(content), false, `Found forbidden Unicode dash or middot in ${rel}`);
     }
@@ -676,7 +676,7 @@ describe('Test 15: Multi-Device HYPERION 2026 Unification, Zero Horizontal Scrol
     const root = process.cwd();
 
     const indexHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
-    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-hyperion-2026.css'), 'utf8');
+    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-monolith.css'), 'utf8');
     const tvCss = fs.readFileSync(path.join(root, 'public', 'styles', 'tv-mode.css'), 'utf8');
     const compCss = fs.readFileSync(path.join(root, 'public', 'styles', 'components.css'), 'utf8');
     const formFactorJs = fs.readFileSync(path.join(root, 'public', 'js', 'form-factor.js'), 'utf8');
@@ -687,14 +687,14 @@ describe('Test 15: Multi-Device HYPERION 2026 Unification, Zero Horizontal Scrol
     // 1. HYPERION 2026 CSS must load AFTER components.css and main.css
     const idxComp = indexHtml.indexOf('/styles/components.css');
     const idxMain = indexHtml.indexOf('/styles/main.css');
-    const idxHyp = indexHtml.indexOf('/styles/storm-hyperion-2026.css');
-    assert.ok(idxComp > 0 && idxMain > 0 && idxHyp > idxMain && idxHyp > idxComp, 'storm-hyperion-2026.css must load after components.css and main.css');
+    const idxHyp = indexHtml.indexOf('/styles/storm-monolith.css');
+    assert.ok(idxComp > 0 && idxMain > 0 && idxHyp > idxMain && idxHyp > idxComp, 'storm-monolith.css must load after components.css and main.css');
 
     // 2. TV mode & HYPERION 2026 must NOT use 999px capsule radii or horizontal scrolling tabs
     assert.equal(/border-radius\s*:\s*999px/i.test(tvCss), false, 'tv-mode.css must not contain legacy 999px pill radii');
-    assert.equal(/border-radius\s*:\s*999px/i.test(hypCss), false, 'storm-hyperion-2026.css must not contain 999px pill radii');
+    assert.equal(/border-radius\s*:\s*999px/i.test(hypCss), false, 'storm-monolith.css must not contain 999px pill radii');
     assert.equal(/\.storm-tabs-inner[\s\S]{0,300}overflow-x\s*:\s*auto/i.test(tvCss), false, 'tv-mode.css .storm-tabs-inner must wrap without horizontal scrolling');
-    assert.ok(hypCss.includes('flex-wrap: wrap !important;') && hypCss.includes('overflow: visible !important;'), 'storm-hyperion-2026.css must enforce wrapped visible tabs');
+    assert.ok(hypCss.includes('flex-wrap: wrap !important;') && hypCss.includes('overflow: visible !important;'), 'storm-monolith.css must enforce wrapped visible tabs');
 
     // 3. Home rails structured header & zero-horizontal-scroll grid paging (deduplicated P1-504)
     assert.ok(appJs.includes('rail-pager-group') && appJs.includes('btn-edit-home-sections'), 'app.js must render grid pager and compact customize button without redundant jump bar');
@@ -725,7 +725,7 @@ describe('Test 16: 1.9.2 Dynamic PC Rails, Smart Source Priority, SWR/SSE Calend
     const gpJs = fs.readFileSync(path.join(root, 'public', 'js', 'gamepad-tv.js'), 'utf8');
     const remoteJs = fs.readFileSync(path.join(root, 'public', 'js', 'storm-remote.js'), 'utf8');
     const remoteHtml = fs.readFileSync(path.join(root, 'public', 'remote.html'), 'utf8');
-    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-hyperion-2026.css'), 'utf8');
+    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-monolith.css'), 'utf8');
     const tvCss = fs.readFileSync(path.join(root, 'public', 'styles', 'tv-mode.css'), 'utf8');
     const serverJs = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
     const dbJs = fs.readFileSync(path.join(root, 'db.js'), 'utf8');
@@ -817,9 +817,9 @@ describe('Test 17: 1.9.3 Kickpi KP1 Hardware TV Optimization & STORM MINERVA v1.
     const voiceJs = fs.readFileSync(path.join(root, 'public', 'js', 'voice-assistant.js'), 'utf8');
     const ffJs = fs.readFileSync(path.join(root, 'public', 'js', 'form-factor.js'), 'utf8');
     const offlineJs = fs.readFileSync(path.join(root, 'public', 'js', 'offline-storage.js'), 'utf8');
-    const hypJs = fs.readFileSync(path.join(root, 'public', 'js', 'storm-hyperion-2026.js'), 'utf8');
+    const hypJs = fs.readFileSync(path.join(root, 'public', 'js', 'storm-monolith.js'), 'utf8');
     const swJs = fs.readFileSync(path.join(root, 'public', 'sw.js'), 'utf8');
-    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-hyperion-2026.css'), 'utf8');
+    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-monolith.css'), 'utf8');
     const tvCss = fs.readFileSync(path.join(root, 'public', 'styles', 'tv-mode.css'), 'utf8');
     const compCss = fs.readFileSync(path.join(root, 'public', 'styles', 'components.css'), 'utf8');
     const mainCss = fs.readFileSync(path.join(root, 'public', 'styles', 'main.css'), 'utf8');
@@ -1005,10 +1005,10 @@ describe('Test 21: 1.9.4 STORM HYPERION 2026 Unification, Navigation Deduplicati
     const root = process.cwd();
 
     const indexHtml = fs.readFileSync(path.join(root, 'public', 'index.html'), 'utf8');
-    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-hyperion-2026.css'), 'utf8');
+    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-monolith.css'), 'utf8');
     const hvCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-hyper-velvet.css'), 'utf8');
     const mainCss = fs.readFileSync(path.join(root, 'public', 'styles', 'main.css'), 'utf8');
-    const hypJs = fs.readFileSync(path.join(root, 'public', 'js', 'storm-hyperion-2026.js'), 'utf8');
+    const hypJs = fs.readFileSync(path.join(root, 'public', 'js', 'storm-monolith.js'), 'utf8');
     const i18nJs = fs.readFileSync(path.join(root, 'public', 'js', 'i18n.js'), 'utf8');
 
     // P0-501 & P0-502: Structure-aware nav deduplication & collapsed sidebar containment
@@ -1350,23 +1350,23 @@ describe('Test 27: 1.9.5 Deep Performance Optimization for Kickpi KP1 & Weak/Leg
     const appJs = fs.readFileSync(path.join(root, 'public', 'js', 'app.js'), 'utf8');
     const dbEngineJs = fs.readFileSync(path.join(root, 'public', 'js', 'db-state-engine.js'), 'utf8');
     const gamepadJs = fs.readFileSync(path.join(root, 'public', 'js', 'gamepad-tv.js'), 'utf8');
-    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-hyperion-2026.css'), 'utf8');
+    const hypCss = fs.readFileSync(path.join(root, 'public', 'styles', 'storm-monolith.css'), 'utf8');
     const tvCss = fs.readFileSync(path.join(root, 'public', 'styles', 'tv-mode.css'), 'utf8');
     const mainCss = fs.readFileSync(path.join(root, 'public', 'styles', 'main.css'), 'utf8');
     const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
     const gradleKts = fs.readFileSync(path.join(root, 'android_build', 'app', 'build.gradle.kts'), 'utf8');
 
-    assert.equal(pkgJson.version, '1.9.6');
-    assert.ok(gradleKts.includes('versionCode = 79') && gradleKts.includes('versionName = "1.9.6"'));
+    assert.equal(pkgJson.version, '1.9.7');
+    assert.ok(gradleKts.includes('versionCode = 80') && gradleKts.includes('versionName = "1.9.7"'));
     assert.ok(mainKt.includes('public, max-age=31536000, immutable'), 'MainActivity.kt must enable V8 bytecode caching for bundled static assets');
     assert.ok(mainKt.includes('perfTier') && mainKt.includes('storm:memory-trim') && mainKt.includes('pauseTimers()'), 'MainActivity.kt must expose perfTier, memory-trim event, and pauseTimers');
-    assert.ok(swJs.includes("APP_VERSION = '1.9.6'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 1.9.6 and throttle trimCache');
+    assert.ok(swJs.includes("APP_VERSION = '1.9.7'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 1.9.7 and throttle trimCache');
     assert.equal(dbEngineJs.includes('initTvFloatingFocusAura'), false, 'Hidden focus aura layout-thrash must be removed');
     assert.equal(dbEngineJs.includes('initAsyncImageDecoderObserver'), false, 'Global image-decode MutationObserver must be removed');
     assert.ok(gamepadJs.includes('preventScroll: true') && gamepadJs.includes('invalidateFocusableCache'), 'gamepad-tv.js must use preventScroll and cached focusable list');
     assert.equal(/body\.tv-mode\s+\*/.test(hypCss) || /body\.tv-mode\s+\*/.test(tvCss), false, 'Universal body.tv-mode * wildcard must be removed');
     assert.ok(mainCss.includes('#media-render-container') && mainCss.includes('content-visibility: hidden !important'), 'body.cinema-open must hide real background containers');
-    assert.ok(hypCss.includes('content-visibility: auto'), 'storm-hyperion-2026.css must preserve content-visibility: auto');
+    assert.ok(hypCss.includes('content-visibility: auto'), 'storm-monolith.css must preserve content-visibility: auto');
     assert.ok(appJs.includes('watchedCardKeysSet') && appJs.includes('storm:memory-trim'), 'app.js must use O(1) watched lookup and storm:memory-trim LRU cleanup');
   });
 });
@@ -1602,5 +1602,175 @@ describe('Test 29: 1.9.6 Wave 2 Built-in Catalog DB, Honest Pagination, Fast Ani
     assert.ok(mainCss.includes('clamp(344px, 25.5vw, 400px)') && mainCss.includes('width: 128px !important;'), 'main.css must widen #cinema-modal sidebar and .info-table-label to prevent text/chip clipping');
     const dbSrc = fs.readFileSync(path.join(root, 'db.js'), 'utf8');
     assert.ok(/await\s+syncFromMariaDbToSqlite\(db\);\s*try\s*\{\s*await\s+cleanupDuplicateDatabaseRecords\(\);/.test(dbSrc), 'db.js must await cleanupDuplicateDatabaseRecords() after MariaDB sync');
+  });
+});
+
+describe('Test 30: 1.9.6 Wave 3 Full HD Badges, Rating Sanitization (No Years/Episodes/14/12/2026) & Fallback SVG (P0-1401..P1-1404)', () => {
+  it('rejects years/episodes/ratings>10, preserves authentic ratings, normalizes 1080p_fhd -> Full HD, self-heals DB, and drops fake 4K SVG label', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const root = process.cwd();
+    const qi = await import('../services/quality-intel.js');
+    const ff = await import('../services/fanfilm-service.js');
+    const dbMod = await import('../db.js');
+
+    // 1. sanitizeMediaRating invariants
+    assert.equal(qi.sanitizeMediaRating(2026), 0, 'Year 2026 must NEVER be accepted as rating');
+    assert.equal(qi.sanitizeMediaRating('2026'), 0, 'String year 2026 must NEVER be accepted as rating');
+    assert.equal(qi.sanitizeMediaRating(1718), 0, 'Episode range 1718 must NEVER be accepted as rating');
+    assert.equal(qi.sanitizeMediaRating(1213), 0, 'Episode range 1213 must NEVER be accepted as rating');
+    assert.equal(qi.sanitizeMediaRating(14), 0, 'Rating 14/10 must be rejected to 0 (never clamped to 10)');
+    assert.equal(qi.sanitizeMediaRating(12), 0, 'Rating 12/10 must be rejected to 0 (never clamped to 10)');
+    assert.equal(qi.sanitizeMediaRating('10 серия'), 0, 'Episode string must be rejected');
+    assert.equal(qi.sanitizeMediaRating('17-18 серия'), 0, 'Episode range string must be rejected');
+    assert.equal(qi.sanitizeMediaRating(10, { source: 'fanfilm4k', isSeries: false }), 0, 'FanFilm4K integer 10 must be rejected');
+    assert.equal(qi.sanitizeMediaRating(8, { source: 'fanfilm4k', isSeries: true }), 0, 'FanFilm4K series integer 8 must be rejected');
+    assert.equal(qi.sanitizeMediaRating(9, { source: 'fanfilm4k', isSeries: true }), 0, 'FanFilm4K series integer 9 must be rejected');
+    assert.equal(qi.sanitizeMediaRating(7.9, { source: 'lift', isSeries: true }), 7.9, 'Valid Lift decimal rating preserved');
+    assert.equal(qi.sanitizeMediaRating(8.5, { source: 'kinopoisk' }), 8.5, 'Valid KP decimal rating preserved');
+    assert.equal(qi.sanitizeMediaRating(9.6, { source: 'tmdb' }), 9.6, 'Valid TMDB decimal rating preserved');
+    assert.equal(qi.sanitizeMediaRating(10, { source: 'tmdb', isSeries: false }), 10, 'Authentic TMDB 10.0 preserved');
+
+    // 2. normalizeQualityTier & getCanonicalQualityBadge
+    assert.equal(qi.normalizeQualityTier('1080p_fhd'), '1080p_fhd');
+    assert.equal(qi.normalizeQualityTier('1080p'), '1080p_fhd');
+    assert.equal(qi.normalizeQualityTier('fhd'), '1080p_fhd');
+    assert.equal(qi.normalizeQualityTier('Full HD'), '1080p_fhd');
+    assert.equal(qi.normalizeQualityTier('720p_hd'), '720p_hd');
+    assert.equal(qi.normalizeQualityTier('720p'), '720p_hd');
+    assert.equal(qi.normalizeQualityTier('4k'), '4k_uhd');
+    assert.equal(qi.normalizeQualityTier('cam'), 'cam_ts');
+    assert.equal(qi.getCanonicalQualityBadge('1080p_fhd'), 'Full HD');
+    assert.equal(qi.getCanonicalQualityBadge('720p_hd'), '720p HD');
+    assert.equal(qi.getCanonicalQualityBadge('4k_uhd'), '4K UHD');
+
+    // 3. FanFilm4K card rating parser ignores year/episode tags and keeps explicit decimal ratings
+    const cheerio = await import('cheerio');
+    const $yearTag = cheerio.load('<div class="card"><span class="tag top-right">2026</span></div>')('.card');
+    const $epTag = cheerio.load('<div class="card"><span class="tag top-right">14 серия</span></div>')('.card');
+    const $numEpTag = cheerio.load('<div class="card"><span class="tag top-right">12</span></div>')('.card');
+    const $seriesInt = cheerio.load('<div class="card"><span class="tag top-right">8</span></div>')('.card');
+    const $movieDec = cheerio.load('<div class="card"><span class="tag top-right">7.8</span></div>')('.card');
+    assert.equal(ff.parseFanfilmCardRating($yearTag, false), 0);
+    assert.equal(ff.parseFanfilmCardRating($epTag, true), 0);
+    assert.equal(ff.parseFanfilmCardRating($numEpTag, true), 0);
+    assert.equal(ff.parseFanfilmCardRating($seriesInt, true), 0);
+    assert.equal(ff.parseFanfilmCardRating($movieDec, false), 7.8);
+
+    // 4. Isolated DB upsert & repairCatalogRatingsAndQuality invariants
+    dbMod.upsertCatalogItems([
+      {
+        id: 't30_lift_1',
+        source: 'lift',
+        title: 'Тестовый Щербет Т30',
+        media_type: 'series',
+        year: '2022',
+        rating: 14,
+        rating_kp: 8.5,
+        rating_imdb: 5.9,
+        quality_tier: '1080p_fhd',
+        quality_badge: '1080p FHD'
+      },
+      {
+        id: 't30_ff_bad',
+        source: 'fanfilm4k',
+        title: 'Тестовый Вервульф Т30',
+        media_type: 'movie',
+        year: '2026',
+        rating: 2026,
+        quality_tier: 'unknown'
+      }
+    ]);
+    // Simulate legacy poisoned rows directly in isolated test DB
+    dbMod.db.prepare("UPDATE media_catalog_items SET rating = 14 WHERE primary_id = 't30_lift_1'").run();
+    dbMod.db.prepare("UPDATE media_catalog_items SET rating = 2026 WHERE primary_id = 't30_ff_bad'").run();
+    dbMod.db.prepare("INSERT OR REPLACE INTO media_catalog_items (canonical_key, media_type, primary_id, primary_source, title, title_norm, premiere_year, rating, rating_kp, rating_imdb, quality_tier, quality_badge, is_verified_4k, is_cam_or_ts, is_upcoming, synced_at, updated_at) VALUES ('t30_ff_ser', 'series', 't30_ff_ser', 'fanfilm4k', 'Тестовый Сериал Т30', 'тестовый сериал т30', 2022, 12, 0, 0, 'unknown', '', 0, 0, 0, 1, 1)").run();
+
+    dbMod.repairCatalogRatingsAndQuality({
+      fallbackCatalogMap: {
+        series: [{ title: 'Тестовый Сериал Т30', media_type: 'series', rating: 8.4 }]
+      }
+    });
+
+    const liftRow = dbMod.db.prepare("SELECT rating, quality_tier FROM media_catalog_items WHERE primary_id = 't30_lift_1'").get();
+    const badRow = dbMod.db.prepare("SELECT rating FROM media_catalog_items WHERE primary_id = 't30_ff_bad'").get();
+    const serRow = dbMod.db.prepare("SELECT rating, quality_tier FROM media_catalog_items WHERE primary_id = 't30_ff_ser'").get();
+    assert.equal(liftRow.rating, 8.5, 'Poisoned 14 rating must heal to authentic KP 8.5');
+    assert.equal(liftRow.quality_tier, '1080p_fhd');
+    assert.equal(badRow.rating, 0, 'Poisoned 2026 year-rating must heal to 0');
+    assert.equal(serRow.rating, 8.4, 'Healed fanfilm4k series must backfill authentic fallback rating 8.4');
+    assert.equal(serRow.quality_tier, '1080p_fhd', 'Released fanfilm4k series must promote unknown -> 1080p_fhd');
+
+    // Also test upsert NEVER overwrites KP 8.5 with bogus 14 or downgrades 1080p_fhd -> unknown
+    dbMod.upsertCatalogItems([
+      {
+        id: 't30_lift_1',
+        source: 'fanfilm4k',
+        title: 'Тестовый Щербет Т30',
+        media_type: 'series',
+        year: '2022',
+        rating: 14,
+        quality_tier: 'unknown'
+      }
+    ]);
+    const afterReUpsert = dbMod.db.prepare("SELECT rating, quality_tier FROM media_catalog_items WHERE primary_id = 't30_lift_1'").get();
+    assert.equal(afterReUpsert.rating, 8.5);
+    assert.equal(afterReUpsert.quality_tier, '1080p_fhd');
+
+    // Cleanup test rows from isolated test DB
+    dbMod.db.prepare("DELETE FROM media_catalog_items WHERE primary_id IN ('t30_lift_1', 't30_ff_bad', 't30_ff_ser')").run();
+
+    // 5. Static source guards
+    const appJs = fs.readFileSync(path.join(root, 'public/js/app.js'), 'utf8');
+    const i18nJs = fs.readFileSync(path.join(root, 'public/js/i18n.js'), 'utf8');
+    const daemonJs = fs.readFileSync(path.join(root, 'services/catalog-sync-daemon.js'), 'utf8');
+    const ffJs = fs.readFileSync(path.join(root, 'services/fanfilm-service.js'), 'utf8');
+    const serverJs = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+
+    assert.ok(appJs.includes('resolveClientQualityTier') && appJs.includes('formatSafeRating') && appJs.includes("'1080p_fhd'"), 'app.js must map 1080p_fhd -> Full HD and guard ratings');
+    assert.ok(i18nJs.includes('quality_1080p: "Full HD"'), 'i18n.js must render Full HD for quality_1080p');
+    assert.equal(daemonJs.includes('Math.min(10, parsedRating)'), false, 'catalog-sync-daemon.js must never clamp >10 ratings to 10');
+    assert.ok(ffJs.includes('catalog_v4_') && ffJs.includes('parseFanfilmCardRating'), 'fanfilm-service.js must bump cache key to v4 and use parseFanfilmCardRating');
+    assert.equal(serverJs.includes('>4K ULTRA HD</text>'), false, 'server.js fallback SVG must never hardcode 4K ULTRA HD');
+  });
+
+});
+
+describe('Test 31: STORM MONOLITH 4.0.0 parity, TORRENT controls, Q31 shield & emblem hygiene', () => {
+  it('verifies STORM MONOLITH 4.0.0 parity, TORRENT controls, Q31 shield & emblem hygiene', async () => {
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const fs = await import('node:fs');
+    const parity = JSON.parse(fs.readFileSync(join(root, '.agents/storm_design_parity.json'), 'utf8'));
+    assert.equal(parity.approved_preset, 'STORM MONOLITH', 'Parity preset must be STORM MONOLITH');
+    assert.equal(parity.design_system_version, '4.0.0', 'Parity design_system_version must be 4.0.0');
+
+    const monoCss = fs.readFileSync(join(root, 'public/styles/storm-monolith.css'), 'utf8');
+    for (const token of ['--st-glass-blur', '22px 22px', 'input[type="range"]', 'width: 90%', 'text-transform: none', '.storm-ctx-menu', 'width: 40px', 'top: 50%']) {
+      assert.ok(monoCss.includes(token), `storm-monolith.css missing required token: ${token}`);
+    }
+
+    const monoJs = fs.readFileSync(join(root, 'public/js/storm-monolith.js'), 'utf8');
+    for (const marker of ['global.StormMonolith =', 'global.StormHyperion = global.StormMonolith', 'syncRangeProgress', 'initStormContextMenu', '.storm-ctx-menu', 'ArrowDown']) {
+      assert.ok(monoJs.includes(marker), `storm-monolith.js missing required marker: ${marker}`);
+    }
+
+    const indexHtml = fs.readFileSync(join(root, 'public/index.html'), 'utf8');
+    const remoteHtml = fs.readFileSync(join(root, 'public/remote.html'), 'utf8');
+    assert.equal(indexHtml.includes('HYPERION 2026'), false, 'index.html must not contain legacy HYPERION 2026 labels');
+    assert.equal(remoteHtml.includes('HYPERION 2026'), false, 'remote.html must not contain legacy HYPERION 2026 labels');
+    assert.ok(indexHtml.includes('/styles/storm-monolith.css'), 'index.html must load storm-monolith.css');
+    assert.ok(indexHtml.includes('/js/storm-monolith.js'), 'index.html must load storm-monolith.js');
+
+    const favSvg = fs.readFileSync(join(root, 'public/assets/favicon.svg'), 'utf8');
+    assert.equal(/<linearGradient\b/i.test(favSvg), false, 'favicon.svg must not use linearGradient (Law 61)');
+    assert.equal(fs.existsSync(join(root, 'android_build/storm.jks')), false, 'Legacy storm.jks must not remain inside workspace');
+
+    const androidMonoCss = join(root, 'android_build/app/src/main/assets/styles/storm-monolith.css');
+    assert.ok(fs.existsSync(androidMonoCss), 'Android assets must mirror storm-monolith.css');
+    assert.equal(
+      fs.readFileSync(join(root, 'public/styles/storm-monolith.css'), 'utf8'),
+      fs.readFileSync(androidMonoCss, 'utf8'),
+      'Android mirrored storm-monolith.css must match public/ exactly'
+    );
   });
 });

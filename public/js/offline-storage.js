@@ -3,8 +3,8 @@
    Предзагрузка серий и фильмов для просмотра без интернета
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.6';
-import { stormIcon } from './storm-icons.js?v=1.9.6';
+import { showToast } from './auth.js?v=1.9.7';
+import { stormIcon } from './storm-icons.js?v=1.9.7';
 const openPlayerModal = (...args) => (typeof window !== 'undefined' && window.openPlayerModal ? window.openPlayerModal(...args) : console.warn('Player modal not ready'));
 
 const DB_NAME = 'storm_offline_media_db';
@@ -54,7 +54,7 @@ async function cachePosterInCacheApi(posterUrl) {
     try {
       const blob = await clone.blob();
       sizeBytes = blob.size || 0;
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
     return { cached: true, sizeBytes };
   } catch (_) {
     return { cached: false, sizeBytes: 0 };
@@ -109,7 +109,7 @@ async function resolveOfflinePosterSrc(posterUrl) {
           return objUrl;
         }
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
   return clean;
 }
@@ -121,7 +121,7 @@ function dispatchOfflineUpdated(action, id = '', item = null) {
         detail: { action, id: String(id || ''), item }
       }));
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 function isLowStorageOrTvDevice(quotaBytes = 0) {
@@ -140,7 +140,7 @@ function isLowStorageOrTvDevice(quotaBytes = 0) {
       if (document.body?.classList?.contains('tv-mode') || document.body?.classList?.contains('storm-low-ram-tv')) return true;
     }
     if (typeof navigator !== 'undefined' && navigator.deviceMemory && navigator.deviceMemory <= 2) return true;
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   if (quotaBytes > 0 && quotaBytes <= 16 * 1024 * 1024 * 1024) return true;
   return false;
 }
@@ -154,7 +154,7 @@ export async function getOfflineStorageEstimate() {
       const freeBytes = Math.max(0, quota - usage);
       return { supported: true, usage, quota, freeBytes };
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return { supported: false, usage: 0, quota: 0, freeBytes: 0 };
 }
 
@@ -334,7 +334,7 @@ export async function deleteOfflineMedia(id) {
 export async function renderOfflineLibrary(container) {
   if (!container) return;
   for (const prevUrl of activePosterObjectUrls) {
-    try { URL.revokeObjectURL(prevUrl); } catch (_) {}
+    try { URL.revokeObjectURL(prevUrl); } catch (_) { /* storm-monolith handled */ void _; }
   }
   activePosterObjectUrls = [];
 

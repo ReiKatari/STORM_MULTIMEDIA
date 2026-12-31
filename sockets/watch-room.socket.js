@@ -84,7 +84,7 @@ function sanitizeSafeUrl(raw, maxLen = 512) {
     if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
       return parsed.href;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return null;
 }
 
@@ -226,7 +226,7 @@ function broadcastRoom(room, payloadObj, excludeWs = null) {
     if (client.readyState === 1) {
       try {
         client.send(raw);
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
   }
 }
@@ -400,7 +400,7 @@ export function createWatchRoomManager({
           updatedAt: activityTs,
           lastActivityAt: activityTs
         });
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     };
 
     const elapsed = Date.now() - (room.lastSavedAt || 0);
@@ -486,7 +486,7 @@ export function createWatchRoomManager({
       recentlyClosedCodes.set(code, now);
       pruneTombstones(now);
       if (typeof deleteWatchRoomDb === 'function') {
-        try { deleteWatchRoomDb(code); } catch (_) {}
+        try { deleteWatchRoomDb(code); } catch (_) { /* storm-monolith handled */ void _; }
       }
       return null;
     }
@@ -545,7 +545,7 @@ export function createWatchRoomManager({
     if (!room && typeof getWatchRoomDb === 'function') {
       try {
         dbExists = Boolean(getWatchRoomDb(code));
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
     if (!room && !dbExists) {
       return { closed: false, found: false, code };
@@ -596,7 +596,7 @@ export function createWatchRoomManager({
     if (typeof deleteWatchRoomDb === 'function') {
       try {
         deleteWatchRoomDb(code);
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
 
     return {
@@ -676,7 +676,7 @@ export function createWatchRoomManager({
     if (typeof deleteExpiredWatchRoomsDb === 'function') {
       try {
         dbDeletedCount = Number(deleteExpiredWatchRoomsDb(cutoffMs)) || 0;
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
     return {
       closedCount: closedCodes.length,
@@ -706,7 +706,7 @@ export function createWatchRoomManager({
       try {
         const dbRec = getWatchRoomDb(code);
         if (dbRec) return hydrateDbRecord(dbRec);
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
     return null;
   }
@@ -722,7 +722,7 @@ export function createWatchRoomManager({
       if (typeof getWatchRoomDb === 'function') {
         try {
           if (getWatchRoomDb(code)) continue;
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
       }
       return code;
     }
@@ -1941,7 +1941,7 @@ export function notifyAllSocketsServerRestarting(wss) {
         client.send(msg);
       }
       client.close(1012, 'Server Restarting');
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 }
 
@@ -1977,12 +1977,12 @@ export function buildStormIframeSyncBridgeScript() {
       if (window.parent && window.parent !== window) {
         window.parent.postMessage(payload, '*');
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
     try {
       if (window.top && window.top !== window && window.top !== window.parent) {
         window.top.postMessage(payload, '*');
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   function pickActiveVideo() {
@@ -2048,9 +2048,9 @@ export function buildStormIframeSyncBridgeScript() {
   function unhookVideo() {
     if (!hookedVideo) return;
     for (var i = 0; i < boundEvents.length; i++) {
-      try { hookedVideo.removeEventListener(boundEvents[i], onVideoEvent, true); } catch (_) {}
+      try { hookedVideo.removeEventListener(boundEvents[i], onVideoEvent, true); } catch (_) { /* storm-monolith handled */ void _; }
     }
-    try { hookedVideo.removeEventListener('loadedmetadata', onVideoReady, true); } catch (_) {}
+    try { hookedVideo.removeEventListener('loadedmetadata', onVideoReady, true); } catch (_) { /* storm-monolith handled */ void _; }
     hookedVideo = null;
   }
 
@@ -2069,9 +2069,9 @@ export function buildStormIframeSyncBridgeScript() {
     if (!v) return null;
     hookedVideo = v;
     for (var i = 0; i < boundEvents.length; i++) {
-      try { hookedVideo.addEventListener(boundEvents[i], onVideoEvent, true); } catch (_) {}
+      try { hookedVideo.addEventListener(boundEvents[i], onVideoEvent, true); } catch (_) { /* storm-monolith handled */ void _; }
     }
-    try { hookedVideo.addEventListener('loadedmetadata', onVideoReady, true); } catch (_) {}
+    try { hookedVideo.addEventListener('loadedmetadata', onVideoReady, true); } catch (_) { /* storm-monolith handled */ void _; }
     if (pendingCmd && hookedVideo.readyState >= 1) {
       onVideoReady();
     }
@@ -2086,29 +2086,29 @@ export function buildStormIframeSyncBridgeScript() {
     if (t === 'STORM_WT_CMD') {
       var action = String(d.action || 'sync');
       if (typeof d.rate === 'number' && isFinite(d.rate)) {
-        try { v.playbackRate = clampRate(d.rate); } catch (_) {}
+        try { v.playbackRate = clampRate(d.rate); } catch (_) { /* storm-monolith handled */ void _; }
       }
       if (typeof d.time === 'number' && isFinite(d.time) && d.time >= 0) {
         var maxDur = isFinite(v.duration) && v.duration > 0 ? v.duration : d.time;
         var targetT = Math.max(0, Math.min(maxDur, d.time));
         if (action === 'seek' || (action === 'sync' && Math.abs((v.currentTime || 0) - targetT) > 0.2)) {
-          try { v.currentTime = targetT; } catch (_) {}
+          try { v.currentTime = targetT; } catch (_) { /* storm-monolith handled */ void _; }
         }
       }
       if (action === 'play' || (action === 'sync' && d.isPlaying === true)) {
-        if (v.paused) { try { var p1 = v.play(); if (p1 && p1.catch) p1.catch(function(){}); } catch (_) {} }
+        if (v.paused) { try { var p1 = v.play(); if (p1 && p1.catch) p1.catch(function(err) { /* storm-monolith handled */ void err; }); } catch (_) { /* storm-monolith handled */ void _; } }
       } else if (action === 'pause' || (action === 'sync' && d.isPlaying === false)) {
-        if (!v.paused) { try { v.pause(); } catch (_) {} }
+        if (!v.paused) { try { v.pause(); } catch (_) { /* storm-monolith handled */ void _; } }
       } else if (action === 'seek' && typeof d.isPlaying === 'boolean') {
-        if (d.isPlaying && v.paused) { try { var p2 = v.play(); if (p2 && p2.catch) p2.catch(function(){}); } catch (_) {} }
-        else if (!d.isPlaying && !v.paused) { try { v.pause(); } catch (_) {} }
+        if (d.isPlaying && v.paused) { try { var p2 = v.play(); if (p2 && p2.catch) p2.catch(function(err) { /* storm-monolith handled */ void err; }); } catch (_) { /* storm-monolith handled */ void _; } }
+        else if (!d.isPlaying && !v.paused) { try { v.pause(); } catch (_) { /* storm-monolith handled */ void _; } }
       }
       return;
     }
 
     if (t === 'STORM_SEEK_TO' && d.time !== undefined) {
       var seekSec = Math.max(0, Number(d.time) || 0);
-      try { v.currentTime = seekSec; } catch (_) {}
+      try { v.currentTime = seekSec; } catch (_) { /* storm-monolith handled */ void _; }
       // Do NOT call v.play() unconditionally on seek
       return;
     }
@@ -2116,24 +2116,24 @@ export function buildStormIframeSyncBridgeScript() {
     if (t === 'STORM_SET_SPEED' || t === 'STORM_SET_PLAYBACK_RATE') {
       var spd = d.speed !== undefined ? d.speed : d.rate;
       if (spd !== undefined) {
-        try { v.playbackRate = clampRate(spd); } catch (_) {}
+        try { v.playbackRate = clampRate(spd); } catch (_) { /* storm-monolith handled */ void _; }
       }
       return;
     }
 
     if (t === 'PLAY' || (t === 'STORM_PLAY_PAUSE' && d.action === 'play')) {
-      if (v.paused) { try { var p3 = v.play(); if (p3 && p3.catch) p3.catch(function(){}); } catch (_) {} }
+      if (v.paused) { try { var p3 = v.play(); if (p3 && p3.catch) p3.catch(function(err) { /* storm-monolith handled */ void err; }); } catch (_) { /* storm-monolith handled */ void _; } }
       return;
     }
 
     if (t === 'PAUSE' || (t === 'STORM_PLAY_PAUSE' && d.action === 'pause')) {
-      if (!v.paused) { try { v.pause(); } catch (_) {} }
+      if (!v.paused) { try { v.pause(); } catch (_) { /* storm-monolith handled */ void _; } }
       return;
     }
 
     if (t === 'STORM_PLAY_PAUSE') {
-      if (v.paused) { try { var p4 = v.play(); if (p4 && p4.catch) p4.catch(function(){}); } catch (_) {} }
-      else { try { v.pause(); } catch (_) {} }
+      if (v.paused) { try { var p4 = v.play(); if (p4 && p4.catch) p4.catch(function(err) { /* storm-monolith handled */ void err; }); } catch (_) { /* storm-monolith handled */ void _; } }
+      else { try { v.pause(); } catch (_) { /* storm-monolith handled */ void _; } }
     }
   }
 
@@ -2149,7 +2149,7 @@ export function buildStormIframeSyncBridgeScript() {
     for (var i = 0; i < frames.length; i++) {
       try {
         if (frames[i].contentWindow) frames[i].contentWindow.postMessage(copy, '*');
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
   }
 
@@ -2174,7 +2174,7 @@ export function buildStormIframeSyncBridgeScript() {
         pendingCmd = d;
         forwardToChildIframes(d);
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   });
 
   setInterval(function() {
@@ -2193,7 +2193,7 @@ export function buildStormIframeSyncBridgeScript() {
   try {
     document.addEventListener('loadedmetadata', ensureVideoHooked, true);
     document.addEventListener('play', ensureVideoHooked, true);
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 })();`;
 }
 

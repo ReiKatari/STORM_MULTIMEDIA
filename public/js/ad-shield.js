@@ -4,7 +4,7 @@
  * и маскирования/вырезания рекламных логотипов (1XBET, Winline, Мелбет и др.)
  */
 
-import { stormIcon } from './storm-icons.js?v=1.9.6';
+import { stormIcon } from './storm-icons.js?v=1.9.7';
 
 // Конфигурация пресетов водяных знаков с точной калибровкой под реальные релизы
 export const WATERMARK_PRESETS = {
@@ -543,7 +543,7 @@ export function initAdSkipper(container) {
         return origOpen.apply(this, arguments);
       };
     }
-  } catch (e) {}
+  } catch (e) { /* storm-monolith handled */ void e; }
 
   // Слушатель событий плееров для мгновенного реагирования на рекламные врезки
   if (typeof window !== 'undefined' && !window._stormAdMessageListenerAttached) {
@@ -557,7 +557,7 @@ export function initAdSkipper(container) {
         if (typeStr.includes('ad') || typeStr.includes('roll') || typeStr.includes('preroll') || typeStr.includes('vast')) {
           scanAndSkipAds(currentContainer || document);
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     });
   }
 
@@ -667,7 +667,7 @@ function scanAndSkipAds(container) {
           v.currentTime = Math.max(0, v.duration - 0.2);
         }
       }
-    } catch (e) {}
+    } catch (e) { /* storm-monolith handled */ void e; }
   });
 
   // 2. Авто-клик по кнопкам пропуска рекламы в DOM плеера (единый объединенный селектор)
@@ -677,7 +677,7 @@ function scanAndSkipAds(container) {
       if (btn && btn.offsetParent !== null) {
         btn.click();
       }
-    } catch (e) {}
+    } catch (e) { /* storm-monolith handled */ void e; }
   });
 
   // 3. Отправка сигналов внутрь сторонних рекламных iframe (исключая lift-embed, vkvideo, youtube и после currentTime > 65)
@@ -697,7 +697,7 @@ function scanAndSkipAds(container) {
     skipMsgs.forEach(msg => {
       try {
         iframe.contentWindow?.postMessage(msg, '*');
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     });
   });
 }

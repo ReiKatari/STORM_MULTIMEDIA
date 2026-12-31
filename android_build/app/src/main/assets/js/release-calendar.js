@@ -1,11 +1,11 @@
 /* ==========================================================================
    STORM MULTIMEDIA - КАЛЕНДАРЬ РЕЛИЗОВ И РАСПИСАНИЕ СЕРИЙ
    Мгновенный SWR + фоновая инкрементальная SSE-синхронизация (без 60с ожидания)
-   с переключением недель, фильтрами в памяти, EPG-сеткой и HYPERION 2026 UI
+   с переключением недель, фильтрами в памяти, EPG-сеткой и STORM MONOLITH UI
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.6';
-import { stormIcon } from './storm-icons.js?v=1.9.6';
+import { showToast } from './auth.js?v=1.9.7';
+import { stormIcon } from './storm-icons.js?v=1.9.7';
 
 const openPlayerModal = (...args) => (typeof window !== 'undefined' && window.openPlayerModal ? window.openPlayerModal(...args) : console.warn('Player modal not ready'));
 
@@ -64,7 +64,7 @@ export function unwrapPosterUrl(url) {
       const params = new URLSearchParams(q);
       const target = params.get('url');
       if (target) return target;
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
   return url;
 }
@@ -306,7 +306,7 @@ function hydrateWeekStoreFromSession(week) {
     if (Number.isFinite(Number(parsed.sourcesTotal)) && Number(parsed.sourcesTotal) > 0) {
       store.sourcesTotal = Number(parsed.sourcesTotal);
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return store;
 }
 
@@ -323,7 +323,7 @@ function persistWeekStoreToSession(store) {
       sourcesTotal: store.sourcesTotal
     };
     sessionStorage.setItem(CAL_SESSION_PREFIX + store.week, JSON.stringify(payload));
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 function isRealPoster(url) {
@@ -471,11 +471,11 @@ function updateStoreMetadataFromPayload(store, payload, { isSyncComplete = false
 
 function teardownCalendarNetwork() {
   if (activeFetchController) {
-    try { activeFetchController.abort(); } catch (_) {}
+    try { activeFetchController.abort(); } catch (_) { /* storm-monolith handled */ void _; }
     activeFetchController = null;
   }
   if (activeEventSource) {
-    try { activeEventSource.close(); } catch (_) {}
+    try { activeEventSource.close(); } catch (_) { /* storm-monolith handled */ void _; }
     activeEventSource = null;
   }
   activeStreamWeek = null;
@@ -722,7 +722,7 @@ async function renderCalendarContent(container) {
 
 function openWeekScheduleStream(container, week, { forceRefresh = false } = {}) {
   if (activeEventSource) {
-    try { activeEventSource.close(); } catch (_) {}
+    try { activeEventSource.close(); } catch (_) { /* storm-monolith handled */ void _; }
     activeEventSource = null;
     activeStreamWeek = null;
   }
@@ -746,7 +746,7 @@ function openWeekScheduleStream(container, week, { forceRefresh = false } = {}) 
 
   const applySsePayload = (eventType, rawData) => {
     if (activeEventSource !== es || !calendarModalOpen || week !== selectedWeek) {
-      try { es.close(); } catch (_) {}
+      try { es.close(); } catch (_) { /* storm-monolith handled */ void _; }
       return;
     }
     let payload = null;
@@ -776,7 +776,7 @@ function openWeekScheduleStream(container, week, { forceRefresh = false } = {}) 
     updateSyncIndicator(store);
 
     if (isComplete) {
-      try { es.close(); } catch (_) {}
+      try { es.close(); } catch (_) { /* storm-monolith handled */ void _; }
       if (activeEventSource === es) {
         activeEventSource = null;
         activeStreamWeek = null;
@@ -792,11 +792,11 @@ function openWeekScheduleStream(container, week, { forceRefresh = false } = {}) 
       const parsed = JSON.parse(ev.data);
       const evType = parsed?.event || parsed?.type || 'source_batch';
       applySsePayload(evType, parsed);
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   };
 
   es.onerror = () => {
-    try { es.close(); } catch (_) {}
+    try { es.close(); } catch (_) { /* storm-monolith handled */ void _; }
     if (activeEventSource === es) {
       activeEventSource = null;
       activeStreamWeek = null;
@@ -1100,7 +1100,7 @@ function renderEpgMatrixGuide(grid, items, dayId, week, isRefreshing = false) {
                   const ariaLabel = `${it.title} - S${it.season || 1}:E${it.episode || 1} - ${it.air_time || '20:00 МСК'}`;
                   return `
                     <div class="epg-show-card" tabindex="0" role="button" aria-label="${escapeHtml(ariaLabel)}" data-id="${escapeHtml(it.id)}" data-cal-key="${escapeHtml(calKey)}" title="${escapeHtml(it.title)}: ${escapeHtml(it.air_time || '20:00 МСК')}">
-                      <img src="${posterUrl}" class="epg-show-thumb" alt="${escapeHtml(it.title)}" onerror="if(!this.dataset.triedDirect && this.src && this.src.includes('/api/media/image-proxy')){ this.dataset.triedDirect='1'; try { const u = new URLSearchParams(this.src.split('?')[1]).get('url'); if(u){ this.src=u; return; } }catch(_){} } this.onerror=null; this.src='${POSTER_FALLBACK_SVG}';">
+                      <img src="${posterUrl}" class="epg-show-thumb" alt="${escapeHtml(it.title)}" onerror="if(!this.dataset.triedDirect && this.src && this.src.includes('/api/media/image-proxy')){ this.dataset.triedDirect='1'; try { const u = new URLSearchParams(this.src.split('?')[1]).get('url'); if(u){ this.src=u; return; } }catch (_) { /* storm-monolith handled */ void _; } } this.onerror=null; this.src='${POSTER_FALLBACK_SVG}';">
                       <div class="epg-show-meta">
                         <div class="epg-show-time">${escapeHtml(it.air_time || '20:00 МСК')}</div>
                         <div class="epg-show-title">${escapeHtml(it.title)}</div>

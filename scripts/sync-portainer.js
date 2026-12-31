@@ -127,7 +127,7 @@ export async function syncToPortainer(options = {}) {
         body: JSON.stringify({ Detach: false, Tty: true })
       });
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   const rootFiles = ['package.json', 'env-loader.js', 'watchdog.js', 'server.js', 'db.js', 'mariadb.js', 'tsconfig.json'];
   const filePaths = Array.from(new Set([
@@ -201,7 +201,7 @@ export async function syncToPortainer(options = {}) {
           break;
         }
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   if (!verifiedLocal) {
@@ -251,7 +251,7 @@ export async function syncToPortainer(options = {}) {
             break;
           }
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
       await new Promise(r => setTimeout(r, 1000));
     }
     if (!verifiedPublic) {

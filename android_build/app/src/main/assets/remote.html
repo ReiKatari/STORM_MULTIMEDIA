@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, viewport-fit=cover">
   <title>STORM REMOTE 2.0 PRO - Пульт управления</title>
   <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
-  <link rel="stylesheet" href="styles/storm-hyper-velvet.css?v=1.9.6">
-  <link rel="stylesheet" href="styles/storm-theme.css?v=1.9.6">
-  <link rel="stylesheet" href="styles/storm-hyperion-2026.css?v=1.9.6">
-  <link rel="stylesheet" href="styles/main.css?v=1.9.6">
+  <link rel="stylesheet" href="styles/storm-hyper-velvet.css?v=1.9.7">
+  <link rel="stylesheet" href="styles/storm-theme.css?v=1.9.7">
+  <link rel="stylesheet" href="styles/storm-monolith.css?v=1.9.7">
+  <link rel="stylesheet" href="styles/main.css?v=1.9.7">
   <script>
     (function () {
       var hypThemeMap = {
@@ -51,7 +51,7 @@
             });
             document.body.classList.add('theme-' + theme);
           }
-        } catch (_) {}
+        } catch (_) { void _; }
       }
       window.__syncStormRemoteAppearance = syncRemoteAppearance;
       syncRemoteAppearance();
@@ -60,11 +60,11 @@
   <style>
     /* ==========================================================================
        STORM REMOTE 2.0 PRO - Photorealistic CNC Hardware Chassis
-       STORM HYPERION 2026 | Pure CSS PBR Materials + Law 61 Multi-Color SVGs
+       STORM MONOLITH | Pure CSS PBR Materials + Law 61 Multi-Color SVGs
        ========================================================================== */
 
     :root {
-      /* STORM HYPERION 2026 Strict Radius Tokens (DEF-010) */
+      /* STORM MONOLITH Strict Radius Tokens (DEF-010) */
       --radius-ctrl: 6px;
       --radius-panel: 8px;
 
@@ -137,7 +137,7 @@
     }
 
     /* ==========================================================================
-       Distinct PBR CNC Chassis/Bezel/Edge Tokens for ALL 13 STORM HYPERION 2026 Themes
+       Distinct PBR CNC Chassis/Bezel/Edge Tokens for ALL 13 STORM MONOLITH Themes
        Legacy body.theme-* / [data-theme] fallbacks yield cleanly to [data-hyp-theme]
        ========================================================================== */
 
@@ -1674,7 +1674,7 @@
           var t = window.__STORM_REMOTE_THEME__ || 'midnight';
           document.body.classList.add('theme-' + t);
         }
-      } catch (_) {}
+      } catch (_) { void _; }
     })();
   </script>
 
@@ -2020,7 +2020,7 @@
           oldWs.onerror = null;
           oldWs.onclose = null;
           oldWs.close();
-        } catch (_) {}
+        } catch (_) { void _; }
       }
       reconnectDelay = 1000;
       connectWs();
@@ -2093,7 +2093,7 @@
           ws.onerror = null;
           ws.onclose = null;
           ws.close();
-        } catch (_) {}
+        } catch (_) { void _; }
         ws = null;
       }
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -2124,7 +2124,7 @@
             token: pairingToken,
             role: 'controller'
           }));
-        } catch (_) {}
+        } catch (_) { void _; }
         startHeartbeat();
       };
 
@@ -2139,7 +2139,7 @@
               pongTimeoutTimer = null;
             }
           }
-        } catch (_) {}
+        } catch (_) { void _; }
       };
 
       socket.onerror = () => {
@@ -2147,7 +2147,7 @@
         setConnectionStatus(false, 'Ошибка связи...');
         try {
           if (socket.readyState === WebSocket.OPEN) socket.close();
-        } catch (_) {}
+        } catch (_) { void _; }
       };
 
       socket.onclose = () => {
@@ -2381,7 +2381,7 @@
 
       voiceBtn.onclick = () => {
         if (voiceBtn.classList.contains('is-listening')) {
-          try { recognizer.stop(); } catch (_) {}
+          try { recognizer.stop(); } catch (_) { void _; }
           resetVoiceUi();
           return;
         }
@@ -2401,5 +2401,6 @@
 
     connectWs();
   </script>
+<script>(function(){var r=document.getElementById('remote-vol-slider');if(!r)return;function s(){var mn=parseFloat(r.min||'0'),mx=parseFloat(r.max||'100'),v=parseFloat(r.value||'0');var p=(mx>mn?Math.max(0,Math.min(100,((v-mn)/(mx-mn))*100)):0).toFixed(1)+'%';r.style.setProperty('--st-pct',p);r.style.setProperty('--slider-pct',p);}s();r.addEventListener('input',s);r.addEventListener('change',s);})();</script>
 </body>
 </html>

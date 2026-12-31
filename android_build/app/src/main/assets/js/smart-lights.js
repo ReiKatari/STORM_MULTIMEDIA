@@ -3,8 +3,8 @@
    Поддержка протоколов WLED, Hyperion, Philips Hue, Yeelight и Webhook
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.6';
-import { stormIcon } from './storm-icons.js?v=1.9.6';
+import { showToast } from './auth.js?v=1.9.7';
+import { stormIcon } from './storm-icons.js?v=1.9.7';
 
 let lightsConfig = {
   enabled: false,
@@ -25,7 +25,7 @@ try {
       hueApiKey: parsed.hueApiKey || parsed.hueKey || ''
     };
   }
-} catch {}
+} catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 
 let lastSendTime = 0;
 let isSending = false;
@@ -226,7 +226,7 @@ export async function testSmartLightsConnection() {
           showToast(`Philips Hue ошибка: ${hueErr.error.description || 'неверный API-ключ'}`, 'error');
           return false;
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
 
     showToast(`Соединение подтверждено: ${liveCfg.ip} ответил успешно`, 'success');

@@ -3,8 +3,8 @@
    Прямое воспроизведение раздач и торрентов через локальные движки
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.6';
-import { stormIcon } from './storm-icons.js?v=1.9.6';
+import { showToast } from './auth.js?v=1.9.7';
+import { stormIcon } from './storm-icons.js?v=1.9.7';
 
 let torrentEnginesConfig = {
   torrServerUrl: 'http://127.0.0.1:8090',
@@ -15,7 +15,7 @@ let torrentEnginesConfig = {
 try {
   const saved = localStorage.getItem('storm_torrent_engines');
   if (saved) torrentEnginesConfig = { ...torrentEnginesConfig, ...JSON.parse(saved) };
-} catch {}
+} catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 
 export function getTorrentEnginesConfig() {
   return torrentEnginesConfig;

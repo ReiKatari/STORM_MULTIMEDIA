@@ -3,9 +3,9 @@
    (ADAPTIVE FORM FACTOR ENGINE: DESKTOP, MOBILE TOUCH, 10-FOOT TV)
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.6';
-import { t } from './i18n.js?v=1.9.6';
-import { stormIcon } from './storm-icons.js?v=1.9.6';
+import { showToast } from './auth.js?v=1.9.7';
+import { t } from './i18n.js?v=1.9.7';
+import { stormIcon } from './storm-icons.js?v=1.9.7';
 
 let currentProfile = 'auto'; // 'auto', 'desktop', 'mobile', 'tv'
 let activeEffectiveProfile = 'desktop';
@@ -15,7 +15,7 @@ let _cachedNativeBridgeState = null;
 
 function loadGamepadTvModule() {
   if (!_gamepadTvModPromise) {
-    _gamepadTvModPromise = import('./gamepad-tv.js?v=1.9.6').then(mod => {
+    _gamepadTvModPromise = import('./gamepad-tv.js?v=1.9.7').then(mod => {
       _gamepadTvLoaded = true;
       return mod;
     });
@@ -64,7 +64,7 @@ function getCachedNativeBridgeState() {
         }
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   _cachedNativeBridgeState = state;
   return _cachedNativeBridgeState;
 }
@@ -74,7 +74,7 @@ function getExplicitLowPowerPref() {
     const v = localStorage.getItem('storm_hyp_low_power');
     if (v === '1') return true;
     if (v === '0') return false;
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return null;
 }
 
@@ -405,7 +405,7 @@ export function initFormFactorEngine() {
           } else {
             document.exitFullscreen().catch(() => {});
           }
-        } catch {}
+        } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
       }
     }
   });

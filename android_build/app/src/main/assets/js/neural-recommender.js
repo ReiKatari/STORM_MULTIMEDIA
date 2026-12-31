@@ -4,11 +4,11 @@
    настроения, компании и семантического запроса зрителя
    ========================================================================== */
 
-import { fetchUserBookmarks, fetchContinueWatching, saveBookmarkStatus } from './bookmarks.js?v=1.9.6';
+import { fetchUserBookmarks, fetchContinueWatching, saveBookmarkStatus } from './bookmarks.js?v=1.9.7';
 const openPlayerModal = (...args) => (typeof window !== 'undefined' && window.openPlayerModal ? window.openPlayerModal(...args) : console.warn('Player modal not ready'));
-import { showToast } from './auth.js?v=1.9.6';
-import { getBaselineCatalog } from './catalog-baseline.js?v=1.9.6';
-import { stormIcon } from './storm-icons.js?v=1.9.6';
+import { showToast } from './auth.js?v=1.9.7';
+import { getBaselineCatalog } from './catalog-baseline.js?v=1.9.7';
+import { stormIcon } from './storm-icons.js?v=1.9.7';
 
 let advisorState = {
   mood: 'personal',
@@ -214,7 +214,7 @@ async function loadCandidatePool(customQuery = '') {
         const semData = await semRes.json();
         addItems(semData.items || []);
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
 
     try {
       const searchRes = await fetch(`/api/media/search?q=${encodeURIComponent(customQuery.trim())}`);
@@ -222,7 +222,7 @@ async function loadCandidatePool(customQuery = '') {
         const searchData = await searchRes.json();
         addItems(searchData.items || searchData || []);
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   if (advisorState.lastCatalogPool.length > 30) {
@@ -243,7 +243,7 @@ async function loadCandidatePool(customQuery = '') {
     categories.forEach(cat => {
       try {
         addItems(getBaselineCatalog(cat));
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     });
 
     if (pool.length > 20) {

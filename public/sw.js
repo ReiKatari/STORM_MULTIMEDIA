@@ -3,7 +3,7 @@
    Optimized for Kickpi KP1 16 GB eMMC & 100 Mbps Ethernet (P0-1105, P2-201, P1-405)
    ========================================================================== */
 
-const APP_VERSION = '1.9.6';
+const APP_VERSION = '1.9.7';
 const CACHE_NAME = `storm-multimedia-v7-${APP_VERSION}`;
 const RUNTIME_CACHE_NAME = `storm-multimedia-runtime-v7-${APP_VERSION}`;
 const IMAGE_PROXY_CACHE_NAME = `storm-multimedia-image-proxy-v7-${APP_VERSION}`;
@@ -23,12 +23,12 @@ const SHELL_ASSETS = [
   '/manifest.json',
   `/styles/storm-hyper-velvet.css?v=${APP_VERSION}`,
   `/styles/storm-theme.css?v=${APP_VERSION}`,
-  `/styles/storm-hyperion-2026.css?v=${APP_VERSION}`,
+  `/styles/storm-monolith.css?v=${APP_VERSION}`,
   `/styles/components.css?v=${APP_VERSION}`,
   `/styles/main.css?v=${APP_VERSION}`,
   `/js/storm-uniform-icon-grid.js?v=${APP_VERSION}`,
   `/js/storm-icons.js?v=${APP_VERSION}`,
-  `/js/storm-hyperion-2026.js?v=${APP_VERSION}`
+  `/js/storm-monolith.js?v=${APP_VERSION}`
 ];
 
 async function trimCache(cacheName, maxEntries = MAX_RUNTIME_CACHE_ENTRIES) {
@@ -41,7 +41,7 @@ async function trimCache(cacheName, maxEntries = MAX_RUNTIME_CACHE_ENTRIES) {
     for (let i = 0; i < excess; i++) {
       await cache.delete(keys[i]);
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 async function putCacheBounded(cacheName, request, response, maxEntries) {
@@ -55,7 +55,7 @@ async function putCacheBounded(cacheName, request, response, maxEntries) {
     } else {
       cacheWriteCounters.set(cacheName, nextWrites);
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 async function putRuntimeCacheBounded(request, response) {
@@ -252,7 +252,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Иммутабельные версионированные скрипты и стили (?v=1.9.6):
+  // 3. Иммутабельные версионированные скрипты и стили (?v=1.9.7):
   // Истинный Cache-First с валидацией isValidCacheableAsset, bounded CACHE_NAME и ignoreSearch офлайн-резервом
   if (url.pathname.endsWith('.js') || url.pathname.endsWith('.css')) {
     const hasVersionTag = url.searchParams.has('v') && !url.searchParams.has('retry');

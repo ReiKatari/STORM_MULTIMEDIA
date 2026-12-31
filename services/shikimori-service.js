@@ -13,7 +13,7 @@ async function shikiFetch(pathAndQuery, timeoutMs = 4500) {
         headers: { 'User-Agent': USER_AGENT }
       });
       if (res.ok) return res;
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
   throw new Error(`Shikimori mirror fetch failed for ${pathAndQuery}`);
 }

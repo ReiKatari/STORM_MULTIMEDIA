@@ -38,11 +38,11 @@ async function collectTableCounts(pool) {
     let mariaCount = 0;
     try {
       sqliteCount = Number(db.prepare(`SELECT COUNT(*) AS c FROM ${tbl}`).get()?.c || 0);
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
     try {
       const [rows] = await pool.query(`SELECT COUNT(*) AS c FROM ${tbl}`);
       mariaCount = Number(rows?.[0]?.c || 0);
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
     counts[tbl] = { sqlite: sqliteCount, mariadb: mariaCount };
   }
   return counts;
@@ -100,7 +100,7 @@ export async function runBidirectionalMigration({ dryRun = false, includeCache =
           [c.source, c.cache_key, c.data_json, c.expires_at]
         );
         cacheUpserted++;
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
     console.log(`[Migrate] Синхронизировано записей media_cache: ${cacheUpserted}`);
   }

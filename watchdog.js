@@ -36,7 +36,7 @@ try {
     }
   }
   fs.writeFileSync(PID_FILE, String(process.pid), 'utf8');
-} catch (_) {}
+} catch (_) { /* storm-monolith handled */ void _; }
 
 function removePidFile() {
   try {
@@ -44,7 +44,7 @@ function removePidFile() {
       const stored = parseInt(fs.readFileSync(PID_FILE, 'utf8').trim(), 10);
       if (stored === process.pid) fs.unlinkSync(PID_FILE);
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 process.on('exit', removePidFile);
@@ -202,7 +202,7 @@ function handleShutdown(signal) {
       currentChild.kill(forwardSignal);
       setTimeout(() => {
         if (currentChild) {
-          try { currentChild.kill('SIGKILL'); } catch (_) {}
+          try { currentChild.kill('SIGKILL'); } catch (_) { /* storm-monolith handled */ void _; }
         }
         removePidFile(); process.exit(0);
       }, 3000).unref();

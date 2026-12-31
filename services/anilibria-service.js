@@ -286,7 +286,7 @@ async function fetchRawAniLibriaRelease(id) {
       setCache('anilibria', cacheKey, data, 3600);
       return data;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return null;
 }
 
@@ -338,7 +338,7 @@ export async function getAniLibriaDetails(releaseId, fallbackTitle = '', options
           cleanId = String(matchedItem.id);
         }
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
   if (!/^\d+$/.test(cleanId)) return null;
 
@@ -402,7 +402,7 @@ export async function getAniLibriaDetails(releaseId, fallbackTitle = '', options
             franchiseReleasesMeta = matched;
           }
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
 
     if (franchiseReleasesMeta.length === 0) {

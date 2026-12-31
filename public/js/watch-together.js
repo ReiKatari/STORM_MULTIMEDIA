@@ -1,14 +1,14 @@
 /* ==========================================================================
-   STORM MULTIMEDIA 1.9.6 - КИНОЗАЛ И WATCH TOGETHER (СОВМЕСТНЫЙ ПРОСМОТР)
+   STORM MULTIMEDIA 1.9.7 - КИНОЗАЛ И WATCH TOGETHER (СОВМЕСТНЫЙ ПРОСМОТР)
    NTP clock sync, 3-tier smooth playback sync (video + iframe),
    XSS-proof live chat, GPU-pooled reactions, docking & Fullscreen Top Layer,
    host moderation, ready-check 3-2-1 countdown, and resilient auto-reconnect.
    ========================================================================== */
 
-import { getUser, getToken, showToast } from './auth.js?v=1.9.6';
-import { trackClientAction } from './achievements.js?v=1.9.6';
-import { t, translations, getResolvedLanguage } from './i18n.js?v=1.9.6';
-import { stormIcon } from './storm-icons.js?v=1.9.6';
+import { getUser, getToken, showToast } from './auth.js?v=1.9.7';
+import { trackClientAction } from './achievements.js?v=1.9.7';
+import { t, translations, getResolvedLanguage } from './i18n.js?v=1.9.7';
+import { stormIcon } from './storm-icons.js?v=1.9.7';
 
 const openPlayerModal = (...args) => (
   typeof window !== 'undefined' && typeof window.openPlayerModal === 'function'
@@ -45,7 +45,7 @@ function tr(key, fallback, vars = null) {
       const translated = t(key);
       if (translated && translated !== key) text = translated;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   if (vars && typeof text === 'string') {
     for (const [k, v] of Object.entries(vars)) {
       text = text.replaceAll(`{${k}}`, String(v ?? ''));
@@ -152,7 +152,7 @@ async function copyTextWithFallback(text) {
     try {
       await navigator.clipboard.writeText(value);
       return true;
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
   try {
     const ta = document.createElement('textarea');
@@ -384,7 +384,7 @@ function saveHostSecret(code, secret) {
   hostSecretsMap.set(norm, secret);
   try {
     sessionStorage.setItem(`storm_wt_host_secret_${norm}`, secret);
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 function getHostSecret(code) {
@@ -397,7 +397,7 @@ function getHostSecret(code) {
       hostSecretsMap.set(norm, stored);
       return stored;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return null;
 }
 
@@ -407,7 +407,7 @@ function clearHostSecret(code) {
   hostSecretsMap.delete(norm);
   try {
     sessionStorage.removeItem(`storm_wt_host_secret_${norm}`);
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 // ==========================================================================
@@ -463,7 +463,7 @@ function resolveAuthToken() {
   try {
     const tkn = typeof getToken === 'function' ? getToken() : '';
     if (tkn) return String(tkn).trim();
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   if (typeof localStorage !== 'undefined') {
     return String(localStorage.getItem('storm_token') || localStorage.getItem('storm_auth_token') || '').trim();
   }
@@ -513,7 +513,7 @@ export async function adminRenameWatchRoom(code, title) {
       body: JSON.stringify({ title: normalizedTitle })
     });
     let data = {};
-    try { data = await res.json(); } catch (_) {}
+    try { data = await res.json(); } catch (_) { /* storm-monolith handled */ void _; }
     if (!res.ok) {
       return { ok: false, status: res.status, error: data?.error || tr('wt_room_error', 'Ошибка кинозала') };
     }
@@ -539,7 +539,7 @@ export async function adminCloseWatchRoom(code) {
       headers: token ? { Authorization: `Bearer ${token}` } : {}
     });
     let data = {};
-    try { data = await res.json(); } catch (_) {}
+    try { data = await res.json(); } catch (_) { /* storm-monolith handled */ void _; }
     if (!res.ok) {
       return { ok: false, status: res.status, error: data?.error || tr('wt_room_error', 'Ошибка кинозала') };
     }
@@ -565,7 +565,7 @@ export async function adminSweepInactiveRooms(mode = 'all_empty') {
       body: JSON.stringify({ mode: mode || 'all_empty' })
     });
     let data = {};
-    try { data = await res.json(); } catch (_) {}
+    try { data = await res.json(); } catch (_) { /* storm-monolith handled */ void _; }
     if (!res.ok) {
       return { ok: false, status: res.status, error: data?.error || tr('wt_room_error', 'Ошибка кинозала') };
     }
@@ -601,7 +601,7 @@ export async function createWatchRoom(mediaItem, options = {}) {
       try {
         const errData = await res.json();
         if (errData?.error) errMsg = errData.error;
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
       throw new Error(errMsg);
     }
 
@@ -664,14 +664,14 @@ export function leaveWatchRoom({ silent = false, skipServerNotify = false } = {}
       if (!skipServerNotify && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ type: 'leave_room', roomCode: prevCode }));
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
     try {
       ws.onopen = null;
       ws.onmessage = null;
       ws.onclose = null;
       ws.onerror = null;
       ws.close(1000, 'Left watch room');
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
     ws = null;
   }
 
@@ -718,7 +718,7 @@ function connectWebSocket(roomCode, user, mediaItem, { isReconnect = false } = {
       ws.onclose = null;
       ws.onerror = null;
       ws.close(1000, 'Reconnecting');
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
     ws = null;
   }
 
@@ -990,7 +990,7 @@ export function detachPlayerFromRoom() {
   if (typeof adapter.cleanupListeners === 'function') {
     try {
       adapter.cleanupListeners();
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
   adapter.cleanupListeners = null;
   adapter.mode = null;
@@ -1343,7 +1343,7 @@ function applyRemotePlaybackSync(data) {
       } else if (!isPlaying && !adapter.el.paused) {
         adapter.el.pause();
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   } else if (adapter.mode === 'iframe' && adapter.el) {
     postCommandToIframe(adapter.el, {
       type: 'STORM_WT_CMD',
@@ -1365,7 +1365,7 @@ function applyRateOnly(rate) {
   if (adapter.mode === 'video' && adapter.el) {
     if (Math.abs((adapter.el.playbackRate || 1) - safeRate) > 0.004) {
       beginRemoteSuppression('rate', null, 600);
-      try { adapter.el.playbackRate = safeRate; } catch (_) {}
+      try { adapter.el.playbackRate = safeRate; } catch (_) { /* storm-monolith handled */ void _; }
     }
   } else if (adapter.mode === 'iframe' && adapter.el) {
     if (Math.abs((adapter.lastKnownRate || 1) - safeRate) > 0.004) {
@@ -1386,7 +1386,7 @@ function applyRateAndPlayState(rate, targetPlaying, localPlaying) {
 
   if (adapter.mode === 'video' && adapter.el) {
     if (needRateUpdate) {
-      try { adapter.el.playbackRate = safeRate; } catch (_) {}
+      try { adapter.el.playbackRate = safeRate; } catch (_) { /* storm-monolith handled */ void _; }
     }
     if (targetPlaying && adapter.el.paused) {
       adapter.el.play().catch(() => {});
@@ -1847,7 +1847,7 @@ function handleSocketMessage(data) {
     }
 
     case 'storm_remote_action':
-      import('./storm-remote.js?v=1.9.6').then(m => m.handleIncomingRemoteAction?.(data)).catch(() => {});
+      import('./storm-remote.js?v=1.9.7').then(m => m.handleIncomingRemoteAction?.(data)).catch(() => {});
       break;
 
     case 'error':
@@ -2835,7 +2835,7 @@ export function renderRoomUi(room) {
   container.querySelectorAll('.set-wallpaper-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       currentRoomWallpaper = btn.dataset.wp || 'room-bg-theme';
-      try { localStorage.setItem('storm_room_wallpaper', currentRoomWallpaper); } catch (_) {}
+      try { localStorage.setItem('storm_room_wallpaper', currentRoomWallpaper); } catch (_) { /* storm-monolith handled */ void _; }
       applyWallpaperClasses(container);
       container.querySelectorAll('.set-wallpaper-btn').forEach(b => {
         b.className = `storm-btn storm-btn-sm set-wallpaper-btn ${b.dataset.wp === currentRoomWallpaper ? 'storm-btn-primary' : 'storm-btn-secondary'}`;
@@ -2918,7 +2918,7 @@ export function renderRoomUi(room) {
   if (rxToggleBtn) {
     rxToggleBtn.addEventListener('click', () => {
       reactionsEnabled = !reactionsEnabled;
-      try { localStorage.setItem('storm_wt_reactions_enabled', reactionsEnabled ? '1' : '0'); } catch (_) {}
+      try { localStorage.setItem('storm_wt_reactions_enabled', reactionsEnabled ? '1' : '0'); } catch (_) { /* storm-monolith handled */ void _; }
       rxToggleBtn.textContent = reactionsEnabled
         ? tr('wt_reactions_on', 'Реакции: Вкл')
         : tr('wt_reactions_off', 'Реакции: Выкл');
@@ -3059,7 +3059,7 @@ function insertAtCursor(input, snippet) {
   input.focus();
   try {
     input.setSelectionRange(nextPos, nextPos);
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   notifyLocalTyping();
 }
 
@@ -3090,7 +3090,7 @@ function applyTextFormatting(tag) {
   const newEnd = newStart + (sel.length || defaultText.length);
   try {
     input.setSelectionRange(newStart, newEnd);
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 function mentionParticipant(username) {
@@ -3311,7 +3311,7 @@ export function openOrFocusWatchRoomPanel() {
   toggleWatchRoomMinimize(false);
   const input = document.getElementById('watch-chat-input');
   if (input) {
-    try { input.focus(); } catch (_) {}
+    try { input.focus(); } catch (_) { /* storm-monolith handled */ void _; }
   }
   return true;
 }

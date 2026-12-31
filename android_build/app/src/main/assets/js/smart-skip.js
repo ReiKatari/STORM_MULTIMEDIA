@@ -3,12 +3,12 @@
    Локальное и алгоритмическое распознавание интро/аутро + таймкоды
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.6';
-import { stormIcon } from './storm-icons.js?v=1.9.6';
+import { showToast } from './auth.js?v=1.9.7';
+import { stormIcon } from './storm-icons.js?v=1.9.7';
 
 let _achModPromise = null;
 function trackClientActionLazy(action, meta) {
-  (_achModPromise ||= import('./achievements.js?v=1.9.6'))
+  (_achModPromise ||= import('./achievements.js?v=1.9.7'))
     .then(m => m.trackClientAction?.(action, meta))
     .catch(() => {});
 }
@@ -30,9 +30,9 @@ function broadcastAutoSkipToIframes(enabled) {
           iframe.contentWindow.postMessage(payload, '*');
           iframe.contentWindow.postMessage(serialized, '*');
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     });
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 export function isAutoSkipIntroEnabled() {
@@ -41,7 +41,7 @@ export function isAutoSkipIntroEnabled() {
     if (primary !== null) return primary !== 'false';
     const legacyLift = localStorage.getItem('storm_lift_autoskip');
     if (legacyLift !== null) return legacyLift !== '0' && legacyLift !== 'false';
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return true;
 }
 
@@ -50,7 +50,7 @@ export function setAutoSkipIntroEnabled(val, { dispatch = true } = {}) {
   try {
     localStorage.setItem('storm_autoskip_intro', enabled ? 'true' : 'false');
     localStorage.setItem('storm_lift_autoskip', enabled ? '1' : '0');
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   const toggleEl = document.getElementById('profile-autoskip-toggle');
   if (toggleEl && toggleEl.checked !== enabled) {

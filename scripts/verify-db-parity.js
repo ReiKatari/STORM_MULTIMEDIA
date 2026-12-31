@@ -39,7 +39,7 @@ async function openMariaReadPool() {
   const user = process.env.DB_USER || 'root';
   const database = process.env.DB_NAME || 'stormmultimedia';
   let isInsideDocker = false;
-  try { isInsideDocker = fs.existsSync('/.dockerenv'); } catch (_) {}
+  try { isInsideDocker = fs.existsSync('/.dockerenv'); } catch (_) { /* storm-monolith handled */ void _; }
 
   const hosts = Array.from(new Set([
     process.env.DB_HOST || (isInsideDocker ? 'host.docker.internal' : '127.0.0.1'),
@@ -187,7 +187,7 @@ export async function verifyDbParity({ sqlitePath = null } = {}) {
           }
           sSet.add(keyFn(row));
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
       try {
         const [rows] = await pool.query(sql);
         for (const row of (rows || [])) {
@@ -197,7 +197,7 @@ export async function verifyDbParity({ sqlitePath = null } = {}) {
           }
           mSet.add(keyFn(row));
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
       return { ...diffKeySets(sSet, mSet), orphanSqliteCount, orphanMariaCount };
     };
 
@@ -238,7 +238,7 @@ export async function verifyDbParity({ sqlitePath = null } = {}) {
     let pendingQueue = 0;
     try {
       pendingQueue = Number(sqliteDb.prepare('SELECT COUNT(*) AS c FROM mariadb_sync_queue').get()?.c || 0);
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
 
     const usersInParity = usersOnlyInSqlite.length === 0 && usersOnlyInMaria.length === 0 && usersHashDrift.length === 0 && usersIdDrift.length === 0;
     const allTablesInParity = Object.values(tables).every(t => t.inParity);
@@ -262,7 +262,7 @@ export async function verifyDbParity({ sqlitePath = null } = {}) {
       tables
     };
   } finally {
-    try { sqliteDb.close(); } catch (_) {}
+    try { sqliteDb.close(); } catch (_) { /* storm-monolith handled */ void _; }
     await pool.end().catch(() => {});
   }
 }

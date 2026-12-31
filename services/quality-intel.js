@@ -783,3 +783,114 @@ export function scorePlayerSourceCandidate({
 
   return score;
 }
+
+/**
+ * Sanitize raw media ratings across all providers (strict 0..10 scale).
+ * NEVER clamps invalid values > 10 (years like 2026 or episode counts like 14/12/1718) to 10.0.
+ */
+export function sanitizeMediaRating(rawVal, opts = {}) {
+  const { source = '', isSeries = false, allowExactTen = true } = opts || {};
+  if (rawVal === null || rawVal === undefined || rawVal === '') return 0;
+
+  if (typeof rawVal === 'string') {
+    const trimmed = rawVal.trim();
+    if (!trimmed) return 0;
+    if (/(?:сери|сезон|год|\bep\.?\b|episode|season|4k|uhd|fhd|hd|cam|\bts\b|\d+\s*[-\u2013]\s*\d+)/i.test(trimmed)) {
+      return 0;
+    }
+    const normalizedStr = trimmed.replace(',', '.');
+    if (!/^\d+(?:\.\d+)?$/.test(normalizedStr)) {
+      return 0;
+    }
+    rawVal = Number(normalizedStr);
+  }
+
+  const n = Number(rawVal);
+  if (!Number.isFinite(n) || n <= 0 || n > 10) return 0;
+  if (n >= 1900) return 0;
+
+  const srcLow = String(source || '').trim().toLowerCase();
+  if (srcLow === 'fanfilm4k') {
+    if (n >= 10) return 0;
+    if (isSeries && Number.isInteger(n)) return 0;
+  }
+
+  if (!allowExactTen && n >= 10) return 0;
+  return Number(n.toFixed(1));
+}
+
+const QUALITY_TIER_RANK_MAP = Object.freeze({
+  '4k_uhd': 100,
+  '2k_qhd': 85,
+  '1080p_fhd': 75,
+  '720p_hd': 60,
+  '480p_sd': 40,
+  'cam_ts': 10,
+  'upcoming': 0,
+  'unknown': 0
+});
+
+/**
+ * Normalize legacy or provider-specific quality_tier values into the canonical enum.
+ */
+export function normalizeQualityTier(
+  rawTier,
+  { qualityBadge = '', isVerified4k = false, isCamOrTs = false, isUpcoming = false } = {}
+) {
+  if (isUpcoming) return 'upcoming';
+  const tierLow = String(rawTier || '').trim().toLowerCase();
+  const badgeStr = String(qualityBadge || '').trim();
+
+  if (
+    isCamOrTs ||
+    /^(cam|ts|cam_ts|camrip|telesync)$/i.test(tierLow) ||
+    (badgeStr && isCamOrTsText(badgeStr))
+  ) {
+    return 'cam_ts';
+  }
+  if (isVerified4k) return '4k_uhd';
+
+  if (tierLow === '4k_uhd' || tierLow === '4k' || tierLow === '2160p' || tierLow === 'uhd') return '4k_uhd';
+  if (tierLow === '2k_qhd' || tierLow === '2k' || tierLow === '1440p' || tierLow === 'qhd') return '2k_qhd';
+  if (
+    tierLow === '1080p_fhd' ||
+    tierLow === '1080p' ||
+    tierLow === 'fhd' ||
+    tierLow === 'fullhd' ||
+    tierLow === 'full_hd' ||
+    tierLow === 'full hd'
+  ) {
+    return '1080p_fhd';
+  }
+  if (tierLow === '720p_hd' || tierLow === '720p' || tierLow === 'hd') return '720p_hd';
+  if (tierLow === '480p_sd' || tierLow === '480p' || tierLow === 'sd') return '480p_sd';
+  if (tierLow === 'upcoming') return 'upcoming';
+
+  if (badgeStr) {
+    if (/\b(1440p?|2k|qhd)\b/i.test(badgeStr)) return '2k_qhd';
+    if (/\b(1080p?|fhd)\b|full\s*hd|\b(web[\s-]?dl|web[\s-]?rip|bd[\s-]?rip|blu[\s-]?ray|remux)\b/i.test(badgeStr)) {
+      return '1080p_fhd';
+    }
+    if (/\b720p?\b/i.test(badgeStr)) return '720p_hd';
+    if (/\b480p?\b|\bdvdrip\b/i.test(badgeStr)) return '480p_sd';
+  }
+
+  return 'unknown';
+}
+
+export function getQualityTierRank(tier) {
+  const norm = normalizeQualityTier(tier);
+  return QUALITY_TIER_RANK_MAP[norm] ?? 0;
+}
+
+export function getCanonicalQualityBadge(tier, fallbackBadge = '') {
+  const norm = normalizeQualityTier(tier, { qualityBadge: fallbackBadge });
+  if (norm === '4k_uhd') return '4K UHD';
+  if (norm === '2k_qhd') return '2K QHD';
+  if (norm === '1080p_fhd') return 'Full HD';
+  if (norm === '720p_hd') return '720p HD';
+  if (norm === '480p_sd') return '480p SD';
+  if (norm === 'upcoming') return 'ОЖИДАЕТСЯ';
+  if (norm === 'cam_ts') return String(fallbackBadge || '').trim() || 'CAM / Экранка';
+  return '';
+}

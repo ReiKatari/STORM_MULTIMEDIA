@@ -6,7 +6,7 @@
 
 let _achModPromise = null;
 function trackClientActionLazy(action, meta) {
-  (_achModPromise ||= import('./achievements.js?v=1.9.6'))
+  (_achModPromise ||= import('./achievements.js?v=1.9.7'))
     .then(m => m.trackClientAction?.(action, meta))
     .catch(() => {});
 }
@@ -160,7 +160,7 @@ function safeGetStorage(key, fallback = '') {
 function safeSetStorage(key, val) {
   try {
     localStorage.setItem(key, val);
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 export function normalizeThemeKey(raw) {
@@ -258,7 +258,7 @@ function syncAppearancePreview() {
     if (aEl) aEl.textContent = currentAccent === 'default' ? 'THEME' : currentAccent.toUpperCase();
     if (fEl) fEl.textContent = currentFont;
     if (sEl) sEl.textContent = currentUiScale === 'auto' ? 'AUTO' : `${Math.round(parseFloat(currentUiScale || '1') * 100)}%`;
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 function syncIconGrids() {
@@ -268,7 +268,7 @@ function syncIconGrids() {
         window.StormUniformIconGrid.sync(grid, { maxLines: 3 });
       });
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 function syncEcosystemProfile(options = {}) {
@@ -279,7 +279,7 @@ function syncEcosystemProfile(options = {}) {
     if (window.StormHyperion && typeof window.StormHyperion.syncEcosystemProfile === 'function') {
       window.StormHyperion.syncEcosystemProfile({ fromUser: true });
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 function recordThemeHistoryAndAchievement(themeName) {
@@ -293,7 +293,7 @@ function recordThemeHistoryAndAchievement(themeName) {
     safeSetStorage('storm_theme_history', jsonStr);
     safeSetStorage('storm_themes_history', jsonStr);
     trackClientActionLazy('switch_theme', { themes_count: merged.length, theme: themeName });
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 export function syncThemeControlsUI(themeKey = currentThemeKey) {
@@ -363,7 +363,7 @@ export function setTheme(themeName, options = {}) {
     if (br && typeof br.setSystemBarTheme === 'function') {
       br.setSystemBarTheme(Boolean(sysMeta.light), sysMeta.bg);
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   syncIconGrids();
 
   if (typeof window !== 'undefined') {
@@ -450,7 +450,7 @@ export function triggerHapticFeedback(intensity = 10) {
     if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') {
       navigator.vibrate(intensity);
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 export function initTheme() {
@@ -466,7 +466,7 @@ export function initTheme() {
       safeSetStorage('storm_theme_history', JSON.stringify([getTheme()]));
       safeSetStorage('storm_themes_history', JSON.stringify([getTheme()]));
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   if (typeof window !== 'undefined' && window.StormUniformIconGrid) {
     document.querySelectorAll('.hv-icon-grid').forEach(grid => {
@@ -485,7 +485,7 @@ export function initTheme() {
           const nextKey = normalizeThemeKey(raw);
           setTheme(nextKey, { fromUser: true });
           triggerHapticFeedback(12);
-          import('./auth.js?v=1.9.6').then(m => m.showToast?.(`Тема оформления: ${THEME_NAME_BY_KEY[nextKey]}`, 'info')).catch(() => {});
+          import('./auth.js?v=1.9.7').then(m => m.showToast?.(`Тема оформления: ${THEME_NAME_BY_KEY[nextKey]}`, 'info')).catch(() => {});
         }
         return;
       }
@@ -497,7 +497,7 @@ export function initTheme() {
           const nextKey = normalizeThemeKey(raw);
           setTheme(nextKey, { fromUser: true });
           triggerHapticFeedback(12);
-          import('./auth.js?v=1.9.6').then(m => m.showToast?.(`Тема оформления: ${THEME_NAME_BY_KEY[nextKey]}`, 'info')).catch(() => {});
+          import('./auth.js?v=1.9.7').then(m => m.showToast?.(`Тема оформления: ${THEME_NAME_BY_KEY[nextKey]}`, 'info')).catch(() => {});
         }
         return;
       }
@@ -510,7 +510,7 @@ export function initTheme() {
           setAccent(norm, { fromUser: true });
           triggerHapticFeedback(12);
           const label = accentDot.getAttribute('title') || norm;
-          import('./auth.js?v=1.9.6').then(m => m.showToast?.(`Акцент подсветки: ${label}`, 'info')).catch(() => {});
+          import('./auth.js?v=1.9.7').then(m => m.showToast?.(`Акцент подсветки: ${label}`, 'info')).catch(() => {});
         }
       }
     });

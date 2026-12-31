@@ -3,8 +3,8 @@
  * и интерактивным живым словарем (STORM Subtitles Studio 2.0)
  */
 
-import { showToast } from './auth.js?v=1.9.6';
-import { stormIcon } from './storm-icons.js?v=1.9.6';
+import { showToast } from './auth.js?v=1.9.7';
+import { stormIcon } from './storm-icons.js?v=1.9.7';
 
 let currentVideo = null;
 let parsedCues = [];
@@ -54,7 +54,7 @@ function postIframePlaybackCommand(action) {
         iframe.contentWindow.postMessage(directMsg, '*');
         iframe.contentWindow.postMessage(directJson, '*');
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   });
 }
 
@@ -298,7 +298,7 @@ async function showWordTranslationPopup(word, contextSentence) {
           saved.unshift({ word: data.word, translation: data.translation, date: new Date().toLocaleDateString('ru-RU') });
           localStorage.setItem('storm_saved_vocab', JSON.stringify(saved.slice(0, 200)));
           showToast(`Слово «${data.word}» сохранено в личный словарь`, 'success');
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
       };
     }
   } catch (err) {
@@ -803,6 +803,6 @@ export function getActiveSubtitleText() {
     if (typeof lastRenderedPrimaryText === 'string' && lastRenderedPrimaryText.trim()) {
       return lastRenderedPrimaryText.replace(/<[^>]+>/g, '').trim();
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return '';
 }

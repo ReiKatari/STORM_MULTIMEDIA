@@ -1,11 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
-  <polygon points="60,5 110,29 110,82 60,115 10,82 10,29" fill="#0d0b18" stroke="#22d3ee" stroke-width="3.5"/>
-  <polygon points="60,12 103,33 103,78 60,108 17,78 17,33" fill="#141026" stroke="#c084fc" stroke-opacity="0.55" stroke-width="1.5"/>
-  <circle cx="60" cy="58" r="32" fill="none" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="7 5"/>
-  <polygon points="50,41 80,58 50,75" fill="#22d3ee"/>
-  <polygon points="50,41 66,50 50,58" fill="#c084fc" opacity="0.65"/>
-  <polyline points="55,86 65,92 58,98 67,105" fill="none" stroke="#fbbf24" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="60" cy="21" r="3" fill="#22d3ee"/>
-  <circle cx="29" cy="36" r="2.5" fill="#c084fc"/>
-  <circle cx="91" cy="36" r="2.5" fill="#38bdf8"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="STORM MULTIMEDIA">
+  <!-- Unified STORM MONOLITH Glyph DNA: squircle screen + cyan/violet lightning + audio bars (Law 61 flat vectors) -->
+  <rect x="6" y="6" width="116" height="116" rx="28" fill="#070d16" stroke="#8b5cf6" stroke-width="2.5"/>
+  <path d="M35 20 A46 46 0 0 1 54 15" fill="none" stroke="#22d3ee" stroke-width="3" stroke-linecap="round"/>
+  <path d="M74 15 A46 46 0 0 1 93 20" fill="none" stroke="#22d3ee" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="64" cy="64" r="36" fill="none" stroke="#38bdf8" stroke-width="3" stroke-opacity="0.55"/>
+  <path d="M32 82 A36 36 0 0 0 96 82" fill="none" stroke="#c084fc" stroke-width="3.5" stroke-linecap="round"/>
+  <!-- Audio spectrum bars (left & right) -->
+  <line x1="15" y1="56" x2="15" y2="72" stroke="#818cf8" stroke-width="3" stroke-linecap="round"/>
+  <line x1="21" y1="49" x2="21" y2="79" stroke="#22d3ee" stroke-width="3" stroke-linecap="round"/>
+  <line x1="107" y1="49" x2="107" y2="79" stroke="#22d3ee" stroke-width="3" stroke-linecap="round"/>
+  <line x1="113" y1="56" x2="113" y2="72" stroke="#818cf8" stroke-width="3" stroke-linecap="round"/>
+  <!-- Cinema display frame -->
+  <rect x="27" y="40" width="74" height="48" rx="9" fill="#0c1122" stroke="#38bdf8" stroke-width="4"/>
+  <rect x="31" y="44" width="66" height="40" rx="6" fill="none" stroke="#c084fc" stroke-width="2" stroke-opacity="0.85"/>
+  <!-- Iconic STORM lightning bolt -->
+  <polygon points="71,36 53,68 65,68 58,92 78,60 66,60" fill="#22d3ee" stroke="#070d16" stroke-width="2.5" stroke-linejoin="round"/>
+  <polygon points="69,41 58,64 66,64" fill="#67e8f9"/>
 </svg>

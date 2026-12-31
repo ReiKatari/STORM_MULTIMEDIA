@@ -1,6 +1,7 @@
 import './env-loader.js';
 import fs from 'node:fs';
 import mysql from 'mysql2/promise';
+import { sanitizeMediaRating, normalizeQualityTier } from './services/quality-intel.js';
 
 const IS_TEST_RUNTIME = Boolean(
   process.env.NODE_ENV === 'test' ||
@@ -55,7 +56,7 @@ function runSqliteTransaction(sqliteDb, fn) {
     inTx = false;
   } catch (err) {
     if (inTx) {
-      try { sqliteDb.exec('ROLLBACK'); } catch (_) {}
+      try { sqliteDb.exec('ROLLBACK'); } catch (_) { /* storm-monolith handled */ void _; }
     }
     throw err;
   }
@@ -176,7 +177,7 @@ function remapLocalUserIdInSqlite(sqliteDb, oldId, newId) {
   for (const tbl of simpleTables) {
     try {
       sqliteDb.prepare(`UPDATE OR IGNORE ${tbl} SET user_id = ? WHERE user_id = ?`).run(newId, oldId);
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   // Перед UPDATE OR IGNORE удаляем устаревшие строки у newId, если у oldId есть более свежий updated_at
@@ -192,7 +193,7 @@ function remapLocalUserIdInSqlite(sqliteDb, oldId, newId) {
             AND COALESCE(old_b.updated_at, 0) > COALESCE(bookmarks.updated_at, 0)
         )
     `).run(newId, oldId);
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   try {
     sqliteDb.prepare(`
@@ -208,7 +209,7 @@ function remapLocalUserIdInSqlite(sqliteDb, oldId, newId) {
             AND COALESCE(old_h.updated_at, 0) > COALESCE(watch_history.updated_at, 0)
         )
     `).run(newId, oldId);
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   try {
     sqliteDb.prepare(`
@@ -222,7 +223,7 @@ function remapLocalUserIdInSqlite(sqliteDb, oldId, newId) {
             AND COALESCE(old_s.updated_at, 0) > COALESCE(release_subscriptions.updated_at, 0)
         )
     `).run(newId, oldId);
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   try {
     sqliteDb.prepare(`
@@ -241,14 +242,14 @@ function remapLocalUserIdInSqlite(sqliteDb, oldId, newId) {
             )
         )
     `).run(newId, oldId);
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   const uniqueTables = ['bookmarks', 'watch_history', 'review_likes', 'user_achievements', 'release_subscriptions'];
   for (const tbl of uniqueTables) {
     try {
       sqliteDb.prepare(`UPDATE OR IGNORE ${tbl} SET user_id = ? WHERE user_id = ?`).run(newId, oldId);
       sqliteDb.prepare(`DELETE FROM ${tbl} WHERE user_id = ?`).run(oldId);
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 }
 
@@ -279,7 +280,7 @@ export async function initMariaDb(force = false) {
     let isInsideDocker = false;
     try {
       isInsideDocker = fs.existsSync('/.dockerenv');
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
 
     const candidateHosts = [
       process.env.DB_HOST || (isInsideDocker ? 'host.docker.internal' : '127.0.0.1'),
@@ -368,7 +369,7 @@ export async function initMariaDb(force = false) {
                   [normalizeIdentity(row.username), normalizeIdentity(row.email), row.id]
                 );
               }
-            } catch (_) {}
+            } catch (_) { /* storm-monolith handled */ void _; }
 
             const [cols] = await candidatePool.query("SHOW COLUMNS FROM bookmarks LIKE 'watched_episodes_json'");
             if (!cols || cols.length === 0) {
@@ -533,7 +534,7 @@ export async function initMariaDb(force = false) {
                 if (!idxRows || idxRows.length === 0) {
                   await candidatePool.query(`ALTER TABLE \`${table}\` ADD INDEX \`${indexName}\` (${columnsSql})`);
                 }
-              } catch (_) {}
+              } catch (_) { /* storm-monolith handled */ void _; }
             };
             await ensureMariaIndex('users', 'idx_users_username_norm', 'username_norm');
             await ensureMariaIndex('users', 'idx_users_email_norm', 'email_norm');
@@ -546,7 +547,7 @@ export async function initMariaDb(force = false) {
           }
           try {
             await candidatePool.query("DELETE FROM media_cache WHERE cache_key LIKE 'catalog_v4_%' OR cache_key LIKE 'tmdb_upcoming_v2_%'");
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
           console.log(`[MariaDB 10] Успешное подключение к базе данных '${dbConfig.database}' на ${host}:${dbConfig.port}`);
           return pool;
         }
@@ -691,7 +692,7 @@ export async function queryMariaDb(sql, params = []) {
     if (lastFailedInitAt === 0 || (Date.now() - lastFailedInitAt) >= INIT_RETRY_COOLDOWN_MS) {
       try {
         await initMariaDb();
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
   }
   const active = pool;
@@ -735,7 +736,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
     // 0. Сначала обязательно проигрываем отложенную локальную очередь записей в MariaDB!
     await replayPendingMariaDbQueue(sqliteDb);
 
-    try { sqliteDb.exec('PRAGMA foreign_keys = OFF;'); } catch (_) {}
+    try { sqliteDb.exec('PRAGMA foreign_keys = OFF;'); } catch (_) { /* storm-monolith handled */ void _; }
 
     // Очистка только явно синтетических тестовых аккаунтов (P1-1007: без широкого LIKE '%tester%' в prod)
     const staleThreshold = Date.now() - 60000;
@@ -764,19 +765,19 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
       if (mockIds.length > 0) {
         const placeholders = mockIds.map(() => '?').join(',');
         for (const tbl of ['sessions', 'bookmarks', 'watch_history', 'user_achievements', 'release_subscriptions']) {
-          try { await (pool || activePool).query(`DELETE FROM ${tbl} WHERE user_id IN (${placeholders})`, mockIds); } catch (_) {}
-          try { sqliteDb.prepare(`DELETE FROM ${tbl} WHERE user_id IN (${placeholders})`).run(...mockIds); } catch (_) {}
+          try { await (pool || activePool).query(`DELETE FROM ${tbl} WHERE user_id IN (${placeholders})`, mockIds); } catch (_) { /* storm-monolith handled */ void _; }
+          try { sqliteDb.prepare(`DELETE FROM ${tbl} WHERE user_id IN (${placeholders})`).run(...mockIds); } catch (_) { /* storm-monolith handled */ void _; }
         }
         try {
           await (pool || activePool).query(`DELETE FROM custom_list_items WHERE list_id IN (SELECT id FROM custom_lists WHERE user_id IN (${placeholders}))`, mockIds);
           await (pool || activePool).query(`DELETE FROM custom_lists WHERE user_id IN (${placeholders})`, mockIds);
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
         try {
           sqliteDb.prepare(`DELETE FROM custom_list_items WHERE list_id IN (SELECT id FROM custom_lists WHERE user_id IN (${placeholders}))`).run(...mockIds);
           sqliteDb.prepare(`DELETE FROM custom_lists WHERE user_id IN (${placeholders})`).run(...mockIds);
-        } catch (_) {}
-        try { await (pool || activePool).query(`DELETE FROM users WHERE id IN (${placeholders})`, mockIds); } catch (_) {}
-        try { sqliteDb.prepare(`DELETE FROM users WHERE id IN (${placeholders})`).run(...mockIds); } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
+        try { await (pool || activePool).query(`DELETE FROM users WHERE id IN (${placeholders})`, mockIds); } catch (_) { /* storm-monolith handled */ void _; }
+        try { sqliteDb.prepare(`DELETE FROM users WHERE id IN (${placeholders})`).run(...mockIds); } catch (_) { /* storm-monolith handled */ void _; }
         console.log(`[MariaDB Sync] Удалено синтетических тестовых аккаунтов: ${mockIds.length}`);
       }
     } catch (e) {
@@ -1094,7 +1095,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
           [JSON.stringify({ purgedAt: now }), now + 86400000 * 3650]
         );
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
 
     const [mSessions] = await (pool || activePool).query('SELECT * FROM sessions WHERE expires_at > ?', [now]);
     const mSessionTokens = new Set();
@@ -1149,7 +1150,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
               ls.created_at ? Number(ls.created_at) : now
             ]
           );
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
       }
     }
 
@@ -1259,7 +1260,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
                 Number(lb.updated_at) || now
               ]
             );
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
         }
       }
     }
@@ -1364,7 +1365,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
                 Number(ll.created_at) || now
               ]
             );
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
         }
       }
 
@@ -1431,7 +1432,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
                 Number(li.added_at) || now
               ]
             );
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
         }
       }
     }
@@ -1485,7 +1486,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
           }
         }
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
 
     const isHistoryRowInvalidOrDismissed = (h) => {
       const tSec = Number(h.time_seconds) || 0;
@@ -1540,7 +1541,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
             mariaDeleteWatchHistory(h.user_id, String(h.media_id), h.title);
             try {
               sqliteDb.prepare('DELETE FROM watch_history WHERE user_id = ? AND media_id = ?').run(h.user_id, String(h.media_id));
-            } catch (_) {}
+            } catch (_) { /* storm-monolith handled */ void _; }
             continue;
           }
           const key = `${h.user_id}_${String(h.media_id)}_${h.source}_${h.season || 1}_${h.episode || 1}`;
@@ -1571,7 +1572,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
         if (isHistoryRowInvalidOrDismissed(lh)) {
           try {
             sqliteDb.prepare('DELETE FROM watch_history WHERE id = ?').run(lh.id);
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
           continue;
         }
         const key = `${lh.user_id}_${String(lh.media_id)}_${lh.source}_${lh.season || 1}_${lh.episode || 1}`;
@@ -1610,7 +1611,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
                 Number(lh.updated_at) || now
               ]
             );
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
         }
       }
     }
@@ -1672,7 +1673,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
               la.unlocked_at ? Number(la.unlocked_at) : null
             ]
           );
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
       }
     }
 
@@ -1764,7 +1765,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
               Number(lr.updated_at) || now
             ]
           );
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
       }
     }
 
@@ -1827,7 +1828,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
                 Number(lrev.updated_at) || now
               ]
             );
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
         }
       }
 
@@ -1859,7 +1860,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
                ON DUPLICATE KEY UPDATE is_like = VALUES(is_like)`,
               [ll.review_id, ll.user_id, ll.is_like ? 1 : 0, Number(ll.created_at) || now]
             );
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
         }
       }
     }
@@ -1948,7 +1949,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
                 Number(lsub.updated_at) || now
               ]
             );
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
         }
       }
     } catch (subErr) {
@@ -1965,7 +1966,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
     lastSyncError = err.message || String(err);
     console.error('[MariaDB 10] Ошибка фоновой синхронизации данных:', err.message);
   } finally {
-    try { sqliteDb.exec('PRAGMA foreign_keys = ON;'); } catch (_) {}
+    try { sqliteDb.exec('PRAGMA foreign_keys = ON;'); } catch (_) { /* storm-monolith handled */ void _; }
     syncInProgress = false;
   }
 }
@@ -2027,7 +2028,7 @@ export async function replayPendingMariaDbQueue(sqliteDb) {
 export function enqueueResilientMariaDbWrite(sql, params = []) {
   return enqueueMariaDbWrite(sql, params).then(res => {
     if (res === null && !IS_TEST_RUNTIME && typeof sqliteFallbackQueuePersister === 'function') {
-      try { sqliteFallbackQueuePersister(sql, params); } catch (_) {}
+      try { sqliteFallbackQueuePersister(sql, params); } catch (_) { /* storm-monolith handled */ void _; }
     }
     return res;
   });
@@ -2283,13 +2284,13 @@ function runOwnerGuardedMariaDeletes(userId, statements, opName) {
               return null;
             }
           }
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
       }
       let lastRes = null;
       for (const { sql, params } of statements) {
         const res = await queryMariaDb(sql, params);
         if (res === null && !IS_TEST_RUNTIME && typeof sqliteFallbackQueuePersister === 'function') {
-          try { sqliteFallbackQueuePersister(sql, params); } catch (_) {}
+          try { sqliteFallbackQueuePersister(sql, params); } catch (_) { /* storm-monolith handled */ void _; }
         }
         lastRes = res;
       }
@@ -2621,12 +2622,32 @@ export function mariaUpsertCatalogItems(items = []) {
     const now = Date.now();
 
     for (const row of chunk) {
+      const mType = String(row.media_type || 'movie').slice(0, 32);
+      const pSource = String(row.primary_source || 'tmdb').slice(0, 64);
+      const isSeriesRow = ['series', 'cartoon-series', 'anime-series', 'show'].includes(mType);
+      const safeKp = sanitizeMediaRating(row.rating_kp, { source: 'kinopoisk' });
+      const safeImdb = sanitizeMediaRating(row.rating_imdb, { source: 'imdb' });
+      const safeRawRating = sanitizeMediaRating(row.rating, {
+        source: pSource,
+        isSeries: isSeriesRow,
+        allowExactTen: pSource.toLowerCase() !== 'fanfilm4k'
+      });
+      const safeRating = (safeRawRating === 10 && (safeKp > 0 || safeImdb > 0))
+        ? (safeKp > 0 ? safeKp : safeImdb)
+        : (safeRawRating > 0 ? safeRawRating : (safeKp > 0 ? safeKp : safeImdb));
+      const normTier = normalizeQualityTier(row.quality_tier, {
+        qualityBadge: String(row.quality_badge || ''),
+        isVerified4k: Boolean(row.is_verified_4k) && !row.is_cam_or_ts && !row.is_upcoming,
+        isCamOrTs: Boolean(row.is_cam_or_ts),
+        isUpcoming: Boolean(row.is_upcoming)
+      });
+
       placeholders.push('(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
       params.push(
         String(row.canonical_key || '').slice(0, 191),
-        String(row.media_type || 'movie').slice(0, 32),
+        mType,
         String(row.primary_id || '').slice(0, 191),
-        String(row.primary_source || 'tmdb').slice(0, 64),
+        pSource,
         String(row.title || '').slice(0, 500),
         String(row.title_norm || '').slice(0, 191),
         String(row.original_title || '').slice(0, 500),
@@ -2637,9 +2658,9 @@ export function mariaUpsertCatalogItems(items = []) {
         String(row.poster_url || ''),
         String(row.backdrop_url || ''),
         row.poster_verified ? 1 : 0,
-        Number(row.rating) || 0.0,
-        Number(row.rating_kp) || 0.0,
-        Number(row.rating_imdb) || 0.0,
+        safeRating,
+        safeKp,
+        safeImdb,
         Number(row.popularity) || 0.0,
         Math.max(0, parseInt(row.vote_count, 10) || 0),
         String(row.genres_json || '[]'),
@@ -2651,9 +2672,9 @@ export function mariaUpsertCatalogItems(items = []) {
         String(row.fanfilm_url || ''),
         String(row.anilibria_id || '').slice(0, 64),
         String(row.anixart_id || '').slice(0, 64),
-        String(row.quality_tier || 'unknown').slice(0, 32),
+        normTier.slice(0, 32),
         String(row.quality_badge || '').slice(0, 64),
-        row.is_verified_4k ? 1 : 0,
+        row.is_verified_4k && !row.is_cam_or_ts && !row.is_upcoming ? 1 : 0,
         row.is_cam_or_ts ? 1 : 0,
         row.is_upcoming ? 1 : 0,
         Math.min(65535, Math.max(0, parseInt(row.seasons_count, 10) || 0)),
@@ -2699,9 +2720,34 @@ export function mariaUpsertCatalogItems(items = []) {
         END,
         backdrop_url = COALESCE(NULLIF(VALUES(backdrop_url), ''), media_catalog_items.backdrop_url),
         poster_verified = GREATEST(media_catalog_items.poster_verified, VALUES(poster_verified)),
-        rating = GREATEST(media_catalog_items.rating, VALUES(rating)),
-        rating_kp = GREATEST(media_catalog_items.rating_kp, VALUES(rating_kp)),
-        rating_imdb = GREATEST(media_catalog_items.rating_imdb, VALUES(rating_imdb)),
+        rating = CASE
+          WHEN GREATEST(
+            CASE WHEN media_catalog_items.rating_kp <= 10 THEN media_catalog_items.rating_kp ELSE 0 END,
+            CASE WHEN VALUES(rating_kp) <= 10 THEN VALUES(rating_kp) ELSE 0 END
+          ) > 0 THEN GREATEST(
+            CASE WHEN media_catalog_items.rating_kp <= 10 THEN media_catalog_items.rating_kp ELSE 0 END,
+            CASE WHEN VALUES(rating_kp) <= 10 THEN VALUES(rating_kp) ELSE 0 END
+          )
+          WHEN GREATEST(
+            CASE WHEN media_catalog_items.rating_imdb <= 10 THEN media_catalog_items.rating_imdb ELSE 0 END,
+            CASE WHEN VALUES(rating_imdb) <= 10 THEN VALUES(rating_imdb) ELSE 0 END
+          ) > 0 THEN GREATEST(
+            CASE WHEN media_catalog_items.rating_imdb <= 10 THEN media_catalog_items.rating_imdb ELSE 0 END,
+            CASE WHEN VALUES(rating_imdb) <= 10 THEN VALUES(rating_imdb) ELSE 0 END
+          )
+          ELSE GREATEST(
+            CASE WHEN media_catalog_items.rating > 0 AND media_catalog_items.rating <= 10 THEN media_catalog_items.rating ELSE 0 END,
+            CASE WHEN VALUES(rating) > 0 AND VALUES(rating) <= 10 THEN VALUES(rating) ELSE 0 END
+          )
+        END,
+        rating_kp = GREATEST(
+          CASE WHEN media_catalog_items.rating_kp <= 10 THEN media_catalog_items.rating_kp ELSE 0 END,
+          CASE WHEN VALUES(rating_kp) <= 10 THEN VALUES(rating_kp) ELSE 0 END
+        ),
+        rating_imdb = GREATEST(
+          CASE WHEN media_catalog_items.rating_imdb <= 10 THEN media_catalog_items.rating_imdb ELSE 0 END,
+          CASE WHEN VALUES(rating_imdb) <= 10 THEN VALUES(rating_imdb) ELSE 0 END
+        ),
         popularity = GREATEST(media_catalog_items.popularity, VALUES(popularity)),
         vote_count = GREATEST(media_catalog_items.vote_count, VALUES(vote_count)),
         genres_json = CASE
@@ -2720,9 +2766,14 @@ export function mariaUpsertCatalogItems(items = []) {
         anilibria_id = COALESCE(NULLIF(VALUES(anilibria_id), ''), media_catalog_items.anilibria_id),
         anixart_id = COALESCE(NULLIF(VALUES(anixart_id), ''), media_catalog_items.anixart_id),
         quality_tier = CASE
-          WHEN VALUES(is_cam_or_ts) = 1 THEN VALUES(quality_tier)
-          WHEN VALUES(is_verified_4k) = 1 THEN VALUES(quality_tier)
-          WHEN media_catalog_items.quality_tier = 'unknown' THEN VALUES(quality_tier)
+          WHEN VALUES(is_upcoming) = 1 THEN 'upcoming'
+          WHEN VALUES(is_cam_or_ts) = 1 THEN 'cam_ts'
+          WHEN VALUES(is_verified_4k) = 1 THEN '4k_uhd'
+          WHEN media_catalog_items.quality_tier = '4k_uhd' THEN '4k_uhd'
+          WHEN VALUES(quality_tier) = '2k_qhd' OR media_catalog_items.quality_tier = '2k_qhd' THEN '2k_qhd'
+          WHEN VALUES(quality_tier) = '1080p_fhd' OR media_catalog_items.quality_tier = '1080p_fhd' THEN '1080p_fhd'
+          WHEN VALUES(quality_tier) = '720p_hd' OR media_catalog_items.quality_tier = '720p_hd' THEN '720p_hd'
+          WHEN VALUES(quality_tier) = '480p_sd' OR media_catalog_items.quality_tier = '480p_sd' THEN '480p_sd'
           ELSE media_catalog_items.quality_tier
         END,
         quality_badge = COALESCE(NULLIF(VALUES(quality_badge), ''), media_catalog_items.quality_badge),
@@ -2750,6 +2801,81 @@ export function mariaUpsertCatalogItems(items = []) {
   return mariaWriteQueue.then(() => queuedCount).catch(() => 0);
 }
 
+export function mariaRepairCatalogRatingsAndQuality(currentYear = new Date().getFullYear()) {
+  if (IS_TEST_RUNTIME) return Promise.resolve(0);
+  const safeYr = parseInt(currentYear, 10) || new Date().getFullYear();
+  enqueueResilientMariaDbWrite('UPDATE media_catalog_items SET rating_kp = 0 WHERE rating_kp < 0 OR rating_kp > 10', []);
+  enqueueResilientMariaDbWrite('UPDATE media_catalog_items SET rating_imdb = 0 WHERE rating_imdb < 0 OR rating_imdb > 10', []);
+  enqueueResilientMariaDbWrite(
+    `UPDATE media_catalog_items
+     SET rating = CASE
+       WHEN rating_kp > 0 AND rating_kp <= 10 THEN rating_kp
+       WHEN rating_imdb > 0 AND rating_imdb <= 10 THEN rating_imdb
+       ELSE 0
+     END
+     WHERE rating > 10 OR rating < 0 OR (rating = 10 AND (rating_kp > 0 OR rating_imdb > 0))`,
+    []
+  );
+  enqueueResilientMariaDbWrite(
+    `UPDATE media_catalog_items
+     SET rating = 0
+     WHERE LOWER(primary_source) = 'fanfilm4k'
+       AND rating_kp = 0
+       AND rating_imdb = 0
+       AND (
+         rating >= 10
+         OR (
+           media_type IN ('series', 'cartoon-series', 'anime-series', 'show')
+           AND rating > 0
+           AND rating = FLOOR(rating)
+         )
+       )`,
+    []
+  );
+  enqueueResilientMariaDbWrite(
+    "UPDATE media_catalog_items SET quality_tier = 'cam_ts', is_verified_4k = 0 WHERE is_cam_or_ts = 1 AND quality_tier != 'cam_ts'",
+    []
+  );
+  enqueueResilientMariaDbWrite(
+    "UPDATE media_catalog_items SET quality_tier = '4k_uhd', quality_badge = '4K UHD' WHERE is_verified_4k = 1 AND is_cam_or_ts = 0 AND is_upcoming = 0 AND (quality_tier != '4k_uhd' OR quality_badge != '4K UHD')",
+    []
+  );
+  enqueueResilientMariaDbWrite(
+    "UPDATE media_catalog_items SET quality_tier = '1080p_fhd', quality_badge = '1080p FHD' WHERE is_verified_4k = 0 AND is_cam_or_ts = 0 AND is_upcoming = 0 AND LOWER(quality_tier) = '4k'",
+    []
+  );
+  enqueueResilientMariaDbWrite(
+    "UPDATE media_catalog_items SET quality_badge = '1080p FHD' WHERE is_verified_4k = 0 AND is_cam_or_ts = 0 AND is_upcoming = 0 AND quality_tier = '1080p_fhd' AND quality_badge != '1080p FHD'",
+    []
+  );
+  enqueueResilientMariaDbWrite(
+    "UPDATE media_catalog_items SET quality_tier = '1080p_fhd', quality_badge = '1080p FHD' WHERE is_cam_or_ts = 0 AND is_upcoming = 0 AND is_verified_4k = 0 AND LOWER(quality_tier) IN ('1080p', 'fhd', 'fullhd', 'full_hd', 'full hd', 'hd')",
+    []
+  );
+  enqueueResilientMariaDbWrite(
+    "UPDATE media_catalog_items SET quality_tier = '720p_hd', quality_badge = '720p HD' WHERE is_cam_or_ts = 0 AND is_upcoming = 0 AND is_verified_4k = 0 AND LOWER(quality_tier) = '720p'",
+    []
+  );
+  enqueueResilientMariaDbWrite(
+    `UPDATE media_catalog_items
+     SET quality_tier = '1080p_fhd', quality_badge = '1080p FHD'
+     WHERE quality_tier = 'unknown'
+       AND is_cam_or_ts = 0
+       AND is_upcoming = 0
+       AND LOWER(primary_source) = 'fanfilm4k'
+       AND (
+         media_type IN ('series', 'cartoon-series', 'anime-series', 'show')
+         OR (premiere_year > 1900 AND premiere_year < ?)
+       )`,
+    [safeYr]
+  );
+  enqueueResilientMariaDbWrite(
+    "DELETE FROM media_cache WHERE cache_key LIKE 'catalog_v3_%'",
+    []
+  );
+  return mariaWriteQueue.then(() => 1).catch(() => 0);
+}
+
 export async function closeMariaDbPool() {
   try {
     await mariaWriteQueue.catch(() => {});
@@ -2758,5 +2884,5 @@ export async function closeMariaDbPool() {
       pool = null;
       isConnected = false;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }

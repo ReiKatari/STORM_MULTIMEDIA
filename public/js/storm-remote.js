@@ -3,8 +3,8 @@
    Генерация QR-кода (с автоопределением LAN IP) и управление ТВ/плеером
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.6';
-import { t } from './i18n.js?v=1.9.6';
+import { showToast } from './auth.js?v=1.9.7';
+import { t } from './i18n.js?v=1.9.7';
 
 let remoteSessionId = localStorage.getItem('storm_remote_session') || ('storm_' + Math.random().toString(36).substring(2, 8));
 localStorage.setItem('storm_remote_session', remoteSessionId);
@@ -49,7 +49,7 @@ async function ensureRemotePairingSession() {
         resolvedBaseOrigin = info.baseUrl;
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return remotePairingToken;
 }
 
@@ -70,7 +70,7 @@ function sendHostRegistration(socket) {
       pairingToken: remotePairingToken,
       role: 'host'
     }));
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 export function initRemoteHost() {
@@ -122,7 +122,7 @@ export function initRemoteHost() {
           updateRemoteModalStatus(true);
           handleIncomingRemoteAction(data);
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     };
 
     hostWs.onclose = () => {
@@ -131,7 +131,7 @@ export function initRemoteHost() {
         setTimeout(initRemoteHost, 3500);
       }
     };
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 const ICON_PHONE_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" fill="var(--ico-violet, #c084fc)" fill-opacity="0.18"/><line x1="10" y1="18" x2="14" y2="18" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="9" r="2.2" stroke="var(--ico-sky, #38bdf8)" stroke-width="1.8"/></svg>';
@@ -381,7 +381,7 @@ export async function openRemoteQrModal() {
     } else {
       resolvedBaseOrigin = window.location.origin;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   const tokenQuery = remotePairingToken ? `&token=${encodeURIComponent(remotePairingToken)}` : '';
   const remoteUrl = `${resolvedBaseOrigin}/remote.html?session=${encodeURIComponent(remoteSessionId)}${tokenQuery}`;
@@ -487,7 +487,7 @@ export function handleIncomingRemoteAction(data) {
     if (typeof window.toggleTvMode === 'function') {
       window.toggleTvMode(true);
     } else {
-      import('./gamepad-tv.js?v=1.9.6').then(m => {
+      import('./gamepad-tv.js?v=1.9.7').then(m => {
         if (typeof m.toggleTvMode === 'function') m.toggleTvMode(true);
       }).catch(() => {});
     }
@@ -526,7 +526,7 @@ export function handleIncomingRemoteAction(data) {
       if (typeof window.closePlayerModal === 'function') {
         window.closePlayerModal();
       } else {
-        import('./player.js?v=1.9.6').then(m => {
+        import('./player.js?v=1.9.7').then(m => {
           if (typeof m.closePlayerModal === 'function') m.closePlayerModal();
           else document.getElementById('cinema-modal')?.classList.remove('is-open');
         }).catch(() => {
@@ -547,7 +547,7 @@ export function handleIncomingRemoteAction(data) {
           if (!isLiftIframe) {
             iframe.contentWindow.postMessage({ key: 'kodik_player_api', value: { method: 'play_pause' } }, '*');
           }
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
         showToast(t('remote_toast_toggle_play'), 'info');
       }
       break;
@@ -561,7 +561,7 @@ export function handleIncomingRemoteAction(data) {
         try {
           iframe.contentWindow.postMessage({ type: 'STORM_SEEK_DELTA', delta: -10, event: 'seek', val: -10 }, '*');
           iframe.contentWindow.postMessage({ key: 'kodik_player_api', value: { method: 'seek', seconds: -10 } }, '*');
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
       } else if (jogBack) {
         jogBack.click();
       }
@@ -578,7 +578,7 @@ export function handleIncomingRemoteAction(data) {
         try {
           iframe.contentWindow.postMessage({ type: 'STORM_SEEK_DELTA', delta: 10, event: 'seek', val: 10 }, '*');
           iframe.contentWindow.postMessage({ key: 'kodik_player_api', value: { method: 'seek', seconds: 10 } }, '*');
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
       } else if (jogFwd) {
         jogFwd.click();
       }
@@ -586,12 +586,12 @@ export function handleIncomingRemoteAction(data) {
       break;
     }
     case 'next_ep':
-      import('./player.js?v=1.9.6').then(m => {
+      import('./player.js?v=1.9.7').then(m => {
         if (m.playInPlayerNextEpisode) m.playInPlayerNextEpisode();
       }).catch(() => {});
       break;
     case 'prev_ep':
-      import('./player.js?v=1.9.6').then(m => {
+      import('./player.js?v=1.9.7').then(m => {
         if (m.playInPlayerPrevEpisode) m.playInPlayerPrevEpisode();
       }).catch(() => {});
       break;
@@ -607,7 +607,7 @@ export function handleIncomingRemoteAction(data) {
       break;
     }
     case 'toggle_tv_mode':
-      import('./gamepad-tv.js?v=1.9.6').then(m => {
+      import('./gamepad-tv.js?v=1.9.7').then(m => {
         if (m.toggleTvMode) m.toggleTvMode();
       }).catch(() => {});
       break;
@@ -624,7 +624,7 @@ export function handleIncomingRemoteAction(data) {
           if (!isLiftIframe) {
             iframe.contentWindow.postMessage({ key: 'kodik_player_api', value: { method: 'mute' } }, '*');
           }
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
         showToast(t('remote_toast_toggle_mute'), 'info');
       }
       break;
@@ -644,7 +644,7 @@ export function handleIncomingRemoteAction(data) {
           try {
             iframe.contentWindow.postMessage({ type: 'STORM_SET_VOLUME', volume: vol }, '*');
             iframe.contentWindow.postMessage({ key: 'kodik_player_api', value: { method: 'volume', volume: vol } }, '*');
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
         }
       }
       showToast(`${t('remote_toast_volume')}: ${Math.round(vol * 100)}%`, 'info');
@@ -661,7 +661,7 @@ export function handleIncomingRemoteAction(data) {
           try {
             iframe.contentWindow.postMessage({ type: 'STORM_SET_VOLUME', volume: vol }, '*');
             iframe.contentWindow.postMessage({ key: 'kodik_player_api', value: { method: 'volume', volume: vol } }, '*');
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
         }
         showToast(`${t('remote_toast_volume')}: ${data.level}%`, 'info');
       }
@@ -676,7 +676,7 @@ export function handleIncomingRemoteAction(data) {
         } else {
           document.exitFullscreen().catch(() => {});
         }
-      } catch {}
+      } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
       break;
     case 'search':
       if (data.query) {

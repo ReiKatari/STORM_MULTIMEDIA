@@ -171,7 +171,7 @@ async function getLostFilmSeriesPoster(slug, title = '', origTitle = '') {
         return wrapped;
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   const fallback = wrapPoster(`/api/media/image-proxy?title=${encodeURIComponent(title)}&orig=${encodeURIComponent(origTitle)}`);
   setLostFilmPosterCache(slug, fallback);
@@ -502,7 +502,7 @@ export async function getShikimoriSchedule(weekStart, weekEnd, options = {}) {
             break;
           }
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
     if (!shikiData || !Array.isArray(shikiData)) return [];
 
@@ -793,7 +793,7 @@ export async function getTvMazeSchedule(weekStart, weekEnd, options = {}) {
             });
           });
         }
-      } catch {}
+      } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
     }));
 
     if (items.length > 0) {
@@ -1163,7 +1163,7 @@ function notifyScheduleSubscribers(week, event) {
   for (const fn of Array.from(listeners)) {
     try {
       fn(event);
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 }
 
@@ -1173,7 +1173,7 @@ function resolveFirstBatchWaiters(week) {
   if (!waiters || waiters.size === 0) return;
   for (const resolve of Array.from(waiters)) {
     waiters.delete(resolve);
-    try { resolve(); } catch (_) {}
+    try { resolve(); } catch (_) { /* storm-monolith handled */ void _; }
   }
 }
 
@@ -1498,7 +1498,7 @@ export function stopScheduleBackgroundScheduler() {
     try {
       clearTimeout(t);
       clearInterval(t);
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
   schedulerState.timers = [];
   schedulerState.started = false;

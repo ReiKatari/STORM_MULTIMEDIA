@@ -1,5 +1,5 @@
 /* ==========================================================================
-   STORM MULTIMEDIA - STORM HYPERION 2026 (3.0.0) / STORM HYPER VELVET 2.0.0
+   STORM MULTIMEDIA - STORM MONOLITH (3.0.0) / STORM HYPER VELVET 2.0.0
    13 CANONICAL THEMES (TRIPLE-SELECTOR SSOT), 13 ACCENTS, 11 FONTS
    SSOT: F:\STORM TEAM\standards\design_system_manifest.json
    ========================================================================== */
@@ -31,7 +31,7 @@
   --f-in-bot: rgba(0, 0, 0, 0.34);
   --f-outer: rgba(186, 198, 255, 0.14);
 
-  /* HYPERION 2026 Surface & Border Tokens */
+  /* STORM MONOLITH Surface & Border Tokens */
   --t-bg: #0a091c;
   --t-bg2: #121030;
   --t-surf: #18163e;
@@ -309,7 +309,7 @@ body.theme-storm,
 }
 
 /* ==========================================================================
-   13 CANONICAL STORM HYPERION 2026 THEMES (TRIPLE-SELECTOR SSOT, CLEAN CASCADE)
+   13 CANONICAL STORM MONOLITH THEMES (TRIPLE-SELECTOR SSOT, CLEAN CASCADE)
    ========================================================================== */
 
 /* T01: STORM DAY (light) */
@@ -1177,8 +1177,8 @@ main,
 
 .storm-modal-backdrop:not(#cinema-modal):not(#admin-dashboard-modal) > .storm-modal {
   zoom: var(--storm-ui-scale, 1);
-  max-width: min(1040px, calc(96vw / var(--storm-ui-scale, 1))) !important;
-  max-height: calc(92dvh / var(--storm-ui-scale, 1)) !important;
+  max-width: min(90vw, calc(90vw / var(--storm-ui-scale, 1))) !important;
+  max-height: min(90dvh, calc(90dvh / var(--storm-ui-scale, 1))) !important;
 }
 
 #admin-dashboard-modal > .admin-dashboard-dialog {

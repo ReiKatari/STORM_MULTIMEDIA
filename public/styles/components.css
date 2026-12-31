@@ -12227,7 +12227,7 @@ body.cinema-focus-active::-webkit-scrollbar,
    RAIL JUMP PILLS, LIVE SEARCH & FLOATING TOOLTIPS
    ========================================================================== */
 
-/* 2. Панель быстрого перехода по лентам на Главной (.home-rails-top-bar) - STORM HYPERION 2026 */
+/* 2. Панель быстрого перехода по лентам на Главной (.home-rails-top-bar) - STORM MONOLITH */
 .home-rails-top-bar {
   grid-column: 1 / -1 !important;
   width: 100% !important;
@@ -12704,7 +12704,7 @@ html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], 
   box-shadow: none;
 }
 
-/* Grid density & mobile columns consolidated into authoritative section in main.css / storm-hyperion-2026.css */
+/* Grid density & mobile columns consolidated into authoritative section in main.css / storm-monolith.css */
 
 /* 4. Живые подсказки в поиске (#storm-search-suggestions) */
 .storm-search-suggestions {
@@ -13651,7 +13651,7 @@ html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], 
   box-shadow: 0 0 10px var(--accent-glow);
 }
 
-/* 6. Неблокирующие всплывающие подсказки (#storm-floating-tooltip, STORM HYPERION 2026) */
+/* 6. Неблокирующие всплывающие подсказки (#storm-floating-tooltip, STORM MONOLITH) */
 .storm-floating-tooltip {
   position: fixed;
   z-index: 2147483646 !important;

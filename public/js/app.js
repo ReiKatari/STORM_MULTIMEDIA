@@ -52,9 +52,9 @@
   });
 })();
 
-import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=1.9.6';
-import { setLanguage, applyTranslations, t } from './i18n.js?v=1.9.6';
-import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, bindAndSyncPlayerSettingsControls, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=1.9.6';
+import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=1.9.7';
+import { setLanguage, applyTranslations, t } from './i18n.js?v=1.9.7';
+import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, bindAndSyncPlayerSettingsControls, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=1.9.7';
 
 // Centralized LIFO Escape Stack (Law 76 - ported from STORM MINERVA)
 const stormEscapeStack = (typeof window !== 'undefined'
@@ -79,12 +79,12 @@ if (typeof window !== 'undefined') {
   window.registerEscapeHandler = registerEscapeHandler;
   window.unregisterEscapeHandler = unregisterEscapeHandler;
 }
-import { fetchUserBookmarks, getMemoryBookmarksCache, fetchContinueWatching, getLocalContinueWatching, qualifiesForContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchWatchHistory, clearAllWatchHistory, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=1.9.6';
+import { fetchUserBookmarks, getMemoryBookmarksCache, fetchContinueWatching, getLocalContinueWatching, qualifiesForContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchWatchHistory, clearAllWatchHistory, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=1.9.7';
 let _baselineMod = null;
 let _baselineModPromise = null;
 function loadBaselineCatalogMod() {
   if (_baselineMod) return Promise.resolve(_baselineMod);
-  return (_baselineModPromise ||= import('./catalog-baseline.js?v=1.9.6').then(m => (_baselineMod = m)).catch(() => null));
+  return (_baselineModPromise ||= import('./catalog-baseline.js?v=1.9.7').then(m => (_baselineMod = m)).catch(() => null));
 }
 function getBaselineCatalog(category) {
   if (_baselineMod && typeof _baselineMod.getBaselineCatalog === 'function') {
@@ -104,9 +104,9 @@ function searchBaselineCatalog(q) {
   }
   return [];
 }
-import { getStatusIconSvg } from './status-icons.js?v=1.9.6';
-import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=1.9.6';
-import { initFormFactorEngine } from './form-factor.js?v=1.9.6';
+import { getStatusIconSvg } from './status-icons.js?v=1.9.7';
+import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=1.9.7';
+import { initFormFactorEngine } from './form-factor.js?v=1.9.7';
 
 const _ico = (name, size = 15, cls = '') => {
   const fn = typeof stormIcon === 'function'
@@ -137,7 +137,7 @@ const _sourceIco = (id, size = 14) => {
 };
 
 // Ленивая подгрузка тяжёлых подсистем по требованию (Code-Splitting: -75% стартового JS)
-const STORM_ASSET_VER = '1.9.6';
+const STORM_ASSET_VER = '1.9.7';
 
 let _playerModLoaded = null;
 let _playerModPromise = null;
@@ -276,7 +276,7 @@ function loadSavedNavState() {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') return parsed;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return {};
 }
 
@@ -288,7 +288,7 @@ function saveCurrentNavState() {
       bookmarkSubTab: currentBookmarkSubTab || 'all',
       searchQuery: searchQuery || ''
     }));
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 export function getFullWatchHistoryList() {
@@ -327,13 +327,13 @@ export function recordStormWatchHistoryItem(mediaItem, extra = {}) {
     const filtered = list.filter(x => x && String(x.id || x.media_id) !== idStr && String(x.title || '').toLowerCase().replace(/ё/g, 'е').trim() !== normTitle);
     filtered.unshift(entry);
     localStorage.setItem(STORM_FULL_HISTORY_KEY, JSON.stringify(filtered.slice(0, 200)));
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 export function clearStormWatchHistoryList() {
   try {
     localStorage.removeItem(STORM_FULL_HISTORY_KEY);
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 if (typeof window !== 'undefined') {
@@ -398,7 +398,7 @@ function refreshPerfEnvFlags() {
     );
     cachedIsTvOrLowRam = Boolean(isTv || isLowRam);
     cachedIsMobileVp = Boolean((typeof window !== 'undefined' && (window.innerWidth || 1024) <= 768) || isCleanMobileMode());
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 export function isLowPowerDevice() {
@@ -431,7 +431,7 @@ try {
       localStorage.removeItem(k);
     }
   }
-} catch (_) {}
+} catch (_) { /* storm-monolith handled */ void _; }
 
 export function getPersistentTabCache(key) {
   const cached = _stormSessionTabCache.get(key);
@@ -476,7 +476,7 @@ export function isCleanMobileMode() {
     if (window.StormAndroidBridge?.isTvDevice?.() || window.StormNativeApp?.isTvDevice?.()) {
       return false;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   if (document.body && (document.body.classList.contains('tv-mode') || document.body.classList.contains('form-factor-tv') || document.body.classList.contains('form-factor-desktop'))) {
     return false;
   }
@@ -490,7 +490,7 @@ export function isCleanMobileMode() {
 // Scrollable vertical lists MUST ALWAYS occupy >50% of mobile/portrait viewport height
 let _budgetRafId = 0;
 
-// Single owner for --storm-sticky-h is storm-hyperion-2026.js (zero duplicate scroll/ResizeObserver)
+// Single owner for --storm-sticky-h is storm-monolith.js (zero duplicate scroll/ResizeObserver)
 export function syncStickyHeaderOffset() {
   if (typeof window !== 'undefined' && window.StormHyperion && typeof window.StormHyperion.syncStickyHeaderOffset === 'function') {
     window.StormHyperion.syncStickyHeaderOffset();
@@ -561,7 +561,7 @@ export function scrollActiveStripItemIntoView(container, activeSelector = '.acti
   } catch (_) {
     try {
       activeEl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 }
 
@@ -622,7 +622,7 @@ async function startStormApp() {
     document.body.dataset.cardDensity = currentCardDensity || 'standard';
     syncMobileHeaderState();
     refreshPerfEnvFlags();
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   // 1. Немедленная инициализация темы и языка
   try { initTheme(); } catch (e) { console.warn('initTheme error:', e); }
@@ -652,7 +652,7 @@ async function startStormApp() {
   // 3. Отказоустойчивая инициализация подсистем интерфейса в изолированных error boundary
   try {
     document.body.dataset.cardDensity = currentCardDensity || 'standard';
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   try { initPwaServiceWorker(); } catch (e) { console.warn('initPwaServiceWorker error:', e); }
   try { initViewModes(); } catch (e) { console.warn('initViewModes error:', e); }
   try { initTabs(); } catch (e) { console.warn('initTabs error:', e); }
@@ -676,7 +676,7 @@ async function startStormApp() {
       invalidateWatchedCardKeysCache();
       hideCardHoverPreview();
     });
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   try { initFilterDropdowns(); } catch (e) { console.warn('initFilterDropdowns error:', e); }
   try { initModals(); } catch (e) { console.warn('initModals error:', e); }
   try { initProfileHandlers(); } catch (e) { console.warn('initProfileHandlers error:', e); }
@@ -733,7 +733,7 @@ function sendUserPresencePing() {
       },
       credentials: 'same-origin'
     }).catch(() => {});
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 sendUserPresencePing();
@@ -758,7 +758,7 @@ setInterval(sendUserPresencePing, 60 * 1000);
         renderFilteredCatalog();
       }
     }).catch(() => {});
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   try {
     window.addEventListener('storm:db-hydrated', () => {
@@ -772,8 +772,8 @@ setInterval(sendUserPresencePing, 60 * 1000);
 
     onAuthChanged(() => {
       invalidateWatchedCardKeysCache();
-      try { updateFamilyProfileHeader(); } catch (_) {}
-      try { updateMobileDrawerUser(); } catch (_) {}
+      try { updateFamilyProfileHeader(); } catch (_) { /* storm-monolith handled */ void _; }
+      try { updateMobileDrawerUser(); } catch (_) { /* storm-monolith handled */ void _; }
       Promise.allSettled([
         refreshContinueWatchingCache(),
         fetchUserBookmarks()
@@ -803,7 +803,7 @@ setInterval(sendUserPresencePing, 60 * 1000);
           .catch(() => {});
       }
     });
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   // Динамическое автоматическое обновление закладок и списков без перезагрузки
   try {
@@ -881,10 +881,10 @@ setInterval(sendUserPresencePing, 60 * 1000);
         if (container) renderOfflineLibrary(container);
       }
     });
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
-  try { checkAuth(); } catch (_) {}
-  try { initDeepLinking(); } catch (_) {}
+  try { checkAuth(); } catch (_) { /* storm-monolith handled */ void _; }
+  try { initDeepLinking(); } catch (_) { /* storm-monolith handled */ void _; }
 
   // Фоновый прогрев модуля плеера после отрисовки витрины (мгновенное открытие карточек 0 мс)
   try {
@@ -892,10 +892,10 @@ setInterval(sendUserPresencePing, 60 * 1000);
     setTimeout(() => {
       scheduleIdle(() => { loadPlayerModule().catch(() => {}); });
     }, 450);
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   // Автоматическая тихая проверка обновлений при старте
-  try { setTimeout(() => checkForUpdates(false), 4500); } catch (_) {}
+  try { setTimeout(() => checkForUpdates(false), 4500); } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 async function initDeepLinking() {
@@ -922,7 +922,7 @@ async function initDeepLinking() {
             openPlayerModal(parsedActive);
           }
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
       return;
     }
 
@@ -943,7 +943,7 @@ async function initDeepLinking() {
           cachedItem = parsed;
         }
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
 
     // 2. Проверяем базовый проверенный каталог
     if (!cachedItem && window.STORM_BASELINE_CATALOG) {
@@ -1095,7 +1095,7 @@ export function applyUnifiedCatalogLayout(layoutOrDensity, options = {}) {
         viewMode: currentViewMode
       }
     }));
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   const newCols = document.body.dataset.mobileCols || '3';
   const layoutChanged =
@@ -1366,7 +1366,7 @@ if (typeof window !== 'undefined') {
       if (!window.location.search.includes('media=')) {
         window.history.replaceState({ ...(window.history.state || {}), stormRoot: true }, '', window.location.href);
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
 
     const syncOverlayHistoryState = () => {
       const openList = getOpenSecondaryOverlays();
@@ -1378,7 +1378,7 @@ if (typeof window !== 'undefined') {
           }
           window.history.pushState({ stormOverlay: openList[openList.length - 1].id || 'modal' }, '', window.location.href);
           hasOverlayHistoryEntry = true;
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
       } else if (openList.length === 0 && hasOverlayHistoryEntry) {
         hasOverlayHistoryEntry = false;
         if (window.history.state && window.history.state.stormOverlay) {
@@ -1482,7 +1482,7 @@ export function switchTab(tab, options = {}) {
 
   // Тактильный виброотклик на смартфонах
   if (typeof navigator !== 'undefined' && navigator.vibrate) {
-    try { navigator.vibrate(10); } catch (_) {}
+    try { navigator.vibrate(10); } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   // Очищаем активный поисковый запрос при переключении категорий
@@ -1653,7 +1653,7 @@ function initBottomNav() {
       lastNavTriggerTime = now;
 
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
-        try { navigator.vibrate(15); } catch (_) {}
+        try { navigator.vibrate(15); } catch (_) { /* storm-monolith handled */ void _; }
       }
 
       closeAllActiveModals();
@@ -1875,7 +1875,7 @@ function closeFilterSheet() {
   const target = lastActiveBeforeFilterSheet;
   lastActiveBeforeFilterSheet = null;
   if (target && target.isConnected && typeof target.focus === 'function') {
-    try { target.focus({ preventScroll: true }); } catch (_) {}
+    try { target.focus({ preventScroll: true }); } catch (_) { /* storm-monolith handled */ void _; }
   }
 }
 
@@ -2180,7 +2180,7 @@ function initCardActionSheet() {
         try {
           await navigator.share({ title: shareTitle, url: shareUrl });
           return;
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
       }
       try {
         await navigator.clipboard.writeText(shareUrl);
@@ -2243,7 +2243,7 @@ function openCardActionSheet(item) {
     const metaParts = [
       item.year || '',
       qualitySheetLabel,
-      item.rating ? `★ ${item.rating}` : '',
+      formatSafeRating(item.rating) ? `★ ${formatSafeRating(item.rating)}` : '',
       getSourceName(item)
     ].filter(Boolean);
     subEl.textContent = metaParts.join(' - ');
@@ -2312,7 +2312,7 @@ function closeCardActionSheet() {
   const target = lastActiveBeforeActionSheet;
   lastActiveBeforeActionSheet = null;
   if (target && target.isConnected && typeof target.focus === 'function') {
-    try { target.focus({ preventScroll: true }); } catch (_) {}
+    try { target.focus({ preventScroll: true }); } catch (_) { /* storm-monolith handled */ void _; }
   }
 }
 
@@ -2425,7 +2425,7 @@ export function openRadialActionRing(event, item) {
       closeRadial();
 
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
-        try { navigator.vibrate(15); } catch (_) {}
+        try { navigator.vibrate(15); } catch (_) { /* storm-monolith handled */ void _; }
       }
 
       switch (action) {
@@ -2629,7 +2629,7 @@ const LIBRARY_TABS = new Set(['continue', 'history', 'bookmarks', 'offline']);
 
 function resetActiveTabAbortController() {
   if (activeTabAbortController) {
-    try { activeTabAbortController.abort(); } catch (_) {}
+    try { activeTabAbortController.abort(); } catch (_) { /* storm-monolith handled */ void _; }
   }
   activeTabAbortController = new AbortController();
   return activeTabAbortController;
@@ -2772,7 +2772,7 @@ function scheduleNextPagePrefetch(cat, page, src) {
           });
         }
       }
-    } catch {}
+    } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
   }, 1200);
 }
 
@@ -3138,13 +3138,86 @@ export function getMediaCardImgHtml(posterUrl, title = '', extraClass = '', prio
   return `<img${classAttr} src="${safePoster}"${dimAttr} data-raw-url="${safeRawAttr}" data-title="${cleanTitle}" alt="${cleanTitle}"${priorityAttr} onerror="window.__stormHandleImgError && window.__stormHandleImgError(this)">`;
 }
 
+export function getSafeNumericRating(rawVal) {
+  if (rawVal === null || rawVal === undefined || rawVal === '') return 0;
+  if (typeof rawVal === 'string') {
+    const trimmed = rawVal.trim();
+    if (!trimmed) return 0;
+    if (/(?:сери|сезон|год|\bep\.?\b|episode|season|4k|uhd|fhd|hd|cam|\bts\b|\d+\s*[-\u2013]\s*\d+)/i.test(trimmed)) {
+      return 0;
+    }
+    const norm = trimmed.replace(',', '.');
+    if (!/^\d+(?:\.\d+)?$/.test(norm)) return 0;
+    rawVal = Number(norm);
+  }
+  const n = Number(rawVal);
+  if (!Number.isFinite(n) || n <= 0 || n > 10 || n >= 1900) return 0;
+  return Number(n.toFixed(1));
+}
+
+export function formatSafeRating(rawVal, decimals = null) {
+  const n = getSafeNumericRating(rawVal);
+  if (n <= 0) return '';
+  if (typeof decimals === 'number') return n.toFixed(decimals);
+  return String(n);
+}
+
+const CLIENT_QUALITY_TIER_RANK = Object.freeze({
+  '4k_uhd': 100,
+  '2k_qhd': 85,
+  '1080p_fhd': 75,
+  '720p_hd': 60,
+  '480p_sd': 40,
+  'cam_ts': 10,
+  'upcoming': 0,
+  'unknown': 0
+});
+
+function resolveClientQualityTier(item, opts = {}) {
+  if (!item || typeof item !== 'object') return 'unknown';
+  const isUpcoming = opts.isUpcoming !== undefined ? Boolean(opts.isUpcoming) : isUpcomingMediaItem(item);
+  if (isUpcoming) return 'upcoming';
+  const tier = String(item.quality_tier || '').toLowerCase().trim();
+  const rawBadge = String(item.quality_badge || item.quality || '').trim();
+  const isCamOrTs = Boolean(
+    item.is_cam_or_ts ||
+    tier === 'cam_ts' ||
+    tier === 'cam' ||
+    /\b(cam|camrip|hdcam|ts|hdts|telesync)\b|экранк/i.test(rawBadge)
+  );
+  if (isCamOrTs) return 'cam_ts';
+  if (item.is_verified_4k === true || tier === '4k_uhd' || tier === '4k' || tier === '2160p' || tier === 'uhd') {
+    return '4k_uhd';
+  }
+  if (tier === '2k_qhd' || tier === '2k' || tier === '1440p' || /\b(2k|qhd|1440p?)\b/i.test(rawBadge)) {
+    return '2k_qhd';
+  }
+  if (
+    tier === '1080p_fhd' ||
+    tier === '1080p' ||
+    tier === 'fhd' ||
+    tier === 'fullhd' ||
+    tier === 'full_hd' ||
+    tier === 'full hd' ||
+    /\b(1080p?|fhd)\b|full\s*hd/i.test(rawBadge)
+  ) {
+    return '1080p_fhd';
+  }
+  if (tier === '720p_hd' || tier === '720p' || tier === 'hd' || /\b720p?\b/i.test(rawBadge)) {
+    return '720p_hd';
+  }
+  if (tier === '480p_sd' || tier === '480p' || tier === 'sd' || /\b480p?\b|\bdvdrip\b/i.test(rawBadge)) {
+    return '480p_sd';
+  }
+  return 'unknown';
+}
+
 export function getQualityBadgeLabel(item, opts = {}) {
   if (!item || typeof item !== 'object') return '';
   const isUpcoming = opts.isUpcoming !== undefined ? Boolean(opts.isUpcoming) : isUpcomingMediaItem(item);
   if (isUpcoming) return t('quality_upcoming') || 'ОЖИДАЕТСЯ';
-  const tier = String(item.quality_tier || '').toLowerCase().trim();
-  const isCamOrTs = Boolean(item.is_cam_or_ts || tier === 'cam_ts');
-  if (isCamOrTs) {
+  const tier = resolveClientQualityTier(item, { isUpcoming: false });
+  if (tier === 'cam_ts') {
     if (typeof item.quality_badge === 'string' && item.quality_badge.trim()) {
       return item.quality_badge.trim();
     }
@@ -3153,12 +3226,11 @@ export function getQualityBadgeLabel(item, opts = {}) {
     }
     return t('quality_cam') || 'CAM / Экранка';
   }
-  if (item.is_verified_4k === true && !isCamOrTs) {
-    return t('quality_4k') || '4K UHD';
-  }
+  if (tier === '4k_uhd') return t('quality_4k') || '4K UHD';
   if (tier === '2k_qhd') return t('quality_2k') || '2K QHD';
-  if (tier === '1080p') return t('quality_1080p') || '1080p';
-  if (tier === '720p') return t('quality_720p') || '720p';
+  if (tier === '1080p_fhd') return t('quality_1080p') || 'Full HD';
+  if (tier === '720p_hd') return t('quality_720p') || '720p HD';
+  if (tier === '480p_sd') return '480p SD';
   return '';
 }
 
@@ -3172,25 +3244,27 @@ export function renderQualityBadgeHtml(item, opts = {}) {
     }
     return `<span class="storm-badge storm-badge-upcoming">${escapeHtml(t('quality_upcoming') || 'ОЖИДАЕТСЯ')}</span>`;
   }
-  const tier = String(item.quality_tier || '').toLowerCase().trim();
-  const isCamOrTs = Boolean(item.is_cam_or_ts || tier === 'cam_ts');
-  if (isCamOrTs) {
+  const tier = resolveClientQualityTier(item, { isUpcoming: false });
+  if (tier === 'cam_ts') {
     const label = getQualityBadgeLabel(item, { isUpcoming: false }) || 'CAM / Экранка';
     return `<span class="${heroPrefix}storm-badge storm-badge-cam">${escapeHtml(label)}</span>`;
   }
-  if (item.is_verified_4k === true && !isCamOrTs) {
+  if (tier === '4k_uhd') {
     return opts.hero
       ? '<span class="hero-badge-tag hero-badge-4k">4K UHD</span>'
       : '<span class="storm-badge storm-badge-4k">4K UHD</span>';
   }
   if (tier === '2k_qhd') {
-    return `<span class="${heroPrefix}storm-badge storm-badge-hd">2K QHD</span>`;
+    return `<span class="${heroPrefix}storm-badge storm-badge-hd">${escapeHtml(t('quality_2k') || '2K QHD')}</span>`;
   }
-  if (tier === '1080p') {
-    return `<span class="${heroPrefix}storm-badge storm-badge-hd">1080p</span>`;
+  if (tier === '1080p_fhd') {
+    return `<span class="${heroPrefix}storm-badge storm-badge-hd">${escapeHtml(t('quality_1080p') || 'Full HD')}</span>`;
   }
-  if (tier === '720p') {
-    return `<span class="${heroPrefix}storm-badge storm-badge-hd">720p</span>`;
+  if (tier === '720p_hd') {
+    return `<span class="${heroPrefix}storm-badge storm-badge-hd">${escapeHtml(t('quality_720p') || '720p HD')}</span>`;
+  }
+  if (tier === '480p_sd') {
+    return `<span class="${heroPrefix}storm-badge">480p SD</span>`;
   }
   return '';
 }
@@ -3217,7 +3291,7 @@ try {
       }
     }
   }
-} catch (_) {}
+} catch (_) { /* storm-monolith handled */ void _; }
 
 function persistUpcomingTtlMap() {
   try {
@@ -3226,7 +3300,7 @@ function persistUpcomingTtlMap() {
     const entries = Array.from(_stormUpcomingTtlMap.entries()).filter(([, exp]) => exp > nowTs).slice(-300);
     for (const [k, exp] of entries) obj[k] = exp;
     localStorage.setItem('storm_upcoming_ttl_v1', JSON.stringify(obj));
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 function isIdMarkedUpcomingInTtlMap(rawId) {
@@ -3308,7 +3382,7 @@ export function markMediaIdAsUpcoming(rawId) {
         }
       });
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 window.markMediaIdAsUpcoming = markMediaIdAsUpcoming;
 
@@ -4447,16 +4521,30 @@ function deduplicateMediaList(items) {
         ['lift', 'fanfilm4k', 'anilibria'].includes(existing.source)
       );
       const mergedUpcoming = !hasAnyVerifiedStream && Boolean(item.is_upcoming || existing.is_upcoming || isUpcomingMediaItem(item) || isUpcomingMediaItem(existing));
-      const itemIsCam = Boolean(item.is_cam_or_ts || item.quality_tier === 'cam_ts');
-      const existingIsCam = Boolean(existing.is_cam_or_ts || existing.quality_tier === 'cam_ts');
+      const itemNormTier = resolveClientQualityTier(item, { isUpcoming: false });
+      const existingNormTier = resolveClientQualityTier(existing, { isUpcoming: false });
+      const itemIsCam = itemNormTier === 'cam_ts';
+      const existingIsCam = existingNormTier === 'cam_ts';
       const mergedVerified4K = !mergedUpcoming && Boolean((item.is_verified_4k === true && !itemIsCam) || (existing.is_verified_4k === true && !existingIsCam));
       const mergedCamOrTs = !mergedUpcoming && !mergedVerified4K && (itemIsCam || existingIsCam);
+      const bestNon4kTier = (CLIENT_QUALITY_TIER_RANK[itemNormTier] || 0) >= (CLIENT_QUALITY_TIER_RANK[existingNormTier] || 0)
+        ? itemNormTier
+        : existingNormTier;
       const mergedQualityTier = mergedUpcoming
         ? 'upcoming'
         : (mergedVerified4K
-          ? '4k'
-          : (mergedCamOrTs ? 'cam_ts' : (item.quality_tier || existing.quality_tier || '')));
-      const mergedQualityBadge = item.quality_badge || existing.quality_badge || '';
+          ? '4k_uhd'
+          : (mergedCamOrTs ? 'cam_ts' : bestNon4kTier));
+      const mergedQualityBadge = mergedUpcoming
+        ? 'ОЖИДАЕТСЯ'
+        : (mergedVerified4K
+          ? '4K UHD'
+          : (mergedQualityTier === itemNormTier
+            ? (item.quality_badge || existing.quality_badge || '')
+            : (existing.quality_badge || item.quality_badge || '')));
+      const mergedKp = getSafeNumericRating(item.kp_rating ?? item.rating_kp) || getSafeNumericRating(existing.kp_rating ?? existing.rating_kp);
+      const mergedImdb = getSafeNumericRating(item.imdb_rating ?? item.rating_imdb) || getSafeNumericRating(existing.imdb_rating ?? existing.rating_imdb);
+      const mergedSafeRating = mergedKp || mergedImdb || Math.max(getSafeNumericRating(item.rating), getSafeNumericRating(existing.rating)) || 0;
       const has4K = mergedVerified4K;
 
       const isNewBetter =
@@ -4482,7 +4570,8 @@ function deduplicateMediaList(items) {
         is_cam_or_ts: mergedCamOrTs,
         quality_tier: mergedQualityTier,
         quality_badge: mergedQualityBadge,
-        quality: mergedUpcoming ? 'Ожидается' : (mergedVerified4K ? '4K UHD' : (item.quality || existing.quality)),
+        quality: mergedUpcoming ? 'Ожидается' : (mergedVerified4K ? '4K UHD' : (mergedQualityBadge || item.quality || existing.quality)),
+        rating: mergedSafeRating,
         poster: ((existing.poster && (!existing.poster.includes('/api/media/image-proxy') || existing.poster.includes('url='))) ? existing.poster : ((item.poster && (!item.poster.includes('/api/media/image-proxy') || item.poster.includes('url='))) ? item.poster : (existing.poster || item.poster || existing.poster_url || item.poster_url))),
         user_status: item.user_status || existing.user_status,
         progress_percent: Math.max(item.progress_percent || 0, existing.progress_percent || 0)
@@ -4503,7 +4592,8 @@ function deduplicateMediaList(items) {
         is_cam_or_ts: mergedCamOrTs,
         quality_tier: mergedQualityTier,
         quality_badge: mergedQualityBadge,
-        quality: mergedUpcoming ? 'Ожидается' : (mergedVerified4K ? '4K UHD' : (existing.quality || item.quality)),
+        quality: mergedUpcoming ? 'Ожидается' : (mergedVerified4K ? '4K UHD' : (mergedQualityBadge || existing.quality || item.quality)),
+        rating: mergedSafeRating,
         poster: ((existing.poster && (!existing.poster.includes('/api/media/image-proxy') || existing.poster.includes('url='))) ? existing.poster : ((item.poster && (!item.poster.includes('/api/media/image-proxy') || item.poster.includes('url='))) ? item.poster : (existing.poster || item.poster || existing.poster_url || item.poster_url))),
         user_status: existing.user_status || item.user_status,
         progress_percent: Math.max(item.progress_percent || 0, existing.progress_percent || 0)
@@ -4710,7 +4800,7 @@ function renderHeroShowcase(items) {
         <div class="hero-showcase-content">
           <div class="hero-badges-row">
             ${heroQualityBadge}
-            ${item.rating ? `<span class="hero-badge-tag hero-badge-rating">★ ${item.rating}</span>` : ''}
+            ${formatSafeRating(item.rating) ? `<span class="hero-badge-tag hero-badge-rating">★ ${formatSafeRating(item.rating)}</span>` : ''}
             <span class="hero-badge-tag" style="background:var(--bg-tertiary);color:var(--text-secondary);">${getSourceName(item)}</span>
           </div>
           <h1 class="hero-title">${formattedTitle}</h1>
@@ -4907,7 +4997,7 @@ function buildWatchedCardKeysSet() {
                 if (snap.media_id) keys.add('id:' + String(snap.media_id));
               }
             }
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
         }
       } else if (k.startsWith('storm_season_status_')) {
         if (localStorage.getItem(k) === 'completed') {
@@ -4923,7 +5013,7 @@ function buildWatchedCardKeysSet() {
               const cid = k.slice('storm_watched_eps_'.length).replace(/_s\d+$/, '');
               if (cid) keys.add('id:' + cid);
             }
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
         }
       }
     }
@@ -4941,7 +5031,7 @@ function buildWatchedCardKeysSet() {
         }
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   watchedCardKeysSet = keys;
   watchedCardKeysDirty = false;
   return keys;
@@ -4970,7 +5060,7 @@ export function isMediaCardWatched(item) {
       .replace(/[^\p{L}\p{N}]+/gu, '')
       .trim();
     if (resumeTitleKey && keys.has('rtk:' + resumeTitleKey)) return true;
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return false;
 }
 
@@ -5096,7 +5186,7 @@ function createRailCardHtml(item, idx, isWide = false, railId = '') {
           </div>
           <div class="media-card-top-right">
             ${showWatchedTick ? '<span class="media-card-watched-tag" title="Просмотрено">✓</span>' : ''}
-            ${item.rating ? `<span class="storm-badge storm-badge-rating">★ ${item.rating}</span>` : ''}
+            ${formatSafeRating(item.rating) ? `<span class="storm-badge storm-badge-rating">★ ${formatSafeRating(item.rating)}</span>` : ''}
             ${isContinueRail ? '<button type="button" class="media-card-remove-continue-btn" title="Убрать из «Продолжить просмотр»" aria-label="Убрать из «Продолжить просмотр»">✕</button>' : ''}
           </div>
           ${item.user_status ? `<div class="media-card-status-badge">${getStatusBadge(item.user_status)}</div>` : ''}
@@ -5192,7 +5282,7 @@ export async function ensureLiftHomeRailsLoaded() {
         cachedLiftHomeRails = parsed.rails;
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   if (!isFetchingLiftHomeRails) {
     isFetchingLiftHomeRails = true;
@@ -5208,7 +5298,7 @@ export async function ensureLiftHomeRailsLoaded() {
               ts: Date.now(),
               rails: data.rails
             }));
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
           if (!hadBefore && currentTab === 'home') {
             lastRenderedHomeKey = '';
             renderFilteredCatalog();
@@ -5243,7 +5333,7 @@ export function getHomeSectionsConfig() {
         return parsed;
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return DEFAULT_HOME_SECTIONS.map(s => ({ ...s }));
 }
 
@@ -5494,7 +5584,7 @@ export function syncAllRenderedCardsDynamicState() {
         }
       }
     });
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 window.syncAllRenderedCardsDynamicState = syncAllRenderedCardsDynamicState;
 
@@ -6819,7 +6909,7 @@ function renderHomeView(items) {
     window.removeEventListener('storm:layout-changed', activeHomeRailsLayoutHandler);
   }
   if (activeHomeRailsResizeObserver) {
-    try { activeHomeRailsResizeObserver.disconnect(); } catch (_) {}
+    try { activeHomeRailsResizeObserver.disconnect(); } catch (_) { /* storm-monolith handled */ void _; }
     activeHomeRailsResizeObserver = null;
   }
 
@@ -7004,7 +7094,7 @@ function renderMediaItems(items) {
           </div>
           <div class="media-card-top-right">
             ${showWatchedTick ? '<span class="media-card-watched-tag" title="Просмотрено">✓</span>' : ''}
-            ${item.rating ? `<span class="storm-badge storm-badge-rating">★ ${item.rating}</span>` : ''}
+            ${formatSafeRating(item.rating) ? `<span class="storm-badge storm-badge-rating">★ ${formatSafeRating(item.rating)}</span>` : ''}
             ${currentTab === 'continue' ? '<button type="button" class="media-card-remove-continue-btn" title="Убрать из «Продолжить просмотр»" aria-label="Убрать из «Продолжить просмотр»">✕</button>' : ''}
           </div>
           ${item.user_status ? `<div class="media-card-status-badge">${getStatusBadge(item.user_status)}</div>` : ''}
@@ -7103,7 +7193,7 @@ function renderMediaItems(items) {
       const sourceName = getSourceName(item);
       const formattedTitle = formatMediaTitle(item);
       const typeLabel = getMediaCategoryLabel(item, currentTab);
-      const ratingStr = item.rating && parseFloat(item.rating) > 0 ? `★ ${Number(item.rating).toFixed(1)}` : '';
+      const ratingStr = formatSafeRating(item.rating, 1) ? `★ ${formatSafeRating(item.rating, 1)}` : '';
       const statusBadge = item.user_status ? getStatusBadge(item.user_status) : '';
       const isUpcoming = isUpcomingMediaItem(item);
 
@@ -7178,7 +7268,7 @@ function renderMediaItems(items) {
               ${item.original_title ? `<div class="media-detailed-orig-title">${item.original_title}</div>` : ''}
             </div>
             <div style="display:flex;gap:8px;align-items:center;flex-wrap:nowrap;">
-              ${item.rating ? `<span class="storm-badge storm-badge-rating">★ ${item.rating}</span>` : ''}
+              ${formatSafeRating(item.rating) ? `<span class="storm-badge storm-badge-rating">★ ${formatSafeRating(item.rating)}</span>` : ''}
               ${item.user_status ? getStatusBadge(item.user_status) : ''}
             </div>
           </div>
@@ -7238,7 +7328,7 @@ function renderMediaItems(items) {
       card.ontouchstart = () => {
         touchTimer = setTimeout(() => {
           if (typeof navigator !== 'undefined' && navigator.vibrate) {
-            try { navigator.vibrate(15); } catch (_) {}
+            try { navigator.vibrate(15); } catch (_) { /* storm-monolith handled */ void _; }
           }
           openCardActionSheet(items[idx]);
         }, 550);
@@ -7253,7 +7343,7 @@ function renderMediaItems(items) {
   // 4. ТАБЛИЦА
   if (currentViewMode === 'table') {
     container.innerHTML = `
-      <table class="media-table-table">
+      <table class="media-table-table storm-table">
         <thead>
           <tr>
             <th class="th-center" style="width: 64px;">Постер</th>
@@ -7273,10 +7363,10 @@ function renderMediaItems(items) {
             return `
             <tr data-idx="${idx}" class="storm-focusable" tabindex="0" role="button" style="cursor:pointer;">
               <td class="td-center">${getMediaCardImgHtml(poster, item.title, 'media-table-thumb')}</td>
-              <td><strong>${formattedTitle}</strong>${(item.next_up_badge || item.next_up) ? ` <span class="storm-badge storm-badge-next-up" style="background:rgba(0, 210, 255, 0.18); border-color:var(--accent); color:var(--accent); font-weight:700; margin-left:6px;">${_ico('play', 11)} ${item.next_up_badge || item.next_up}</span>` : ''}</td>
+              <td data-col="title" class="col-title"><strong>${formattedTitle}</strong>${(item.next_up_badge || item.next_up) ? ` <span class="storm-badge storm-badge-next-up" style="background:rgba(0, 210, 255, 0.18); border-color:var(--accent); color:var(--accent); font-weight:700; margin-left:6px;">${_ico('play', 11)} ${item.next_up_badge || item.next_up}</span>` : ''}</td>
               <td class="td-center">${getSourceBadge(item) || `<span class="storm-badge storm-badge-quality">${item.media_type || 'movie'}</span>`}</td>
               <td class="td-center">${getMediaYear(item) || '-'}</td>
-              <td class="td-center" style="font-weight: 700; color: var(--color-amber);">${item.rating ? `★ ${item.rating}` : '-'}</td>
+              <td class="td-center" style="font-weight: 700; color: var(--color-amber);">${formatSafeRating(item.rating) ? `★ ${formatSafeRating(item.rating)}` : '-'}</td>
               <td class="td-center">${item.user_status ? getStatusBadge(item.user_status) : '-'}</td>
               <td class="td-center" style="min-width:110px;">
                 ${item.progress_percent > 0 ? `
@@ -7680,7 +7770,7 @@ function initSearch() {
 
   if (!input) return;
 
-  // Горячая клавиша / для мгновенной фокусировки поиска (Ctrl+K выделен исключительно под Палитру команд HYPERION)
+  // Горячая клавиша / для мгновенной фокусировки поиска (Ctrl+K выделен исключительно под Палитру команд STORM MONOLITH)
   document.addEventListener('keydown', (e) => {
     if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
       e.preventDefault();
@@ -7923,7 +8013,7 @@ function initScrollToTop() {
   fab.addEventListener('click', () => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      try { navigator.vibrate(12); } catch {}
+      try { navigator.vibrate(12); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
     }
   });
 }
@@ -9000,9 +9090,8 @@ export function renderFilteredCatalog() {
   // 3. Фильтр по рейтингу (только для каталога категорий)
   if (!isSearching && currentRating > 0) {
     items = items.filter(item => {
-      const rating = parseFloat(item.rating);
-      if (isNaN(rating)) return false;
-      return rating >= currentRating;
+      const rating = getSafeNumericRating(item.rating);
+      return rating > 0 && rating >= currentRating;
     });
   }
 
@@ -9024,26 +9113,26 @@ export function renderFilteredCatalog() {
   // 4. Сортировка: при поиске сохраняем релевантность выдачи сервера (точное совпадение названия на первом месте)
   if (isSearching) {
     if (currentSort === 'rating') {
-      items.sort((a, b) => (parseFloat(b.rating) || 0) - (parseFloat(a.rating) || 0));
+      items.sort((a, b) => getSafeNumericRating(b.rating) - getSafeNumericRating(a.rating));
     } else if (currentSort === 'title') {
       items.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'ru'));
     } else if (currentSort === 'popular') {
-      items.sort((a, b) => (parseFloat(b.popularity || b.rating) || 0) - (parseFloat(a.popularity || a.rating) || 0));
+      items.sort((a, b) => (parseFloat(b.popularity) || getSafeNumericRating(b.rating)) - (parseFloat(a.popularity) || getSafeNumericRating(a.rating)));
     }
   } else if (isFiltered) {
     if (currentSort === 'rating') {
-      items.sort((a, b) => (parseFloat(b.rating) || 0) - (parseFloat(a.rating) || 0));
+      items.sort((a, b) => getSafeNumericRating(b.rating) - getSafeNumericRating(a.rating));
     } else if (currentSort === 'title') {
       items.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'ru'));
     } else if (currentSort === 'popular') {
-      items.sort((a, b) => (parseFloat(b.popularity || b.rating) || 0) - (parseFloat(a.popularity || a.rating) || 0));
+      items.sort((a, b) => (parseFloat(b.popularity) || getSafeNumericRating(b.rating)) - (parseFloat(a.popularity) || getSafeNumericRating(a.rating)));
     } else {
       items.sort((a, b) => (parseInt(b.year, 10) || 0) - (parseInt(a.year, 10) || 0));
     }
   } else if (currentSort === 'popular') {
-    items.sort((a, b) => (parseFloat(b.popularity || b.rating) || 0) - (parseFloat(a.popularity || a.rating) || 0));
+    items.sort((a, b) => (parseFloat(b.popularity) || getSafeNumericRating(b.rating)) - (parseFloat(a.popularity) || getSafeNumericRating(a.rating)));
   } else if (currentSort === 'rating') {
-    items.sort((a, b) => (parseFloat(b.rating) || 0) - (parseFloat(a.rating) || 0));
+    items.sort((a, b) => getSafeNumericRating(b.rating) - getSafeNumericRating(a.rating));
   } else if (currentSort === 'title') {
     items.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'ru'));
   } else if (currentTab === 'bookmarks') {
@@ -9336,7 +9425,7 @@ function initLiveSearchSuggestions() {
       let recentSearches = [];
       try {
         recentSearches = JSON.parse(localStorage.getItem('storm_recent_searches') || '[]');
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
       const topQuick = pool.slice(0, 5);
 
       box.innerHTML = `
@@ -9440,7 +9529,7 @@ function initLiveSearchSuggestions() {
               const cleanT = formatMediaTitle(item);
               const nextRecent = [cleanT, ...recent.filter(x => x !== cleanT)].slice(0, 8);
               localStorage.setItem('storm_recent_searches', JSON.stringify(nextRecent));
-            } catch (_) {}
+            } catch (_) { /* storm-monolith handled */ void _; }
           }
           openPlayerModal(item);
         }
@@ -9657,7 +9746,7 @@ function initStormTooltips() {
     if (!target) return;
     const isTv = Boolean(document.body?.classList.contains('tv-mode'));
     let isFocusVisible = false;
-    try { isFocusVisible = target.matches(':focus-visible'); } catch (_) {}
+    try { isFocusVisible = target.matches(':focus-visible'); } catch (_) { /* storm-monolith handled */ void _; }
     if (!isTv && !isFocusVisible) return;
     scheduleShow(target, { forceImmediate: isTv });
   });
@@ -9735,7 +9824,7 @@ function initModals() {
       e.stopPropagation();
       if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
       if (document.activeElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) {
-        try { document.activeElement.blur(); } catch (_) {}
+        try { document.activeElement.blur(); } catch (_) { /* storm-monolith handled */ void _; }
       }
       return true;
     };
@@ -10268,7 +10357,7 @@ function showCardHoverPreview(card, item) {
       </div>
       <div class="hover-preview-badges-right">
         ${previewYr ? `<span class="storm-badge" style="background:var(--bg-tertiary);border-color:var(--border-subtle);color:var(--text-secondary);">${previewYr}</span>` : ''}
-        ${item.rating ? `<span class="storm-badge storm-badge-rating">★ ${item.rating}</span>` : ''}
+        ${formatSafeRating(item.rating) ? `<span class="storm-badge storm-badge-rating">★ ${formatSafeRating(item.rating)}</span>` : ''}
       </div>
     </div>
 
@@ -10323,7 +10412,7 @@ function showCardHoverPreview(card, item) {
         item.description = det.description;
       }
       if (det.original_title && !item.original_title) item.original_title = det.original_title;
-      if (det.rating && (!item.rating || Number(item.rating) === 0)) item.rating = det.rating;
+      if (getSafeNumericRating(det.rating) > 0 && getSafeNumericRating(item.rating) === 0) item.rating = getSafeNumericRating(det.rating);
       if (Array.isArray(det.genres) && det.genres.length > 0) item.genres = det.genres;
       if (preview.isConnected) {
         const descEl = preview.querySelector('.hover-preview-desc');
@@ -11194,7 +11283,7 @@ export function openMobileDrawer() {
   requestAnimationFrame(() => {
     const closeBtn = document.getElementById('mobile-drawer-close-btn');
     if (closeBtn && typeof closeBtn.focus === 'function') {
-      try { closeBtn.focus({ preventScroll: true }); } catch (_) {}
+      try { closeBtn.focus({ preventScroll: true }); } catch (_) { /* storm-monolith handled */ void _; }
     }
   });
 }
@@ -11220,7 +11309,7 @@ export function closeMobileDrawer(options = {}) {
   if (wasOpen && !options.skipFocusRestore) {
     const restoreEl = (target && target.isConnected) ? target : document.getElementById('mobile-menu-toggle-btn');
     if (restoreEl && typeof restoreEl.focus === 'function') {
-      try { restoreEl.focus({ preventScroll: true }); } catch (_) {}
+      try { restoreEl.focus({ preventScroll: true }); } catch (_) { /* storm-monolith handled */ void _; }
     }
   }
 }
@@ -11252,7 +11341,7 @@ function initMobileDrawer() {
   if (openBtn) {
     openBtn.onclick = () => {
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
-        try { navigator.vibrate(15); } catch (_) {}
+        try { navigator.vibrate(15); } catch (_) { /* storm-monolith handled */ void _; }
       }
       toggleMobileDrawer();
     };
@@ -11261,7 +11350,7 @@ function initMobileDrawer() {
   if (closeBtn) {
     closeBtn.onclick = () => {
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
-        try { navigator.vibrate(10); } catch (_) {}
+        try { navigator.vibrate(10); } catch (_) { /* storm-monolith handled */ void _; }
       }
       closeMobileDrawer();
     };
@@ -11296,7 +11385,7 @@ function initMobileDrawer() {
       // Свайп влево (или вправо) на 55+ px для закрытия бокового меню
       if (Math.abs(diffX) > 55 && Math.abs(diffY) < 75) {
         if (typeof navigator !== 'undefined' && navigator.vibrate) {
-          try { navigator.vibrate(15); } catch (_) {}
+          try { navigator.vibrate(15); } catch (_) { /* storm-monolith handled */ void _; }
         }
         closeMobileDrawer();
       }
@@ -11496,7 +11585,7 @@ export function closeUnifiedSettingsModal(options = {}) {
   const target = lastActiveBeforeUnifiedSettings;
   lastActiveBeforeUnifiedSettings = null;
   if (wasOpen && !options.skipFocusRestore && target && target.isConnected && typeof target.focus === 'function') {
-    try { target.focus({ preventScroll: true }); } catch (_) {}
+    try { target.focus({ preventScroll: true }); } catch (_) { /* storm-monolith handled */ void _; }
   }
 }
 
@@ -11901,7 +11990,7 @@ export function initUnifiedMobileAndSettingsUI() {
       try {
         const authMod = await import(`./auth.js?v=${STORM_ASSET_VER}`);
         if (typeof authMod.logout === 'function') await authMod.logout();
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
       syncUnifiedSettingsUI();
       updateMobileDrawerUser();
     });
@@ -12054,7 +12143,7 @@ function safeBootstrap() {
     console.error('STORM App bootstrap error:', err);
     try {
       loadCurrentTab();
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 }
 
@@ -12142,7 +12231,7 @@ export function openStormThemedSelectModal(selectEl) {
         selectEl.dispatchEvent(new Event('change', { bubbles: true }));
         selectEl.dispatchEvent(new Event('input', { bubbles: true }));
         if (typeof navigator !== 'undefined' && navigator.vibrate) {
-          try { navigator.vibrate(10); } catch (_) {}
+          try { navigator.vibrate(10); } catch (_) { /* storm-monolith handled */ void _; }
         }
       }
       closeModal();

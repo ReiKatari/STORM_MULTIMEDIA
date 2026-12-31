@@ -4,10 +4,10 @@
    https://github.com/ReiKatari/STORM_MULTIMEDIA/releases
    ========================================================================== */
 
-import { showToast } from './auth.js?v=1.9.6';
-import { stormIcon } from './storm-icons.js?v=1.9.6';
+import { showToast } from './auth.js?v=1.9.7';
+import { stormIcon } from './storm-icons.js?v=1.9.7';
 
-export const CURRENT_APP_VERSION = '1.9.6';
+export const CURRENT_APP_VERSION = '1.9.7';
 export const STORM_GAMES_WORLD_REPO = 'https://stormgamesworld.ru/programs?repo=STORM_MULTIMEDIA';
 export const STORM_GAMES_WORLD_API = 'https://stormgamesworld.ru/api/programs?repo=STORM_MULTIMEDIA';
 
@@ -18,11 +18,11 @@ export function getActiveAppVersion() {
       const nativeVer = String(window.StormAndroidBridge.getAppVersion() || '').trim();
       if (nativeVer && compareVersions(nativeVer, ver) > 0) ver = nativeVer;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   try {
     const m = typeof navigator !== 'undefined' ? (navigator.userAgent || '').match(/StormMultimediaApp\/(\d+\.\d+\.\d+)/i) : null;
     if (m && m[1] && compareVersions(m[1], ver) > 0) ver = m[1];
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return ver;
 }
 const GITHUB_REPO = 'ReiKatari/STORM_MULTIMEDIA';

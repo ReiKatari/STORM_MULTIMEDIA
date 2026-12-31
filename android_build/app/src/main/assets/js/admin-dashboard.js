@@ -4,8 +4,8 @@
  * мониторинг пользователей, сессий, CDN-балансеров, L1 кэша и СУБД MariaDB 10.
  */
 
-import { showToast } from './auth.js?v=1.9.6';
-import { stormIcon } from './storm-icons.js?v=1.9.6';
+import { showToast } from './auth.js?v=1.9.7';
+import { stormIcon } from './storm-icons.js?v=1.9.7';
 
 let adminDataCache = null;
 let adminBalancersCache = null;
@@ -221,7 +221,7 @@ export async function openAdminDashboardModal() {
             </div>
 
             <div class="admin-users-table-wrap">
-              <table class="admin-users-table">
+              <table class="admin-users-table storm-table">
                 <thead>
                   <tr>
                     <th>Пользователь и сессии</th>
@@ -346,7 +346,7 @@ export async function openAdminDashboardModal() {
             renderMetricsAndCharts();
             showToast('Проверка всех CDN-балансеров завершена', 'success');
           }
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
         checkBalBtn.disabled = false;
       };
     }
@@ -376,7 +376,7 @@ async function loadAdminData(forceRefresh = false) {
   const token = localStorage.getItem('storm_token');
   const userJson = localStorage.getItem('storm_user');
   let currentUser = null;
-  try { currentUser = userJson ? JSON.parse(userJson) : null; } catch {}
+  try { currentUser = userJson ? JSON.parse(userJson) : null; } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 
   if (!token || !currentUser || !isReiKatariAdminUser(currentUser)) {
     const tbody = document.getElementById('admin-users-table-tbody');

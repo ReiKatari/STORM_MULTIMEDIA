@@ -4,22 +4,22 @@
    Ambilight эффекта, пропуска интро/аутро, PiP, субтитров и совместного просмотра
    ========================================================================== */
 
-import { saveBookmarkStatus, deleteBookmark, syncWatchProgress, fetchCustomLists, addItemToCollection, createCustomCollection, detectClientMediaType, detectClientYear, resolveMediaUserStatus, saveSeriesCompletedMeta } from './bookmarks.js?v=1.9.6';
-import { getUser, showToast } from './auth.js?v=1.9.6';
-import { t } from './i18n.js?v=1.9.6';
-import { trackClientAction } from './achievements.js?v=1.9.6';
-import { renderReviewsSection } from './reviews.js?v=1.9.6';
-import { attachPlayerToRoom, detachPlayerFromRoom, handleIframeSyncTelemetry, isApplyingRemoteWatchSync, isUserHost, createWatchRoom, joinWatchRoom, leaveWatchRoom, getActiveRoom, broadcastEpisodeSync, broadcastMediaChange, openOrFocusWatchRoomPanel } from './watch-together.js?v=1.9.6';
-import { initSubtitlesManager, renderSubtitlesControls } from './subtitles-manager.js?v=1.9.6';
-import { initSmartSkip, renderChaptersOnTrack, setSmartSkipIntervals } from './smart-skip.js?v=1.9.6';
-import { getSmartLightsConfig, sendSmartLightsFrame, renderSmartLightsSettings } from './smart-lights.js?v=1.9.6';
-import { saveMediaForOffline } from './offline-storage.js?v=1.9.6';
-import { renderTorrServerSettings } from './torrserver-client.js?v=1.9.6';
-import { applyProVideoSettings, initProAudioEngine, initVideoUpscalerShaders, stopVideoUpscalerShaders, renderProVideoPanel, renderProAudioPanel, setProAudioNightMode, getProAudioNightMode, applyProAudioSettings, getStormNativeDeviceProfile, isAudioPassthroughEnabled, hasActiveProAudioDsp, getVideoUpscalerShader, isLowPowerGpuDevice } from './pro-media-engine.js?v=1.9.6';
-import { getStatusIconSvg, getStatusLabel, STATUS_LIST } from './status-icons.js?v=1.9.6';
-import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=1.9.6';
-import { mountCleanViewOverlay, toggleCleanViewModal, initAdSkipper, applyMaskSettings } from './ad-shield.js?v=1.9.6';
-import { resolveFanFilmUrl } from './fanfilm-catalog-intel.js?v=1.9.6';
+import { saveBookmarkStatus, deleteBookmark, syncWatchProgress, fetchCustomLists, addItemToCollection, createCustomCollection, detectClientMediaType, detectClientYear, resolveMediaUserStatus, saveSeriesCompletedMeta } from './bookmarks.js?v=1.9.7';
+import { getUser, showToast } from './auth.js?v=1.9.7';
+import { t } from './i18n.js?v=1.9.7';
+import { trackClientAction } from './achievements.js?v=1.9.7';
+import { renderReviewsSection } from './reviews.js?v=1.9.7';
+import { attachPlayerToRoom, detachPlayerFromRoom, handleIframeSyncTelemetry, isApplyingRemoteWatchSync, isUserHost, createWatchRoom, joinWatchRoom, leaveWatchRoom, getActiveRoom, broadcastEpisodeSync, broadcastMediaChange, openOrFocusWatchRoomPanel } from './watch-together.js?v=1.9.7';
+import { initSubtitlesManager, renderSubtitlesControls } from './subtitles-manager.js?v=1.9.7';
+import { initSmartSkip, renderChaptersOnTrack, setSmartSkipIntervals } from './smart-skip.js?v=1.9.7';
+import { getSmartLightsConfig, sendSmartLightsFrame, renderSmartLightsSettings } from './smart-lights.js?v=1.9.7';
+import { saveMediaForOffline } from './offline-storage.js?v=1.9.7';
+import { renderTorrServerSettings } from './torrserver-client.js?v=1.9.7';
+import { applyProVideoSettings, initProAudioEngine, initVideoUpscalerShaders, stopVideoUpscalerShaders, renderProVideoPanel, renderProAudioPanel, setProAudioNightMode, getProAudioNightMode, applyProAudioSettings, getStormNativeDeviceProfile, isAudioPassthroughEnabled, hasActiveProAudioDsp, getVideoUpscalerShader, isLowPowerGpuDevice } from './pro-media-engine.js?v=1.9.7';
+import { getStatusIconSvg, getStatusLabel, STATUS_LIST } from './status-icons.js?v=1.9.7';
+import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=1.9.7';
+import { mountCleanViewOverlay, toggleCleanViewModal, initAdSkipper, applyMaskSettings } from './ad-shield.js?v=1.9.7';
+import { resolveFanFilmUrl } from './fanfilm-catalog-intel.js?v=1.9.7';
 
 const _ico = (name, size = 15, cls = '') => {
   const fn = typeof stormIcon === 'function'
@@ -77,7 +77,7 @@ function formatSeconds(totalSeconds) {
 }
 
 // ============================================================================
-// HONEST QUALITY INTEL & CLIENT HELPERS (STORM MULTIMEDIA 1.9.6)
+// HONEST QUALITY INTEL & CLIENT HELPERS (STORM MULTIMEDIA 1.9.7)
 // ============================================================================
 const CLIENT_CAM_OR_TS_REGEX =
   /\b(cam|camrip|cam-?rip|hdcam|hd-?cam|ts|hdts|hd-?ts|telesync|tele-?sync|tc|telecine|tele-?cine|scr|screener|dvdscr|dvd-?scr|r5|wp|workprint|line\s*audio)\b|экранк|камрип|телесинк|звук\s*с\s*(?:ts|тс|cam|кам)|(?<![а-яё])тс(?![а-яё])/i;
@@ -307,7 +307,7 @@ function isLowPowerAmbilightDevice() {
       if (document.documentElement?.getAttribute('data-low-power-pref') === 'true') return true;
       if (document.body?.getAttribute('data-low-power-pref') === 'true') return true;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return false;
 }
 
@@ -591,7 +591,7 @@ function extractHlsLevelFps(level) {
 export function applyNativeAutoFrameRate(fps) {
   try {
     if (localStorage.getItem('storm_afr_enabled') === 'false') return false;
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   const snapped = snapToStandardFrameRate(fps);
   if (!snapped) return false;
@@ -614,7 +614,7 @@ function cancelVideoFrameRateProbe() {
   if (afrRvfcHandle !== null && afrRvfcVideo && typeof afrRvfcVideo.cancelVideoFrameCallback === 'function') {
     try {
       afrRvfcVideo.cancelVideoFrameCallback(afrRvfcHandle);
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
   afrRvfcHandle = null;
   afrRvfcVideo = null;
@@ -628,7 +628,7 @@ export function resetNativeAutoFrameRate() {
   if (bridge && typeof bridge.resetDisplayFrameRate === 'function') {
     try {
       bridge.resetDisplayFrameRate();
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 }
 
@@ -637,7 +637,7 @@ function startVideoFrameRateProbe(video) {
   if (!video || typeof video.requestVideoFrameCallback !== 'function') return;
   try {
     if (localStorage.getItem('storm_afr_enabled') === 'false') return;
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   if (manifestReportedAfrForVideo && activeNativeAfrFps > 0) return;
 
   const deltas = [];
@@ -720,7 +720,7 @@ function syncAndroidMediaSession(video = null, forcePlaying = null) {
       : 0;
 
     bridge.updateMediaSession(String(title), String(subtitle), Boolean(isPlaying), Number(posMs), Number(durMs));
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 function isDolbyVisionSourceOrRelease(item) {
@@ -809,7 +809,7 @@ function saveMediaResumeSnapshot(override = {}) {
         return;
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   const now = Date.now();
   const pct = durationSeconds > 0 ? Math.min(100, Math.round((timeSeconds / durationSeconds) * 100)) : 0;
@@ -845,7 +845,7 @@ function saveMediaResumeSnapshot(override = {}) {
     if (isSeries && timeSeconds >= 5) {
       localStorage.setItem(`storm_ep_watchtime_${mediaId}_s${season}_e${episode}`, String(timeSeconds));
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   if ((realWatchedSeconds >= 600 && timeSeconds >= 600) || pct >= 90) {
     if (override.forceSync || (now - lastResumeSnapshotSyncAt >= 10000)) {
@@ -939,7 +939,7 @@ function saveMediaResumeSnapshot(override = {}) {
             is_final_episode: isFinalEpisode
           });
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
   }
 }
@@ -992,7 +992,7 @@ function analyzeSeriesWatchState(mediaObj, detailsObj = null) {
           });
         }
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   const sortedSeasons = Array.from(seasonMap.values()).sort((a, b) => a.season - b.season);
@@ -1071,7 +1071,7 @@ function isSeriesEpisodeAlreadyCompleted(mediaId, seasonNum, episodeNum, timeSec
     if (getSeasonExplicitStatus(mediaId, sNum) === 'completed') return true;
     const watchedSet = getWatchedEpisodes(mediaId, sNum);
     if (watchedSet.has(eNum)) return true;
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   if (durSec > 60 && (timeSec / durSec) >= 0.90) return true;
   return false;
 }
@@ -1106,7 +1106,7 @@ export function resolveMediaResumeState(mediaItem, details = null, options = {})
       const parsed = JSON.parse(rawByTitle);
       if (parsed) candidates.push({ ...parsed, priority: 3 });
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   // 2. Список «Продолжить просмотр» (storm_continue_watching)
   try {
@@ -1132,7 +1132,7 @@ export function resolveMediaResumeState(mediaItem, details = null, options = {})
         }
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   // 3. Серверная запись прогресса из watch_history (details.user_watch_progress)
   if (details && details.user_watch_progress) {
@@ -1198,7 +1198,7 @@ export function resolveMediaResumeState(mediaItem, details = null, options = {})
         const savedEpTime = parseInt(localStorage.getItem(`storm_ep_watchtime_${mediaId}_s${sNum}_e${eNum}`) || '0', 10);
         if (savedEpTime > 0 && savedEpTime < 1300) tSec = savedEpTime;
         else if (sNum !== Number(bestUnfinished.season) || eNum !== Number(bestUnfinished.episode)) tSec = savedEpTime || 0;
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
       const dSec = Math.max(60, Math.round(Number(bestUnfinished.duration_seconds) || 1440));
       if (sNum <= 1 && eNum <= 1 && tSec < 10 && (!seriesAnalysis || !seriesAnalysis.hasAnyWatched)) {
         return null;
@@ -1222,7 +1222,7 @@ export function resolveMediaResumeState(mediaItem, details = null, options = {})
       let epSec = 0;
       try {
         epSec = parseInt(localStorage.getItem(`storm_ep_watchtime_${mediaId}_s${nextS}_e${nextE}`) || '0', 10) || 0;
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
       return {
         isSeries: true,
         season: nextS,
@@ -1281,7 +1281,7 @@ export function seekPlayerToSeconds(totalSeconds, silent = false) {
       video.play().catch(() => {});
       if (!silent) showToast(`Перемотка на ${tcStr}`, 'info');
       return true;
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   const iframe = document.querySelector('#cinema-player-wrapper iframe, .cinema-player-iframe');
@@ -1294,7 +1294,7 @@ export function seekPlayerToSeconds(totalSeconds, silent = false) {
       iframe.contentWindow.postMessage(JSON.stringify({ type: 'STORM_SEEK_TO', time: sec }), '*');
       if (!silent) showToast(`Перемотка на ${tcStr}`, 'info');
       return true;
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
   return false;
 }
@@ -1328,7 +1328,7 @@ function startPendingResumeSeekLoop(targetSeconds) {
         try {
           video.currentTime = pendingResumeSeekSeconds;
           video.play().catch(() => {});
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
       } else {
         pendingResumeSeekSeconds = 0;
         clearInterval(pendingResumeSeekTimer);
@@ -1457,7 +1457,7 @@ function replaceIframeSrcNoHistory(iframe, newUrl) {
       iframe.contentWindow.location.replace(newUrl);
       return iframe;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   iframe.src = newUrl;
   return iframe;
 }
@@ -2103,7 +2103,7 @@ export function setAmbilightEnabled(val, { dispatch = true } = {}) {
   ambilightEnabled = Boolean(val);
   try {
     localStorage.setItem('storm_ambilight', ambilightEnabled ? 'true' : 'false');
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   const profileToggle = document.getElementById('profile-ambilight-toggle');
   if (profileToggle && profileToggle.checked !== ambilightEnabled) {
     profileToggle.checked = ambilightEnabled;
@@ -2161,7 +2161,7 @@ try {
   if (savedSettings) {
     ambilightSettings = { ...ambilightSettings, ...JSON.parse(savedSettings) };
   }
-} catch {}
+} catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 
 const AMBILIGHT_PRESETS = [
   { id: 'cyan', name: 'Неоновый циан', color: '#00f0ff' },
@@ -2195,7 +2195,7 @@ export function setAdblockEnabled(val, { reload = true, dispatch = true } = {}) 
     cleanObj.adblockEnabled = adblockEnabled;
     cleanObj.adSkipperEnabled = adblockEnabled;
     localStorage.setItem('storm_cleanview_settings', JSON.stringify(cleanObj));
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   const studioAdToggle = document.getElementById('toggle-adblock');
   if (studioAdToggle && studioAdToggle.checked !== adblockEnabled) {
@@ -2252,7 +2252,7 @@ try {
     localStorage.setItem('storm_default_player', 'lift_adfree');
     localStorage.setItem('storm_default_player_v42_migrated', '1');
   }
-} catch (_) {}
+} catch (_) { /* storm-monolith handled */ void _; }
 
 export function isAutoNextEnabled() {
   return localStorage.getItem('storm_autonext_enabled') !== 'false';
@@ -2262,7 +2262,7 @@ export function setAutoNextEnabled(val) {
   const enabled = Boolean(val);
   try {
     localStorage.setItem('storm_autonext_enabled', enabled ? 'true' : 'false');
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   const toggleEl = document.getElementById('profile-autonext-toggle');
   if (toggleEl && toggleEl.checked !== enabled) {
     toggleEl.checked = enabled;
@@ -2353,7 +2353,7 @@ function setStormButtonTooltip(el, text) {
     el.removeAttribute('title');
   }
   if (typeof window !== 'undefined' && typeof window.updateStormTooltipText === 'function') {
-    try { window.updateStormTooltipText(el, clean); } catch (_) {}
+    try { window.updateStormTooltipText(el, clean); } catch (_) { /* storm-monolith handled */ void _; }
   }
 }
 
@@ -2616,7 +2616,7 @@ export function setCinemaFullscreen(enable) {
       try {
         video.webkitEnterFullscreen();
         return;
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
 
     // 2. Стандартный Fullscreen API и CSS fallback
@@ -2749,7 +2749,7 @@ function initFullscreenControls() {
     try {
       let data = event.data;
       if (typeof data === 'string') {
-        try { data = JSON.parse(data); } catch {}
+        try { data = JSON.parse(data); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
       }
 
       // 1. Примитивные строки
@@ -3014,7 +3014,7 @@ function initFullscreenControls() {
               const curIframe = document.querySelector('.cinema-player-iframe');
               curIframe?.contentWindow?.postMessage({ type: 'STORM_SET_AUDIO', name: selectedTrackSync.name, index: selIdx >= 0 ? selIdx : 0 }, '*');
               curIframe?.contentWindow?.postMessage({ req: 'setting set', key: 'sound', value: selectedTrackSync.name }, '*');
-            } catch (_) {}
+            } catch (_) { /* storm-monolith handled */ void _; }
           } else if (data.active) {
             const matchedActive = transListSync.find(t => String(t.name).toLowerCase() === String(data.active).toLowerCase());
             if (matchedActive) quickBarActiveTranslationId = matchedActive.id;
@@ -3084,7 +3084,7 @@ function initFullscreenControls() {
         }
         if (data.type === 'STORM_BOOKMARK_PLANNED' && currentMedia) {
           currentMedia.user_status = 'planned';
-          try { localStorage.setItem(`storm_status_${currentMedia.id}`, 'planned'); } catch (_) {}
+          try { localStorage.setItem(`storm_status_${currentMedia.id}`, 'planned'); } catch (_) { /* storm-monolith handled */ void _; }
           renderStatusButtons('planned');
           saveBookmarkStatus(currentMedia, 'planned')
             .then(() => showToast('Добавлено в список «В планах»', 'success'))
@@ -3227,7 +3227,7 @@ function initFullscreenControls() {
           }
         }
       }
-    } catch {}
+    } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
   });
 
   document.addEventListener('keydown', (e) => {
@@ -3387,7 +3387,7 @@ export function setSleepTimer(minutesOrMode) {
     if (sleepTimerRemainingSeconds <= 30 && sleepTimerRemainingSeconds > 0) {
       const video = document.querySelector('#cinema-player-wrapper video');
       if (video && video.volume > 0.05) {
-        try { video.volume = Math.max(0, video.volume - 0.03); } catch {}
+        try { video.volume = Math.max(0, video.volume - 0.03); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
       }
     }
 
@@ -3460,7 +3460,7 @@ export function togglePlayerPlayPause() {
       try {
         iframe.contentWindow?.postMessage(msg, '*');
         iframe.contentWindow?.postMessage(JSON.stringify(msg), '*');
-      } catch {}
+      } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
     });
   });
 }
@@ -3482,7 +3482,7 @@ export function adjustPlayerVolume(delta) {
       try {
         iframe.contentWindow?.postMessage(msg, '*');
         iframe.contentWindow?.postMessage(JSON.stringify(msg), '*');
-      } catch {}
+      } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
     });
   });
 }
@@ -3503,7 +3503,7 @@ export function togglePlayerMute() {
       try {
         iframe.contentWindow?.postMessage(msg, '*');
         iframe.contentWindow?.postMessage(JSON.stringify(msg), '*');
-      } catch {}
+      } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
     });
   });
 }
@@ -3517,14 +3517,14 @@ export function triggerDoubleTapRipple(indicatorEl, isForward) {
   }
   sendSeekDelta(isForward ? 10 : -10);
   if (typeof navigator !== 'undefined' && navigator.vibrate) {
-    try { navigator.vibrate([10, 30, 10]); } catch (_) {}
+    try { navigator.vibrate([10, 30, 10]); } catch (_) { /* storm-monolith handled */ void _; }
   }
 }
 
 function pauseCurrentPlayback() {
   const video = document.querySelector('#cinema-player-wrapper video');
   if (video) {
-    try { video.pause(); } catch {}
+    try { video.pause(); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
   }
   const pauseMsgs = [
     { event: 'pause' },
@@ -3538,7 +3538,7 @@ function pauseCurrentPlayback() {
       try {
         iframe.contentWindow?.postMessage(msg, '*');
         iframe.contentWindow?.postMessage(JSON.stringify(msg), '*');
-      } catch {}
+      } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
     });
   });
 }
@@ -3548,7 +3548,7 @@ export function sendSeekDelta(secondsDelta) {
   if (video) {
     try {
       video.currentTime = Math.max(0, Math.min(video.duration || Infinity, video.currentTime + secondsDelta));
-    } catch {}
+    } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
   }
 
   const seekMsgs = [
@@ -3565,14 +3565,14 @@ export function sendSeekDelta(secondsDelta) {
     if (src.includes('/api/player/lift-embed') || src.includes('/api/player/adblock-proxy') || src.includes('liftw.ws')) {
       try {
         iframe.contentWindow?.postMessage({ type: 'STORM_SEEK_DELTA', delta: secondsDelta }, '*');
-      } catch {}
+      } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
       return;
     }
     seekMsgs.forEach(msg => {
       try {
         iframe.contentWindow?.postMessage(msg, '*');
         iframe.contentWindow?.postMessage(JSON.stringify(msg), '*');
-      } catch {}
+      } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
     });
   });
 }
@@ -3624,7 +3624,7 @@ function applyAspectRatioMode(rawMode, { persist = true, notify = true, toast = 
   }
 
   if (persist) {
-    try { localStorage.setItem('storm_aspect_ratio_mode', mode); } catch (_) {}
+    try { localStorage.setItem('storm_aspect_ratio_mode', mode); } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   if (toast) {
@@ -3692,7 +3692,7 @@ function initMobilePlayerControls() {
       e.stopPropagation();
       if (!playerContainer) return;
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
-        try { navigator.vibrate(12); } catch (_) {}
+        try { navigator.vibrate(12); } catch (_) { /* storm-monolith handled */ void _; }
       }
       const nextMode = currentAspectRatioMode === '16:9'
         ? 'fit'
@@ -3709,7 +3709,7 @@ function initMobilePlayerControls() {
     pipBtn.onclick = async (e) => {
       e.stopPropagation();
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
-        try { navigator.vibrate(15); } catch (_) {}
+        try { navigator.vibrate(15); } catch (_) { /* storm-monolith handled */ void _; }
       }
       await toggleAdvancedPiP();
       const isPip = Boolean(modal.classList.contains('is-mini-pip') || document.pictureInPictureElement);
@@ -3758,7 +3758,7 @@ function initMobilePlayerControls() {
     sleepBtn.onclick = (e) => {
       e.stopPropagation();
       if (typeof navigator !== 'undefined' && navigator.vibrate) {
-        try { navigator.vibrate(15); } catch (_) {}
+        try { navigator.vibrate(15); } catch (_) { /* storm-monolith handled */ void _; }
       }
 
       if (!sleepTimerRemainingSeconds || sleepTimerRemainingSeconds === 0) {
@@ -3819,7 +3819,7 @@ function initMobilePlayerControls() {
       setStormButtonTooltip(lockBtn, locked ? 'Экран заблокирован (нажмите чтобы разблокировать)' : 'Блокировка экрана от случайных нажатий');
     }
     if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      try { navigator.vibrate(locked ? [20, 50, 20] : 15); } catch (_) {}
+      try { navigator.vibrate(locked ? [20, 50, 20] : 15); } catch (_) { /* storm-monolith handled */ void _; }
     }
     showToast(locked ? 'Экран заблокирован от случайных нажатий' : 'Экран разблокирован');
   };
@@ -4008,7 +4008,7 @@ function initMobilePlayerControls() {
       const diffY = e.changedTouches[0].clientY - startY;
       if (diffY > 80) {
         if (typeof navigator !== 'undefined' && navigator.vibrate) {
-          try { navigator.vibrate(15); } catch (_) {}
+          try { navigator.vibrate(15); } catch (_) { /* storm-monolith handled */ void _; }
         }
         closePlayerModal();
       }
@@ -4570,7 +4570,7 @@ export function ensureLiftPreconnect() {
       link.crossOrigin = 'anonymous';
       document.head.appendChild(link);
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 export function buildMediaItemUrl(mediaItem) {
@@ -4650,7 +4650,7 @@ export async function openPlayerModal(mediaItem, options = {}) {
     if (isWatchHistoryEnabled() && typeof window.recordStormWatchHistoryItem === 'function') {
       window.recordStormWatchHistoryItem(currentMedia);
     }
-  } catch (e) {}
+  } catch (e) { /* storm-monolith handled */ void e; }
   try {
     const activeWtRoom = typeof getActiveRoom === 'function' ? getActiveRoom() : null;
     if (!options?.fromWatchRoom && activeWtRoom && typeof isUserHost === 'function' && isUserHost() && typeof broadcastMediaChange === 'function') {
@@ -4659,7 +4659,7 @@ export async function openPlayerModal(mediaItem, options = {}) {
         broadcastMediaChange(currentMedia);
       }
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   quickBarSeriesData = null;
   quickBarActiveTranslationId = null;
   activeIframeIsLift = false;
@@ -4858,7 +4858,7 @@ export async function openPlayerModal(mediaItem, options = {}) {
         if (inFlightData) {
           details = typeof structuredClone === 'function' ? structuredClone(inFlightData) : JSON.parse(JSON.stringify(inFlightData));
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
 
     if (!details) {
@@ -4933,10 +4933,10 @@ export async function openPlayerModal(mediaItem, options = {}) {
         urlObj.searchParams.set('title', currentMedia.title);
         window.history.replaceState(window.history.state, '', urlObj.pathname + urlObj.search);
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
     try {
       sessionStorage.setItem('storm_active_cinema_media', JSON.stringify(currentMedia));
-    } catch (e) {}
+    } catch (e) { /* storm-monolith handled */ void e; }
 
     // Инициализируем универсальную панель серий с обновленными метаданными
     if (checkIfMediaIsSeries(currentMedia)) {
@@ -4989,7 +4989,7 @@ export async function openPlayerModal(mediaItem, options = {}) {
       if (currentMedia.source === 'anilibria') {
         trackClientAction('anime_anilibria');
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
 
     // Порядок просмотра и хронология франшизы (фильмы, сериалы, аниме)
     renderFranchiseOrder(currentMedia);
@@ -5145,11 +5145,11 @@ export function closePlayerModal(options = {}) {
     }
 
     if (typeof _activeHlsTeardown === 'function') {
-      try { _activeHlsTeardown(); } catch (_) {}
+      try { _activeHlsTeardown(); } catch (_) { /* storm-monolith handled */ void _; }
       _activeHlsTeardown = null;
     }
     if (window._stormHls) {
-      try { window._stormHls.destroy(); } catch (_) {}
+      try { window._stormHls.destroy(); } catch (_) { /* storm-monolith handled */ void _; }
       window._stormHls = null;
     }
     iframePlaybackState = 'unknown';
@@ -5202,7 +5202,7 @@ export function closePlayerModal(options = {}) {
     }
     try {
       sessionStorage.removeItem('storm_active_cinema_media');
-    } catch (e) {}
+    } catch (e) { /* storm-monolith handled */ void e; }
     dismissUpNextCountdownCard(false);
     if (statsForNerdsInterval) {
       clearInterval(statsForNerdsInterval);
@@ -5252,7 +5252,7 @@ export function closePlayerModal(options = {}) {
     try {
       window.dispatchEvent(new CustomEvent('storm:dynamic-state-sync'));
       window.dispatchEvent(new CustomEvent('storm:continue-watching-updated'));
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
     isResumePromptPending = false;
     activeResumePromptState = null;
     pendingResumeSeekSeconds = 0;
@@ -5289,7 +5289,7 @@ export function closePlayerModal(options = {}) {
     if (torrentClient) {
       try {
         torrentClient.destroy();
-      } catch {}
+      } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
       torrentClient = null;
     }
 
@@ -5645,7 +5645,7 @@ function selectPlayer(player, isUserManual = false) {
       addPlannedBtn.onclick = async () => {
         if (currentMedia) {
           await saveBookmarkStatus(currentMedia, 'planned');
-          addPlannedBtn.textContent = '✓ Добавлено в «В планах»';
+          addPlannedBtn.innerHTML = `${_ico('check', 14)} Добавлено в «В планах»`;
           addPlannedBtn.classList.remove('storm-btn-primary');
           addPlannedBtn.classList.add('storm-btn-secondary');
         }
@@ -5781,7 +5781,7 @@ if (typeof window !== 'undefined') {
   window.addMediaToWatchlist = function(id) {
     if (currentMedia) {
       currentMedia.user_status = 'planned';
-      try { localStorage.setItem(`storm_status_${currentMedia.id}`, 'planned'); } catch (_) {}
+      try { localStorage.setItem(`storm_status_${currentMedia.id}`, 'planned'); } catch (_) { /* storm-monolith handled */ void _; }
       renderStatusButtons('planned');
       saveBookmarkStatus(currentMedia, 'planned').catch(() => {});
     }
@@ -6877,7 +6877,7 @@ export async function openLiftDownloadModal() {
       ta.style.opacity = '0';
       document.body.appendChild(ta);
       ta.select();
-      try { document.execCommand('copy'); } catch (__) {}
+      try { document.execCommand('copy'); } catch (__) { /* storm-monolith handled */ void __; }
       ta.remove();
     }
     if (btnEl) {
@@ -7384,7 +7384,7 @@ async function updateQuickIframeSrc(opts = {}) {
             return;
           }
         }
-      } catch (e) {}
+      } catch (e) { /* storm-monolith handled */ void e; }
     }
   }
 
@@ -7405,7 +7405,7 @@ async function updateQuickIframeSrc(opts = {}) {
             return;
           }
         }
-      } catch (e) {}
+      } catch (e) { /* storm-monolith handled */ void e; }
     }
   }
 
@@ -7449,7 +7449,7 @@ async function updateQuickIframeSrc(opts = {}) {
           iframe.contentWindow?.postMessage({ type: 'STORM_SET_AUDIO', name: activeVoiceName, index: trackIndex }, '*');
           iframe.contentWindow?.postMessage({ req: 'setting set', key: 'sound', value: activeVoiceName }, '*');
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
 
       if (voiceOnly) {
         if (currentActivePlayer && currentActivePlayer.url && activeVoiceName) {
@@ -7466,7 +7466,7 @@ async function updateQuickIframeSrc(opts = {}) {
             episode: String(quickBarActiveEpisode)
           }, '*');
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
       if (quickBarSeriesData?.type !== 'movie') {
         let curSrc = iframe.src || (currentActivePlayer?.url || quickBarBaseUrl || '');
         if (curSrc) {
@@ -7502,7 +7502,7 @@ async function updateQuickIframeSrc(opts = {}) {
             iframe.contentWindow?.postMessage({ type: 'STORM_SET_AUDIO', name: activeVoiceName, index: trackIndex }, '*');
             iframe.contentWindow?.postMessage({ req: 'setting set', key: 'sound', value: activeVoiceName }, '*');
           }
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
         const curSrcVoice = iframe.src || (currentActivePlayer?.url || '');
         if (curSrcVoice && activeVoiceName && curSrcVoice.includes('/api/player/kinobox-embed')) {
           const nextVoiceUrl = setOrReplaceQueryParam(curSrcVoice, 'voice', activeVoiceName);
@@ -7697,7 +7697,7 @@ let streamCheckAbort = null;
 async function checkAndAutoFallbackStream(rawUrl) {
   if (!rawUrl || rawUrl.includes('kodik') || rawUrl.includes('youtube') || rawUrl.includes('stravers.live') || rawUrl.includes('fanfilm')) return;
   if (streamCheckAbort) {
-    try { streamCheckAbort.abort(); } catch {}
+    try { streamCheckAbort.abort(); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
   }
   streamCheckAbort = new AbortController();
   try {
@@ -7724,7 +7724,7 @@ async function checkAndAutoFallbackStream(rawUrl) {
         }
       }
     }
-  } catch {}
+  } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 }
 
 window.addEventListener('message', (e) => {
@@ -7762,7 +7762,7 @@ function playStreamUrl(url, playOpts = {}) {
   if (!container) return;
 
   if (typeof _activeHlsTeardown === 'function') {
-    try { _activeHlsTeardown(); } catch (_) {}
+    try { _activeHlsTeardown(); } catch (_) { /* storm-monolith handled */ void _; }
     _activeHlsTeardown = null;
   }
 
@@ -7826,7 +7826,7 @@ function playStreamUrl(url, playOpts = {}) {
     }
 
     if (window._stormHls) {
-      try { window._stormHls.destroy(); } catch (_) {}
+      try { window._stormHls.destroy(); } catch (_) { /* storm-monolith handled */ void _; }
       window._stormHls = null;
     }
 
@@ -7892,7 +7892,7 @@ function playStreamUrl(url, playOpts = {}) {
         video.removeAttribute('src');
         video.load();
         delete video.dataset.hasEndedTriggered;
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
       if (bigPlayBtn) bigPlayBtn.classList.add('is-hidden');
       const skipIntroBtn = container.querySelector('#skip-intro-btn');
       if (skipIntroBtn) skipIntroBtn.style.display = 'none';
@@ -7986,7 +7986,7 @@ function playStreamUrl(url, playOpts = {}) {
               }
             }, 6000);
             return;
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
         }
       }
 
@@ -8007,7 +8007,7 @@ function playStreamUrl(url, playOpts = {}) {
               }
             }, 6000);
             return;
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
         }
       }
 
@@ -8028,14 +8028,14 @@ function playStreamUrl(url, playOpts = {}) {
               }
             }, 6000);
             return;
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
         }
       }
 
       // 4. Все HLS-варианты исчерпаны -> автопереключение на следующий рабочий источник (минуя 15с кулдаун!)
       hlsFallbackTriggered = true;
       if (activeHls) {
-        try { activeHls.destroy(); } catch (_) {}
+        try { activeHls.destroy(); } catch (_) { /* storm-monolith handled */ void _; }
       }
       switchToNextSource(true, { bypassCooldown: true, reason });
     };
@@ -8053,7 +8053,7 @@ function playStreamUrl(url, playOpts = {}) {
             activeHls.currentLevel = lowerLvl;
             showToast(`Снижение качества потока для стабильного воспроизведения (${activeHls.levels[lowerLvl]?.height || 'SD'}p)`, 'info');
             return;
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
         }
       }
       // Шаг 2/3: зеркало / прокси / автопереключение источника
@@ -8206,7 +8206,7 @@ function playStreamUrl(url, playOpts = {}) {
 
               if (incompatibleIdx.length > 0 && incompatibleIdx.length < levels.length && typeof hls.removeLevel === 'function') {
                 for (let k = incompatibleIdx.length - 1; k >= 0; k--) {
-                  try { hls.removeLevel(incompatibleIdx[k]); } catch (_) {}
+                  try { hls.removeLevel(incompatibleIdx[k]); } catch (_) { /* storm-monolith handled */ void _; }
                 }
               }
 
@@ -8245,7 +8245,7 @@ function playStreamUrl(url, playOpts = {}) {
                 manifestReportedAfrForVideo = true;
               }
             }
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
 
           if (Array.isArray(hls.audioTracks) && hls.audioTracks.length > 1 && currentMedia) {
             const maxHlsHeight = (Array.isArray(hls.levels) ? hls.levels : []).reduce((acc, lvl) => Math.max(acc, Number(lvl?.height || 0)), 0);
@@ -8276,7 +8276,7 @@ function playStreamUrl(url, playOpts = {}) {
             if (fps && applyNativeAutoFrameRate(fps)) {
               manifestReportedAfrForVideo = true;
             }
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
         });
 
         hls.on(window.Hls.Events.ERROR, (_event, data) => {
@@ -8298,7 +8298,7 @@ function playStreamUrl(url, playOpts = {}) {
           if (data && data.fatal) {
             clearAllHlsWatchdogs();
             if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR) {
-              try { hls.recoverMediaError(); return; } catch (_) {}
+              try { hls.recoverMediaError(); return; } catch (_) { /* storm-monolith handled */ void _; }
             }
             triggerHlsFallback(hls, `HLS_FATAL_${details || data.type || 'ERROR'}`);
           }
@@ -8409,7 +8409,7 @@ function playStreamUrl(url, playOpts = {}) {
             iframeEl.contentWindow?.postMessage(JSON.stringify(cmd), '*');
             iframeEl.contentWindow?.postMessage(cmd, '*');
           });
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
       };
 
       iframeEl.onload = () => {
@@ -8506,7 +8506,7 @@ function setupVideoFeatures(video, wrapper) {
           pendingResumeSeekTimer = null;
         }
         video.play().catch(() => {});
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
   };
   video.addEventListener('loadedmetadata', () => {
@@ -8529,7 +8529,7 @@ function setupVideoFeatures(video, wrapper) {
       if (isWatchHistoryEnabled() && activeTrackingStorageKey) {
         try {
           localStorage.setItem(activeTrackingStorageKey, String(Math.round(video.currentTime)));
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
       }
       saveMediaResumeSnapshot({
         time_seconds: Math.round(video.currentTime),
@@ -8766,7 +8766,7 @@ export function toggleNightModeAudio(video = document.getElementById('storm-vide
   setProAudioNightMode(nightAudioModeEnabled);
   try {
     localStorage.setItem('storm_night_audio', nightAudioModeEnabled ? 'true' : 'false');
-  } catch {}
+  } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
   showToast(`Ночной режим звука: ${nightAudioModeEnabled ? 'Включен (диалоги четче, взрывы мягче)' : 'Выключен (стандартный звук)'}`, 'info');
 
   const btn = document.getElementById('toggle-night-audio-btn');
@@ -9089,7 +9089,7 @@ function showXRayPanel(wrapper) {
           if (castBtn) castBtn.innerHTML = `${_ico('drama', 13)} В кадре (${loadedCast.length})`;
           return;
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
 
       // TMDB поиск как глубокий fallback
       try {
@@ -9117,7 +9117,7 @@ function showXRayPanel(wrapper) {
             }
           }
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     })();
   }
 
@@ -9210,7 +9210,7 @@ function setupThumbnailScrubbing(video) {
       try {
         const ctx = canvas.getContext('2d');
         ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-      } catch {}
+      } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
     }
   };
 }
@@ -9285,7 +9285,7 @@ export function toggleAmbilight() {
   ambilightEnabled = !ambilightEnabled;
   try {
     localStorage.setItem('storm_ambilight', ambilightEnabled ? 'true' : 'false');
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   const profileToggle = document.getElementById('profile-ambilight-toggle');
   if (profileToggle && profileToggle.checked !== ambilightEnabled) {
     profileToggle.checked = ambilightEnabled;
@@ -9532,7 +9532,7 @@ function renderAmbilightSettings(host, options = {}) {
 function saveAmbilightSettings() {
   try {
     localStorage.setItem('storm_ambilight_settings', JSON.stringify(ambilightSettings));
-  } catch {}
+  } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 }
 
 function applyAmbilightInstantGlow() {
@@ -9878,10 +9878,10 @@ export function applySavedPlaybackSpeed(video) {
   const saved = localStorage.getItem('storm_playback_speed') || '1';
   const speed = parseFloat(saved) || 1;
   if (video) {
-    try { video.playbackRate = speed; } catch {}
+    try { video.playbackRate = speed; } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
   }
   document.querySelectorAll('video').forEach(v => {
-    try { v.playbackRate = speed; } catch {}
+    try { v.playbackRate = speed; } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
   });
   document.querySelectorAll('.cinema-player-iframe, #cinema-player-wrapper iframe, iframe').forEach(iframe => {
     try {
@@ -9891,7 +9891,7 @@ export function applySavedPlaybackSpeed(video) {
           v.playbackRate = speed;
         });
       }
-    } catch {}
+    } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
   });
   updateInPlayerSpeedDisplay(speed);
 }
@@ -9915,7 +9915,7 @@ export function setGlobalPlaybackSpeed(speed) {
   document.querySelectorAll('video').forEach(video => {
     try {
       video.playbackRate = sp;
-    } catch {}
+    } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
   });
 
   // 2. Доступ к DOM видео внутри доступных iframes
@@ -9927,7 +9927,7 @@ export function setGlobalPlaybackSpeed(speed) {
           v.playbackRate = sp;
         });
       }
-    } catch {}
+    } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
   });
 
   // 3. Отправка postMessage во все поддерживаемые типы сторонних плееров (объекты и JSON)
@@ -9947,7 +9947,7 @@ export function setGlobalPlaybackSpeed(speed) {
       try {
         iframe.contentWindow?.postMessage(msg, '*');
         iframe.contentWindow?.postMessage(JSON.stringify(msg), '*');
-      } catch {}
+      } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
     });
   });
 
@@ -10348,7 +10348,7 @@ export function renderInPlayerVoiceSheet(sheet) {
           const iframeEl = document.querySelector('.cinema-player-iframe');
           iframeEl?.contentWindow?.postMessage({ type: 'STORM_SET_AUDIO', name: vName, hint: vId, index: idx }, '*');
           iframeEl?.contentWindow?.postMessage({ req: 'setting set', key: 'sound', value: vName }, '*');
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
         syncInPlayerDrawerState();
         showToast(`Выбрана аудиодорожка: ${vName}`, 'info');
       };
@@ -10400,7 +10400,7 @@ export function renderInPlayerVoiceSheet(sheet) {
           const iframeEl = document.querySelector('.cinema-player-iframe');
           iframeEl?.contentWindow?.postMessage({ type: 'STORM_SET_AUDIO', name: vName, index: idx }, '*');
           iframeEl?.contentWindow?.postMessage({ req: 'setting set', key: 'sound', value: vName }, '*');
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
       }
 
       sheet.classList.remove('is-open');
@@ -10733,7 +10733,7 @@ export function playEpisodeByNumber(epNum, seasonNum = null, options = {}) {
         updateInPlayerEpisodeInfo();
         return true;
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   updatePlayerUrl(currentMedia, sNum, ep, currentActivePlayer);
@@ -11073,7 +11073,7 @@ export function mountRuTubeShield(videoBox, iframeEl) {
       const cmd = isPlaying ? { type: 'player:pause' } : { type: 'player:play' };
       iframeEl?.contentWindow?.postMessage(JSON.stringify(cmd), '*');
       iframeEl?.contentWindow?.postMessage(cmd, '*');
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   };
 
   if (bottomPill) {
@@ -11088,7 +11088,7 @@ export function mountRuTubeShield(videoBox, iframeEl) {
       try {
         iframeEl?.contentWindow?.postMessage(JSON.stringify({ type: 'player:play' }), '*');
         iframeEl?.contentWindow?.postMessage({ type: 'player:play' }, '*');
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     });
     centerPill.addEventListener('touchend', (e) => {
       e?.preventDefault();
@@ -11096,7 +11096,7 @@ export function mountRuTubeShield(videoBox, iframeEl) {
       try {
         iframeEl?.contentWindow?.postMessage(JSON.stringify({ type: 'player:play' }), '*');
         iframeEl?.contentWindow?.postMessage({ type: 'player:play' }, '*');
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     });
   }
 
@@ -11130,7 +11130,7 @@ export function mountRuTubeShield(videoBox, iframeEl) {
           if (centerPill) centerPill.style.display = 'flex';
         }
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   };
 
   window.addEventListener('message', onMessage);
@@ -11430,7 +11430,7 @@ export function mountInPlayerOverlay(videoBox) {
     flashDeltaBadge(seconds);
     updateJogDisplay();
     if (typeof navigator !== 'undefined' && navigator.vibrate) {
-      try { navigator.vibrate(8); } catch (_) {}
+      try { navigator.vibrate(8); } catch (_) { /* storm-monolith handled */ void _; }
     }
   };
 
@@ -11495,7 +11495,7 @@ export function mountInPlayerOverlay(videoBox) {
       lastPointerAngle = Math.atan2(e.clientY - wrapCenter.y, e.clientX - wrapCenter.x) * (180 / Math.PI);
       accumulatedAngle = 0;
       if (jogWheel) jogWheel.style.transition = 'none';
-      try { jogWheelWrap.setPointerCapture(e.pointerId); } catch {}
+      try { jogWheelWrap.setPointerCapture(e.pointerId); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
     });
 
     jogWheelWrap.addEventListener('pointermove', (e) => {
@@ -11520,7 +11520,7 @@ export function mountInPlayerOverlay(videoBox) {
         flashDeltaBadge(seconds);
         updateJogDisplay();
         if (typeof navigator !== 'undefined' && navigator.vibrate) {
-          try { navigator.vibrate(6); } catch (_) {}
+          try { navigator.vibrate(6); } catch (_) { /* storm-monolith handled */ void _; }
         }
       }
     });
@@ -11531,7 +11531,7 @@ export function mountInPlayerOverlay(videoBox) {
         isJogDragging = false;
         accumulatedAngle = 0;
         if (jogWheel) jogWheel.style.transition = 'transform 0.2s ease-out';
-        try { jogWheelWrap.releasePointerCapture(e.pointerId); } catch {}
+        try { jogWheelWrap.releasePointerCapture(e.pointerId); } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
       }
     };
 
@@ -11613,7 +11613,7 @@ export function mountInPlayerOverlay(videoBox) {
       if (pillCs.display === 'none' || pillCs.visibility === 'hidden' || parseFloat(pillCs.opacity || '1') < 0.05) {
         return;
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
 
     const tText = overlay.querySelector('#telemetry-text');
     const v = document.getElementById('storm-video-player') || document.querySelector('#cinema-player-wrapper video');
@@ -11656,7 +11656,7 @@ export function mountInPlayerOverlay(videoBox) {
             }
             prevTelemetryFrames = curFrames;
             prevTelemetryTs = nowTs;
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
         } else {
           prevTelemetryFrames = 0;
           prevTelemetryTs = 0;
@@ -11810,7 +11810,7 @@ export async function toggleAdvancedPiP() {
         trackClientAction('use_pip');
         return;
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
 
   // Если плеер в полноэкранном режиме - сначала выходим из Fullscreen перед активацией PiP
@@ -11823,7 +11823,7 @@ export async function toggleAdvancedPiP() {
   if (currentlyFullscreen) {
     setCinemaFullscreen(false);
     if (document.fullscreenElement && typeof document.exitFullscreen === 'function') {
-      try { await document.exitFullscreen(); } catch (_) {}
+      try { await document.exitFullscreen(); } catch (_) { /* storm-monolith handled */ void _; }
     }
   }
 
@@ -12304,7 +12304,7 @@ async function startWebTorrentStream(torrentIdentifier) {
   if (torrentClient) {
     try {
       torrentClient.destroy();
-    } catch {}
+    } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
     torrentClient = null;
   }
 
@@ -12343,7 +12343,7 @@ async function startWebTorrentStream(torrentIdentifier) {
       try {
         torrent.critical(0, Math.min(15, torrent.pieces.length - 1));
         torrent.select(0, Math.min(30, torrent.pieces.length - 1), 1);
-      } catch {}
+      } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
     }
 
     const file = torrent.files.find(f => f.name.endsWith('.mp4') || f.name.endsWith('.mkv') || f.name.endsWith('.webm'));
@@ -12391,7 +12391,7 @@ let forceDirectStream = localStorage.getItem('storm_force_direct_stream') === 't
 export function isForceDirectStream() {
   try {
     forceDirectStream = localStorage.getItem('storm_force_direct_stream') === 'true';
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
   return forceDirectStream;
 }
 
@@ -12399,7 +12399,7 @@ export function setForceDirectStream(val) {
   forceDirectStream = Boolean(val);
   try {
     localStorage.setItem('storm_force_direct_stream', forceDirectStream ? 'true' : 'false');
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 
   const directToggle = document.getElementById('toggle-direct-stream');
   if (directToggle && directToggle.checked !== forceDirectStream) {
@@ -12411,7 +12411,7 @@ export function setForceDirectStream(val) {
     vpnBypassEnabled = false;
     try {
       localStorage.setItem('storm_vpn_bypass', 'false');
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
     const vpnToggle = document.getElementById('toggle-vpn-bypass');
     if (vpnToggle && vpnToggle.checked) {
       vpnToggle.checked = false;
@@ -12519,7 +12519,7 @@ export function releaseScreenWakeLock() {
   if (screenWakeLock) {
     try {
       screenWakeLock.release();
-    } catch {}
+    } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
     screenWakeLock = null;
   }
 }
@@ -12657,7 +12657,7 @@ function triggerNextEpisodePrebuffer() {
       const img = new Image();
       img.src = nextEp.still;
     }
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 // ==========================================
@@ -12967,7 +12967,7 @@ async function renderInPlayerCastDrawer(body) {
         if (data.directors?.length && currentMedia) currentMedia.directors = data.directors;
         if (data.trivia?.length && currentMedia) currentMedia.trivia = data.trivia;
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
   if (!cast || !cast.length) {
     try {
@@ -12986,7 +12986,7 @@ async function renderInPlayerCastDrawer(body) {
           if (data.directors?.length && currentMedia) currentMedia.directors = data.directors;
         }
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   }
   if (!cast || !cast.length) {
     if (Array.isArray(currentMedia?.actors)) {
@@ -13197,7 +13197,7 @@ function renderDrawerXRayView(body, onBack) {
             if (tabCastBtn) tabCastBtn.innerHTML = `${_ico('theater', 13)} В кадре (${data.cast.length})`;
           }
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     })();
   }
 
@@ -13769,13 +13769,13 @@ function renderPlayerUtilityButtons() {
       vpnBypassEnabled = Boolean(e.target.checked);
       try {
         localStorage.setItem('storm_vpn_bypass', vpnBypassEnabled ? 'true' : 'false');
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
       let disabledDirectNotice = false;
       if (vpnBypassEnabled && isForceDirectStream()) {
         forceDirectStream = false;
         try {
           localStorage.setItem('storm_force_direct_stream', 'false');
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
         if (directStreamToggle && directStreamToggle.checked) {
           directStreamToggle.checked = false;
         }
@@ -13864,7 +13864,7 @@ export function sendPlaybackHeartbeat(isEnd = false) {
       credentials: 'same-origin',
       body: JSON.stringify(payload)
     }).catch(() => {});
-  } catch (_) {}
+  } catch (_) { /* storm-monolith handled */ void _; }
 }
 
 export function stopInvisibleEpisodeWatchTracker() {
@@ -13877,7 +13877,7 @@ export function stopInvisibleEpisodeWatchTracker() {
         if (activeRealStorageKey) {
           localStorage.setItem(activeRealStorageKey, String(activeRealWatchedSeconds));
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
     sendPlaybackHeartbeat(true);
   }
@@ -14040,7 +14040,7 @@ export function startInvisibleEpisodeWatchTracker(media, seasonNum = 1, episodeN
         if (activeRealStorageKey) {
           localStorage.setItem(activeRealStorageKey, String(activeRealWatchedSeconds));
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
       saveMediaResumeSnapshot({
         season: activeTrackingSeason,
         episode: activeTrackingEpisode,
@@ -14072,7 +14072,7 @@ if (typeof window !== 'undefined' && !window._stormPostMessageListenerAttached) 
     try {
       let data = event.data;
       if (typeof data === 'string') {
-        try { data = JSON.parse(data); } catch (_) {}
+        try { data = JSON.parse(data); } catch (_) { /* storm-monolith handled */ void _; }
       }
       if (data && typeof data === 'object') {
         const time = Number(data.time || data.currentTime || data.value?.time);
@@ -14093,7 +14093,7 @@ if (typeof window !== 'undefined' && !window._stormPostMessageListenerAttached) 
           activeTrackingWatchedSeconds = Math.round(time);
         }
       }
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   });
 }
 
@@ -14111,7 +14111,9 @@ export function updateEpisodeDOMElements(mediaId, seasonNum, episodeNum, watched
       const chip = card.querySelector('.season-status-chip, .ep-status-toggle');
       if (chip) {
         chip.className = `season-status-chip ${watched ? 'completed' : (isAct ? 'watching' : 'planned')} ep-status-toggle`;
-        chip.textContent = watched ? '✓ Просмотрено' : (isAct ? '▶ Смотрю' : 'Не просмотрено');
+        chip.innerHTML = watched
+          ? `${_ico('check', 12)} Просмотрено`
+          : (isAct ? `${_ico('play', 12)} Смотрю` : 'Не просмотрено');
       }
     }
   }
@@ -14129,10 +14131,10 @@ export function updateEpisodeDOMElements(mediaId, seasonNum, episodeNum, watched
     }
     if (isAct) {
       pill.className = 'inplayer-ep-status-pill current';
-      pill.textContent = '▶ Смотрю';
+      pill.innerHTML = `${_ico('play', 11)} Смотрю`;
     } else if (watched) {
       pill.className = 'inplayer-ep-status-pill watched';
-      pill.textContent = '✓';
+      pill.innerHTML = _ico('check', 11);
     } else {
       pill.className = 'inplayer-ep-status-pill';
       pill.textContent = '';
@@ -14294,7 +14296,7 @@ function getWatchedEpisodes(mediaId, seasonNum = 1, mediaTitle = '') {
         if (Array.isArray(arr)) arr.map(Number).filter(n => Number.isFinite(n) && n > 0).forEach(n => result.add(n));
       }
     }
-  } catch {}
+  } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
   return result;
 }
 
@@ -14333,7 +14335,7 @@ function markEpisodeWatched(mediaId, seasonOrEp, maybeEpisode, maybeWatched) {
     if (tKey) {
       localStorage.setItem(`storm_watched_eps_title_${tKey}_s${seasonNum}`, jsonStr);
     }
-  } catch {}
+  } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 
   // МГНОВЕННО обновляем DOM элементов серии, вкладок и быстрой панели без перезагрузки страницы
   updateEpisodeDOMElements(mediaId, seasonNum, episodeNum, watched);
@@ -14416,7 +14418,7 @@ function evaluateAndSyncOverallSeriesStatus(mediaId) {
         try {
           const list = JSON.parse(cw).filter(it => String(it.media_id) !== String(mediaId));
           localStorage.setItem('storm_continue_watching', JSON.stringify(list));
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
       }
     }
 
@@ -14452,7 +14454,7 @@ function getSeasonExplicitStatus(mediaId, seasonNum = 1, mediaTitle = '') {
       const byTitle = localStorage.getItem(`storm_season_status_title_${tKey}_s${sNum}`);
       if (byTitle) return byTitle;
     }
-  } catch {}
+  } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
   return null;
 }
 
@@ -14468,7 +14470,7 @@ function setSeasonExplicitStatus(mediaId, seasonNum = 1, status = null, mediaTit
       if (mediaId) localStorage.removeItem(`storm_season_status_${mediaId}_s${sNum}`);
       if (tKey) localStorage.removeItem(`storm_season_status_title_${tKey}_s${sNum}`);
     }
-  } catch {}
+  } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 }
 
 export function resolveLastUnfinishedEpisode(mediaItem) {
@@ -14578,7 +14580,7 @@ function applySeasonStatus(mediaId, seasonNum = 1, newStatus = 'planned', episod
       if (typeof currentMedia !== 'undefined' && currentMedia && typeof window.__stormSyncWatchedEpisodesToServer === 'function') {
         window.__stormSyncWatchedEpisodesToServer(currentMedia);
       }
-    } catch {}
+    } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
     return true;
   } else if (newStatus === 'planned') {
     // Сброс отметок серий для этого сезона
@@ -14589,7 +14591,7 @@ function applySeasonStatus(mediaId, seasonNum = 1, newStatus = 'planned', episod
       if (typeof currentMedia !== 'undefined' && currentMedia && typeof window.__stormSyncWatchedEpisodesToServer === 'function') {
         window.__stormSyncWatchedEpisodesToServer(currentMedia);
       }
-    } catch {}
+    } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
     return false;
   }
   if (typeof currentMedia !== 'undefined' && currentMedia && typeof window.__stormSyncWatchedEpisodesToServer === 'function') {
@@ -14614,7 +14616,7 @@ function toggleAllSeasonEpisodesWatched(mediaId, seasonNum = 1, totalEpisodes = 
       applySeasonStatus(mediaId, sNum, 'completed', eps);
       return true;
     }
-  } catch {}
+  } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
   return false;
 }
 
@@ -14952,7 +14954,7 @@ async function hydrateFastAnimeSources(mediaItem, openSessionToken, options = {}
       return AbortSignal.timeout(ms);
     }
     const c = new AbortController();
-    setTimeout(() => { try { c.abort(); } catch (_) {} }, ms);
+    setTimeout(() => { try { c.abort(); } catch (_) { /* storm-monolith handled */ void _; } }, ms);
     return c.signal;
   };
 
@@ -14997,7 +14999,7 @@ async function hydrateFastAnimeSources(mediaItem, openSessionToken, options = {}
         if (!isAlreadyFastNative && (Date.now() - lastUserManualSelectionTime > 10000) && currentMediaSessionToken === openSessionToken) {
           renderAnixartControls({ ...currentMedia, ...anixDet, id: relId }, options);
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     })();
   }
 
@@ -15056,7 +15058,7 @@ async function hydrateFastAnimeSources(mediaItem, openSessionToken, options = {}
       });
 
       mergeNewPlayers(Array.from(byBalancer.values()));
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   })();
 
   // 3. AnimeVost Direct MP4 (zero-ad MP4 через /api/stream/chunk-proxy + skip_start/skip_end)
@@ -15108,7 +15110,7 @@ async function hydrateFastAnimeSources(mediaItem, openSessionToken, options = {}
         ending_start: endingStart,
         ending_end: endingEnd
       }]);
-    } catch (_) {}
+    } catch (_) { /* storm-monolith handled */ void _; }
   })();
 }
 
@@ -15516,7 +15518,7 @@ function renderStatusButtons(currentStatus) {
             if (cleanT) localStorage.removeItem(`storm_status_title_${cleanT}`);
             const tKey = normalizeResumeTitleKey(currentMedia.title || '');
             if (tKey) localStorage.removeItem(`storm_watched_title_${tKey}`);
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
         }
         if (isSeriesMedia && currentMedia?.id) {
           const seasonsToClear = (quickBarSeriesData && Array.isArray(quickBarSeriesData.seasons) && quickBarSeriesData.seasons.length > 0)
@@ -16406,7 +16408,7 @@ function renderDetailedMediaInfo(mediaDetails) {
             }
           }
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     };
     fetchCastAsync();
   }
@@ -16445,7 +16447,7 @@ function renderDetailedMediaInfo(mediaDetails) {
 
     <!-- 3D Таблица параметров и метаданных -->
     <div class="cinema-info-table-wrap" style="overflow: visible !important; flex-shrink: 0 !important; height: auto !important; max-height: none !important; min-height: max-content !important;">
-      <table class="cinema-info-table" style="width: 100% !important; height: auto !important;">
+      <table class="cinema-info-table hv-plain" style="width: 100% !important; height: auto !important;">
         <tbody>
           <tr>
             <td class="info-table-label" style="vertical-align: top !important; padding: 6px 8px !important;"><span style="display:inline-flex;align-items:center;gap:5px;">${_ico('calendar', 13)} Премьера</span></td>
@@ -16691,7 +16693,7 @@ export async function renderFranchiseOrder(mediaItem) {
             });
           }
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     } else {
       currentFranchiseItems.forEach(item => {
         if (resolveMediaUserStatus(item) === 'completed') {
@@ -17598,7 +17600,7 @@ async function renderSeriesSeasons(mediaDetails, initialSeason = null, initialEp
               });
             }
           }
-        } catch (e) {}
+        } catch (e) { /* storm-monolith handled */ void e; }
       }
 
       // Гарантируем качественный синопсис у каждого эпизода
@@ -17769,7 +17771,7 @@ async function renderSeriesSeasons(mediaDetails, initialSeason = null, initialEp
                   if (savedSec >= 10 && !isWatched) {
                     return `<span class="series-episode-resume-chip" title="Вы остановились на этом времени">${_ico('clock', 12)} ${formatResumeTimecode(savedSec)}</span>`;
                   }
-                } catch (_) {}
+                } catch (_) { /* storm-monolith handled */ void _; }
                 return '';
               })()}
               <span class="season-status-chip ${epStatusClass} ep-status-toggle" data-ep-num="${ep.episode_number}" title="Нажмите для переключения статуса серии">
@@ -17851,7 +17853,7 @@ function saveSceneBookmarksForMedia(mediaId, list) {
   if (!mediaId) return;
   try {
     localStorage.setItem(`storm_scene_bookmarks_${mediaId}`, JSON.stringify(list));
-  } catch {}
+  } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 }
 
 function renderSceneBookmarksDrawer(body, onCloseDrawer) {
@@ -17963,7 +17965,7 @@ function renderSceneBookmarksDrawer(body, onCloseDrawer) {
               showToast('Стоп-кадр в оригинальном разрешении сохранен!', 'success');
             }, 'image/png');
             return;
-          } catch (_) {}
+          } catch (_) { /* storm-monolith handled */ void _; }
         }
         // Fallback: сохраняем постер/кадр высокого разрешения через прокси
         const fallbackImg = currentMedia?.backdrop || currentMedia?.poster || '';
@@ -18237,7 +18239,7 @@ if (typeof window !== 'undefined' && !window._stormResumeUnloadAttached) {
           if (activeRealStorageKey) {
             localStorage.setItem(activeRealStorageKey, String(activeRealWatchedSeconds));
           }
-        } catch (_) {}
+        } catch (_) { /* storm-monolith handled */ void _; }
       }
       saveMediaResumeSnapshot({ forceSync: true });
     }

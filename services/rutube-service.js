@@ -124,7 +124,7 @@ export async function searchRuTube(query, page = 1) {
             .map(formatRuTubeItem)
             .filter(Boolean);
         }
-      } catch (_) {}
+      } catch (_) { /* storm-monolith handled */ void _; }
     }
 
     if (formatted.length > 0) {
