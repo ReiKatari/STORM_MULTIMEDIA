@@ -24,7 +24,7 @@ description: STORM TEAM 13 (13.0.0) Always-On council (G-STORM-TEAM-ALWAYS-ON, G
 6. **Тихий фон и лимиты**: `STORM_QA_SILENT_BG=1`, `BelowNormal`, >=1 свободное ядро ЦП, только ASCII `-` (`#2093`).
 
 <!-- STORM_INOCULATION_START -->
-## Активный реестр нулевого повтора ошибок (`G-ZERO-REPEAT-ERRORS`, epoch=45)
+## Активный реестр нулевого повтора ошибок (`G-ZERO-REPEAT-ERRORS`, epoch=48)
 - **Безусловное Always-On подключение (`G-STORM-TEAM-ALWAYS-ON`) и 0 пропущенных находок (`G-ZERO-DROPPED-FINDINGS`)**: совет подключается при КАЖДЫХ изменениях; 100% находок `P0/P1/P2` закрываются и сверяются `verify-ledger --strict`.
 - **Автономный цикл самопроверки (`G-AUTONOMOUS-SELF-VERIFY-LOOP`)**: до показа результата пользователю ОБЯЗАТЕЛЕН цикл `AUTHOR -> независимый VERIFIER -> verify-release --strict -> исправление -> повторная проверка` до `0 P0 / 0 P1 / 0 P2`.
 - **Жесткий предрелизный гейт (`G-PRE-DELIVERY-HARD-GATE`)**: `python "F:\STORM TEAM\tools\storm_team_cli.py" verify-release --project-dir "<PROJECT_DIR>" [--ui-target "<URL_OR_HTML>"] [--test-cmd "<CMD>"] --strict`.
@@ -73,6 +73,9 @@ description: STORM TEAM 13 (13.0.0) Always-On council (G-STORM-TEAM-ALWAYS-ON, G
   - `DEF-042` (`P1`, Law 88, `SOVEREIGN_LAWS85_89_VIOLATION`): Non-virtualized 100k+ tables, Eco-Perf dropping Law 80 modal blur below 10px, or missing CrashShield Safe Mode/watchdog
   - `DEF-043` (`P1`, Law 89, `INSTALLER_OPTICAL_DOTGRID_MISSING`): Flat/static generic program icons, legacy removed icon packs, or installers missing phase-aligned 22px Optical Dot-Field and STORM PRISM chrome
   - `DEF-044` (`P1`, Law 90, `PROMPT_TAX_OR_GUARDRAIL_HOOK_VIOLATION`): Bloated always-loaded rules wasting prompt tokens, unstable cache prefixes, or missing automatic PostToolUse code-first guardrail hook
+  - `DEF-045` (`P1`, Law 83 / Law 84 / Law 89, `DESIGN_SYSTEM_BADGE_OUTSIDE_SETTINGS_OR_DETACHED_VERSION`): Version badge detached from app title or STORM PRISM design name exposed outside Settings
+  - `DEF-046` (`P1`, Law 84, `COOKIE_CONSENT_PERSISTENCE_FAILURE`): Cookie consent banner keeps reappearing after accept or dismiss due to intercepted localStorage and missing cookie fallback
+  - `DEF-047` (`P1`, Law 76 / Law 85 / Law 89, `MISSING_LIVE_PREVIEW_OR_LIFO_ESCAPE_VIOLATION`): Customization pickers lacked dynamic live previews and nested modals violated LIFO Escape closing
 - Полные правила профилактики: `F:\STORM TEAM\standards\defect_inoculation_registry.json`.
 <!-- STORM_INOCULATION_END -->
 

@@ -369,7 +369,9 @@ export async function initMariaDb(force = false) {
                   [normalizeIdentity(row.username), normalizeIdentity(row.email), row.id]
                 );
               }
-            } catch (_) { /* storm-monolith handled */ void _; }
+            } catch (wrSyncErr) {
+          console.warn('[MariaDB] Ошибка операции БД:', wrSyncErr?.message || wrSyncErr);
+        }
 
             const [cols] = await candidatePool.query("SHOW COLUMNS FROM bookmarks LIKE 'watched_episodes_json'");
             if (!cols || cols.length === 0) {
@@ -427,6 +429,7 @@ export async function initMariaDb(force = false) {
                 is_private TINYINT(1) NOT NULL DEFAULT 0,
                 is_locked TINYINT(1) NOT NULL DEFAULT 0,
                 control_mode VARCHAR(32) NOT NULL DEFAULT 'host_only',
+                host_secret_hash VARCHAR(128) NOT NULL DEFAULT '',
                 created_at BIGINT NOT NULL,
                 updated_at BIGINT NOT NULL,
                 PRIMARY KEY (room_id),
@@ -447,6 +450,11 @@ export async function initMariaDb(force = false) {
             if (!wrModeCols || wrModeCols.length === 0) {
               await candidatePool.query("ALTER TABLE watch_rooms ADD COLUMN control_mode VARCHAR(32) NOT NULL DEFAULT 'host_only'");
               console.log('[MariaDB 10] Добавлена колонка watch_rooms.control_mode');
+            }
+            const [wrSecretCols] = await candidatePool.query("SHOW COLUMNS FROM watch_rooms LIKE 'host_secret_hash'");
+            if (!wrSecretCols || wrSecretCols.length === 0) {
+              await candidatePool.query("ALTER TABLE watch_rooms ADD COLUMN host_secret_hash VARCHAR(128) NOT NULL DEFAULT ''");
+              console.log('[MariaDB 10] Добавлена колонка watch_rooms.host_secret_hash');
             }
             await candidatePool.query(`
               CREATE TABLE IF NOT EXISTS release_subscriptions (
@@ -534,7 +542,9 @@ export async function initMariaDb(force = false) {
                 if (!idxRows || idxRows.length === 0) {
                   await candidatePool.query(`ALTER TABLE \`${table}\` ADD INDEX \`${indexName}\` (${columnsSql})`);
                 }
-              } catch (_) { /* storm-monolith handled */ void _; }
+              } catch (wrSyncErr) {
+          console.warn('[MariaDB] Ошибка операции БД:', wrSyncErr?.message || wrSyncErr);
+        }
             };
             await ensureMariaIndex('users', 'idx_users_username_norm', 'username_norm');
             await ensureMariaIndex('users', 'idx_users_email_norm', 'email_norm');
@@ -547,7 +557,9 @@ export async function initMariaDb(force = false) {
           }
           try {
             await candidatePool.query("DELETE FROM media_cache WHERE cache_key LIKE 'catalog_v4_%' OR cache_key LIKE 'tmdb_upcoming_v2_%'");
-          } catch (_) { /* storm-monolith handled */ void _; }
+          } catch (wrSyncErr) {
+          console.warn('[MariaDB] Ошибка операции БД:', wrSyncErr?.message || wrSyncErr);
+        }
           console.log(`[MariaDB 10] Успешное подключение к базе данных '${dbConfig.database}' на ${host}:${dbConfig.port}`);
           return pool;
         }
@@ -771,11 +783,15 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
         try {
           await (pool || activePool).query(`DELETE FROM custom_list_items WHERE list_id IN (SELECT id FROM custom_lists WHERE user_id IN (${placeholders}))`, mockIds);
           await (pool || activePool).query(`DELETE FROM custom_lists WHERE user_id IN (${placeholders})`, mockIds);
-        } catch (_) { /* storm-monolith handled */ void _; }
+        } catch (wrSyncErr) {
+          console.warn('[MariaDB] Ошибка операции БД:', wrSyncErr?.message || wrSyncErr);
+        }
         try {
           sqliteDb.prepare(`DELETE FROM custom_list_items WHERE list_id IN (SELECT id FROM custom_lists WHERE user_id IN (${placeholders}))`).run(...mockIds);
           sqliteDb.prepare(`DELETE FROM custom_lists WHERE user_id IN (${placeholders})`).run(...mockIds);
-        } catch (_) { /* storm-monolith handled */ void _; }
+        } catch (wrSyncErr) {
+          console.warn('[MariaDB] Ошибка операции БД:', wrSyncErr?.message || wrSyncErr);
+        }
         try { await (pool || activePool).query(`DELETE FROM users WHERE id IN (${placeholders})`, mockIds); } catch (_) { /* storm-monolith handled */ void _; }
         try { sqliteDb.prepare(`DELETE FROM users WHERE id IN (${placeholders})`).run(...mockIds); } catch (_) { /* storm-monolith handled */ void _; }
         console.log(`[MariaDB Sync] Удалено синтетических тестовых аккаунтов: ${mockIds.length}`);
@@ -1150,7 +1166,9 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
               ls.created_at ? Number(ls.created_at) : now
             ]
           );
-        } catch (_) { /* storm-monolith handled */ void _; }
+        } catch (wrSyncErr) {
+          console.warn('[MariaDB] Ошибка операции БД:', wrSyncErr?.message || wrSyncErr);
+        }
       }
     }
 
@@ -1260,7 +1278,9 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
                 Number(lb.updated_at) || now
               ]
             );
-          } catch (_) { /* storm-monolith handled */ void _; }
+          } catch (wrSyncErr) {
+          console.warn('[MariaDB] Ошибка операции БД:', wrSyncErr?.message || wrSyncErr);
+        }
         }
       }
     }
@@ -1365,7 +1385,9 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
                 Number(ll.created_at) || now
               ]
             );
-          } catch (_) { /* storm-monolith handled */ void _; }
+          } catch (wrSyncErr) {
+          console.warn('[MariaDB] Ошибка операции БД:', wrSyncErr?.message || wrSyncErr);
+        }
         }
       }
 
@@ -1432,7 +1454,9 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
                 Number(li.added_at) || now
               ]
             );
-          } catch (_) { /* storm-monolith handled */ void _; }
+          } catch (wrSyncErr) {
+          console.warn('[MariaDB] Ошибка операции БД:', wrSyncErr?.message || wrSyncErr);
+        }
         }
       }
     }
@@ -1541,7 +1565,9 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
             mariaDeleteWatchHistory(h.user_id, String(h.media_id), h.title);
             try {
               sqliteDb.prepare('DELETE FROM watch_history WHERE user_id = ? AND media_id = ?').run(h.user_id, String(h.media_id));
-            } catch (_) { /* storm-monolith handled */ void _; }
+            } catch (wrSyncErr) {
+          console.warn('[MariaDB] Ошибка операции БД:', wrSyncErr?.message || wrSyncErr);
+        }
             continue;
           }
           const key = `${h.user_id}_${String(h.media_id)}_${h.source}_${h.season || 1}_${h.episode || 1}`;
@@ -1572,7 +1598,9 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
         if (isHistoryRowInvalidOrDismissed(lh)) {
           try {
             sqliteDb.prepare('DELETE FROM watch_history WHERE id = ?').run(lh.id);
-          } catch (_) { /* storm-monolith handled */ void _; }
+          } catch (wrSyncErr) {
+          console.warn('[MariaDB] Ошибка операции БД:', wrSyncErr?.message || wrSyncErr);
+        }
           continue;
         }
         const key = `${lh.user_id}_${String(lh.media_id)}_${lh.source}_${lh.season || 1}_${lh.episode || 1}`;
@@ -1611,7 +1639,9 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
                 Number(lh.updated_at) || now
               ]
             );
-          } catch (_) { /* storm-monolith handled */ void _; }
+          } catch (wrSyncErr) {
+          console.warn('[MariaDB] Ошибка операции БД:', wrSyncErr?.message || wrSyncErr);
+        }
         }
       }
     }
@@ -1673,7 +1703,9 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
               la.unlocked_at ? Number(la.unlocked_at) : null
             ]
           );
-        } catch (_) { /* storm-monolith handled */ void _; }
+        } catch (wrSyncErr) {
+          console.warn('[MariaDB] Ошибка операции БД:', wrSyncErr?.message || wrSyncErr);
+        }
       }
     }
 
@@ -1694,8 +1726,8 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
     const mRoomMap = new Map();
     if (mRooms) {
       const upsertRoom = sqliteDb.prepare(`
-        INSERT INTO watch_rooms (room_id, name, host_id, host_name, current_media_json, is_playing, current_time, is_private, is_locked, control_mode, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO watch_rooms (room_id, name, host_id, host_name, current_media_json, is_playing, current_time, is_private, is_locked, control_mode, host_secret_hash, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(room_id) DO UPDATE SET
           name = excluded.name,
           host_id = excluded.host_id,
@@ -1706,6 +1738,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
           is_private = excluded.is_private,
           is_locked = excluded.is_locked,
           control_mode = excluded.control_mode,
+          host_secret_hash = COALESCE(NULLIF(excluded.host_secret_hash, ''), watch_rooms.host_secret_hash),
           updated_at = excluded.updated_at
         WHERE excluded.updated_at >= watch_rooms.updated_at
       `);
@@ -1725,6 +1758,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
             r.is_private ? 1 : 0,
             r.is_locked ? 1 : 0,
             r.control_mode === 'everyone' ? 'everyone' : 'host_only',
+            typeof r.host_secret_hash === 'string' && r.host_secret_hash.trim() ? r.host_secret_hash.trim() : null,
             Number(r.created_at) || now,
             rUpd || now
           );
@@ -1737,8 +1771,8 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
       if (mUpd === undefined || (Number(lr.updated_at) || 0) > mUpd) {
         try {
           await (pool || activePool).query(
-            `INSERT INTO watch_rooms (room_id, name, host_id, host_name, current_media_json, is_playing, \`current_time\`, is_private, is_locked, control_mode, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `INSERT INTO watch_rooms (room_id, name, host_id, host_name, current_media_json, is_playing, \`current_time\`, is_private, is_locked, control_mode, host_secret_hash, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
              ON DUPLICATE KEY UPDATE
                name = VALUES(name),
                host_id = VALUES(host_id),
@@ -1749,6 +1783,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
                is_private = VALUES(is_private),
                is_locked = VALUES(is_locked),
                control_mode = VALUES(control_mode),
+               host_secret_hash = IF(VALUES(host_secret_hash) <> '', VALUES(host_secret_hash), host_secret_hash),
                updated_at = VALUES(updated_at)`,
             [
               lr.room_id,
@@ -1761,11 +1796,14 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
               lr.is_private ? 1 : 0,
               lr.is_locked ? 1 : 0,
               lr.control_mode === 'everyone' ? 'everyone' : 'host_only',
+              typeof lr.host_secret_hash === 'string' ? lr.host_secret_hash.trim() : '',
               Number(lr.created_at) || now,
               Number(lr.updated_at) || now
             ]
           );
-        } catch (_) { /* storm-monolith handled */ void _; }
+        } catch (wrSyncErr) {
+          console.warn('[MariaDB] Ошибка операции БД:', wrSyncErr?.message || wrSyncErr);
+        }
       }
     }
 
@@ -1828,7 +1866,9 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
                 Number(lrev.updated_at) || now
               ]
             );
-          } catch (_) { /* storm-monolith handled */ void _; }
+          } catch (wrSyncErr) {
+          console.warn('[MariaDB] Ошибка операции БД:', wrSyncErr?.message || wrSyncErr);
+        }
         }
       }
 
@@ -1860,7 +1900,9 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
                ON DUPLICATE KEY UPDATE is_like = VALUES(is_like)`,
               [ll.review_id, ll.user_id, ll.is_like ? 1 : 0, Number(ll.created_at) || now]
             );
-          } catch (_) { /* storm-monolith handled */ void _; }
+          } catch (wrSyncErr) {
+          console.warn('[MariaDB] Ошибка операции БД:', wrSyncErr?.message || wrSyncErr);
+        }
         }
       }
     }
@@ -1949,7 +1991,9 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
                 Number(lsub.updated_at) || now
               ]
             );
-          } catch (_) { /* storm-monolith handled */ void _; }
+          } catch (wrSyncErr) {
+          console.warn('[MariaDB] Ошибка операции БД:', wrSyncErr?.message || wrSyncErr);
+        }
         }
       }
     } catch (subErr) {
@@ -2028,7 +2072,11 @@ export async function replayPendingMariaDbQueue(sqliteDb) {
 export function enqueueResilientMariaDbWrite(sql, params = []) {
   return enqueueMariaDbWrite(sql, params).then(res => {
     if (res === null && !IS_TEST_RUNTIME && typeof sqliteFallbackQueuePersister === 'function') {
-      try { sqliteFallbackQueuePersister(sql, params); } catch (_) { /* storm-monolith handled */ void _; }
+      try {
+        sqliteFallbackQueuePersister(sql, params);
+      } catch (queueErr) {
+        console.warn('[MariaDB Queue] Ошибка записи резервной очереди SQLite:', queueErr?.message || queueErr);
+      }
     }
     return res;
   });
@@ -2284,13 +2332,19 @@ function runOwnerGuardedMariaDeletes(userId, statements, opName) {
               return null;
             }
           }
-        } catch (_) { /* storm-monolith handled */ void _; }
+        } catch (wrSyncErr) {
+          console.warn('[MariaDB] Ошибка операции БД:', wrSyncErr?.message || wrSyncErr);
+        }
       }
       let lastRes = null;
       for (const { sql, params } of statements) {
         const res = await queryMariaDb(sql, params);
         if (res === null && !IS_TEST_RUNTIME && typeof sqliteFallbackQueuePersister === 'function') {
-          try { sqliteFallbackQueuePersister(sql, params); } catch (_) { /* storm-monolith handled */ void _; }
+          try {
+            sqliteFallbackQueuePersister(sql, params);
+          } catch (queueErr) {
+            console.warn('[MariaDB Queue] Ошибка пакетной записи резервной очереди SQLite:', queueErr?.message || queueErr);
+          }
         }
         lastRes = res;
       }
@@ -2479,9 +2533,12 @@ export function mariaSaveWatchRoom(room) {
   const isPrivate = (room.isPrivate ?? room.is_private) ? 1 : 0;
   const isLocked = (room.isLocked ?? room.is_locked) ? 1 : 0;
   const controlMode = (room.controlMode ?? room.control_mode) === 'everyone' ? 'everyone' : 'host_only';
+  const hostSecretHash = typeof room.hostSecretHash === 'string' && room.hostSecretHash.trim()
+    ? room.hostSecretHash.trim()
+    : (typeof room.host_secret_hash === 'string' && room.host_secret_hash.trim() ? room.host_secret_hash.trim() : '');
   return enqueueResilientMariaDbWrite(
-    `INSERT INTO watch_rooms (room_id, name, host_id, host_name, current_media_json, is_playing, \`current_time\`, is_private, is_locked, control_mode, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO watch_rooms (room_id, name, host_id, host_name, current_media_json, is_playing, \`current_time\`, is_private, is_locked, control_mode, host_secret_hash, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE
        name = VALUES(name),
        host_id = VALUES(host_id),
@@ -2492,6 +2549,7 @@ export function mariaSaveWatchRoom(room) {
        is_private = VALUES(is_private),
        is_locked = VALUES(is_locked),
        control_mode = VALUES(control_mode),
+       host_secret_hash = IF(VALUES(host_secret_hash) <> '', VALUES(host_secret_hash), host_secret_hash),
        updated_at = VALUES(updated_at)`,
     [
       room.id,
@@ -2504,6 +2562,7 @@ export function mariaSaveWatchRoom(room) {
       isPrivate,
       isLocked,
       controlMode,
+      hostSecretHash,
       createdAt,
       updatedAt
     ]

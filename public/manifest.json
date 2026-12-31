@@ -4,8 +4,8 @@
   "description": "Мультимедийный портал кино, сериалов и аниме онлайн",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#0d0f17",
-  "theme_color": "#00d2ff",
+  "background_color": "#0a091c",
+  "theme_color": "#8b5cf6",
   "orientation": "any",
   "icons": [
     {

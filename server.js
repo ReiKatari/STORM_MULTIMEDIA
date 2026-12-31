@@ -339,7 +339,7 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-let APP_VERSION = '2.0.0';
+let APP_VERSION = '2.1.0';
 try {
   const pkgJson = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
   if (pkgJson && pkgJson.version) APP_VERSION = String(pkgJson.version).trim();
@@ -17740,7 +17740,7 @@ function renderStormLegalPage(title, subtitle, bodyHtml) {
     <article class="card">
       <div class="badges">
         <span class="badge" data-design-system="STORM PRISM">STORM PRISM</span>
-        <span class="badge storm-version-badge" data-app-version="2.0.0">2.0.0</span>
+        <span class="badge storm-version-badge" data-app-version="2.1.0">2.1.0</span>
       </div>
       <h1>${title}</h1>
       <p>${subtitle}</p>
@@ -17753,7 +17753,7 @@ function renderStormLegalPage(title, subtitle, bodyHtml) {
       </div>
       <footer class="storm-legal-footer">
         <span>© 2026 STORM TEAM. Все права защищены.</span>
-        <span>STORM MULTIMEDIA 2.0.0</span>
+        <span>STORM MULTIMEDIA 2.1.0</span>
       </footer>
     </article>
   </main>

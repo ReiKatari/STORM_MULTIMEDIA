@@ -3,8 +3,8 @@
    Поддержка протоколов WLED, Hyperion, Philips Hue, Yeelight и Webhook
    ========================================================================== */
 
-import { showToast } from './auth.js?v=2.0.0';
-import { stormIcon } from './storm-icons.js?v=2.0.0';
+import { showToast } from './auth.js?v=2.1.0';
+import { stormIcon } from './storm-icons.js?v=2.1.0';
 
 let lightsConfig = {
   enabled: false,

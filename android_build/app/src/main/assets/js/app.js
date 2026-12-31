@@ -52,9 +52,9 @@
   });
 })();
 
-import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=2.0.0';
-import { setLanguage, applyTranslations, t } from './i18n.js?v=2.0.0';
-import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, bindAndSyncPlayerSettingsControls, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=2.0.0';
+import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=2.1.0';
+import { setLanguage, applyTranslations, t } from './i18n.js?v=2.1.0';
+import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, bindAndSyncPlayerSettingsControls, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=2.1.0';
 
 // Centralized LIFO Escape Stack (Law 76 - ported from STORM MINERVA)
 const stormEscapeStack = (typeof window !== 'undefined'
@@ -79,12 +79,12 @@ if (typeof window !== 'undefined') {
   window.registerEscapeHandler = registerEscapeHandler;
   window.unregisterEscapeHandler = unregisterEscapeHandler;
 }
-import { fetchUserBookmarks, getMemoryBookmarksCache, fetchContinueWatching, getLocalContinueWatching, qualifiesForContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchWatchHistory, clearAllWatchHistory, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=2.0.0';
+import { fetchUserBookmarks, getMemoryBookmarksCache, fetchContinueWatching, getLocalContinueWatching, qualifiesForContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchWatchHistory, clearAllWatchHistory, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=2.1.0';
 let _baselineMod = null;
 let _baselineModPromise = null;
 function loadBaselineCatalogMod() {
   if (_baselineMod) return Promise.resolve(_baselineMod);
-  return (_baselineModPromise ||= import('./catalog-baseline.js?v=2.0.0').then(m => (_baselineMod = m)).catch(() => null));
+  return (_baselineModPromise ||= import('./catalog-baseline.js?v=2.1.0').then(m => (_baselineMod = m)).catch(() => null));
 }
 function getBaselineCatalog(category) {
   if (_baselineMod && typeof _baselineMod.getBaselineCatalog === 'function') {
@@ -104,9 +104,9 @@ function searchBaselineCatalog(q) {
   }
   return [];
 }
-import { getStatusIconSvg } from './status-icons.js?v=2.0.0';
-import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.0.0';
-import { initFormFactorEngine } from './form-factor.js?v=2.0.0';
+import { getStatusIconSvg } from './status-icons.js?v=2.1.0';
+import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.1.0';
+import { initFormFactorEngine } from './form-factor.js?v=2.1.0';
 
 const _ico = (name, size = 15, cls = '') => {
   const fn = typeof stormIcon === 'function'
@@ -137,7 +137,7 @@ const _sourceIco = (id, size = 14) => {
 };
 
 // Ленивая подгрузка тяжёлых подсистем по требованию (Code-Splitting: -75% стартового JS)
-const STORM_ASSET_VER = '2.0.0';
+const STORM_ASSET_VER = '2.1.0';
 
 let _playerModLoaded = null;
 let _playerModPromise = null;
@@ -9886,6 +9886,25 @@ function initModals() {
       return markHandled();
     }
 
+    // 2.4. Topmost modal guard (DEF-047): nested select / form-factor modals ALWAYS close before underlying modals
+    const topSelectModal = document.getElementById('storm-themed-select-modal');
+    if (topSelectModal && topSelectModal.classList.contains('is-open')) {
+      unregisterEscapeHandler('storm-themed-select-modal');
+      if (typeof topSelectModal.__stormCloseModal === 'function') {
+        topSelectModal.__stormCloseModal();
+      } else {
+        topSelectModal.classList.remove('is-open');
+      }
+      return markHandled();
+    }
+    const topFormFactorModal = document.getElementById('form-factor-modal');
+    if (topFormFactorModal && topFormFactorModal.classList.contains('is-open')) {
+      unregisterEscapeHandler('form-factor-modal');
+      topFormFactorModal.classList.remove('is-open');
+      if (!document.querySelector('.storm-modal-backdrop.is-open')) document.body.classList.remove('modal-open');
+      return markHandled();
+    }
+
     // 2.5. Centralized LIFO Escape Stack (P1-211 - ported from STORM MINERVA)
     while (stormEscapeStack.length > 0) {
       const topEntry = stormEscapeStack.pop();
@@ -12195,74 +12214,197 @@ export function openStormThemedSelectModal(selectEl) {
     document.body.appendChild(modal);
   }
 
-  // Извлекаем заголовок настройки из соседнего блока или атрибута title
-  let headerTitle = selectEl.getAttribute('title') || '';
-  if (!headerTitle) {
-    const parentRow = selectEl.closest('div[style*="justify-content: space-between"], .form-group, label');
-    if (parentRow) {
-      const titleCandidate = parentRow.querySelector('div[style*="font-weight: 700"], div[style*="font-weight:700"], label, strong, span');
-      if (titleCandidate && titleCandidate.textContent) {
-        headerTitle = titleCandidate.textContent.replace(/Без рекламы.*$/i, '').trim();
-      }
+  // Determine exact human title from enclosing settings row, aria-label, or title
+  let headerTitle = '';
+  const settingsRow = selectEl.closest('.storm-settings-card-row, .form-group');
+  if (settingsRow) {
+    const titleCandidate = settingsRow.querySelector('.storm-settings-row-info strong, label, strong');
+    if (titleCandidate && titleCandidate.textContent) {
+      headerTitle = titleCandidate.textContent.replace(/Без рекламы.*$/i, '').trim();
     }
   }
+  if (!headerTitle) headerTitle = (selectEl.getAttribute('aria-label') || selectEl.getAttribute('title') || '').trim();
   if (!headerTitle) headerTitle = 'Выберите вариант';
+
+  // Detect live preview mode for customization pickers (DEF-047)
+  const sid = String(selectEl.id || '');
+  let previewKind = selectEl.dataset.stormPreview || '';
+  if (!previewKind) {
+    if (sid.includes('font')) previewKind = 'font';
+    else if (sid.includes('scale')) previewKind = 'scale';
+    else if (sid.includes('lang')) previewKind = 'lang';
+    else if (sid.includes('theme')) previewKind = 'theme';
+    else if (sid.includes('accent')) previewKind = 'accent';
+  }
+  const liveMod = (typeof window !== 'undefined' && window.StormLivePreview) ? window.StormLivePreview : null;
+  const flagMod = (typeof window !== 'undefined' && window.StormLanguageFlags) ? window.StormLanguageFlags : null;
+  const hasPreview = Boolean(previewKind && liveMod);
 
   const currentVal = selectEl.value;
   const optionsArr = Array.from(selectEl.options);
+  let pendingIdx = Math.max(0, optionsArr.findIndex(o => String(o.value) === String(currentVal)));
+
+  const buildOptionInner = (opt) => {
+    const labelText = escapeHtml(opt.textContent || opt.label || opt.value);
+    if (previewKind === 'font' && liveMod) {
+      const fcss = liveMod.getFontMeta(opt.value).css;
+      return `<span class="storm-opt-main" style="font-family:${escapeHtml(fcss)};">${labelText}</span><span class="storm-opt-specimen" style="font-family:${escapeHtml(fcss)};">Аа 123</span>`;
+    }
+    if (previewKind === 'scale') {
+      const num = opt.value === 'auto' ? 1 : Math.max(0.75, Math.min(2, parseFloat(opt.value) || 1));
+      const pctW = Math.min(100, Math.round((num / 2) * 100));
+      return `<span class="storm-opt-main">${labelText}</span><span class="storm-opt-scale-bar"><i style="width:${pctW}%;"></i></span>`;
+    }
+    if (previewKind === 'lang' && flagMod && typeof flagMod.renderLanguageFlag === 'function') {
+      const flagSvg = flagMod.renderLanguageFlag(opt.value, 18);
+      const isRtl = opt.value === 'ar' || opt.value === 'ur';
+      return `<span class="storm-opt-main storm-opt-lang-row">${flagSvg}<span>${labelText}</span></span>${isRtl ? '<span class="storm-opt-badge">RTL</span>' : ''}`;
+    }
+    return `<span style="line-height: 1.35;">${labelText}</span>`;
+  };
 
   modal.innerHTML = `
-    <div class="storm-modal storm-themed-select-dialog">
-      <div class="storm-modal-header" style="padding: 16px 20px;">
-        <h3 class="storm-modal-title" style="font-size: 16.5px; font-weight: 800;">${escapeHtml(headerTitle)}</h3>
+    <div class="storm-modal storm-themed-select-dialog ${hasPreview ? 'has-preview' : ''}" role="dialog" aria-modal="true" aria-label="${escapeHtml(headerTitle)}">
+      <div class="storm-modal-header" style="padding: 14px 18px;">
+        <h3 class="storm-modal-title" style="font-size: 16px; font-weight: 800;">${escapeHtml(headerTitle)}</h3>
         <button type="button" class="storm-modal-close" id="storm-themed-select-close" aria-label="Закрыть">${_ico('close', 16)}</button>
       </div>
-      <div class="storm-themed-select-list">
-        ${optionsArr.map((opt, idx) => {
-          const isAct = String(opt.value) === String(currentVal);
-          return `
-            <button type="button" class="storm-themed-select-option ${isAct ? 'active' : ''}" data-opt-idx="${idx}">
-              <span style="line-height: 1.35;">${escapeHtml(opt.textContent || opt.label || opt.value)}</span>
-              <span class="storm-themed-radio"></span>
-            </button>
-          `;
-        }).join('')}
+      <div class="storm-themed-select-body ${hasPreview ? 'is-split' : ''}">
+        <div class="storm-themed-select-list" role="listbox">
+          ${optionsArr.map((opt, idx) => {
+            const isAct = idx === pendingIdx;
+            return `
+              <button type="button" class="storm-themed-select-option ${isAct ? 'active' : ''}" role="option" aria-selected="${isAct ? 'true' : 'false'}" data-opt-idx="${idx}">
+                <span class="storm-opt-content">${buildOptionInner(opt)}</span>
+                <span class="storm-themed-radio"></span>
+              </button>
+            `;
+          }).join('')}
+        </div>
+        ${hasPreview ? '<aside class="storm-select-live-stage" id="storm-select-live-preview" aria-live="polite"></aside>' : ''}
       </div>
       <div class="storm-themed-select-footer">
-        <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="storm-themed-select-cancel" style="padding: 8px 18px; border-radius: 6px; font-weight: 700;">Отмена</button>
+        <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="storm-themed-select-cancel" style="padding: 7px 16px; border-radius: 6px; font-weight: 700;">Отмена</button>
+        ${hasPreview ? '<button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="storm-themed-select-apply" style="padding: 7px 18px; border-radius: 6px; font-weight: 700;">Применить</button>' : ''}
       </div>
     </div>
   `;
 
+  const getBaseState = () => {
+    if (typeof window !== 'undefined' && window.StormPrism && typeof window.StormPrism.getActiveAppearanceState === 'function') {
+      return window.StormPrism.getActiveAppearanceState();
+    }
+    return {
+      theme: document.documentElement?.getAttribute('data-hyp-theme') || 't03',
+      accent: localStorage.getItem('storm_accent') || 'default',
+      font: localStorage.getItem('storm_font') || 'Century Gothic',
+      scale: localStorage.getItem('storm_ui_scale') || '1',
+      lang: localStorage.getItem('storm_lang') || 'ru',
+      viewMode: localStorage.getItem('storm_hyp_view') || 'flagship',
+      structId: localStorage.getItem('storm_hyp_struct') || 's1',
+      iconPack: localStorage.getItem('storm_hyp_icon_pack') || 'prism_crystal_3d'
+    };
+  };
+
+  const previewHost = modal.querySelector('#storm-select-live-preview');
+  const updatePreview = (idx) => {
+    const opt = optionsArr[idx];
+    if (!hasPreview || !previewHost || !opt) return;
+    liveMod.renderFocusedPreview(previewHost, previewKind, opt.value, getBaseState());
+  };
+
+  const highlightIdx = (idx) => {
+    modal.querySelectorAll('.storm-themed-select-option').forEach((el, i) => {
+      const active = i === idx;
+      el.classList.toggle('active', active);
+      el.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+  };
+
+  const commitIdx = (idx) => {
+    const chosenOpt = optionsArr[idx];
+    if (chosenOpt) {
+      selectEl.selectedIndex = idx;
+      selectEl.value = chosenOpt.value;
+      selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+      selectEl.dispatchEvent(new Event('input', { bubbles: true }));
+      if (typeof navigator !== 'undefined' && navigator.vibrate) {
+        try { navigator.vibrate(10); } catch (_) { /* storm-monolith handled */ void _; }
+      }
+    }
+    closeModal();
+  };
+
+  const onModalKeyDown = (e) => {
+    if (!modal.classList.contains('is-open')) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      e.stopPropagation();
+      const delta = e.key === 'ArrowDown' ? 1 : -1;
+      pendingIdx = (pendingIdx + delta + optionsArr.length) % optionsArr.length;
+      highlightIdx(pendingIdx);
+      updatePreview(pendingIdx);
+      const activeBtn = modal.querySelector(`.storm-themed-select-option[data-opt-idx="${pendingIdx}"]`);
+      if (activeBtn && typeof activeBtn.scrollIntoView === 'function') {
+        activeBtn.scrollIntoView({ block: 'nearest' });
+      }
+    } else if (e.key === 'Enter' && hasPreview) {
+      e.preventDefault();
+      e.stopPropagation();
+      commitIdx(pendingIdx);
+    }
+  };
+
   const closeModal = () => {
+    unregisterEscapeHandler('storm-themed-select-modal');
+    modal.removeEventListener('keydown', onModalKeyDown, true);
+    modal.__stormCloseModal = null;
     modal.classList.remove('is-open');
   };
+  modal.__stormCloseModal = closeModal;
 
   modal.querySelector('#storm-themed-select-close')?.addEventListener('click', closeModal);
   modal.querySelector('#storm-themed-select-cancel')?.addEventListener('click', closeModal);
+  modal.querySelector('#storm-themed-select-apply')?.addEventListener('click', () => commitIdx(pendingIdx));
   modal.onclick = (e) => {
     if (e.target === modal) closeModal();
   };
 
   modal.querySelectorAll('.storm-themed-select-option').forEach(btn => {
+    const idx = parseInt(btn.dataset.optIdx, 10);
+    btn.addEventListener('mouseenter', () => {
+      if (hasPreview) updatePreview(idx);
+    });
+    btn.addEventListener('focus', () => {
+      if (hasPreview) updatePreview(idx);
+    });
+    btn.addEventListener('mouseleave', () => {
+      if (hasPreview) updatePreview(pendingIdx);
+    });
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
-      const idx = parseInt(btn.dataset.optIdx, 10);
-      const chosenOpt = optionsArr[idx];
-      if (chosenOpt) {
-        selectEl.selectedIndex = idx;
-        selectEl.value = chosenOpt.value;
-        selectEl.dispatchEvent(new Event('change', { bubbles: true }));
-        selectEl.dispatchEvent(new Event('input', { bubbles: true }));
-        if (typeof navigator !== 'undefined' && navigator.vibrate) {
-          try { navigator.vibrate(10); } catch (_) { /* storm-monolith handled */ void _; }
-        }
+      if (hasPreview) {
+        pendingIdx = idx;
+        highlightIdx(pendingIdx);
+        updatePreview(pendingIdx);
+      } else {
+        commitIdx(idx);
       }
-      closeModal();
+    });
+    btn.addEventListener('dblclick', (e) => {
+      e.stopPropagation();
+      commitIdx(idx);
     });
   });
 
+  if (hasPreview) updatePreview(pendingIdx);
+  modal.addEventListener('keydown', onModalKeyDown, true);
   modal.classList.add('is-open');
+  registerEscapeHandler('storm-themed-select-modal', () => {
+    if (!modal.classList.contains('is-open')) return false;
+    closeModal();
+    return true;
+  });
 }
 
 export function bindStormSelectElement(selectEl) {

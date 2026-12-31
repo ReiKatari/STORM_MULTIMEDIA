@@ -1,19 +1,42 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="STORM MULTIMEDIA">
-  <!-- Unified STORM MONOLITH Glyph DNA: squircle screen + cyan/violet lightning + audio bars (Law 61 flat vectors) -->
-  <rect x="6" y="6" width="116" height="116" rx="28" fill="#070d16" stroke="#8b5cf6" stroke-width="2.5"/>
-  <path d="M35 20 A46 46 0 0 1 54 15" fill="none" stroke="#22d3ee" stroke-width="3" stroke-linecap="round"/>
-  <path d="M74 15 A46 46 0 0 1 93 20" fill="none" stroke="#22d3ee" stroke-width="3" stroke-linecap="round"/>
-  <circle cx="64" cy="64" r="36" fill="none" stroke="#38bdf8" stroke-width="3" stroke-opacity="0.55"/>
-  <path d="M32 82 A36 36 0 0 0 96 82" fill="none" stroke="#c084fc" stroke-width="3.5" stroke-linecap="round"/>
-  <!-- Audio spectrum bars (left & right) -->
-  <line x1="15" y1="56" x2="15" y2="72" stroke="#818cf8" stroke-width="3" stroke-linecap="round"/>
-  <line x1="21" y1="49" x2="21" y2="79" stroke="#22d3ee" stroke-width="3" stroke-linecap="round"/>
-  <line x1="107" y1="49" x2="107" y2="79" stroke="#22d3ee" stroke-width="3" stroke-linecap="round"/>
-  <line x1="113" y1="56" x2="113" y2="72" stroke="#818cf8" stroke-width="3" stroke-linecap="round"/>
-  <!-- Cinema display frame -->
-  <rect x="27" y="40" width="74" height="48" rx="9" fill="#0c1122" stroke="#38bdf8" stroke-width="4"/>
-  <rect x="31" y="44" width="66" height="40" rx="6" fill="none" stroke="#c084fc" stroke-width="2" stroke-opacity="0.85"/>
-  <!-- Iconic STORM lightning bolt -->
-  <polygon points="71,36 53,68 65,68 58,92 78,60 66,60" fill="#22d3ee" stroke="#070d16" stroke-width="2.5" stroke-linejoin="round"/>
-  <polygon points="69,41 58,64 66,64" fill="#67e8f9"/>
+  <!-- Approved pbr_miniature_3d (Var 3) Glyph DNA: titanium chassis + 4 corner screws + speaker + curved display + VU LED bars + cyan/violet lightning (Law 61 flat multi-color --ico-*, 0 linearGradient IDs) -->
+  <rect x="6" y="6" width="116" height="116" rx="18" fill="#0b0f1b" stroke="#334155" stroke-width="3"/>
+  <rect x="10" y="10" width="108" height="108" rx="14" fill="#131824" stroke="var(--ico-violet, #8b5cf6)" stroke-width="1.2" stroke-opacity="0.45"/>
+  <!-- 4 corner Torx screws -->
+  <circle cx="20" cy="20" r="4.5" fill="#0a0e17" stroke="#475569" stroke-width="1.2"/><circle cx="20" cy="20" r="1.6" fill="#64748b"/>
+  <circle cx="108" cy="20" r="4.5" fill="#0a0e17" stroke="#475569" stroke-width="1.2"/><circle cx="108" cy="20" r="1.6" fill="#64748b"/>
+  <circle cx="20" cy="108" r="4.5" fill="#0a0e17" stroke="#475569" stroke-width="1.2"/><circle cx="20" cy="108" r="1.6" fill="#64748b"/>
+  <circle cx="108" cy="108" r="4.5" fill="#0a0e17" stroke="#475569" stroke-width="1.2"/><circle cx="108" cy="108" r="1.6" fill="#64748b"/>
+  <!-- Top acoustic wave arcs -->
+  <path d="M29 33 A38 38 0 0 1 46 21" fill="none" stroke="var(--ico-sky, #38bdf8)" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M35 38 A31 31 0 0 1 48 28" fill="none" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M99 33 A38 38 0 0 0 82 21" fill="none" stroke="var(--ico-violet, #a855f7)" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M93 38 A31 31 0 0 0 80 28" fill="none" stroke="var(--ico-pink, #c084fc)" stroke-width="2.6" stroke-linecap="round"/>
+  <!-- Concentric speaker cone -->
+  <circle cx="64" cy="64" r="39" fill="#0b0e14" stroke="#64748b" stroke-width="3"/>
+  <circle cx="64" cy="64" r="31" fill="#111622" stroke="#334155" stroke-width="2"/>
+  <circle cx="64" cy="64" r="22" fill="#0a0d14" stroke="#1e293b" stroke-width="1.8"/>
+  <!-- Left & right rainbow VU LED bars -->
+  <rect x="17" y="51" width="7" height="3.2" rx="1" fill="var(--ico-cyan, #22d3ee)"/>
+  <rect x="17" y="56" width="7" height="3.2" rx="1" fill="var(--ico-emerald, #34d399)"/>
+  <rect x="17" y="61" width="7" height="3.2" rx="1" fill="var(--ico-sky, #38bdf8)"/>
+  <rect x="17" y="66" width="7" height="3.2" rx="1" fill="var(--ico-indigo, #818cf8)"/>
+  <rect x="17" y="71" width="7" height="3.2" rx="1" fill="var(--ico-violet, #c084fc)"/>
+  <rect x="17" y="76" width="7" height="3.2" rx="1" fill="var(--ico-rose, #fb7185)"/>
+  <rect x="17" y="81" width="7" height="3.2" rx="1" fill="var(--ico-amber, #fbbf24)"/>
+  <rect x="104" y="51" width="7" height="3.2" rx="1" fill="var(--ico-cyan, #22d3ee)"/>
+  <rect x="104" y="56" width="7" height="3.2" rx="1" fill="var(--ico-emerald, #34d399)"/>
+  <rect x="104" y="61" width="7" height="3.2" rx="1" fill="var(--ico-sky, #38bdf8)"/>
+  <rect x="104" y="66" width="7" height="3.2" rx="1" fill="var(--ico-indigo, #818cf8)"/>
+  <rect x="104" y="71" width="7" height="3.2" rx="1" fill="var(--ico-violet, #c084fc)"/>
+  <rect x="104" y="76" width="7" height="3.2" rx="1" fill="var(--ico-rose, #fb7185)"/>
+  <rect x="104" y="81" width="7" height="3.2" rx="1" fill="var(--ico-amber, #fbbf24)"/>
+  <!-- Curved cinema display frame -->
+  <path d="M27 45 Q64 49 101 45 L101 84 Q64 80 27 84 Z" fill="#0d1b33" stroke="#475569" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M29 47 Q64 51 99 47 L99 82 Q64 78 29 82 Z" fill="var(--ico-indigo, #312e81)" fill-opacity="0.38" stroke="var(--ico-sky, #38bdf8)" stroke-width="1.2"/>
+  <path d="M64 49 Q82 49.5 99 47 L99 82 Q82 79.5 64 79.5 Z" fill="var(--ico-violet, #a855f7)" fill-opacity="0.28"/>
+  <!-- Iconic STORM cyan-to-violet lightning bolt -->
+  <polygon points="73,37 50,69 63,69 55,95 80,60 66,60" fill="var(--ico-cyan, #22d3ee)" stroke="var(--ico-violet, #c084fc)" stroke-width="2.2" stroke-linejoin="round"/>
+  <polygon points="70,44 56,66 66,66" fill="#e0f2fe" fill-opacity="0.88"/>
+  <polygon points="76,62 63,62 59,86" fill="var(--ico-pink, #e879f9)" fill-opacity="0.7"/>
 </svg>

@@ -125,7 +125,8 @@
         'storm_view_mode', 'storm_theme', 'storm_accent', 'storm_font', 'storm_ui_scale', 'storm_lang',
         'storm_hyp_theme', 'storm_hyp_view', 'storm_hyp_struct', 'storm_hyp_icon_pack',
         'storm_hyp_glass', 'storm_hyp_low_power', 'storm_hyp_sound', 'storm_hyp_icon_only', 'storm_hyp_sidebar_w',
-        'storm_tv_mode', 'storm_form_factor', 'storm_form_factor_user_explicit', 'storm_catalog_layout'
+        'storm_tv_mode', 'storm_form_factor', 'storm_form_factor_user_explicit', 'storm_catalog_layout',
+        'storm_cookie_consent_v1', 'storm_consent_log_v1'
       ]) {
         const val = nativeLSRef.getItem(preserveKey);
         if (val !== null && val !== undefined) ramStore.set(preserveKey, val);
@@ -245,7 +246,7 @@
         const v = String(value);
         ramStore.set(k, v);
         try {
-          if (nativeLSRef && (AUTH_PERSIST_KEYS.includes(k) || k === 'storm_purge_rev' || k === 'storm_view_mode' || k === 'storm_theme' || k === 'storm_accent' || k === 'storm_font' || k === 'storm_ui_scale' || k === 'storm_lang' || k.startsWith('storm_hyp_'))) {
+          if (nativeLSRef && (AUTH_PERSIST_KEYS.includes(k) || k === 'storm_purge_rev' || k === 'storm_view_mode' || k === 'storm_theme' || k === 'storm_accent' || k === 'storm_font' || k === 'storm_ui_scale' || k === 'storm_lang' || k === 'storm_cookie_consent_v1' || k === 'storm_consent_log_v1' || k.startsWith('storm_hyp_'))) {
             nativeLSRef.setItem(k, v);
           }
         } catch (_) { /* storm-monolith handled */ void _; }
@@ -264,7 +265,7 @@
         const k = String(key);
         ramStore.delete(k);
         try {
-          if (nativeLSRef && AUTH_PERSIST_KEYS.includes(k)) {
+          if (nativeLSRef && (AUTH_PERSIST_KEYS.includes(k) || k === 'storm_cookie_consent_v1' || k === 'storm_consent_log_v1')) {
             nativeLSRef.removeItem(k);
           }
         } catch (_) { /* storm-monolith handled */ void _; }

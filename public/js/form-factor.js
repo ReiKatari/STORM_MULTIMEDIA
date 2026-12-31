@@ -3,9 +3,9 @@
    (ADAPTIVE FORM FACTOR ENGINE: DESKTOP, MOBILE TOUCH, 10-FOOT TV)
    ========================================================================== */
 
-import { showToast } from './auth.js?v=2.0.0';
-import { t } from './i18n.js?v=2.0.0';
-import { stormIcon } from './storm-icons.js?v=2.0.0';
+import { showToast } from './auth.js?v=2.1.0';
+import { t } from './i18n.js?v=2.1.0';
+import { stormIcon } from './storm-icons.js?v=2.1.0';
 
 let currentProfile = 'auto'; // 'auto', 'desktop', 'mobile', 'tv'
 let activeEffectiveProfile = 'desktop';
@@ -15,7 +15,7 @@ let _cachedNativeBridgeState = null;
 
 function loadGamepadTvModule() {
   if (!_gamepadTvModPromise) {
-    _gamepadTvModPromise = import('./gamepad-tv.js?v=2.0.0').then(mod => {
+    _gamepadTvModPromise = import('./gamepad-tv.js?v=2.1.0').then(mod => {
       _gamepadTvLoaded = true;
       return mod;
     });
@@ -281,6 +281,9 @@ export function openFormFactorModal() {
     `;
   const wireModalHandlers = (targetModal) => {
     const closeFF = () => {
+      if (typeof window !== 'undefined' && typeof window.unregisterEscapeHandler === 'function') {
+        window.unregisterEscapeHandler('form-factor-modal');
+      }
       targetModal.classList.remove('is-open');
       if (!document.querySelector('.storm-modal-backdrop.is-open')) document.body.classList.remove('modal-open');
     };
@@ -302,6 +305,9 @@ export function openFormFactorModal() {
     document.body.appendChild(modal);
     modal.addEventListener('click', (e) => {
       if (e.target === modal) {
+        if (typeof window !== 'undefined' && typeof window.unregisterEscapeHandler === 'function') {
+          window.unregisterEscapeHandler('form-factor-modal');
+        }
         modal.classList.remove('is-open');
         if (!document.querySelector('.storm-modal-backdrop.is-open')) document.body.classList.remove('modal-open');
       }
@@ -320,6 +326,14 @@ export function openFormFactorModal() {
   });
   modal.classList.add('is-open');
   document.body.classList.add('modal-open');
+  if (typeof window !== 'undefined' && typeof window.registerEscapeHandler === 'function') {
+    window.registerEscapeHandler('form-factor-modal', () => {
+      if (!modal.classList.contains('is-open')) return false;
+      modal.classList.remove('is-open');
+      if (!document.querySelector('.storm-modal-backdrop.is-open')) document.body.classList.remove('modal-open');
+      return true;
+    });
+  }
 }
 
 export function initFormFactorEngine() {

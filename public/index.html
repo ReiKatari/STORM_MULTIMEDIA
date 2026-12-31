@@ -118,11 +118,11 @@
       } catch (_) { void _; }
     })();
   </script>
-  <script src="/js/error-boundary.js?v=2.0.0"></script>
-  <script src="/js/db-state-engine.js?v=2.0.0"></script>
+  <script src="/js/error-boundary.js?v=2.1.0"></script>
+  <script src="/js/db-state-engine.js?v=2.1.0"></script>
   <script>
     (function() {
-      var VER = '1.9.7';
+      var VER = '2.1.0';
       window.__STORM_SW_MANAGED__ = true;
 
       // P1-405: Надежная очистка старых кэшей storm-multimedia-* и немедленное обновление Service Worker
@@ -230,31 +230,34 @@
       }
     })();
   </script>
-  <link rel="shortcut icon" href="/assets/favicon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" sizes="192x192" href="/assets/icon-192.png">
+  <link rel="icon" type="image/x-icon" href="/assets/favicon.ico?v=2.1.0">
+  <link rel="shortcut icon" href="/assets/favicon.ico?v=2.1.0" type="image/x-icon">
+  <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg?v=2.1.0">
+  <link rel="icon" type="image/png" sizes="192x192" href="/assets/icon-192.png?v=2.1.0">
+  <link rel="apple-touch-icon" sizes="192x192" href="/assets/icon-192.png?v=2.1.0">
   <link rel="manifest" href="/manifest.json">
 
   <!-- Параллельная предзагрузка критического ядра ES-модулей витрины -->
-  <link rel="modulepreload" href="/js/storm-icons.js?v=2.0.0">
-  <link rel="modulepreload" href="/js/app.js?v=2.0.0">
-  <link rel="modulepreload" href="/js/theme.js?v=2.0.0">
-  <link rel="modulepreload" href="/js/i18n.js?v=2.0.0">
-  <link rel="modulepreload" href="/js/auth.js?v=2.0.0">
-  <link rel="modulepreload" href="/js/bookmarks.js?v=2.0.0">
-  <link rel="modulepreload" href="/js/status-icons.js?v=2.0.0">
-  <link rel="modulepreload" href="/js/form-factor.js?v=2.0.0">
-  <script type="module" src="/js/storm-icons.js?v=2.0.0"></script>
+  <link rel="modulepreload" href="/js/storm-icons.js?v=2.1.0">
+  <link rel="modulepreload" href="/js/app.js?v=2.1.0">
+  <link rel="modulepreload" href="/js/theme.js?v=2.1.0">
+  <link rel="modulepreload" href="/js/i18n.js?v=2.1.0">
+  <link rel="modulepreload" href="/js/auth.js?v=2.1.0">
+  <link rel="modulepreload" href="/js/bookmarks.js?v=2.1.0">
+  <link rel="modulepreload" href="/js/status-icons.js?v=2.1.0">
+  <link rel="modulepreload" href="/js/form-factor.js?v=2.1.0">
+  <script type="module" src="/js/storm-icons.js?v=2.1.0"></script>
 
   <!-- Локальные системные гарнитуры STORM PRISM (100% offline zero-CDN, Century Gothic default) -->
   <!-- Стили дизайн-системы STORM SOFT -->
-  <link rel="stylesheet" href="/styles/storm-hyper-velvet.css?v=2.0.0">
-  <link rel="stylesheet" href="/styles/storm-theme.css?v=2.0.0">
-  <link rel="stylesheet" href="/styles/components.css?v=2.0.0">
-  <link rel="stylesheet" href="/styles/main.css?v=2.0.0">
-  <link rel="stylesheet" href="/styles/storm-prism.css?v=2.0.0">
-  <link rel="stylesheet" href="/styles/tv-mode.css?v=2.0.0" id="storm-tv-mode-css" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="/styles/storm-hyper-velvet.css?v=2.1.0">
+  <link rel="stylesheet" href="/styles/storm-theme.css?v=2.1.0">
+  <link rel="stylesheet" href="/styles/components.css?v=2.1.0">
+  <link rel="stylesheet" href="/styles/main.css?v=2.1.0">
+  <link rel="stylesheet" href="/styles/storm-prism.css?v=2.1.0">
+  <link rel="stylesheet" href="/styles/tv-mode.css?v=2.1.0" id="storm-tv-mode-css" media="print" onload="this.media='all'">
   <script>try{if(window.__STORM_INIT_TV_MODE__||localStorage.getItem('storm_tv_mode')==='true'){var tvLink=document.getElementById('storm-tv-mode-css');if(tvLink)tvLink.media='all';}}catch (_) { void _; }</script>
-  <noscript><link rel="stylesheet" href="/styles/tv-mode.css?v=2.0.0"></noscript>
+  <noscript><link rel="stylesheet" href="/styles/tv-mode.css?v=2.1.0"></noscript>
 </head>
 <body data-active-tab="home">
   <a class="storm-skip-link" href="#main-content">Перейти к основному содержимому</a>
@@ -272,9 +275,12 @@
 
       <!-- Логотип и название экосистемы -->
       <a href="#home" class="storm-brand" onclick="window.switchTab?.('home'); return false;" data-storm-tip="Перейти на главную витрину STORM MULTIMEDIA">
-        <img src="/assets/favicon.svg" alt="STORM MULTIMEDIA" class="storm-brand-logo">
+        <img src="/assets/icon-192.png?v=2.1.0" alt="STORM MULTIMEDIA" class="storm-brand-logo" width="34" height="34">
         <div class="storm-brand-text">
-          <span class="storm-brand-title" data-i18n="brand_title">STORM MULTIMEDIA</span>
+          <div class="storm-brand-title-row">
+            <span class="storm-brand-title" data-i18n="brand_title">STORM MULTIMEDIA</span>
+            <span class="storm-version-badge" data-app-version="2.1.0" data-storm-tip="Версия приложения">2.1.0</span>
+          </div>
           <span class="storm-brand-sub" data-i18n="brand_sub">Кино, сериалы и аниме</span>
         </div>
       </a>
@@ -585,8 +591,7 @@
 
     <div class="storm-toolbar-right">
       <!-- STORM PRISM: быстрые инструменты (Ctrl+K, Масштаб, ?) -->
-      <div class="storm-prism-topbar-badges"><span class="storm-design-badge" data-design-system="STORM PRISM" data-prism-ico="1">STORM PRISM</span><span class="storm-version-badge" data-app-version="2.0.0">2.0.0</span></div>
-      <div class="hyp-tb-tools" id="hypTopTools" role="toolbar" aria-label="Инструменты STORM PRISM">
+      <div class="hyp-tb-tools" id="hypTopTools" role="toolbar" aria-label="Инструменты интерфейса">
         <button type="button" class="hyp-tb-btn" data-hyp-act="openCmd" aria-label="Палитра команд Ctrl+K" data-storm-tip="Палитра команд (Ctrl+K)">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2"/><path d="M20 20l-4.2-4.2" stroke="var(--ico-violet, #c084fc)" stroke-width="2" stroke-linecap="round"/></svg>
           <span class="hyp-kbd">Ctrl+K</span>
@@ -625,7 +630,7 @@
   <div class="hyp-workspace-shell" id="hypWorkspaceShell">
     <aside id="hypSidebar" class="sidebar" aria-label="Боковая навигация STORM PRISM">
       <div class="hyp-sidebar-head">
-        <span class="hyp-sidebar-brand hv-field-label">STORM PRISM</span>
+        <span class="hyp-sidebar-brand hv-field-label">Навигация</span>
         <button type="button" class="hv-btn hv-btn-ghost hyp-sidebar-collapse-btn" id="hypSidebarIconOnlyBtn" data-hyp-act="toggleIconOnly" aria-label="Свернуть или развернуть боковую панель" data-storm-tip="Свернуть в иконки / Развернуть">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><polyline points="15 18 9 12 15 6" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><polyline points="19 18 13 12 19 6" stroke="var(--ico-violet, #c084fc)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
@@ -966,7 +971,7 @@
                     </div>
                     <div class="storm-dropdown-create-wrap" id="player-collection-create-wrap" style="display: none;">
                       <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="player-collection-create-btn" style="width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px;" aria-label="Создать коллекцию и добавить">
-                        <svg class="storm-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                        <svg class="storm-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12" stroke="var(--ico-emerald, #34d399)"/></svg>
                         <span>Создать коллекцию и добавить</span>
                       </button>
                     </div>
@@ -1107,7 +1112,7 @@
             <label>Новый пароль (не менее 6 символов)</label>
             <input type="password" class="storm-input" id="rec-new-password" placeholder="Введите новый пароль" autocomplete="new-password">
           </div>
-          <button type="submit" class="storm-btn storm-btn-primary" id="rec-submit-btn" style="width: 100%; margin-bottom: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 7px;" aria-label="Сбросить пароль и войти"><svg class="storm-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg><span>Сбросить пароль и войти</span></button>
+          <button type="submit" class="storm-btn storm-btn-primary" id="rec-submit-btn" style="width: 100%; margin-bottom: 12px; display: inline-flex; align-items: center; justify-content: center; gap: 7px;" aria-label="Сбросить пароль и войти"><svg class="storm-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6" stroke="var(--ico-cyan, #22d3ee)"/><path d="m15.5 7.5 3 3L22 7l-3-3" stroke="var(--ico-emerald, #34d399)"/></svg><span>Сбросить пароль и войти</span></button>
           <div style="text-align: center; font-size: 13px; color: var(--text-muted);">
             <a href="#" id="recovery-back-to-login" style="color: var(--accent); font-weight: 600; text-decoration: none;">← Вернуться ко входу в аккаунт</a>
           </div>
@@ -1399,7 +1404,7 @@
               <input type="text" class="storm-input" id="edit-profile-bio" maxlength="90" placeholder="Например: Люблю киберпанк, аниме и кино в 4K UHD">
             </div>
 
-            <button type="submit" class="storm-btn storm-btn-primary" style="width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 7px;" aria-label="Сохранить изменения профиля"><svg class="storm-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span>Сохранить изменения профиля</span></button>
+            <button type="submit" class="storm-btn storm-btn-primary" style="width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 7px;" aria-label="Сохранить изменения профиля"><svg class="storm-ico" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21" stroke="var(--ico-cyan, #22d3ee)"/><polyline points="7 3 7 8 15 8" stroke="var(--ico-amber, #fbbf24)"/></svg><span>Сохранить изменения профиля</span></button>
           </form>
         </div>
 
@@ -1496,7 +1501,7 @@
               <label style="font-size: 12px;">Привязанный Telegram Chat ID для сброса пароля и уведомлений:</label>
               <div style="display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px;">
                 <input type="text" class="storm-input" id="profile-recovery-tg-input" placeholder="Например: 123456789" style="flex: 1 1 180px;">
-                <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="profile-save-recovery-tg-btn" style="display: inline-flex; align-items: center; gap: 5px;" aria-label="Сохранить Telegram Chat ID"><svg class="storm-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg><span>Сохранить</span></button>
+                <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="profile-save-recovery-tg-btn" style="display: inline-flex; align-items: center; gap: 5px;" aria-label="Сохранить Telegram Chat ID"><svg class="storm-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21" stroke="var(--ico-cyan, #22d3ee)"/><polyline points="7 3 7 8 15 8" stroke="var(--ico-amber, #fbbf24)"/></svg><span>Сохранить</span></button>
                 <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="profile-test-recovery-tg-btn" style="display: inline-flex; align-items: center; gap: 5px;" aria-label="Тест в Telegram"><svg class="storm-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2" stroke="var(--ico-cyan, #22d3ee)"/></svg><span>Тест в Telegram</span></button>
               </div>
             </div>
@@ -1607,7 +1612,7 @@
               </div>
             </div>
             <button type="button" class="storm-btn storm-btn-primary" id="create-new-room-btn" style="width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 8px;" aria-label="Создать новую кинокомнату">
-              <svg class="storm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <svg class="storm-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12" stroke="var(--ico-emerald, #34d399)"/></svg>
               <span>Создать новую кинокомнату</span>
             </button>
           </div>
@@ -1629,9 +1634,12 @@
     <aside class="storm-mobile-drawer" id="storm-mobile-drawer" aria-label="Разделы каталога">
       <div class="mobile-drawer-header">
         <div class="mobile-drawer-brand">
-          <img src="/assets/favicon.svg" alt="STORM MULTIMEDIA" class="storm-brand-logo" style="width: 24px; height: 24px;">
+          <img src="/assets/icon-192.png?v=2.1.0" alt="STORM MULTIMEDIA" class="storm-brand-logo" width="24" height="24" style="width: 24px; height: 24px;">
           <div class="storm-brand-text">
-            <span class="storm-brand-title" style="font-size: 14px;">STORM MULTIMEDIA</span>
+            <div class="storm-brand-title-row">
+              <span class="storm-brand-title" style="font-size: 14px;">STORM MULTIMEDIA</span>
+              <span class="storm-version-badge" data-app-version="2.1.0" data-storm-tip="Версия приложения">2.1.0</span>
+            </div>
           </div>
         </div>
         <button type="button" class="storm-modal-close storm-drawer-close" id="mobile-drawer-close-btn" aria-label="Закрыть меню" data-storm-tip="Закрыть меню">
@@ -1757,7 +1765,7 @@
     </aside>
   </div>
 
-  <!-- Единый компактный 5-вкладочный центр настроек STORM MULTIMEDIA 1.9.7 -->
+  <!-- Единый компактный 5-вкладочный центр настроек STORM MULTIMEDIA 2.1.0 -->
   <div class="storm-modal-backdrop" id="storm-unified-settings-modal">
     <div class="storm-modal storm-settings-center-dialog">
       <div class="storm-modal-header storm-settings-center-header">
@@ -1824,6 +1832,7 @@
                 <span data-i18n="uset_layout_detailed">Подробный список</span>
               </button>
             </div>
+            <div id="catalogLayoutLivePreview" class="hv-panel hv-facet-field storm-catalog-live-preview" style="margin-top:8px;"></div>
 
             <div class="storm-settings-group-label hv-field-label" data-i18n="uset_group_filters" style="margin-top:10px;">Фильтрация и стартовый экран</div>
             <div class="storm-settings-compact-group">
@@ -1864,6 +1873,24 @@
 
           <!-- ВКЛАДКА 2: ОФОРМЛЕНИЕ -->
           <div class="storm-settings-pane" data-uset-pane="appearance" data-uset-panel="appearance">
+            <!-- Живой динамический предпросмотр оформления (#appearancePreview) -->
+            <div id="appearancePreview" class="hv-panel hv-facet-field hv-appearance-preview is-sticky-stage" style="margin-bottom:10px;">
+              <div class="hv-appearance-preview-head">
+                <span class="hv-field-label">Предпросмотр STORM PRISM</span>
+                <div class="hv-appearance-preview-meta">
+                  <span><strong class="hv-field-label">Тема:</strong> <span data-preview-theme>MIDNIGHT</span></span>
+                  <span><strong class="hv-field-label">Акцент:</strong> <span data-preview-accent>THEME</span></span>
+                  <span><strong class="hv-field-label">Шрифт:</strong> <span data-preview-font>Century Gothic</span></span>
+                  <span><strong class="hv-field-label">Масштаб:</strong> <span data-preview-scale>100%</span></span>
+                </div>
+              </div>
+              <div class="hv-appearance-preview-actions">
+                <span class="hv-btn hv-btn-primary">Основная кнопка</span>
+                <span class="hv-btn hv-btn-emerald">Подтвердить</span>
+                <span class="hv-btn hv-btn-amber">Предупреждение</span>
+                <span class="hv-btn hv-btn-danger">Удалить</span>
+              </div>
+            </div>
             <div class="storm-settings-group-label hv-field-label" data-i18n="uset_group_profile_lang">Профиль интерфейса и язык</div>
             <div class="storm-settings-compact-group">
               <div class="storm-settings-card-row">
@@ -1967,8 +1994,15 @@
               </div>
             </div>
 
-            <div class="storm-settings-group-label hv-field-label" data-i18n="uset_group_hyperion" style="margin-top:12px;">STORM PRISM: макет, структура и иконки</div>
+            <div class="storm-settings-group-label hv-field-label" data-i18n="uset_group_hyperion" style="margin-top:12px;">Оформление: макет, структура и иконки</div>
             <div class="storm-settings-compact-group">
+              <div class="storm-settings-card-row">
+                <div class="storm-settings-row-info">
+                  <strong>Интерфейс</strong>
+                  <small>Дизайн-система оформления</small>
+                </div>
+                <span class="storm-design-badge" data-design-system="STORM PRISM" data-prism-ico="1">STORM PRISM</span>
+              </div>
               <div class="storm-settings-card-row storm-settings-card-row-stack">
                 <div class="storm-settings-row-info">
                   <strong data-i18n="uset_hyp_themes">13 тем STORM PRISM</strong>
@@ -1998,25 +2032,6 @@
                   <label for="hypGlassDepthRange"><strong data-i18n="uset_hyp_glass">Глубина Liquid Glass (1-3)</strong></label>
                 </div>
                 <input type="range" id="hypGlassDepthRange" class="hv-slider storm-range" min="1" max="3" step="1" value="2" aria-label="Глубина Liquid Glass" style="max-width:160px;">
-              </div>
-            </div>
-
-            <!-- Живой предпросмотр оформления (#appearancePreview) -->
-            <div id="appearancePreview" class="hv-panel hv-facet-field hv-appearance-preview" style="margin-top:10px;">
-              <div class="hv-appearance-preview-head">
-                <span class="hv-field-label">Предпросмотр STORM PRISM</span>
-                <div class="hv-appearance-preview-meta">
-                  <span><strong class="hv-field-label">Тема:</strong> <span data-preview-theme>MIDNIGHT</span></span>
-                  <span><strong class="hv-field-label">Акцент:</strong> <span data-preview-accent>THEME</span></span>
-                  <span><strong class="hv-field-label">Шрифт:</strong> <span data-preview-font>Century Gothic</span></span>
-                  <span><strong class="hv-field-label">Масштаб:</strong> <span data-preview-scale>100%</span></span>
-                </div>
-              </div>
-              <div class="hv-appearance-preview-actions">
-                <span class="hv-btn hv-btn-primary">Основная кнопка</span>
-                <span class="hv-btn hv-btn-emerald">Подтвердить</span>
-                <span class="hv-btn hv-btn-amber">Предупреждение</span>
-                <span class="hv-btn hv-btn-danger">Удалить</span>
               </div>
             </div>
 
@@ -2194,7 +2209,7 @@
                 <div class="storm-settings-row-info"><strong data-i18n="uset_server">Сервер</strong><small id="uset-server-status-label">stormmultimedia.ru</small></div>
               </div>
               <div class="storm-settings-card-row">
-                <div class="storm-settings-row-info"><strong data-i18n="uset_version">Версия</strong><small id="uset-app-version-label">2.0.0</small></div>
+                <div class="storm-settings-row-info"><strong data-i18n="uset_version">Версия</strong><small id="uset-app-version-label">2.1.0</small></div>
                 <button type="button" class="storm-btn storm-btn-primary storm-btn-sm" id="uset-check-updates-btn" data-i18n="uset_btn_updates" aria-label="Проверить обновления">Обновления</button>
               </div>
               <div class="storm-settings-card-row">
@@ -2521,7 +2536,7 @@
   </div>
 
   <!-- Модуль приложения -->
-  <script type="module" src="/js/app.js?v=2.0.0"></script>
+  <script type="module" src="/js/app.js?v=2.1.0"></script>
 
   <!-- Интеллектуальный сторожевой таймер (Watchdog): резервное восстановление при обрыве мобильной сети -->
   <script>
@@ -2554,7 +2569,7 @@
           } else {
             var s = document.createElement('script');
             s.type = 'module';
-            s.src = '/js/app.js?v=2.0.0&retry=' + Date.now();
+            s.src = '/js/app.js?v=2.1.0&retry=' + Date.now();
             document.body.appendChild(s);
           }
         }
@@ -2596,7 +2611,7 @@
     </div>
   </div>
 
-  <script defer src="/js/storm-uniform-icon-grid.js?v=2.0.0"></script>
-  <script defer src="/js/storm-prism.js?v=2.0.0"></script>
+  <script defer src="/js/storm-uniform-icon-grid.js?v=2.1.0"></script>
+  <script defer src="/js/storm-prism.js?v=2.1.0"></script>
 </body>
 </html>
