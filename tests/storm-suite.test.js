@@ -638,9 +638,9 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     assert.equal(/\.storm-toggle-switch\s+\.slider\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide .storm-toggle-switch .slider');
     assert.equal(/input\[type="checkbox"\]:checked::after\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide checkbox ::after checkmark');
 
-    // 3. Version 2.1.1 parity & PWA precache
-    assert.ok(appJs.includes("STORM_ASSET_VER = '2.1.1'") || appJs.includes('STORM_ASSET_VER = "2.1.1"'), 'app.js STORM_ASSET_VER must be 2.1.1');
-    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '2.1.1'") || updaterJs.includes('CURRENT_APP_VERSION = "2.1.1"'), 'updater.js CURRENT_APP_VERSION must be 2.1.1');
+    // 3. Version 2.1.2 parity & PWA precache
+    assert.ok(appJs.includes("STORM_ASSET_VER = '2.1.2'") || appJs.includes('STORM_ASSET_VER = "2.1.2"'), 'app.js STORM_ASSET_VER must be 2.1.2');
+    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '2.1.2'") || updaterJs.includes('CURRENT_APP_VERSION = "2.1.2"'), 'updater.js CURRENT_APP_VERSION must be 2.1.2');
     assert.ok(swJs.includes('storm-prism.css') && swJs.includes('storm-prism.js'), 'sw.js must precache STORM HYPERION 2026 modules');
 
     // 4. GPL-2.0 anixapi removed; native REST exports preserved
@@ -1356,11 +1356,11 @@ describe('Test 27: 1.9.5 Deep Performance Optimization for Kickpi KP1 & Weak/Leg
     const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
     const gradleKts = fs.readFileSync(path.join(root, 'android_build', 'app', 'build.gradle.kts'), 'utf8');
 
-    assert.equal(pkgJson.version, '2.1.1');
-    assert.ok(gradleKts.includes('versionCode = 83') && gradleKts.includes('versionName = "2.1.1"'));
+    assert.equal(pkgJson.version, '2.1.2');
+    assert.ok(gradleKts.includes('versionCode = 84') && gradleKts.includes('versionName = "2.1.2"'));
     assert.ok(mainKt.includes('public, max-age=31536000, immutable'), 'MainActivity.kt must enable V8 bytecode caching for bundled static assets');
     assert.ok(mainKt.includes('perfTier') && mainKt.includes('storm:memory-trim') && mainKt.includes('pauseTimers()'), 'MainActivity.kt must expose perfTier, memory-trim event, and pauseTimers');
-    assert.ok(swJs.includes("APP_VERSION = '2.1.1'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 2.1.1 and throttle trimCache');
+    assert.ok(swJs.includes("APP_VERSION = '2.1.2'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 2.1.2 and throttle trimCache');
     assert.equal(dbEngineJs.includes('initTvFloatingFocusAura'), false, 'Hidden focus aura layout-thrash must be removed');
     assert.equal(dbEngineJs.includes('initAsyncImageDecoderObserver'), false, 'Global image-decode MutationObserver must be removed');
     assert.ok(gamepadJs.includes('preventScroll: true') && gamepadJs.includes('invalidateFocusableCache'), 'gamepad-tv.js must use preventScroll and cached focusable list');
@@ -1778,7 +1778,7 @@ describe('Test 31: STORM PRISM 5.0.0 parity, TORRENT controls, Q31 shield & embl
 });
 
 describe('Test 32: STORM TEAM 13 + STORM PRISM 5.0.0 (Laws 83-90) + 2.0.0 Stability & Perf Fixes', () => {
-  it('verifies PRISM 5.0.0 modules/badges/8-packs, backend/frontend stability fixes, zero raw dialogs, and Android parity', async () => {
+  it('verifies PRISM 5.0.0 modules/badges/5-monolith-packs, backend/frontend stability fixes, zero raw dialogs, and Android parity', async () => {
     const fs = await import('node:fs');
     const crypto = await import('node:crypto');
     const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -1788,17 +1788,21 @@ describe('Test 32: STORM TEAM 13 + STORM PRISM 5.0.0 (Laws 83-90) + 2.0.0 Stabil
     assert.equal(parity.design_system, 'STORM PRISM');
     assert.equal(parity.design_system_version, '5.0.0');
     assert.equal(parity.council_version, '13.0.0');
-    assert.equal(parity.manifest_sha256, '80452c0f9526210cc7249200532554c9a9f43a6e6e06de965ca2b1692021447e');
+    assert.equal(parity.manifest_sha256, '7d1f7b807e95e0616bc2002b2c5b038bba2acef5601f78fa4b036776fdada832');
 
-    // 2. STORM PRISM CSS/JS Law 83-89 + Eco-Perf blur >= 10px + 8 volumetric icon packs + zero inline gradient IDs
+    // 2. STORM PRISM CSS/JS Law 83-89 + Eco-Perf blur >= 10px + 5 restored STORM MONOLITH icon packs + zero inline gradient IDs
     const prismCss = fs.readFileSync(join(root, 'public/styles/storm-prism.css'), 'utf8');
     const prismJs = fs.readFileSync(join(root, 'public/js/storm-prism.js'), 'utf8');
     assert.ok(prismCss.includes('blur(10px)'), 'Eco-Perf modal backdrop must stay >= 10px blur (Law 88)');
     assert.ok(prismCss.includes('.storm-skip-link') && prismCss.includes('.storm-legal-footer') && prismCss.includes('.storm-version-badge'), 'storm-prism.css must define Law 84/86 chrome');
     const gradRe = new RegExp('<linear' + 'Gradient\\s+[^>]*id\\s*=', 'i');
     assert.equal(gradRe.test(prismJs), false, 'storm-prism.js must have 0 literal inline gradient ID tags');
-    for (const packId of ['prism_crystal_3d', 'isometric_diorama_3d', 'candy_lacquer_studio', 'stained_glass_facets', 'cyber_hologram_tube', 'tactile_clay_soft3d', 'horology_microgear', 'obsidian_plasma_core']) {
-      assert.ok(prismJs.includes(`'${packId}'`), `Missing STORM PRISM icon pack ${packId}`);
+    for (const packId of ['minimal', 'studio_3d', 'neo_enamel', 'vector_ink', 'duotone_pro']) {
+      assert.ok(prismJs.includes(`"${packId}"`), `Missing restored STORM MONOLITH icon pack ${packId}`);
+    }
+    assert.ok(prismJs.includes("DEFAULT_ICON_PACK: 'studio_3d'"), 'DEFAULT_ICON_PACK must be studio_3d');
+    for (const badId of ['prism_crystal_3d', 'isometric_diorama_3d', 'candy_lacquer_studio', 'stained_glass_facets', 'cyber_hologram_tube', 'tactile_clay_soft3d', 'horology_microgear', 'obsidian_plasma_core', 'sovereign_3d']) {
+      assert.equal(prismJs.includes(`'${badId}'`) || prismJs.includes(`"${badId}"`), false, `Forbidden legacy icon pack found: ${badId}`);
     }
     assert.equal(prismJs.includes('subtree: true'), false, 'Global body subtree MutationObserver must be removed from storm-prism.js');
 
@@ -1861,8 +1865,8 @@ describe('Test 32: STORM TEAM 13 + STORM PRISM 5.0.0 (Laws 83-90) + 2.0.0 Stabil
   });
 });
 
-describe('Test 33: STORM TEAM 13 epoch=48 + DEF-045..047 + Volumetric In-App Icons + PBR 3D App Icon Rollout + MariaDB host_secret_hash', () => {
-  it('enforces epoch=48 parity, DEF-045 badge placement, DEF-046 cookie persistence, DEF-047 live preview & LIFO Escape, volumetric StormPrismIcons nav, pbr_miniature_3d icons, and MariaDB host_secret_hash', async () => {
+describe('Test 33: STORM TEAM 13 epoch=48 + DEF-045..047 + Restored MONOLITH Icons + Studio Sculpture 3D App Icon + MariaDB host_secret_hash', () => {
+  it('enforces epoch=48 parity, DEF-045 badge placement, DEF-046 cookie persistence, DEF-047 live preview & LIFO Escape, restored MONOLITH nav icons, studio_sculpture_3d 9-layer ICO, and MariaDB host_secret_hash', async () => {
     const fs = await import('node:fs');
     const crypto = await import('node:crypto');
     const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -1870,12 +1874,12 @@ describe('Test 33: STORM TEAM 13 epoch=48 + DEF-045..047 + Volumetric In-App Ico
     // 1. Council epoch >= 48 & manifest SHA-256
     const parity = JSON.parse(fs.readFileSync(join(root, '.agents/storm_design_parity.json'), 'utf8'));
     assert.ok(parity.inoculation_epoch >= 48, `Expected inoculation_epoch >= 48, got ${parity.inoculation_epoch}`);
-    assert.equal(parity.manifest_sha256, '80452c0f9526210cc7249200532554c9a9f43a6e6e06de965ca2b1692021447e');
+    assert.equal(parity.manifest_sha256, '7d1f7b807e95e0616bc2002b2c5b038bba2acef5601f78fa4b036776fdada832');
 
     // 2. DEF-045: version badge adjacent to title, STORM PRISM badge only inside Settings, zero raw title= on badges/nav
     const indexHtml = fs.readFileSync(join(root, 'public/index.html'), 'utf8');
     const prismJs = fs.readFileSync(join(root, 'public/js/storm-prism.js'), 'utf8');
-    assert.ok(indexHtml.includes('storm-brand-title-row') && indexHtml.includes('data-app-version="2.1.1"'), 'Missing adjacent version badge 2.1.1 in brand title row');
+    assert.ok(indexHtml.includes('storm-brand-title-row') && indexHtml.includes('data-app-version="2.1.2"'), 'Missing adjacent version badge 2.1.2 in brand title row');
     const designBadgeMatches = indexHtml.match(/class="storm-design-badge"/g) || [];
     assert.equal(designBadgeMatches.length, 1, 'STORM PRISM design badge must appear ONLY once (inside Settings)');
     const settingsStart = indexHtml.indexOf('data-uset-pane="appearance"');
@@ -1931,7 +1935,19 @@ describe('Test 33: STORM TEAM 13 epoch=48 + DEF-045..047 + Volumetric In-App Ico
     for (const rel of ['AppIcon.ico', 'public/assets/favicon.ico']) {
       const buf = fs.readFileSync(join(root, rel));
       assert.ok(buf.length > 10000 && buf.subarray(0, 4).equals(ICO_SIG), `Invalid or missing ICO: ${rel}`);
+      const count = buf.readUInt16LE(4);
+      assert.equal(count, 9, `Expected exact 9-layer ICO in ${rel}, got ${count}`);
+      const sizes = [];
+      for (let i = 0; i < count; i += 1) {
+        const w = buf.readUInt8(6 + i * 16) || 256;
+        sizes.push(w);
+      }
+      assert.deepEqual(sizes.sort((a, b) => a - b), [16, 20, 24, 32, 40, 48, 64, 128, 256], `ICO layers mismatch in ${rel}`);
     }
+    const masterPng = fs.readFileSync(join(root, 'assets/icon.png'));
+    assert.equal(masterPng.readUInt32BE(16), 1024, 'assets/icon.png width must be 1024');
+    assert.equal(masterPng.readUInt32BE(20), 1024, 'assets/icon.png height must be 1024');
+    assert.equal(masterPng.readUInt8(25), 6, 'assets/icon.png must be RGBA (color type 6)');
     const manifest = JSON.parse(fs.readFileSync(join(root, 'public/manifest.json'), 'utf8'));
     assert.equal(manifest.background_color, '#0a091c', 'manifest.json must use STORM MIDNIGHT background_color');
     assert.equal(manifest.theme_color, '#8b5cf6', 'manifest.json must use STORM MIDNIGHT theme_color');

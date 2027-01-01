@@ -1,42 +1,39 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="STORM MULTIMEDIA">
-  <!-- Approved pbr_miniature_3d (Var 3) Glyph DNA: titanium chassis + 4 corner screws + speaker + curved display + VU LED bars + cyan/violet lightning (Law 61 flat multi-color --ico-*, 0 linearGradient IDs) -->
-  <rect x="6" y="6" width="116" height="116" rx="18" fill="#0b0f1b" stroke="#334155" stroke-width="3"/>
-  <rect x="10" y="10" width="108" height="108" rx="14" fill="#131824" stroke="var(--ico-violet, #8b5cf6)" stroke-width="1.2" stroke-opacity="0.45"/>
-  <!-- 4 corner Torx screws -->
-  <circle cx="20" cy="20" r="4.5" fill="#0a0e17" stroke="#475569" stroke-width="1.2"/><circle cx="20" cy="20" r="1.6" fill="#64748b"/>
-  <circle cx="108" cy="20" r="4.5" fill="#0a0e17" stroke="#475569" stroke-width="1.2"/><circle cx="108" cy="20" r="1.6" fill="#64748b"/>
-  <circle cx="20" cy="108" r="4.5" fill="#0a0e17" stroke="#475569" stroke-width="1.2"/><circle cx="20" cy="108" r="1.6" fill="#64748b"/>
-  <circle cx="108" cy="108" r="4.5" fill="#0a0e17" stroke="#475569" stroke-width="1.2"/><circle cx="108" cy="108" r="1.6" fill="#64748b"/>
-  <!-- Top acoustic wave arcs -->
-  <path d="M29 33 A38 38 0 0 1 46 21" fill="none" stroke="var(--ico-sky, #38bdf8)" stroke-width="3.2" stroke-linecap="round"/>
-  <path d="M35 38 A31 31 0 0 1 48 28" fill="none" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.6" stroke-linecap="round"/>
-  <path d="M99 33 A38 38 0 0 0 82 21" fill="none" stroke="var(--ico-violet, #a855f7)" stroke-width="3.2" stroke-linecap="round"/>
-  <path d="M93 38 A31 31 0 0 0 80 28" fill="none" stroke="var(--ico-pink, #c084fc)" stroke-width="2.6" stroke-linecap="round"/>
-  <!-- Concentric speaker cone -->
-  <circle cx="64" cy="64" r="39" fill="#0b0e14" stroke="#64748b" stroke-width="3"/>
-  <circle cx="64" cy="64" r="31" fill="#111622" stroke="#334155" stroke-width="2"/>
-  <circle cx="64" cy="64" r="22" fill="#0a0d14" stroke="#1e293b" stroke-width="1.8"/>
-  <!-- Left & right rainbow VU LED bars -->
-  <rect x="17" y="51" width="7" height="3.2" rx="1" fill="var(--ico-cyan, #22d3ee)"/>
-  <rect x="17" y="56" width="7" height="3.2" rx="1" fill="var(--ico-emerald, #34d399)"/>
-  <rect x="17" y="61" width="7" height="3.2" rx="1" fill="var(--ico-sky, #38bdf8)"/>
-  <rect x="17" y="66" width="7" height="3.2" rx="1" fill="var(--ico-indigo, #818cf8)"/>
-  <rect x="17" y="71" width="7" height="3.2" rx="1" fill="var(--ico-violet, #c084fc)"/>
-  <rect x="17" y="76" width="7" height="3.2" rx="1" fill="var(--ico-rose, #fb7185)"/>
-  <rect x="17" y="81" width="7" height="3.2" rx="1" fill="var(--ico-amber, #fbbf24)"/>
-  <rect x="104" y="51" width="7" height="3.2" rx="1" fill="var(--ico-cyan, #22d3ee)"/>
-  <rect x="104" y="56" width="7" height="3.2" rx="1" fill="var(--ico-emerald, #34d399)"/>
-  <rect x="104" y="61" width="7" height="3.2" rx="1" fill="var(--ico-sky, #38bdf8)"/>
-  <rect x="104" y="66" width="7" height="3.2" rx="1" fill="var(--ico-indigo, #818cf8)"/>
-  <rect x="104" y="71" width="7" height="3.2" rx="1" fill="var(--ico-violet, #c084fc)"/>
-  <rect x="104" y="76" width="7" height="3.2" rx="1" fill="var(--ico-rose, #fb7185)"/>
-  <rect x="104" y="81" width="7" height="3.2" rx="1" fill="var(--ico-amber, #fbbf24)"/>
-  <!-- Curved cinema display frame -->
-  <path d="M27 45 Q64 49 101 45 L101 84 Q64 80 27 84 Z" fill="#0d1b33" stroke="#475569" stroke-width="2.5" stroke-linejoin="round"/>
-  <path d="M29 47 Q64 51 99 47 L99 82 Q64 78 29 82 Z" fill="var(--ico-indigo, #312e81)" fill-opacity="0.38" stroke="var(--ico-sky, #38bdf8)" stroke-width="1.2"/>
-  <path d="M64 49 Q82 49.5 99 47 L99 82 Q82 79.5 64 79.5 Z" fill="var(--ico-violet, #a855f7)" fill-opacity="0.28"/>
-  <!-- Iconic STORM cyan-to-violet lightning bolt -->
-  <polygon points="73,37 50,69 63,69 55,95 80,60 66,60" fill="var(--ico-cyan, #22d3ee)" stroke="var(--ico-violet, #c084fc)" stroke-width="2.2" stroke-linejoin="round"/>
-  <polygon points="70,44 56,66 66,66" fill="#e0f2fe" fill-opacity="0.88"/>
-  <polygon points="76,62 63,62 59,86" fill="var(--ico-pink, #e879f9)" fill-opacity="0.7"/>
+  <!-- Approved studio_sculpture_3d (Var 5) Glyph DNA: unboxed speaker woofer + 2 top acoustic arcs + curved aurora screen + crystal play/lightning + 6 rainbow EQ bars (Law 61 flat multi-color --ico-*, 0 gradient IDs) -->
+  <!-- Top cyan and pink glass acoustic arcs -->
+  <path d="M35 28 A42 32 0 0 1 93 28" fill="none" stroke="var(--ico-sky, #38bdf8)" stroke-width="7.5" stroke-linecap="round"/>
+  <path d="M40 25.5 A42 32 0 0 1 88 25.5" fill="none" stroke="#e0f2fe" stroke-opacity="0.7" stroke-width="2" stroke-linecap="round"/>
+  <path d="M44 37 A31 23 0 0 1 84 37" fill="none" stroke="var(--ico-pink, #f472b6)" stroke-width="6.5" stroke-linecap="round"/>
+  <path d="M48 35 A31 23 0 0 1 80 35" fill="none" stroke="#fce7f3" stroke-opacity="0.65" stroke-width="1.8" stroke-linecap="round"/>
+  <!-- Unboxed circular woofer housing behind curved display -->
+  <circle cx="60" cy="68" r="41" fill="#181c28" stroke="#64748b" stroke-width="3.2"/>
+  <circle cx="60" cy="68" r="34" fill="#111520" stroke="#475569" stroke-width="2.2"/>
+  <circle cx="60" cy="68" r="26" fill="#0b0e17" stroke="#334155" stroke-width="1.8"/>
+  <!-- Curved cinema display chassis -->
+  <path d="M18 41 Q64 47 110 41 Q113 41 113 45 L113 91 Q113 95 109 95 Q64 89 19 95 Q15 95 15 91 L15 45 Q15 41 18 41 Z" fill="#1e2436" stroke="#64748b" stroke-width="2.6" stroke-linejoin="round"/>
+  <!-- Display aurora ribbons -->
+  <path d="M21 46 Q64 52 107 46 L107 90 Q64 84 21 90 Z" fill="#121830" stroke="#334155" stroke-width="1.4"/>
+  <path d="M21 69 Q46 57 68 72 T107 62 L107 84 Q78 78 52 87 Q34 84 21 89 Z" fill="var(--ico-cyan, #06b6d4)" fill-opacity="0.45"/>
+  <path d="M21 76 Q52 88 76 66 T107 78 L107 90 Q64 84 21 90 Z" fill="var(--ico-violet, #a855f7)" fill-opacity="0.52"/>
+  <path d="M40 70 Q64 59 92 74 Q70 81 40 70 Z" fill="var(--ico-pink, #e879f9)" fill-opacity="0.4"/>
+  <!-- Translucent glass Play triangle -->
+  <path d="M47 48 L91 68 L47 88 Z" fill="#cbd5e1" fill-opacity="0.22" stroke="#e2e8f0" stroke-width="3.6" stroke-linejoin="round"/>
+  <path d="M51 54 L83 68 L51 82 Z" fill="none" stroke="var(--ico-violet, #c084fc)" stroke-opacity="0.55" stroke-width="1.8" stroke-linejoin="round"/>
+  <!-- Center cyan lightning bolt with gold rim -->
+  <polygon points="73,46 53,71 64,71 57,91 79,63 67,63" fill="var(--ico-cyan, #22d3ee)" stroke="var(--ico-amber, #f59e0b)" stroke-width="2.4" stroke-linejoin="round"/>
+  <polygon points="70,53 58,68 66,68" fill="#e0f2fe" fill-opacity="0.82"/>
+  <!-- Left 3 rainbow 3D EQ capsule bars (emerald, lime, amber) -->
+  <rect x="10" y="90" width="9" height="25" rx="4.5" fill="var(--ico-emerald, #10b981)" stroke="#065f46" stroke-width="1.2"/>
+  <rect x="12.2" y="93" width="2.2" height="17" rx="1.1" fill="#d1fae5" fill-opacity="0.55"/>
+  <rect x="22" y="79" width="9" height="36" rx="4.5" fill="#84cc16" stroke="#3f6212" stroke-width="1.2"/>
+  <rect x="24.2" y="82" width="2.2" height="27" rx="1.1" fill="#ecfccb" fill-opacity="0.55"/>
+  <rect x="34" y="86" width="9" height="27" rx="4.5" fill="var(--ico-amber, #f59e0b)" stroke="#92400e" stroke-width="1.2"/>
+  <rect x="36.2" y="89" width="2.2" height="19" rx="1.1" fill="#fef3c7" fill-opacity="0.55"/>
+  <!-- Right 3 rainbow 3D EQ capsule bars (orange, rose, crimson) -->
+  <rect x="85" y="86" width="9" height="22" rx="4.5" fill="#f97316" stroke="#9a3412" stroke-width="1.2"/>
+  <rect x="87.2" y="89" width="2.2" height="15" rx="1.1" fill="#ffedd5" fill-opacity="0.55"/>
+  <rect x="97" y="78" width="9" height="29" rx="4.5" fill="var(--ico-rose, #f43f5e)" stroke="#9f1239" stroke-width="1.2"/>
+  <rect x="99.2" y="81" width="2.2" height="21" rx="1.1" fill="#ffe4e6" fill-opacity="0.55"/>
+  <rect x="109" y="69" width="9" height="37" rx="4.5" fill="#e11d48" stroke="#881337" stroke-width="1.2"/>
+  <rect x="111.2" y="72" width="2.2" height="28" rx="1.1" fill="#fecdd3" fill-opacity="0.55"/>
 </svg>

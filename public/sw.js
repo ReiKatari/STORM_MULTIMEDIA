@@ -3,10 +3,10 @@
    Optimized for Kickpi KP1 16 GB eMMC & 100 Mbps Ethernet (P0-1105, P2-201, P1-405)
    ========================================================================== */
 
-const APP_VERSION = '2.1.1';
-const CACHE_NAME = `storm-multimedia-v11-${APP_VERSION}`;
-const RUNTIME_CACHE_NAME = `storm-multimedia-runtime-v11-${APP_VERSION}`;
-const IMAGE_PROXY_CACHE_NAME = `storm-multimedia-image-proxy-v11-${APP_VERSION}`;
+const APP_VERSION = '2.1.2';
+const CACHE_NAME = `storm-multimedia-v12-${APP_VERSION}`;
+const RUNTIME_CACHE_NAME = `storm-multimedia-runtime-v12-${APP_VERSION}`;
+const IMAGE_PROXY_CACHE_NAME = `storm-multimedia-image-proxy-v12-${APP_VERSION}`;
 const MAX_STATIC_CACHE_ENTRIES = 80;
 const MAX_RUNTIME_CACHE_ENTRIES = 150;
 const MAX_IMAGE_PROXY_ENTRIES = 150;
@@ -264,7 +264,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 3. Иммутабельные версионированные скрипты и стили (?v=2.1.1):
+  // 3. Иммутабельные версионированные скрипты и стили (?v=2.1.2):
   // Истинный Cache-First с валидацией isValidCacheableAsset, bounded CACHE_NAME и ignoreSearch офлайн-резервом
   if (url.pathname.endsWith('.js') || url.pathname.endsWith('.css')) {
     const hasVersionTag = url.searchParams.has('v') && !url.searchParams.has('retry');

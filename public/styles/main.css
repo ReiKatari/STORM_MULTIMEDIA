@@ -148,8 +148,7 @@ body {
 .storm-brand-logo {
   width: 34px;
   height: 34px;
-  border-radius: 6px;
-  object-fit: cover;
+  object-fit: contain;
   filter: drop-shadow(0 0 8px var(--accent-glow));
   transition: transform 0.2s ease;
 }

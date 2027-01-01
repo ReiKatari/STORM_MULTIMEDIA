@@ -4,9 +4,9 @@
    сортировка, спойлер-блоки и верифицированные рецензии кинокритиков
    ========================================================================== */
 
-import { getUser, showToast } from './auth.js?v=2.1.1';
-import { trackClientAction } from './achievements.js?v=2.1.1';
-import { stormIcon } from './storm-icons.js?v=2.1.1';
+import { getUser, showToast } from './auth.js?v=2.1.2';
+import { trackClientAction } from './achievements.js?v=2.1.2';
+import { stormIcon } from './storm-icons.js?v=2.1.2';
 
 function escapeHtml(str) {
   if (str === null || str === undefined) return '';

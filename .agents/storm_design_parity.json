@@ -5,7 +5,7 @@
   "approved_preset": "STORM PRISM",
   "legacy_predecessor_preset": "STORM MONOLITH",
   "design_system_version": "5.0.0",
-  "manifest_sha256": "80452c0f9526210cc7249200532554c9a9f43a6e6e06de965ca2b1692021447e",
+  "manifest_sha256": "7d1f7b807e95e0616bc2002b2c5b038bba2acef5601f78fa4b036776fdada832",
   "rust_migration_status": "CURRENT_STACK_KEEP_UNTIL_CONFIRMED",
   "council_plugin": ".agents/plugins/storm-team-multimedia",
   "council_version": "13.0.0",

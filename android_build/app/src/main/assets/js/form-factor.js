@@ -3,9 +3,9 @@
    (ADAPTIVE FORM FACTOR ENGINE: DESKTOP, MOBILE TOUCH, 10-FOOT TV)
    ========================================================================== */
 
-import { showToast } from './auth.js?v=2.1.1';
-import { t } from './i18n.js?v=2.1.1';
-import { stormIcon } from './storm-icons.js?v=2.1.1';
+import { showToast } from './auth.js?v=2.1.2';
+import { t } from './i18n.js?v=2.1.2';
+import { stormIcon } from './storm-icons.js?v=2.1.2';
 
 let currentProfile = 'auto'; // 'auto', 'desktop', 'mobile', 'tv'
 let activeEffectiveProfile = 'desktop';
@@ -15,7 +15,7 @@ let _cachedNativeBridgeState = null;
 
 function loadGamepadTvModule() {
   if (!_gamepadTvModPromise) {
-    _gamepadTvModPromise = import('./gamepad-tv.js?v=2.1.1').then(mod => {
+    _gamepadTvModPromise = import('./gamepad-tv.js?v=2.1.2').then(mod => {
       _gamepadTvLoaded = true;
       return mod;
     });
