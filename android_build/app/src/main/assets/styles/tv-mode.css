@@ -371,23 +371,25 @@ body.tv-mode #cinema-modal.storm-modal-backdrop.is-open {
   display: flex !important;
   align-items: center !important;
   justify-content: center !important;
-  padding: 12px !important;
+  padding: 0 !important;
 }
 
 body.tv-mode .storm-modal,
 body.tv-mode .storm-modal-dialog {
-  max-width: 94vw !important;
-  max-height: 92vh !important;
+  width: 90% !important;
+  height: 90% !important;
+  max-width: 90% !important;
+  max-height: 90% !important;
   border-radius: 8px !important;
 }
 
-body.tv-mode #cinema-modal .cinema-modal-dialog {
-  --cinema-player-max-w: min(96vw, 1680px);
-  max-width: var(--cinema-player-max-w) !important;
-  width: var(--cinema-player-max-w) !important;
-  height: 94vh !important;
-  max-height: 94vh !important;
-  margin: auto !important;
+body.tv-mode #cinema-modal:not(.is-fullscreen):not(:fullscreen):not(.is-focus-mode):not(.is-mini-pip):not(.has-watch-room) .cinema-modal-dialog {
+  --cinema-player-max-w: 90%;
+  max-width: 90% !important;
+  width: 90% !important;
+  height: 90% !important;
+  max-height: 90% !important;
+  margin: 0 !important;
   border-radius: 8px !important;
   overflow-y: auto !important;
   overflow-x: hidden !important;
@@ -670,9 +672,10 @@ body.tv-mode #cinema-modal #cinema-reviews-container {
 
 /* 1. Профиль пользователя и настройки (#profile-modal) */
 body.tv-mode .profile-modal-dialog {
-  max-width: 90vw !important;
-  width: 90vw !important;
-  max-height: 88vh !important;
+  max-width: 90% !important;
+  width: 90% !important;
+  height: 90% !important;
+  max-height: 90% !important;
   border-radius: 8px !important;
   box-shadow: 0 20px 56px rgba(0, 0, 0, 0.85), 0 0 28px var(--accent-glow) !important;
   border: 1px solid var(--hyp-border-hi);
@@ -794,9 +797,10 @@ body.tv-mode .profile-avatar-preset-item {
 
 /* 2. Шторка фильтров каталога (#filter-sheet-modal) */
 body.tv-mode .filter-sheet-container {
-  max-width: 880px !important;
-  width: 88vw !important;
-  max-height: 86vh !important;
+  max-width: 90% !important;
+  width: 90% !important;
+  height: 90% !important;
+  max-height: 90% !important;
   border-radius: 8px !important;
   padding: 22px 28px !important;
   box-shadow: 0 20px 56px rgba(0, 0, 0, 0.85), 0 0 28px var(--accent-glow) !important;
@@ -835,8 +839,10 @@ body.tv-mode .filter-sheet-actions button {
 
 /* 3. Меню быстрых действий карточки (#card-action-sheet-modal) */
 body.tv-mode .action-sheet-container {
-  max-width: 680px !important;
-  width: 85vw !important;
+  max-width: 90% !important;
+  width: 90% !important;
+  height: 90% !important;
+  max-height: 90% !important;
   border-radius: 8px !important;
   padding: 24px 28px !important;
   box-shadow: 0 20px 56px rgba(0, 0, 0, 0.85), 0 0 28px var(--accent-glow) !important;
@@ -877,9 +883,10 @@ body.tv-mode .auth-modal-dialog,
 body.tv-mode .sync-modal-dialog,
 body.tv-mode .rooms-modal-dialog,
 body.tv-mode .person-modal-dialog {
-  max-width: 680px !important;
-  width: 85vw !important;
-  max-height: 88vh !important;
+  max-width: 90% !important;
+  width: 90% !important;
+  height: 90% !important;
+  max-height: 90% !important;
   border-radius: 8px !important;
   padding: 22px 28px !important;
   box-shadow: 0 20px 56px rgba(0, 0, 0, 0.85), 0 0 28px var(--accent-glow) !important;
@@ -1624,14 +1631,14 @@ body.tv-mode .hyp-sidebar-cmd-btn .hyp-kbd {
 
   /* 960x540 Kickpi KP1 Cinema Modal: 1-column stack, crisp 16:9 stage + 1-row controls below */
   body.tv-mode #cinema-modal.storm-modal-backdrop.is-open {
-    padding: 6px !important;
+    padding: 0 !important;
   }
 
-  body.tv-mode #cinema-modal .cinema-modal-dialog {
-    width: 98vw !important;
-    max-width: 98vw !important;
-    height: 96vh !important;
-    max-height: 96vh !important;
+  body.tv-mode #cinema-modal:not(.is-fullscreen):not(:fullscreen):not(.is-focus-mode):not(.is-mini-pip):not(.has-watch-room) .cinema-modal-dialog {
+    width: 90% !important;
+    max-width: 90% !important;
+    height: 90% !important;
+    max-height: 90% !important;
     overflow-y: auto !important;
     overflow-x: hidden !important;
   }
@@ -1740,10 +1747,72 @@ body.tv-mode .hyp-sidebar-cmd-btn .hyp-kbd {
   }
 
   body.tv-mode .rooms-modal-dialog {
-    max-width: 92vw !important;
-    width: 92vw !important;
+    max-width: 90% !important;
+    width: 90% !important;
+    height: 90% !important;
+    max-height: 90% !important;
     padding: 12px 16px !important;
   }
+}
+
+/* Law 80 / DEF-030: Centered 90% x 90% TV Modals */
+body.tv-mode .storm-modal-backdrop,
+body.tv-mode .filter-sheet-backdrop,
+body.tv-mode .action-sheet-backdrop,
+body.tv-mode .hyp-overlay,
+body.tv-mode .storm-dialog-backdrop,
+body.tv-mode .storm-cmdk-backdrop,
+body.tv-mode .storm-exit-modal-backdrop,
+body.tv-mode .player-studio-modal-backdrop {
+  padding: 0 !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+/* TV Settings modal spacing & zero right-edge clipping (P1-003, P2-002) */
+body.tv-mode .storm-settings-layout {
+  grid-template-columns: 248px minmax(0, 1fr) !important;
+  overflow: hidden !important;
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+}
+
+body.tv-mode .storm-settings-sidebar {
+  padding: 12px 14px !important;
+  box-sizing: border-box !important;
+  overflow-y: auto !important;
+}
+
+body.tv-mode .storm-settings-content {
+  padding: 18px 26px 28px !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
+/* Compact TV HUD bar when any 90% x 90% modal is open so bottom margin (36px at 720p) has zero overlap (P1-004) */
+body.tv-mode:has(.storm-modal-backdrop.is-open, .hyp-overlay.open, .storm-dialog-backdrop) .storm-tv-hud-bar {
+  bottom: 4px !important;
+  padding: 2px 14px !important;
+  height: 26px !important;
+  min-height: 26px !important;
+  border-radius: 6px !important;
+  font-size: 11px !important;
+  display: flex !important;
+  align-items: center !important;
+}
+
+body.tv-mode:has(.storm-modal-backdrop.is-open, .hyp-overlay.open, .storm-dialog-backdrop) .tv-hud-inner {
+  gap: 14px !important;
+  font-size: 11px !important;
+  line-height: 1 !important;
+}
+
+body.tv-mode:has(.storm-modal-backdrop.is-open, .hyp-overlay.open, .storm-dialog-backdrop) .tv-key-badge {
+  min-height: 18px !important;
+  padding: 1px 6px !important;
+  font-size: 10px !important;
 }
 
 /* TV D-Pad Cookie Consent Banner (P0-1717) */
@@ -1777,7 +1846,7 @@ body.form-factor-tv .storm-cookie-close {
 
 body.tv-mode :is(.storm-cookie-btn, .storm-cookie-close, .storm-cookie-link):is(.tv-focused, :focus, :focus-visible),
 body.form-factor-tv :is(.storm-cookie-btn, .storm-cookie-close, .storm-cookie-link):is(.tv-focused, :focus, :focus-visible) {
-  outline: 2.5px solid var(--accent, #00d2ff) !important;
+  outline: 2.5px solid var(--accent, #8b5cf6) !important;
   outline-offset: 2px !important;
   box-shadow: none !important;
 }

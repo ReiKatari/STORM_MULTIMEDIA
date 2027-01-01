@@ -3454,8 +3454,8 @@ body.drawer-open {
     margin: 4px 0 !important;
   }
 
-  /* 6. Полноэкранный кинотеатральный мобильный плеер (Mobile Cinema Sheet) */
-  #cinema-modal.storm-modal-backdrop {
+  /* 6. Полноэкранный кинотеатральный мобильный плеер (только в fullscreen/focus) */
+  #cinema-modal.storm-modal-backdrop:is(.is-fullscreen, :fullscreen, .is-focus-mode) {
     width: 100vw !important;
     height: 100dvh !important;
     max-height: 100dvh !important;
@@ -3468,7 +3468,7 @@ body.drawer-open {
     overflow: hidden !important;
   }
 
-  #cinema-modal .cinema-modal-dialog {
+  #cinema-modal:is(.is-fullscreen, :fullscreen, .is-focus-mode) .cinema-modal-dialog {
     width: 100vw !important;
     height: 100dvh !important;
     max-height: 100dvh !important;
@@ -4715,7 +4715,7 @@ body.drawer-open {
    ============================================================= */
 @media (max-height: 600px) and (orientation: landscape),
        (max-width: 960px) and (orientation: landscape) {
-  body:not(.tv-mode):not(.form-factor-tv) #cinema-modal.storm-modal-backdrop {
+  body:not(.tv-mode):not(.form-factor-tv) #cinema-modal.storm-modal-backdrop:is(.is-fullscreen, :fullscreen, .is-focus-mode) {
     padding: 0 !important;
     margin: 0 !important;
     width: 100% !important;
@@ -4730,7 +4730,7 @@ body.drawer-open {
     border-radius: 0 !important;
   }
 
-  body:not(.tv-mode):not(.form-factor-tv) #cinema-modal .cinema-modal-dialog {
+  body:not(.tv-mode):not(.form-factor-tv) #cinema-modal:is(.is-fullscreen, :fullscreen, .is-focus-mode) .cinema-modal-dialog {
     width: 100% !important;
     height: 100% !important;
     height: 100dvh !important;
@@ -5818,21 +5818,22 @@ body.tv-mode .storm-bottom-nav {
 
 /* 5. FILTER BOTTOM SHEET MODAL */
 .filter-sheet-backdrop {
-  align-items: flex-end !important;
+  align-items: center !important;
+  justify-content: center !important;
   padding: 0 !important;
   z-index: 10050 !important;
 }
 
 .filter-sheet-container {
-  width: 100% !important;
-  max-width: 600px !important;
-  max-height: 85vh !important;
-  max-height: 85dvh !important;
-  margin: 0 auto !important;
+  width: 90% !important;
+  height: 90% !important;
+  max-width: 90% !important;
+  max-height: 90% !important;
+  margin: 0 !important;
   background: var(--hyp-surf, var(--glass-bg)) !important;
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
-  border-radius: 6px 6px 0 0 !important;
+  border-radius: 8px !important;
   border-top: 1px solid var(--accent) !important;
   box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.55) !important;
   display: flex !important;
@@ -5883,6 +5884,9 @@ body.tv-mode .storm-bottom-nav {
 }
 
 .filter-sheet-section-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
   font-size: 13px;
   font-weight: 700;
   color: var(--text-muted);
@@ -5891,9 +5895,14 @@ body.tv-mode .storm-bottom-nav {
   margin-bottom: 10px;
 }
 
+.filter-sheet-section-title svg {
+  flex-shrink: 0;
+  display: block;
+}
+
 .filter-chips-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
   gap: 8px;
 }
 
@@ -5903,8 +5912,9 @@ body.tv-mode .storm-bottom-nav {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   text-align: center;
-  padding: 6px 10px;
+  padding: 7px 12px;
   border-radius: 6px;
   background: var(--hyp-surf-2, var(--bg-tertiary));
   border: 1px solid var(--hyp-border, var(--border-subtle));
@@ -5971,10 +5981,11 @@ body.tv-mode .storm-bottom-nav {
   }
 
   .filter-sheet-container {
-    max-width: 680px !important;
-    max-height: 86vh !important;
-    max-height: 86dvh !important;
-    border-radius: 6px !important;
+    width: 90% !important;
+    height: 90% !important;
+    max-width: 90% !important;
+    max-height: 90% !important;
+    border-radius: 8px !important;
     border: 1px solid var(--hyp-border, var(--border-subtle)) !important;
     border-top: 1px solid var(--accent) !important;
     box-shadow: 0 20px 60px rgba(0, 0, 0, 0.72) !important;
@@ -6012,20 +6023,22 @@ body.tv-mode .storm-bottom-nav {
   width: 100% !important;
   height: 100% !important;
   height: 100dvh !important;
-  align-items: flex-end !important;
+  align-items: center !important;
   justify-content: center !important;
   padding: 0 !important;
   z-index: 10000 !important;
 }
 
 .action-sheet-container {
-  width: 100% !important;
-  max-width: 520px !important;
-  margin: 0 auto !important;
+  width: 90% !important;
+  height: 90% !important;
+  max-width: 90% !important;
+  max-height: 90% !important;
+  margin: 0 !important;
   background: var(--hyp-surf, var(--glass-bg)) !important;
   backdrop-filter: blur(24px) saturate(170%) !important;
   -webkit-backdrop-filter: blur(24px) saturate(170%) !important;
-  border-radius: 6px 6px 0 0 !important;
+  border-radius: 8px !important;
   border-top: 1px solid var(--accent) !important;
   box-shadow: 0 -12px 48px rgba(0, 0, 0, 0.65) !important;
   padding: 8px 16px 24px 16px !important;

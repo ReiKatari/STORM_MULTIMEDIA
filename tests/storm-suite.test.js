@@ -638,9 +638,9 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     assert.equal(/\.storm-toggle-switch\s+\.slider\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide .storm-toggle-switch .slider');
     assert.equal(/input\[type="checkbox"\]:checked::after\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide checkbox ::after checkmark');
 
-    // 3. Version 2.1.4 parity & PWA precache
-    assert.ok(appJs.includes("STORM_ASSET_VER = '2.1.4'") || appJs.includes('STORM_ASSET_VER = "2.1.4"'), 'app.js STORM_ASSET_VER must be 2.1.4');
-    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '2.1.4'") || updaterJs.includes('CURRENT_APP_VERSION = "2.1.4"'), 'updater.js CURRENT_APP_VERSION must be 2.1.4');
+    // 3. Version 2.1.5 parity & PWA precache
+    assert.ok(appJs.includes("STORM_ASSET_VER = '2.1.5'") || appJs.includes('STORM_ASSET_VER = "2.1.5"'), 'app.js STORM_ASSET_VER must be 2.1.5');
+    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '2.1.5'") || updaterJs.includes('CURRENT_APP_VERSION = "2.1.5"'), 'updater.js CURRENT_APP_VERSION must be 2.1.5');
     assert.ok(swJs.includes('storm-prism.css') && swJs.includes('storm-prism.js'), 'sw.js must precache STORM HYPERION 2026 modules');
 
     // 4. GPL-2.0 anixapi removed; native REST exports preserved
@@ -1356,11 +1356,11 @@ describe('Test 27: 1.9.5 Deep Performance Optimization for Kickpi KP1 & Weak/Leg
     const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
     const gradleKts = fs.readFileSync(path.join(root, 'android_build', 'app', 'build.gradle.kts'), 'utf8');
 
-    assert.equal(pkgJson.version, '2.1.4');
-    assert.ok(gradleKts.includes('versionCode = 86') && gradleKts.includes('versionName = "2.1.4"'));
+    assert.equal(pkgJson.version, '2.1.5');
+    assert.ok(gradleKts.includes('versionCode = 87') && gradleKts.includes('versionName = "2.1.5"'));
     assert.ok(mainKt.includes('public, max-age=31536000, immutable'), 'MainActivity.kt must enable V8 bytecode caching for bundled static assets');
     assert.ok(mainKt.includes('perfTier') && mainKt.includes('storm:memory-trim') && mainKt.includes('pauseTimers()'), 'MainActivity.kt must expose perfTier, memory-trim event, and pauseTimers');
-    assert.ok(swJs.includes("APP_VERSION = '2.1.4'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 2.1.4 and throttle trimCache');
+    assert.ok(swJs.includes("APP_VERSION = '2.1.5'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 2.1.5 and throttle trimCache');
     assert.equal(dbEngineJs.includes('initTvFloatingFocusAura'), false, 'Hidden focus aura layout-thrash must be removed');
     assert.equal(dbEngineJs.includes('initAsyncImageDecoderObserver'), false, 'Global image-decode MutationObserver must be removed');
     assert.ok(gamepadJs.includes('preventScroll: true') && gamepadJs.includes('invalidateFocusableCache'), 'gamepad-tv.js must use preventScroll and cached focusable list');
@@ -1879,7 +1879,7 @@ describe('Test 33: STORM TEAM 13 epoch=48 + DEF-045..047 + Restored MONOLITH Ico
     // 2. DEF-045: version badge adjacent to title, STORM PRISM badge only inside Settings, zero raw title= on badges/nav
     const indexHtml = fs.readFileSync(join(root, 'public/index.html'), 'utf8');
     const prismJs = fs.readFileSync(join(root, 'public/js/storm-prism.js'), 'utf8');
-    assert.ok(indexHtml.includes('storm-brand-title-row') && indexHtml.includes('data-app-version="2.1.4"'), 'Missing adjacent version badge 2.1.4 in brand title row');
+    assert.ok(indexHtml.includes('storm-brand-title-row') && indexHtml.includes('data-app-version="2.1.5"'), 'Missing adjacent version badge 2.1.5 in brand title row');
     const designBadgeMatches = indexHtml.match(/class="storm-design-badge"/g) || [];
     assert.equal(designBadgeMatches.length, 1, 'STORM PRISM design badge must appear ONLY once (inside Settings)');
     const settingsStart = indexHtml.indexOf('data-uset-pane="appearance"');
@@ -2067,5 +2067,64 @@ describe('Test 34: 2.1.4 32-Bit Android TV & Legacy Phone Optimization + TV Cook
     assert.ok(mainKt.includes('is32BitOnly -> 2 * 1024 * 1024') && mainKt.includes('is32BitOnly -> 420') && mainKt.includes('is32BitOnly -> 185'), 'MainActivity.kt must tighten 32-bit poster RAM & width caps');
     assert.ok(mainKt.includes('fun is32BitDevice(): Boolean') && mainKt.includes('fun flushCookies()'), 'StormAndroidBridge must expose is32BitDevice and flushCookies');
     assert.ok(mainKt.includes("document.getElementById('stormCookieBanner')"), 'MainActivity.kt setupBackNavigation must include #stormCookieBanner guard');
+  });
+});
+
+describe('Test 35: 2.1.5 Law 80 Proportional 90% x 90% Modals & Default STORM MIDNIGHT Theme (P0-1723..P1-1725)', () => {
+  it('enforces 90% x 90% modal sizing across Desktop/Mobile/TV, removes inline modal caps and 16px updater radius, and aligns STORM MIDNIGHT defaults', async () => {
+    const fs = await import('node:fs');
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const prismCss = fs.readFileSync(join(root, 'public/styles/storm-prism.css'), 'utf8');
+    const tvCss = fs.readFileSync(join(root, 'public/styles/tv-mode.css'), 'utf8');
+    const stormThemeCss = fs.readFileSync(join(root, 'public/styles/storm-theme.css'), 'utf8');
+    const indexHtml = fs.readFileSync(join(root, 'public/index.html'), 'utf8');
+    const remoteHtml = fs.readFileSync(join(root, 'public/remote.html'), 'utf8');
+    const manifestJson = fs.readFileSync(join(root, 'public/manifest.json'), 'utf8');
+    const themeJs = fs.readFileSync(join(root, 'public/js/theme.js'), 'utf8');
+    const prismJs = fs.readFileSync(join(root, 'public/js/storm-prism.js'), 'utf8');
+    const authJs = fs.readFileSync(join(root, 'public/js/auth.js'), 'utf8');
+    const appJs = fs.readFileSync(join(root, 'public/js/app.js'), 'utf8');
+    const adminJs = fs.readFileSync(join(root, 'public/js/admin-dashboard.js'), 'utf8');
+    const neuralJs = fs.readFileSync(join(root, 'public/js/neural-recommender.js'), 'utf8');
+    const remoteJs = fs.readFileSync(join(root, 'public/js/storm-remote.js'), 'utf8');
+    const updaterJs = fs.readFileSync(join(root, 'public/js/updater.js'), 'utf8');
+    const mainKt = fs.readFileSync(join(root, 'android_build/app/src/main/java/com/reikatari/stormmultimedia/MainActivity.kt'), 'utf8');
+
+    // P0-1723: Law 80 90% x 90% sizing without body:not(.tv-mode) exclusion
+    assert.ok(prismCss.includes('Authoritative Law 80 / DEF-030: Strict 90% x 90% Proportional Modals'), 'storm-prism.css must define authoritative Law 80 90% x 90% block');
+    assert.equal(prismCss.includes('body:not(.tv-mode) .storm-modal-backdrop'), false, 'storm-prism.css must not exclude TV mode from Law 80 90% x 90% modals');
+    assert.ok(tvCss.includes('body.tv-mode .storm-modal,') && tvCss.includes('width: 90% !important;') && tvCss.includes('height: 90% !important;'), 'tv-mode.css must enforce 90% x 90% TV modals');
+    assert.equal(tvCss.includes('max-width: 880px !important;'), false, 'tv-mode.css must not cap filter sheet at 880px');
+    assert.equal(tvCss.includes('max-width: 680px !important;'), false, 'tv-mode.css must not cap dialogs at 680px');
+    assert.equal(stormThemeCss.includes('min(1620px'), false, 'storm-theme.css must not override admin modal width away from 90%');
+
+    // No inline max-width/width/height caps fighting Law 80 on .storm-modal containers
+    for (const [name, src] of [
+      ['index.html', indexHtml],
+      ['auth.js', authJs],
+      ['app.js', appJs],
+      ['admin-dashboard.js', adminJs],
+      ['neural-recommender.js', neuralJs],
+      ['storm-remote.js', remoteJs],
+      ['updater.js', updaterJs],
+    ]) {
+      assert.equal(
+        /class="storm-modal[^"]*"[^>]*style="[^"]*max-width:\s*(?:420|440|460|480|540|660|680|820|880|960)px/i.test(src),
+        false,
+        `${name} must not set inline max-width cap on .storm-modal`
+      );
+    }
+    assert.equal(/class="storm-exit-modal-card"[^>]*style="[^"]*max-width:\s*440px/i.test(appJs), false, 'app.js must not cap .storm-exit-modal-card at 440px');
+    assert.equal(updaterJs.includes('border-radius: 16px'), false, 'updater.js must not use border-radius: 16px (P1-1724 / DEF-036)');
+    assert.equal(updaterJs.includes('border-radius: 12px'), false, 'updater.js inner box must not use border-radius: 12px (P1-1724 / DEF-036)');
+
+    // P1-1725: Default STORM MIDNIGHT (t03, DEF-038) across Web & Android
+    assert.ok(indexHtml.includes('data-theme="midnight"') && indexHtml.includes("thMap['t03']") && indexHtml.includes('#0a091c'), 'index.html must default to STORM MIDNIGHT (t03)');
+    assert.ok(remoteHtml.includes('data-theme="midnight"') && remoteHtml.includes("'midnight'"), 'remote.html must default to midnight');
+    assert.ok(manifestJson.includes('"background_color": "#0a091c"') && manifestJson.includes('"theme_color": "#8b5cf6"'), 'manifest.json must use STORM MIDNIGHT colors');
+    assert.ok(themeJs.includes("safeGetStorage('storm_theme', 'midnight')"), 'theme.js must default to midnight');
+    assert.ok(prismJs.includes("DEFAULT_THEME_ID: 't03'") && prismJs.includes("DEFAULT_THEME_NAME: 'STORM MIDNIGHT'"), 'storm-prism.js must declare t03 / STORM MIDNIGHT default');
+    assert.ok(mainKt.includes('Color.parseColor("#0a091c")') && mainKt.includes('Color.parseColor("#8b5cf6")') && mainKt.includes('Color.parseColor("#c4b5fd")'), 'MainActivity.kt must use STORM MIDNIGHT splash colors');
+    assert.equal(mainKt.includes('#162038'), false, 'MainActivity.kt fallback trailer HTML must not use legacy cyan/blue #162038 background');
   });
 });

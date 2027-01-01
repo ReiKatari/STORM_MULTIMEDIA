@@ -52,9 +52,9 @@
   });
 })();
 
-import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=2.1.4';
-import { setLanguage, applyTranslations, t } from './i18n.js?v=2.1.4';
-import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, bindAndSyncPlayerSettingsControls, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=2.1.4';
+import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=2.1.5';
+import { setLanguage, applyTranslations, t } from './i18n.js?v=2.1.5';
+import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, bindAndSyncPlayerSettingsControls, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=2.1.5';
 
 // Centralized LIFO Escape Stack (Law 76 - ported from STORM MINERVA)
 const stormEscapeStack = (typeof window !== 'undefined'
@@ -79,12 +79,12 @@ if (typeof window !== 'undefined') {
   window.registerEscapeHandler = registerEscapeHandler;
   window.unregisterEscapeHandler = unregisterEscapeHandler;
 }
-import { fetchUserBookmarks, getMemoryBookmarksCache, fetchContinueWatching, getLocalContinueWatching, qualifiesForContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchWatchHistory, clearAllWatchHistory, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=2.1.4';
+import { fetchUserBookmarks, getMemoryBookmarksCache, fetchContinueWatching, getLocalContinueWatching, qualifiesForContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchWatchHistory, clearAllWatchHistory, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=2.1.5';
 let _baselineMod = null;
 let _baselineModPromise = null;
 function loadBaselineCatalogMod() {
   if (_baselineMod) return Promise.resolve(_baselineMod);
-  return (_baselineModPromise ||= import('./catalog-baseline.js?v=2.1.4').then(m => (_baselineMod = m)).catch(() => null));
+  return (_baselineModPromise ||= import('./catalog-baseline.js?v=2.1.5').then(m => (_baselineMod = m)).catch(() => null));
 }
 function getBaselineCatalog(category) {
   if (_baselineMod && typeof _baselineMod.getBaselineCatalog === 'function') {
@@ -104,9 +104,9 @@ function searchBaselineCatalog(q) {
   }
   return [];
 }
-import { getStatusIconSvg } from './status-icons.js?v=2.1.4';
-import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.1.4';
-import { initFormFactorEngine } from './form-factor.js?v=2.1.4';
+import { getStatusIconSvg } from './status-icons.js?v=2.1.5';
+import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.1.5';
+import { initFormFactorEngine } from './form-factor.js?v=2.1.5';
 
 const _ico = (name, size = 15, cls = '') => {
   const fn = typeof stormIcon === 'function'
@@ -137,7 +137,7 @@ const _sourceIco = (id, size = 14) => {
 };
 
 // Ленивая подгрузка тяжёлых подсистем по требованию (Code-Splitting: -75% стартового JS)
-const STORM_ASSET_VER = '2.1.4';
+const STORM_ASSET_VER = '2.1.5';
 
 let _playerModLoaded = null;
 let _playerModPromise = null;
@@ -5417,7 +5417,7 @@ export function openHomeSectionsModal() {
     modal.className = 'storm-modal-backdrop';
     modal.id = 'home-sections-modal';
     modal.innerHTML = `
-      <div class="storm-modal" style="max-width: 480px; width: 92%;">
+      <div class="storm-modal">
         <div class="storm-modal-header">
           <div style="display: flex; align-items: center; gap: 8px;">
             <span style="display: inline-flex; align-items: center;">${_ico('gear', 18)}</span>
@@ -8874,7 +8874,7 @@ export function openCreateCustomListModal() {
     modal.id = 'storm-create-list-modal';
     modal.className = 'storm-modal-backdrop';
     modal.innerHTML = `
-      <div class="storm-exit-modal-card" style="max-width: 440px;" role="dialog" aria-modal="true">
+      <div class="storm-exit-modal-card" role="dialog" aria-modal="true">
         <div class="storm-exit-modal-icon">${_ico('folder', 28)}</div>
         <div class="storm-exit-modal-title">${t('custom_list_create_title') || 'Новая коллекция'}</div>
         <div style="display: flex; flex-direction: column; gap: 12px; margin: 16px 0; text-align: left;">

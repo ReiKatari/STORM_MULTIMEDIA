@@ -769,7 +769,7 @@ class MainActivity : ComponentActivity() {
 
         val subtitleView = TextView(this).apply {
             text = if (isTvDevice) "4K ULTRA HD - ANDROID TV" else "4K ULTRA HD - Загрузка..."
-            setTextColor(Color.parseColor("#38bdf8"))
+            setTextColor(Color.parseColor("#c4b5fd"))
             textSize = if (isTvDevice) 14f else 12f
             typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
             letterSpacing = 0.08f
@@ -784,7 +784,7 @@ class MainActivity : ComponentActivity() {
 
         val spinner = ProgressBar(this, null, android.R.attr.progressBarStyle).apply {
             isIndeterminate = true
-            indeterminateTintList = ColorStateList.valueOf(Color.parseColor("#00d2ff"))
+            indeterminateTintList = ColorStateList.valueOf(Color.parseColor("#8b5cf6"))
             layoutParams = LinearLayout.LayoutParams(dp(34), dp(34)).apply {
                 topMargin = dp(20)
             }
@@ -1880,19 +1880,19 @@ class MainActivity : ComponentActivity() {
               <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
               <style>
                 *{box-sizing:border-box}
-                html,body{margin:0;padding:0;width:100%;height:100%;background:radial-gradient(circle at 50% 20%,#162038 0%,#080b14 70%);color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;overflow:hidden}
+                html,body{margin:0;padding:0;width:100%;height:100%;background:radial-gradient(circle at 50% 20%,#15112b 0%,#0a091c 70%);color:#f8fafc;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;overflow:hidden}
                 .wrap{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;padding:24px;text-align:center}
-                .badge{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:999px;background:rgba(0,210,255,0.14);border:1px solid rgba(0,210,255,0.38);color:#38bdf8;font-size:12px;font-weight:700;letter-spacing:.04em;margin-bottom:14px}
+                .badge{display:inline-flex;align-items:center;gap:6px;padding:6px 14px;border-radius:6px;background:rgba(139,92,246,0.16);border:1px solid rgba(139,92,246,0.44);color:#c4b5fd;font-size:12px;font-weight:700;letter-spacing:.04em;margin-bottom:14px}
                 h1{margin:0 0 6px;font-size:clamp(20px,3.2vw,28px);font-weight:800}
-                .sub{color:#94a3b8;font-size:14px;margin-bottom:14px}
-                .desc{max-width:540px;color:#cbd5e1;font-size:14px;line-height:1.55;margin:0 0 22px}
+                .sub{color:#c4b5fd;font-size:14px;margin-bottom:14px}
+                .desc{max-width:540px;color:#e2e8f0;font-size:14px;line-height:1.55;margin:0 0 22px}
                 .actions{display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
-                .btn{padding:11px 18px;border-radius:10px;border:1px solid rgba(148,163,184,0.28);background:rgba(30,41,59,0.75);color:#f8fafc;font-size:13.5px;font-weight:700;cursor:pointer}
-                .btn.primary{background:linear-gradient(135deg,#00d2ff,#3b82f6);color:#04101c;border-color:transparent;box-shadow:0 6px 20px rgba(0,210,255,0.32)}
+                .btn{padding:11px 18px;border-radius:6px;border:1px solid rgba(139,92,246,0.34);background:rgba(21,17,43,0.85);color:#ffffff;font-size:13.5px;font-weight:700;cursor:pointer}
+                .btn.primary{background:linear-gradient(135deg,#8b5cf6,#6d28d9);color:#ffffff;border-color:transparent;box-shadow:0 6px 20px rgba(139,92,246,0.36)}
                 #trailer-box{display:none;position:fixed;inset:0;background:#000}
                 #trailer-box iframe{width:100%;height:100%;border:0}
                 .tr-bar{position:fixed;top:12px;left:12px;z-index:10;display:flex;gap:8px;align-items:center}
-                .tr-pill{padding:6px 12px;border-radius:8px;background:rgba(8,11,20,0.82);border:1px solid rgba(0,210,255,0.45);color:#38bdf8;font-size:12px;font-weight:700}
+                .tr-pill{padding:6px 12px;border-radius:6px;background:rgba(10,9,28,0.86);border:1px solid rgba(139,92,246,0.48);color:#c4b5fd;font-size:12px;font-weight:700}
               </style>
             </head>
             <body>

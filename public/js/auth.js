@@ -2,7 +2,7 @@
    STORM MULTIMEDIA - МОДУЛЬ АУТЕНТИФИКАЦИИ И ПРОФИЛЯ ПОЛЬЗОВАТЕЛЯ
    ========================================================================== */
 
-import { t, formatDate } from './i18n.js?v=2.1.4';
+import { t, formatDate } from './i18n.js?v=2.1.5';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -507,7 +507,7 @@ function showRecoveryCodesModal(codes = []) {
 
   const copyPayload = cleanCodes.join('\n');
   modal.innerHTML = `
-    <div class="storm-modal" style="max-width: 460px; width: 92%;" role="dialog" aria-modal="true" aria-labelledby="storm-rec-codes-title">
+    <div class="storm-modal" role="dialog" aria-modal="true" aria-labelledby="storm-rec-codes-title">
       <div class="storm-modal-header">
         <h3 class="storm-modal-title" id="storm-rec-codes-title">Одноразовые коды восстановления</h3>
         <button type="button" class="storm-modal-close" id="storm-rec-codes-close" aria-label="Закрыть">${_ico('close', 16)}</button>
@@ -1501,18 +1501,18 @@ export function openProfileModal() {
   if (profileLangSelect) {
     profileLangSelect.value = localStorage.getItem('storm_lang') || 'ru';
     profileLangSelect.onchange = (e) => {
-      import('./i18n.js?v=2.1.4').then(m => m.setLanguage(e.target.value));
+      import('./i18n.js?v=2.1.5').then(m => m.setLanguage(e.target.value));
       showToast('Язык интерфейса обновлён', 'info');
     };
   }
 
   // Синхронизируем счётчик достижений на вкладке сразу при открытии профиля
-  import('./achievements.js?v=2.1.4').then(achMod => {
+  import('./achievements.js?v=2.1.5').then(achMod => {
     achMod.autoSyncAchievementsFromState?.();
   }).catch(() => {});
 
   // Тема оформления, акцент, шрифт и масштаб в настройках профиля
-  import('./theme.js?v=2.1.4').then(themeMod => {
+  import('./theme.js?v=2.1.5').then(themeMod => {
     const currentTheme = themeMod.getTheme ? themeMod.getTheme() : (localStorage.getItem('storm_theme') || 'midnight');
     const currentAccent = themeMod.getAccent ? themeMod.getAccent() : (localStorage.getItem('storm_accent') || 'default');
     const currentFont = themeMod.getFont ? themeMod.getFont() : (localStorage.getItem('storm_font') || 'Century Gothic');
@@ -1783,7 +1783,7 @@ export function switchProfileTab(tabName) {
   if (achievements) {
     achievements.style.display = tabName === 'achievements' ? 'block' : 'none';
     if (tabName === 'achievements') {
-      import('./achievements.js?v=2.1.4').then(m => m.renderProfileAchievements(achievements));
+      import('./achievements.js?v=2.1.5').then(m => m.renderProfileAchievements(achievements));
     }
   }
 }
@@ -1823,7 +1823,7 @@ export function bindAndSyncPlayerSettingsControls() {
         const val = e.target.value || 'lift_adfree';
         localStorage.setItem('storm_default_player', val);
         localStorage.setItem('storm_default_player_v42_migrated', '1');
-        import('./player.js?v=2.1.4').then(m => {
+        import('./player.js?v=2.1.5').then(m => {
           if (m.setPreferredDefaultPlayerId) m.setPreferredDefaultPlayerId(val);
         }).catch(() => {});
         dispatchSettingChanged('default_player', val);
@@ -1841,10 +1841,10 @@ export function bindAndSyncPlayerSettingsControls() {
       adblockToggle.addEventListener('change', (e) => {
         const enabled = e.target.checked;
         localStorage.setItem('storm_adblock_enabled', enabled ? 'true' : 'false');
-        import('./player.js?v=2.1.4').then(m => {
+        import('./player.js?v=2.1.5').then(m => {
           if (m.setAdblockEnabled) m.setAdblockEnabled(enabled);
         }).catch(() => {});
-        import('./ad-shield.js?v=2.1.4').then(m => {
+        import('./ad-shield.js?v=2.1.5').then(m => {
           if (m.setAdShieldEnabled) m.setAdShieldEnabled(enabled);
         }).catch(() => {});
         dispatchSettingChanged('adblock', enabled);
@@ -1872,7 +1872,7 @@ export function bindAndSyncPlayerSettingsControls() {
           parsed.watermarkMaskEnabled = enabled;
           localStorage.setItem('storm_cleanview_settings', JSON.stringify(parsed));
         } catch (_) { /* storm-monolith handled */ void _; }
-        import('./ad-shield.js?v=2.1.4').then(m => {
+        import('./ad-shield.js?v=2.1.5').then(m => {
           if (m.setCleanViewMaskEnabled) m.setCleanViewMaskEnabled(enabled);
         }).catch(() => {});
         dispatchSettingChanged('cleanview', enabled);
@@ -1889,7 +1889,7 @@ export function bindAndSyncPlayerSettingsControls() {
       autoskipToggle.addEventListener('change', (e) => {
         const enabled = e.target.checked;
         localStorage.setItem('storm_autoskip_intro', enabled ? 'true' : 'false');
-        import('./smart-skip.js?v=2.1.4').then(m => {
+        import('./smart-skip.js?v=2.1.5').then(m => {
           if (m.setAutoSkipIntroEnabled) m.setAutoSkipIntroEnabled(enabled);
         }).catch(() => {});
         dispatchSettingChanged('autoskip', enabled);
@@ -1906,7 +1906,7 @@ export function bindAndSyncPlayerSettingsControls() {
       autonextToggle.addEventListener('change', (e) => {
         const enabled = e.target.checked;
         localStorage.setItem('storm_autonext_enabled', enabled ? 'true' : 'false');
-        import('./player.js?v=2.1.4').then(m => {
+        import('./player.js?v=2.1.5').then(m => {
           if (m.setAutoNextEnabled) m.setAutoNextEnabled(enabled);
         }).catch(() => {});
         dispatchSettingChanged('autonext', enabled);
@@ -1928,11 +1928,11 @@ export function bindAndSyncPlayerSettingsControls() {
           ambiAura.classList.toggle('active', enabled);
           ambiAura.style.opacity = enabled ? '0.85' : '0';
         }
-        import('./player.js?v=2.1.4').then(m => {
+        import('./player.js?v=2.1.5').then(m => {
           if (m.setAmbilightEnabled) m.setAmbilightEnabled(enabled);
         }).catch(() => {});
         if (enabled) {
-          import('./achievements.js?v=2.1.4').then(m => m.trackClientAction?.('use_ambilight')).catch(() => {});
+          import('./achievements.js?v=2.1.5').then(m => m.trackClientAction?.('use_ambilight')).catch(() => {});
         }
         dispatchSettingChanged('ambilight', enabled);
         showToast(enabled ? 'Подсветка Ambilight включена' : 'Подсветка Ambilight выключена', 'info');
@@ -2047,7 +2047,7 @@ export function initProfileHandlers() {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 2000);
-        import('./achievements.js?v=2.1.4').then(m => m.trackClientAction?.('sync_data')).catch(() => {});
+        import('./achievements.js?v=2.1.5').then(m => m.trackClientAction?.('sync_data')).catch(() => {});
         showToast('Резервная копия базы успешно сохранена!', 'success');
       } catch (err) {
         showToast('Ошибка экспорта базы: ' + err.message, 'error');
@@ -2709,7 +2709,7 @@ export function openProfileSwitcherModal() {
     modal.className = 'storm-modal-backdrop';
     modal.id = 'family-profiles-modal';
     modal.innerHTML = `
-      <div class="storm-modal family-profiles-modal-box" style="max-width: 820px; width: 95vw; text-align: center; display:flex; flex-direction:column; max-height: 88dvh; padding: 0; overflow: hidden;">
+      <div class="storm-modal family-profiles-modal-box" style="text-align: center; padding: 0;">
         <div class="storm-modal-header" style="justify-content: space-between; padding: 14px 16px;">
           <div style="display: flex; align-items: center; gap: 10px; text-align: left; min-width: 0; flex: 1 1 auto;">
             <div style="width: 34px; height: 34px; flex-shrink: 0; border-radius: 6px; background: color-mix(in srgb, var(--accent) 14%, var(--hyp-surf-2)); border: 1px solid var(--hyp-border, var(--border-subtle)); display: flex; align-items: center; justify-content: center; color: var(--accent, #00d2ff);">
@@ -2910,7 +2910,7 @@ export function openProfileManagementModal() {
     modal.className = 'storm-modal-backdrop';
     modal.id = 'family-profiles-manage-modal';
     modal.innerHTML = `
-      <div class="storm-modal family-profiles-modal-box" style="max-width: 820px; width: 95vw; text-align: center; display:flex; flex-direction:column; max-height: 88dvh; padding: 0; overflow: hidden;">
+      <div class="storm-modal family-profiles-modal-box" style="text-align: center; padding: 0;">
         <div class="storm-modal-header" style="justify-content: space-between; padding: 14px 16px;">
           <div style="display: flex; align-items: center; gap: 10px; text-align: left; min-width: 0; flex: 1 1 auto;">
             <div style="min-width: 0;">
@@ -3051,7 +3051,7 @@ export function openProfileEditorModal(profileId = null) {
     modal.className = 'storm-modal-backdrop';
     modal.id = 'family-profile-editor-modal';
     modal.innerHTML = `
-      <div class="storm-modal" style="max-width: 660px; width: 95vw; display:flex; flex-direction:column; max-height: 88dvh; padding: 0; overflow: hidden;">
+      <div class="storm-modal" style="padding: 0;">
         <div class="storm-modal-header" style="justify-content: space-between; padding: 14px 16px;">
           <div style="display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto;">
             <span style="display: inline-flex; align-items: center; flex-shrink: 0;" id="editor-title-icon">${_ico('edit', 17)}</span>
@@ -3503,7 +3503,7 @@ export function openPinPromptModal(targetProfile, onSuccess, customTitle = null)
     modal.className = 'storm-modal-backdrop';
     modal.id = 'family-pin-prompt-modal';
     modal.innerHTML = `
-      <div class="storm-modal" style="max-width: 420px; text-align: center;">
+      <div class="storm-modal" style="text-align: center;">
         <div class="storm-modal-header" style="justify-content: space-between;">
           <div style="display: flex; align-items: center; gap: 8px;">
             ${_ico('lock', 18)}
@@ -4086,22 +4086,29 @@ function requestStormTotpModal(promptMessage) {
     if (existing) existing.remove();
     const wrap = document.createElement('div');
     wrap.id = 'storm-totp-prompt-modal';
-    wrap.style.cssText = 'position:fixed;inset:0;z-index:10050;background:rgba(5,7,15,0.72);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:16px;';
+    wrap.className = 'storm-modal-backdrop is-open';
+    wrap.style.zIndex = '150050';
     wrap.innerHTML = `
-      <div style="width:100%;max-width:360px;background:var(--hyp-surf, var(--bg-secondary));border:1px solid var(--hyp-border, var(--border-subtle));border-radius:8px;padding:20px;box-shadow:var(--hyp-shadow, 0 20px 50px rgba(0,0,0,0.55));color:var(--hyp-fg, var(--text-primary));">
-        <div style="font-size:16px;font-weight:700;margin-bottom:8px;color:var(--hyp-fg, var(--text-primary));">Двухфакторная защита (2FA)</div>
-        <div style="font-size:13px;color:var(--text-muted);margin-bottom:14px;line-height:1.45;">${promptMessage}</div>
-        <input id="storm-totp-modal-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="000000"
-          style="width:100%;padding:12px 14px;font-size:20px;letter-spacing:6px;text-align:center;font-weight:700;border-radius:6px;border:1px solid var(--hyp-border, var(--border-subtle));background:var(--hyp-surf-2, var(--bg-input));color:var(--hyp-fg, var(--text-primary));outline:none;margin-bottom:16px;">
-        <div style="display:flex;gap:10px;justify-content:flex-end;">
-          <button type="button" id="storm-totp-cancel-btn" class="storm-btn storm-btn-secondary storm-btn-sm" style="border-radius:6px;">Отмена</button>
-          <button type="button" id="storm-totp-confirm-btn" class="storm-btn storm-btn-primary storm-btn-sm" style="border-radius:6px;">Подтвердить</button>
+      <div class="storm-modal" role="dialog" aria-modal="true" style="color:var(--hyp-fg, var(--text-primary));">
+        <div class="storm-modal-header">
+          <h3 class="storm-modal-title" style="margin:0;">Двухфакторная защита (2FA)</h3>
+          <button type="button" id="storm-totp-close-btn" class="storm-modal-close" aria-label="Закрыть">${_ico('close', 16)}</button>
+        </div>
+        <div class="storm-modal-body" style="display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:24px;">
+          <div style="font-size:13px;color:var(--text-muted);line-height:1.45;max-width:440px;text-align:center;">${promptMessage}</div>
+          <input id="storm-totp-modal-input" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="000000"
+            style="width:100%;max-width:360px;padding:12px 14px;font-size:20px;letter-spacing:6px;text-align:center;font-weight:700;border-radius:6px;border:1px solid var(--hyp-border, var(--border-subtle));background:var(--hyp-surf-2, var(--bg-input));color:var(--hyp-fg, var(--text-primary));outline:none;">
+          <div style="display:flex;gap:10px;justify-content:center;">
+            <button type="button" id="storm-totp-cancel-btn" class="storm-btn storm-btn-secondary storm-btn-sm" style="border-radius:6px;">Отмена</button>
+            <button type="button" id="storm-totp-confirm-btn" class="storm-btn storm-btn-primary storm-btn-sm" style="border-radius:6px;">Подтвердить</button>
+          </div>
         </div>
       </div>
     `;
     document.body.appendChild(wrap);
     const inp = wrap.querySelector('#storm-totp-modal-input');
     const finish = (val) => { wrap.remove(); resolve(val); };
+    wrap.querySelector('#storm-totp-close-btn').onclick = () => finish(null);
     wrap.querySelector('#storm-totp-cancel-btn').onclick = () => finish(null);
     wrap.querySelector('#storm-totp-confirm-btn').onclick = () => finish(inp.value.trim() || null);
     wrap.addEventListener('click', (ev) => { if (ev.target === wrap) finish(null); });

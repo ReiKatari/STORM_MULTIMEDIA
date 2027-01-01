@@ -4,10 +4,10 @@
    https://github.com/ReiKatari/STORM_MULTIMEDIA/releases
    ========================================================================== */
 
-import { showToast } from './auth.js?v=2.1.4';
-import { stormIcon } from './storm-icons.js?v=2.1.4';
+import { showToast } from './auth.js?v=2.1.5';
+import { stormIcon } from './storm-icons.js?v=2.1.5';
 
-export const CURRENT_APP_VERSION = '2.1.4';
+export const CURRENT_APP_VERSION = '2.1.5';
 export const STORM_GAMES_WORLD_REPO = 'https://stormgamesworld.ru/programs?repo=STORM_MULTIMEDIA';
 export const STORM_GAMES_WORLD_API = 'https://stormgamesworld.ru/api/programs?repo=STORM_MULTIMEDIA';
 
@@ -206,7 +206,7 @@ export function showUpdateModal(release, latestVersion) {
   const changelogHtml = formatReleaseNotesHtml(release.body || '');
 
   modal.innerHTML = `
-    <div class="storm-modal storm-update-modal-dialog" style="max-width: 540px; border: 1px solid var(--accent-glow); box-shadow: 0 0 32px var(--accent-glow); border-radius: 16px; overflow: hidden; background: var(--bg-secondary);">
+    <div class="storm-modal storm-update-modal-dialog" style="border: 1px solid var(--accent-glow); box-shadow: 0 0 32px var(--accent-glow); border-radius: 8px; overflow: hidden; background: var(--bg-secondary);">
       <div class="storm-modal-header" style="justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.08); padding: 18px 24px;">
         <div style="display: flex; align-items: center; gap: 12px;">
           <span style="display: inline-flex; align-items: center;">${stormIcon('rocket', 26)}</span>
@@ -218,7 +218,7 @@ export function showUpdateModal(release, latestVersion) {
         <button type="button" class="storm-modal-close" id="storm-update-modal-close" title="Закрыть" aria-label="Закрыть" style="background: none; border: none; color: var(--text-muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">${stormIcon('close', 18)}</button>
       </div>
       <div class="storm-modal-body" style="padding: 22px 24px;">
-        <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 12px; padding: 14px 18px; margin-bottom: 18px;">
+        <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 8px; padding: 14px 18px; margin-bottom: 18px;">
           <div style="font-weight: 700; font-size: 12px; color: var(--text-muted); margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.5px;">Ключевые новшества:</div>
           <div style="max-height: 240px; overflow-y: auto;">${changelogHtml}</div>
         </div>

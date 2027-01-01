@@ -3055,28 +3055,39 @@ html[dir="rtl"] :is(.hv-switch.on::after, .storm-switch:checked::after, input[ty
 }
 
 /* 10.8 Proportional 90% x 90% Modals & Frosted Blurred Backdrop (DEF-030, Law 80) */
-.storm-modal-backdrop:not(.filter-sheet-backdrop):not(.action-sheet-backdrop),
+.storm-modal-backdrop,
+.storm-dialog-backdrop,
+.storm-cmdk-backdrop,
+.storm-exit-modal-backdrop,
+.player-studio-modal-backdrop,
+.filter-sheet-backdrop,
+.action-sheet-backdrop,
 .hyp-overlay {
   padding: 0 !important;
+  align-items: center !important;
+  justify-content: center !important;
   background: radial-gradient(ellipse 85% 85% at 50% 50%, rgba(10, 13, 24, 0.42) 0%, rgba(4, 6, 12, 0.72) 100%) !important;
   backdrop-filter: blur(22px) saturate(165%) brightness(0.88) !important;
   -webkit-backdrop-filter: blur(22px) saturate(165%) brightness(0.88) !important;
 }
-html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) :is(.storm-modal-backdrop:not(.filter-sheet-backdrop):not(.action-sheet-backdrop), .hyp-overlay) {
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) :is(.storm-modal-backdrop, .storm-dialog-backdrop, .storm-cmdk-backdrop, .storm-exit-modal-backdrop, .player-studio-modal-backdrop, .filter-sheet-backdrop, .action-sheet-backdrop, .hyp-overlay) {
   background: radial-gradient(ellipse 85% 85% at 50% 50%, rgba(236, 243, 252, 0.36) 0%, rgba(15, 23, 42, 0.30) 100%) !important;
   backdrop-filter: blur(22px) saturate(160%) brightness(0.97) !important;
   -webkit-backdrop-filter: blur(22px) saturate(160%) brightness(0.97) !important;
 }
-body:not(.tv-mode) .storm-modal-backdrop:not(.filter-sheet-backdrop):not(.action-sheet-backdrop):not(#cinema-modal) > .storm-modal,
-body:not(.tv-mode) .storm-modal-backdrop#cinema-modal > .storm-modal,
-body:not(.tv-mode) .storm-modal-backdrop#storm-unified-settings-modal > .storm-modal.storm-settings-center-dialog,
-body:not(.tv-mode) .hyp-overlay > .hyp-cmd-dialog {
+html body .storm-modal-backdrop:not(#cinema-modal) > .storm-modal,
+html body .storm-modal-backdrop#cinema-modal:not(.is-fullscreen):not(:fullscreen):not(.is-focus-mode):not(.is-mini-pip):not(.has-watch-room) > .storm-modal,
+html body .storm-modal-backdrop#storm-unified-settings-modal > .storm-modal.storm-settings-center-dialog,
+html body .hyp-overlay > .hyp-cmd-dialog,
+html body .storm-dialog-backdrop > .storm-dialog-box,
+html body .storm-cmdk-backdrop > .storm-cmdk {
   width: 90% !important;
   height: 90% !important;
   max-width: 90% !important;
   max-height: 90% !important;
-  min-width: min(300px, 90%) !important;
-  min-height: min(240px, 90%) !important;
+  min-width: 90% !important;
+  min-height: 90% !important;
+  margin: 0 !important;
   border-radius: 8px !important;
   border: 1px solid var(--st-line-hi) !important;
   box-shadow: 0 32px 96px rgba(0, 0, 0, 0.72), 0 0 0 1px rgba(var(--accent-rgb, 139, 92, 246), 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
@@ -3085,18 +3096,19 @@ body:not(.tv-mode) .hyp-overlay > .hyp-cmd-dialog {
   box-sizing: border-box !important;
   overflow: hidden;
 }
-body:not(.tv-mode) .storm-modal-backdrop:not(.filter-sheet-backdrop):not(.action-sheet-backdrop) > .storm-modal > .storm-modal-body {
+html body .storm-modal-backdrop > .storm-modal > .storm-modal-body {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
 }
-body:not(.tv-mode) .hyp-overlay > .hyp-cmd-dialog > .hyp-cmd-list {
+html body .hyp-overlay > .hyp-cmd-dialog > .hyp-cmd-list {
   flex: 1 1 auto;
   max-height: none !important;
   overflow-y: auto;
 }
-body:not(.tv-mode) html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-modal,
-html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-modal-backdrop > .storm-modal {
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-modal-backdrop > .storm-modal,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .storm-dialog-backdrop > .storm-dialog-box,
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) .hyp-overlay > .hyp-cmd-dialog {
   box-shadow: 0 28px 84px rgba(15, 23, 42, 0.30), 0 0 0 1px rgba(var(--accent-rgb, 37, 99, 235), 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
 }
 
@@ -3808,22 +3820,22 @@ html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], 
 .storm-cmdk-backdrop {
   position: fixed; inset: 0; z-index: 9000;
   display: flex; align-items: center; justify-content: center;
-  padding: 16px;
+  padding: 0;
   background: rgba(4, 6, 14, 0.56);
-  backdrop-filter: blur(16px) saturate(145%);
-  -webkit-backdrop-filter: blur(16px) saturate(145%);
+  backdrop-filter: blur(22px) saturate(165%) brightness(0.88);
+  -webkit-backdrop-filter: blur(22px) saturate(165%) brightness(0.88);
 }
 .storm-dialog-backdrop[hidden],
 .storm-cmdk-backdrop[hidden] { display: none !important; }
 .storm-dialog-box {
-  width: min(520px, 92vw); max-height: 90vh; overflow-y: auto;
+  width: 90%; height: 90%; max-width: 90%; max-height: 90%; overflow-y: auto;
   border-radius: 8px; border: 1px solid var(--st-line-hi, rgba(148, 163, 184, 0.42));
   background: var(--t-surf, #18163e); color: var(--t-fg, #ffffff);
-  padding: 16px; box-shadow: inset 0 1px 0 var(--st-specular-rim), 0 24px 60px -20px rgba(0, 0, 0, 0.85);
+  padding: 20px; box-shadow: inset 0 1px 0 var(--st-specular-rim), 0 24px 60px -20px rgba(0, 0, 0, 0.85);
 }
 .storm-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
 .storm-cmdk {
-  width: min(600px, 92vw); max-height: 76vh; display: flex; flex-direction: column;
+  width: 90%; height: 90%; max-width: 90%; max-height: 90%; display: flex; flex-direction: column;
   border-radius: 8px; border: 1px solid var(--st-line-hi, rgba(148, 163, 184, 0.42));
   background: var(--t-surf, #18163e); color: var(--t-fg, #ffffff);
   overflow: hidden; box-shadow: inset 0 1px 0 var(--st-specular-rim), 0 24px 64px -20px rgba(0, 0, 0, 0.88);
@@ -4520,9 +4532,10 @@ html.hyp-sidebar-collapsed .hyp-sidebar .storm-version-badge,
   gap: 6px !important;
 }
 .storm-themed-select-dialog.has-preview {
-  max-width: min(960px, 90vw) !important;
-  width: min(960px, 90vw) !important;
-  max-height: 90vh !important;
+  max-width: 90% !important;
+  width: 90% !important;
+  height: 90% !important;
+  max-height: 90% !important;
   border-radius: 8px !important;
 }
 .storm-themed-select-body.is-split {
@@ -4531,8 +4544,9 @@ html.hyp-sidebar-collapsed .hyp-sidebar .storm-version-badge,
   gap: 14px;
   padding: 14px 18px;
   overflow: hidden;
-  min-height: 300px;
-  max-height: calc(90vh - 128px);
+  min-height: 0;
+  flex: 1 1 auto;
+  max-height: none !important;
 }
 .storm-themed-select-body.is-split .storm-themed-select-list {
   padding: 0 4px 0 0;
@@ -4666,8 +4680,10 @@ html.hyp-sidebar-collapsed .hyp-sidebar .storm-version-badge,
     width: calc(100% + 28px) !important;
   }
   .storm-themed-select-dialog.has-preview {
-    width: calc(100vw - 20px) !important;
-    max-width: calc(100vw - 20px) !important;
+    width: 90% !important;
+    max-width: 90% !important;
+    height: 90% !important;
+    max-height: 90% !important;
   }
   .storm-themed-select-body.is-split {
     grid-template-columns: 1fr;
@@ -4783,13 +4799,104 @@ body:is(.tv-mode, .storm-low-ram-tv) :is(.media-card, .rail-card) {
   outline-offset: 2px;
 }
 
+/* ============================================================================
+   Authoritative Law 80 / DEF-030: Strict 90% x 90% Proportional Modals
+   (-10% width and -10% height relative to the main window across Desktop, Mobile & TV)
+   ============================================================================ */
+html body .storm-modal-backdrop,
+html body .storm-dialog-backdrop,
+html body .storm-cmdk-backdrop,
+html body .storm-exit-modal-backdrop,
+html body .player-studio-modal-backdrop,
+html body .filter-sheet-backdrop,
+html body .action-sheet-backdrop,
+html body .hyp-overlay {
+  padding: 0 !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+html body .storm-modal-backdrop:not(#cinema-modal) > .storm-modal,
+html body .storm-modal-backdrop#cinema-modal:not(.is-fullscreen):not(:fullscreen):not(.is-focus-mode):not(.is-mini-pip):not(.has-watch-room) > .storm-modal,
+html body #storm-unified-settings-modal > .storm-modal.storm-settings-center-dialog,
+html body #storm-achievements-modal > .storm-modal.storm-achievements-dialog,
+html body #admin-dashboard-modal > .storm-modal.admin-dashboard-dialog,
+html body #release-calendar-modal > .storm-modal.release-calendar-modal-dialog,
+html body #neural-recommender-modal > .storm-modal,
+html body #storm-remote-qr-modal > .storm-modal,
+html body #storm-remote-modal > .storm-modal,
+html body #storm-layout-picker-modal > .storm-modal.storm-layout-picker-dialog,
+html body #form-factor-modal > .form-factor-dialog,
+html body #filter-sheet-modal > .filter-sheet-container,
+html body #card-action-sheet-modal > .action-sheet-container,
+html body #storm-exit-confirm-modal > .storm-exit-modal-card,
+html body .storm-modal-backdrop > .storm-exit-modal-card,
+html body .storm-exit-modal-backdrop > .storm-exit-modal-card,
+html body #storm-themed-select-modal > .storm-themed-select-dialog,
+html body .storm-modal-backdrop > .storm-themed-select-dialog,
+html body .player-studio-modal-backdrop > .player-studio-modal-dialog,
+html body .hyp-overlay > .hyp-cmd-dialog,
+html body .storm-dialog-backdrop > .storm-dialog-box,
+html body .storm-cmdk-backdrop > .storm-cmdk {
+  width: 90% !important;
+  height: 90% !important;
+  max-width: 90% !important;
+  max-height: 90% !important;
+  min-width: 90% !important;
+  min-height: 90% !important;
+  margin: 0 !important;
+  border-radius: 8px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+
+html body .storm-modal > .storm-modal-body,
+html body .filter-sheet-container > .filter-sheet-body,
+html body .action-sheet-container > .action-sheet-actions,
+html body .hyp-cmd-dialog > .hyp-cmd-list,
+html body .storm-themed-select-dialog > .storm-themed-select-body,
+html body .storm-themed-select-dialog > .storm-themed-select-list,
+html body .player-studio-modal-dialog > .player-studio-body {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  max-height: none !important;
+}
+
+html body .storm-dialog-backdrop > .storm-dialog-box {
+  justify-content: space-between !important;
+  overflow-y: auto !important;
+}
+
+html body .storm-exit-modal-backdrop > .storm-exit-modal-card,
+html body .storm-modal-backdrop > .storm-exit-modal-card {
+  justify-content: center !important;
+  align-items: center !important;
+  overflow-y: auto !important;
+}
+
+html body .storm-modal-backdrop > .storm-modal.storm-update-modal-dialog {
+  border-radius: 8px !important;
+}
+
+/* High-contrast Auth Links (P2-004) */
+html body #auth-modal a,
+html body #switch-to-recovery,
+html body .auth-switch-link,
+html body .storm-auth-link {
+  color: color-mix(in srgb, var(--accent, #8b5cf6) 40%, #ffffff) !important;
+}
+html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], [data-hyp-theme="t13"]) body :is(#auth-modal a, #switch-to-recovery, .auth-switch-link, .storm-auth-link) {
+  color: color-mix(in srgb, var(--accent, #2563eb) 82%, #000000) !important;
+}
+
 /* Override DEF-030 modal blur(22px) specificity strictly on 32-bit TV / low-power devices */
-html[data-low-power-pref="true"] .storm-modal-backdrop:not(.filter-sheet-backdrop):not(.action-sheet-backdrop),
-html[data-perf-tier="low"] .storm-modal-backdrop:not(.filter-sheet-backdrop):not(.action-sheet-backdrop),
-html body.tv-mode .storm-modal-backdrop:not(.filter-sheet-backdrop):not(.action-sheet-backdrop),
-html body.storm-low-ram-tv .storm-modal-backdrop:not(.filter-sheet-backdrop):not(.action-sheet-backdrop),
-html[data-low-power-pref="true"] .hyp-overlay,
-html[data-perf-tier="low"] .hyp-overlay {
+html[data-low-power-pref="true"] :is(.storm-modal-backdrop, .storm-dialog-backdrop, .storm-cmdk-backdrop, .storm-exit-modal-backdrop, .player-studio-modal-backdrop, .filter-sheet-backdrop, .action-sheet-backdrop, .hyp-overlay),
+html[data-perf-tier="low"] :is(.storm-modal-backdrop, .storm-dialog-backdrop, .storm-cmdk-backdrop, .storm-exit-modal-backdrop, .player-studio-modal-backdrop, .filter-sheet-backdrop, .action-sheet-backdrop, .hyp-overlay),
+html body.tv-mode :is(.storm-modal-backdrop, .storm-dialog-backdrop, .storm-cmdk-backdrop, .storm-exit-modal-backdrop, .player-studio-modal-backdrop, .filter-sheet-backdrop, .action-sheet-backdrop, .hyp-overlay),
+html body.storm-low-ram-tv :is(.storm-modal-backdrop, .storm-dialog-backdrop, .storm-cmdk-backdrop, .storm-exit-modal-backdrop, .player-studio-modal-backdrop, .filter-sheet-backdrop, .action-sheet-backdrop, .hyp-overlay) {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   background: rgba(5, 7, 14, 0.88) !important;

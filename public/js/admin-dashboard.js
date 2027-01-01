@@ -4,8 +4,8 @@
  * мониторинг пользователей, сессий, CDN-балансеров, L1 кэша и СУБД MariaDB 10.
  */
 
-import { showToast } from './auth.js?v=2.1.4';
-import { stormIcon } from './storm-icons.js?v=2.1.4';
+import { showToast } from './auth.js?v=2.1.5';
+import { stormIcon } from './storm-icons.js?v=2.1.5';
 
 let adminDataCache = null;
 let adminBalancersCache = null;
@@ -970,7 +970,7 @@ function openUserDetailsModal(user) {
     modal.id = 'admin-user-details-modal';
     modal.style.zIndex = '1100';
     modal.innerHTML = `
-      <div class="storm-modal" style="max-width: 880px; width: 95vw; max-height: 88vh; display: flex; flex-direction: column;">
+      <div class="storm-modal">
         <div class="storm-modal-header">
           <div style="display: flex; align-items: center; gap: 12px;">
             <img id="aud-avatar" src="" alt="" style="width: 42px; height: 42px; border-radius: 50%; object-fit: cover; border: 2px solid var(--accent);">

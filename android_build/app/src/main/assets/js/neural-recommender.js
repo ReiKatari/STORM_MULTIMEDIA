@@ -4,11 +4,11 @@
    настроения, компании и семантического запроса зрителя
    ========================================================================== */
 
-import { fetchUserBookmarks, fetchContinueWatching, saveBookmarkStatus } from './bookmarks.js?v=2.1.4';
+import { fetchUserBookmarks, fetchContinueWatching, saveBookmarkStatus } from './bookmarks.js?v=2.1.5';
 const openPlayerModal = (...args) => (typeof window !== 'undefined' && window.openPlayerModal ? window.openPlayerModal(...args) : console.warn('Player modal not ready'));
-import { showToast } from './auth.js?v=2.1.4';
-import { getBaselineCatalog } from './catalog-baseline.js?v=2.1.4';
-import { stormIcon } from './storm-icons.js?v=2.1.4';
+import { showToast } from './auth.js?v=2.1.5';
+import { getBaselineCatalog } from './catalog-baseline.js?v=2.1.5';
+import { stormIcon } from './storm-icons.js?v=2.1.5';
 
 let advisorState = {
   mood: 'personal',
@@ -402,7 +402,7 @@ export async function openNeuralRecommenderModal() {
     modal.className = 'storm-modal-backdrop';
     modal.id = 'neural-recommender-modal';
     modal.innerHTML = `
-      <div class="storm-modal" style="max-width: 960px; width: 95%; max-height: 90vh; display: flex; flex-direction: column;">
+      <div class="storm-modal">
         <div class="storm-modal-header" style="justify-content: space-between;">
           <div style="display: flex; align-items: center; gap: 10px;">
             <span style="display: inline-flex; align-items: center;">${stormIcon('brain', 24)}</span>

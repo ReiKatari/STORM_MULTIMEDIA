@@ -1177,15 +1177,18 @@ main,
 
 .storm-modal-backdrop:not(#cinema-modal):not(#admin-dashboard-modal) > .storm-modal {
   zoom: var(--storm-ui-scale, 1);
-  max-width: min(90vw, calc(90vw / var(--storm-ui-scale, 1))) !important;
-  max-height: min(90dvh, calc(90dvh / var(--storm-ui-scale, 1))) !important;
+  width: 90% !important;
+  height: 90% !important;
+  max-width: 90% !important;
+  max-height: 90% !important;
 }
 
 #admin-dashboard-modal > .admin-dashboard-dialog {
   zoom: var(--storm-ui-scale, 1);
-  width: min(1620px, calc(96vw / var(--storm-ui-scale, 1))) !important;
-  max-width: min(1620px, calc(96vw / var(--storm-ui-scale, 1))) !important;
-  max-height: calc(93dvh / var(--storm-ui-scale, 1)) !important;
+  width: 90% !important;
+  height: 90% !important;
+  max-width: 90% !important;
+  max-height: 90% !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
