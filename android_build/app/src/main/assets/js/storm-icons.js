@@ -1,7 +1,9 @@
 /* ==========================================================================
-   STORM MULTIMEDIA - UNIFIED LAW-61 ICON REGISTRY (STORM HYPER VELVET 2.0)
-   100% multi-color layered vector SVG iconography using ONLY --ico-* tokens.
-   Zero SVG gradients and zero inline id attributes inside vector icons.
+   STORM MULTIMEDIA - UNIFIED STORM MONOLITH 5-PACK ICON ENGINE (LAW 61)
+   100% multi-color volumetric vector SVG iconography using ONLY --ico-* tokens.
+   Supports all 5 approved STORM MONOLITH packs:
+     minimal | studio_3d (default) | neo_enamel | vector_ink | duotone_pro
+   Zero SVG gradients and zero inline id attributes inside storm-icons.js.
    ========================================================================== */
 
 const VIO = 'var(--ico-violet, #c084fc)';
@@ -15,485 +17,341 @@ const AMB = 'var(--ico-amber, #fbbf24)';
 const ORG = 'var(--ico-orange, #fb923c)';
 const ROS = 'var(--ico-rose, #fb7185)';
 const PNK = 'var(--ico-pink, #f472b6)';
-
+const WHT = '#ffffff';
+const INK = '#0f172a';
 const S = 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
 const S2 = 'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"';
 
+const APPROVED_PACK_IDS = ['minimal', 'studio_3d', 'neo_enamel', 'vector_ink', 'duotone_pro'];
+
+// Exact 1-to-1 delegation map to StormPrismIcons canonical 32-icon registry
+const PRISM_KEY_MAP = {
+  home: 'home',
+  folder: 'folder',
+  'folder-open': 'folder',
+  layers: 'layers',
+  chart: 'chart',
+  shield: 'shield',
+  gear: 'settings',
+  search: 'search',
+  play: 'play',
+  lock: 'lock',
+  palette: 'palette',
+  music: 'music',
+  tag: 'tags',
+  package: 'archive',
+  gamepad: 'emulator',
+  globe: 'vpn',
+  key: 'keys',
+  bell: 'bell',
+  trash: 'trash',
+  refresh: 'sync',
+  download: 'download',
+  sparkle: 'sparkles',
+  book: 'reader',
+  rocket: 'launcher',
+  scale: 'legal',
+  magnet: 'torrent',
+  save: 'database'
+};
+
+// Primary & accent --ico-* semantic pair for every key (used by minimal, neo_enamel, vector_ink, duotone_pro)
+const ICON_COLORS = {
+  home: [IND, AMB], film: [VIO, CYN], tv: [SKY, CYN], anime: [ROS, PNK],
+  theater: [VIO, AMB], popcorn: [ROS, AMB], galaxy: [VIO, SKY], kid: [PNK, AMB],
+  play: [PNK, AMB], pause: [AMB, ORG], 'play-pause': [EMR, AMB],
+  'skip-next': [SKY, CYN], 'skip-prev': [SKY, CYN], rewind: [SKY, IND], forward: [SKY, IND],
+  volume: [SKY, CYN], mute: [ROS, ORG], mic: [PNK, CYN], headphones: [IND, PNK],
+  music: [PNK, CYN], sliders: [IND, CYN], pip: [SKY, EMR], expand: [CYN, IND],
+  minimize: [IND, CYN], cast: [SKY, AMB], crown: [AMB, ORG], trophy: [AMB, ORG],
+  star: [AMB, ORG], heart: [ROS, PNK], bookmark: [VIO, AMB], flame: [ORG, AMB],
+  bolt: [AMB, ORG], sparkle: [PNK, AMB], gem: [CYN, SKY], rocket: [SKY, ORG],
+  flag: [ROS, AMB], ticket: [AMB, PNK], shield: [EMR, AMB], lock: [IND, AMB],
+  unlock: [EMR, AMB], key: [AMB, ORG], gear: [IND, AMB], chart: [SKY, EMR],
+  palette: [AMB, ROS], power: [ROS, ORG], folder: [AMB, SKY], 'folder-open': [AMB, CYN],
+  save: [IND, EMR], package: [ORG, AMB], download: [EMR, CYN], upload: [SKY, CYN],
+  refresh: [TEL, SKY], copy: [SKY, IND], link: [CYN, IND], trash: [ROS, ORG],
+  edit: [AMB, VIO], search: [SKY, ORG], clean: [CYN, AMB], scissors: [ROS, SKY],
+  clock: [SKY, AMB], hourglass: [AMB, IND], calendar: [SKY, ROS], globe: [CYN, EMR],
+  monitor: [SKY, IND], smartphone: [CYN, IND], gamepad: [VIO, CYN], radio: [ROS, CYN],
+  magnet: [ROS, CYN], bell: [AMB, ORG], check: [EMR, TEL], 'check-circle': [EMR, CYN],
+  close: [ROS, ORG], plus: [EMR, CYN], minus: [ROS, AMB], info: [SKY, CYN],
+  warning: [AMB, ORG], ban: [ROS, ORG], 'thumbs-up': [EMR, CYN], 'thumbs-down': [ROS, ORG],
+  scale: [EMR, AMB], camera: [IND, CYN], image: [SKY, EMR], moon: [IND, AMB],
+  sun: [AMB, ORG], lightbulb: [AMB, ORG], eye: [SKY, VIO], droplet: [CYN, SKY],
+  square: [IND, VIO], users: [IND, CYN], user: [SKY, IND], chat: [SKY, CYN],
+  smile: [AMB, ORG], send: [CYN, SKY], 'paper-plane': [SKY, CYN], pin: [ROS, AMB],
+  reply: [CYN, IND], quote: [VIO, SKY], brain: [PNK, VIO], compass: [SKY, ROS],
+  book: [EMR, AMB], tag: [ORG, AMB], list: [SKY, CYN], 'list-ordered': [IND, AMB],
+  grid: [VIO, CYN], layers: [VIO, EMR], dice: [PNK, AMB], ghost: [IND, CYN],
+  sword: [SKY, AMB], target: [ROS, AMB], filter: [CYN, VIO],
+  'chevron-left': [SKY, CYN], 'chevron-right': [SKY, CYN],
+  'chevron-up': [SKY, CYN], 'chevron-down': [IND, CYN],
+  'arrow-right': [CYN, SKY], 'arrow-down': [CYN, SKY],
+  'dot-live': [EMR, LIM], 'dot-idle': [IND, SKY], 'dot-error': [ROS, ORG], 'dot-warn': [AMB, ORG]
+};
+
+function normPack(p) {
+  const k = String(p || 'studio_3d').trim();
+  return APPROVED_PACK_IDS.indexOf(k) >= 0 ? k : 'studio_3d';
+}
+
+export function getActiveIconPack() {
+  try {
+    if (typeof document !== 'undefined') {
+      const attr = document.documentElement.getAttribute('data-hyp-icon-pack');
+      if (attr) return normPack(attr);
+    }
+    if (typeof localStorage !== 'undefined') {
+      const stored = localStorage.getItem('storm_hyp_icon_pack');
+      if (stored) return normPack(stored);
+    }
+  } catch (_) { /* ignore storage access error */ void _; }
+  return 'studio_3d';
+}
+
+// Rich STORM MONOLITH studio_3d volumetric multi-layer vector artwork (0 gradients, 100% --ico-*)
 const ICON_PATHS = {
-  // Navigation & Media Types
   home:
-    `<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1v-9.5Z" fill="${IND}" fill-opacity="0.18" stroke="${IND}" ${S}/>` +
-    `<path d="M9.5 21v-6.5h5V21" stroke="${CYN}" ${S}/>`,
+    `<path d="M4.5 11.2 12 5l7.5 6.2V20a1.5 1.5 0 0 1-1.5 1.5H6A1.5 1.5 0 0 1 4.5 20v-8.8Z" fill="${IND}"/><path d="M12 5l7.5 6.2V20a1.5 1.5 0 0 1-1.5 1.5H12V5Z" fill="${INK}" fill-opacity="0.22"/><path d="M16 4.5h2.6v4.4L16 6.8V4.5Z" fill="${ORG}"/><path d="M2.2 11.4 12 3.2l9.8 8.2-1.5 1.8L12 6.3 3.7 13.2l-1.5-1.8Z" fill="${AMB}"/><path d="M12 3.2l9.8 8.2-1.5 1.8L12 6.3V3.2Z" fill="${ORG}" fill-opacity="0.55"/><path d="M9.3 14.5a2.7 2.7 0 0 1 5.4 0v7H9.3v-7Z" fill="${AMB}"/><circle cx="12" cy="9.4" r="1.6" fill="${SKY}" stroke="${WHT}" stroke-width="0.9"/>`,
   film:
-    `<rect x="2.5" y="4" width="19" height="16" rx="2.5" fill="${VIO}" fill-opacity="0.16" stroke="${VIO}" ${S}/>` +
-    `<line x1="7" y1="4" x2="7" y2="20" stroke="${CYN}" ${S}/>` +
-    `<line x1="17" y1="4" x2="17" y2="20" stroke="${CYN}" ${S}/>` +
-    `<line x1="2.5" y1="9" x2="7" y2="9" stroke="${IND}" ${S}/>` +
-    `<line x1="2.5" y1="15" x2="7" y2="15" stroke="${IND}" ${S}/>` +
-    `<line x1="17" y1="9" x2="21.5" y2="9" stroke="${IND}" ${S}/>` +
-    `<line x1="17" y1="15" x2="21.5" y2="15" stroke="${IND}" ${S}/>`,
+    `<rect x="2.2" y="4" width="19.6" height="16" rx="3" fill="${VIO}"/><rect x="12" y="4" width="9.8" height="16" rx="2.8" fill="${INK}" fill-opacity="0.2"/><rect x="6.8" y="5.6" width="10.4" height="12.8" rx="1.6" fill="${INK}" fill-opacity="0.48"/><rect x="6.8" y="5.6" width="10.4" height="2.4" rx="1" fill="${WHT}" fill-opacity="0.22"/><path d="M9.8 9.2 15.2 12l-5.4 2.8V9.2Z" fill="${AMB}"/><rect x="3.5" y="6.2" width="2" height="2.6" rx="0.6" fill="${WHT}" fill-opacity="0.82"/><rect x="3.5" y="10.7" width="2" height="2.6" rx="0.6" fill="${CYN}"/><rect x="3.5" y="15.2" width="2" height="2.6" rx="0.6" fill="${WHT}" fill-opacity="0.82"/><rect x="18.5" y="6.2" width="2" height="2.6" rx="0.6" fill="${WHT}" fill-opacity="0.82"/><rect x="18.5" y="10.7" width="2" height="2.6" rx="0.6" fill="${CYN}"/><rect x="18.5" y="15.2" width="2" height="2.6" rx="0.6" fill="${WHT}" fill-opacity="0.82"/>`,
   tv:
-    `<rect x="2.5" y="6.5" width="19" height="13.5" rx="2.5" fill="${SKY}" fill-opacity="0.16" stroke="${SKY}" ${S}/>` +
-    `<path d="m8 2.5 4 4 4-4" stroke="${CYN}" ${S}/>` +
-    `<line x1="8" y1="22" x2="16" y2="22" stroke="${IND}" ${S}/>`,
+    `<path d="M8.5 3 12 6.8 15.5 3" stroke="${CYN}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><rect x="2.2" y="6.2" width="19.6" height="13.8" rx="3" fill="${SKY}"/><path d="M12 6.2h6.8a3 3 0 0 1 3 3v7.8a3 3 0 0 1-3 3H12V6.2Z" fill="${INK}" fill-opacity="0.18"/><rect x="4" y="8" width="16" height="9.2" rx="1.8" fill="${INK}" fill-opacity="0.52"/><path d="M4.6 8.6h9l-4.2 8.2H4.6V8.6Z" fill="${WHT}" fill-opacity="0.14"/><polygon points="10.4,10.2 15.2,12.6 10.4,15" fill="${CYN}"/><rect x="7.5" y="20.6" width="9" height="1.8" rx="0.9" fill="${IND}"/>`,
   anime:
-    `<path d="M3 6.5h18" stroke="${ROS}" ${S2}/>` +
-    `<path d="M4.5 10.5h15" stroke="${PNK}" ${S}/>` +
-    `<path d="M7 6.5V21M17 6.5V21" stroke="${ROS}" ${S2}/>` +
-    `<path d="M12 6.5v4" stroke="${AMB}" ${S}/>` +
-    `<path d="M2.5 4.5c4.5 1.6 14.5 1.6 19 0" stroke="${AMB}" ${S}/>`,
+    `<path d="M3 6.5h18v2.2H3V6.5Z" fill="${ROS}"/><path d="M5.5 10.5h13v2H5.5v-2Z" fill="${PNK}"/><rect x="6.5" y="6.5" width="2.2" height="14.5" rx="1" fill="${ROS}"/><rect x="15.3" y="6.5" width="2.2" height="14.5" rx="1" fill="${ROS}"/><path d="M12 3.2c-4.4 0-8.2 1.2-9.5 3.3h19c-1.3-2.1-5.1-3.3-9.5-3.3Z" fill="${ORG}"/><rect x="10.9" y="6.5" width="2.2" height="4.8" rx="0.8" fill="${AMB}"/><circle cx="12" cy="16.8" r="2.2" fill="${AMB}" stroke="${WHT}" stroke-width="0.9"/>`,
   theater:
-    `<path d="M3 5c0 7 2.5 12 6.5 13.5C13.5 17 16 12 16 5c-4 1.2-9 1.2-13 0Z" fill="${VIO}" fill-opacity="0.18" stroke="${VIO}" ${S}/>` +
-    `<path d="M16 7.5c2 .6 3.5.6 5 0 0 6-2 10.5-5.5 12" stroke="${AMB}" ${S}/>` +
-    `<circle cx="7.5" cy="10" r="0.9" fill="${CYN}"/>` +
-    `<circle cx="11.5" cy="10" r="0.9" fill="${CYN}"/>` +
-    `<path d="M7.5 13.5c1.2 1.2 2.8 1.2 4 0" stroke="${AMB}" ${S}/>`,
+    `<path d="M2.5 5.5c2.6-.9 5.5-.9 8.2 0v6.2c0 3.4-2.2 6.2-4.1 6.8-1.9-.6-4.1-3.4-4.1-6.8V5.5Z" fill="${VIO}"/><path d="M13.3 6.8c2.6-.9 5.5-.9 8.2 0V13c0 3.4-2.2 6.2-4.1 6.8-1.9-.6-4.1-3.4-4.1-6.8V6.8Z" fill="${AMB}"/><path d="M4.8 9.2h1.6M8.2 9.2h1" stroke="${WHT}" stroke-width="1.4" stroke-linecap="round"/><path d="M4.9 13.6c1-1 2.4-1 3.4 0" stroke="${WHT}" stroke-width="1.5" stroke-linecap="round"/><path d="M15.6 10.6h1.4M18.6 10.6h1.1" stroke="${INK}" stroke-width="1.4" stroke-linecap="round"/><path d="M15.6 14.2c1.1 1.3 2.5 1.3 3.6 0" stroke="${INK}" stroke-width="1.6" stroke-linecap="round"/>`,
   popcorn:
-    `<path d="M6 10h12l-1.5 11h-9L6 10Z" fill="${ROS}" fill-opacity="0.2" stroke="${ROS}" ${S}/>` +
-    `<line x1="10" y1="10" x2="10.5" y2="21" stroke="${AMB}" ${S}/>` +
-    `<line x1="14" y1="10" x2="13.5" y2="21" stroke="${AMB}" ${S}/>` +
-    `<path d="M6.5 10a2.5 2.5 0 0 1 1.5-4.3 2.8 2.8 0 0 1 4-1.7 2.8 2.8 0 0 1 4 1.7 2.5 2.5 0 0 1 1.5 4.3" fill="${AMB}" fill-opacity="0.25" stroke="${AMB}" ${S}/>`,
+    `<circle cx="8" cy="7.5" r="2.7" fill="${AMB}"/><circle cx="12" cy="5.8" r="3" fill="${WHT}" fill-opacity="0.94"/><circle cx="16" cy="7.5" r="2.7" fill="${AMB}"/><circle cx="10.2" cy="8.2" r="2.2" fill="${WHT}" fill-opacity="0.88"/><circle cx="13.8" cy="8.2" r="2.2" fill="${AMB}"/><path d="M5.2 9.6h13.6l-1.7 11.2a1.4 1.4 0 0 1-1.4 1.2H8.3a1.4 1.4 0 0 1-1.4-1.2L5.2 9.6Z" fill="${ROS}"/><path d="M9.6 9.6h2.2v12.4H9.4l.2-12.4Z" fill="${WHT}" fill-opacity="0.9"/><path d="M14.2 9.6h2.1L15 22h-1.6l.8-12.4Z" fill="${WHT}" fill-opacity="0.9"/><path d="M5.2 9.6h13.6v2H5.2v-2Z" fill="${INK}" fill-opacity="0.16"/>`,
   galaxy:
-    `<circle cx="12" cy="12" r="3" fill="${VIO}" fill-opacity="0.35" stroke="${VIO}" ${S}/>` +
-    `<ellipse cx="12" cy="12" rx="9.5" ry="4" transform="rotate(-28 12 12)" stroke="${CYN}" ${S}/>` +
-    `<circle cx="18.5" cy="6.5" r="1.2" fill="${AMB}"/>` +
-    `<circle cx="5.5" cy="17.5" r="1" fill="${PNK}"/>`,
+    `<circle cx="12" cy="12" r="5.6" fill="${VIO}"/><path d="M12 6.4a5.6 5.6 0 0 1 0 11.2Z" fill="${INK}" fill-opacity="0.22"/><ellipse cx="12" cy="12" rx="10" ry="3.8" transform="rotate(-22 12 12)" stroke="${SKY}" stroke-width="2.2"/><ellipse cx="12" cy="12" rx="9.4" ry="3.2" transform="rotate(-22 12 12)" stroke="${CYN}" stroke-width="0.9" stroke-opacity="0.7"/><circle cx="10.2" cy="10.2" r="1.4" fill="${WHT}" fill-opacity="0.6"/><circle cx="19" cy="5.2" r="1.5" fill="${AMB}"/><circle cx="4.8" cy="18.2" r="1.2" fill="${PNK}"/>`,
   kid:
-    `<circle cx="12" cy="12.5" r="7.5" fill="${AMB}" fill-opacity="0.18" stroke="${AMB}" ${S}/>` +
-    `<path d="M9.5 14.5c.8 1 1.6 1.5 2.5 1.5s1.7-.5 2.5-1.5" stroke="${ROS}" ${S}/>` +
-    `<circle cx="9.5" cy="11" r="1" fill="${SKY}"/>` +
-    `<circle cx="14.5" cy="11" r="1" fill="${SKY}"/>` +
-    `<path d="M12 5c0-1.5 1.5-2.5 3-2" stroke="${EMR}" ${S}/>`,
-
-  // Playback Controls
+    `<circle cx="12" cy="13.5" r="7.2" fill="${PNK}"/><path d="M12 6.3a7.2 7.2 0 0 1 0 14.4Z" fill="${INK}" fill-opacity="0.14"/><circle cx="12" cy="5.8" r="2.2" fill="${AMB}"/><ellipse cx="9.2" cy="12.8" rx="1.2" ry="1.4" fill="${INK}"/><ellipse cx="14.8" cy="12.8" rx="1.2" ry="1.4" fill="${INK}"/><circle cx="8.8" cy="12.3" r="0.45" fill="${WHT}"/><circle cx="14.4" cy="12.3" r="0.45" fill="${WHT}"/><path d="M9 16c1.6 1.8 4.4 1.8 6 0" stroke="${WHT}" stroke-width="1.8" stroke-linecap="round"/><circle cx="7.2" cy="15.2" r="1.1" fill="${ROS}"/><circle cx="16.8" cy="15.2" r="1.1" fill="${ROS}"/>`,
   play:
-    `<polygon points="6 4 20 12 6 20 6 4" fill="${EMR}" fill-opacity="0.24" stroke="${EMR}" ${S}/>`,
+    `<rect x="2.5" y="3.5" width="19" height="17" rx="4.5" fill="${PNK}"/><path d="M12 3.5h5a4.5 4.5 0 0 1 4.5 4.5v8a4.5 4.5 0 0 1-4.5 4.5h-5v-17Z" fill="${INK}" fill-opacity="0.2"/><path d="M4.5 7.5A2.5 2.5 0 0 1 7 5h10a2.5 2.5 0 0 1 2.5 2.5v2H4.5v-2Z" fill="${WHT}" fill-opacity="0.26"/><path d="M9.4 7.8 17.2 12 9.4 16.2V7.8Z" fill="${AMB}"/><path d="M9.4 7.8 17.2 12H9.4V7.8Z" fill="${WHT}" fill-opacity="0.58"/>`,
   pause:
-    `<rect x="6" y="4" width="4.5" height="16" rx="1.2" fill="${SKY}" fill-opacity="0.22" stroke="${SKY}" ${S}/>` +
-    `<rect x="13.5" y="4" width="4.5" height="16" rx="1.2" fill="${CYN}" fill-opacity="0.22" stroke="${CYN}" ${S}/>`,
+    `<rect x="2.5" y="3.5" width="19" height="17" rx="4.5" fill="${AMB}"/><path d="M12 3.5h5a4.5 4.5 0 0 1 4.5 4.5v8a4.5 4.5 0 0 1-4.5 4.5h-5v-17Z" fill="${ORG}" fill-opacity="0.45"/><path d="M4.5 7.5A2.5 2.5 0 0 1 7 5h10a2.5 2.5 0 0 1 2.5 2.5v2H4.5v-2Z" fill="${WHT}" fill-opacity="0.28"/><rect x="7.8" y="7.5" width="3.2" height="9" rx="1.2" fill="${WHT}"/><rect x="13" y="7.5" width="3.2" height="9" rx="1.2" fill="${WHT}"/>`,
   'play-pause':
-    `<polygon points="3.5 6 12.5 12 3.5 18 3.5 6" fill="${EMR}" fill-opacity="0.24" stroke="${EMR}" ${S}/>` +
-    `<line x1="16" y1="6" x2="16" y2="18" stroke="${CYN}" ${S2}/>` +
-    `<line x1="20" y1="6" x2="20" y2="18" stroke="${SKY}" ${S2}/>`,
+    `<rect x="2" y="4" width="20" height="16" rx="4" fill="${EMR}"/><path d="M12 4h6a4 4 0 0 1 4 4v8a4 4 0 0 1-4 4h-6V4Z" fill="${INK}" fill-opacity="0.2"/><polygon points="5.5,8 12,12 5.5,16" fill="${WHT}"/><rect x="13.4" y="8" width="2.2" height="8" rx="0.9" fill="${AMB}"/><rect x="16.8" y="8" width="2.2" height="8" rx="0.9" fill="${AMB}"/>`,
   'skip-next':
-    `<polygon points="5 5 15 12 5 19 5 5" fill="${SKY}" fill-opacity="0.22" stroke="${SKY}" ${S}/>` +
-    `<line x1="19" y1="5" x2="19" y2="19" stroke="${CYN}" ${S2}/>`,
+    `<rect x="2.2" y="3.8" width="19.6" height="16.4" rx="4.2" fill="${SKY}"/><path d="M12 3.8h5.6a4.2 4.2 0 0 1 4.2 4.2v8a4.2 4.2 0 0 1-4.2 4.2H12V3.8Z" fill="${INK}" fill-opacity="0.18"/><polygon points="6.2,7.8 13.8,12 6.2,16.2" fill="${WHT}"/><rect x="15.2" y="7.8" width="2.8" height="8.4" rx="1.1" fill="${AMB}"/>`,
   'skip-prev':
-    `<polygon points="19 5 9 12 19 19 19 5" fill="${SKY}" fill-opacity="0.22" stroke="${SKY}" ${S}/>` +
-    `<line x1="5" y1="5" x2="5" y2="19" stroke="${CYN}" ${S2}/>`,
+    `<rect x="2.2" y="3.8" width="19.6" height="16.4" rx="4.2" fill="${SKY}"/><path d="M12 3.8h5.6a4.2 4.2 0 0 1 4.2 4.2v8a4.2 4.2 0 0 1-4.2 4.2H12V3.8Z" fill="${INK}" fill-opacity="0.18"/><rect x="6" y="7.8" width="2.8" height="8.4" rx="1.1" fill="${AMB}"/><polygon points="17.8,7.8 10.2,12 17.8,16.2" fill="${WHT}"/>`,
   rewind:
-    `<polygon points="12 6 3 12 12 18 12 6" fill="${CYN}" fill-opacity="0.2" stroke="${CYN}" ${S}/>` +
-    `<polygon points="21 6 12 12 21 18 21 6" fill="${SKY}" fill-opacity="0.2" stroke="${SKY}" ${S}/>`,
+    `<circle cx="12" cy="12" r="9.5" fill="${IND}"/><path d="M12 2.5a9.5 9.5 0 0 1 0 19Z" fill="${INK}" fill-opacity="0.18"/><polygon points="12.2,8 6.4,12 12.2,16" fill="${WHT}"/><polygon points="17.4,8 11.6,12 17.4,16" fill="${CYN}"/>`,
   forward:
-    `<polygon points="3 6 12 12 3 18 3 6" fill="${SKY}" fill-opacity="0.2" stroke="${SKY}" ${S}/>` +
-    `<polygon points="12 6 21 12 12 18 12 6" fill="${CYN}" fill-opacity="0.2" stroke="${CYN}" ${S}/>`,
+    `<circle cx="12" cy="12" r="9.5" fill="${IND}"/><path d="M12 2.5a9.5 9.5 0 0 1 0 19Z" fill="${INK}" fill-opacity="0.18"/><polygon points="6.6,8 12.4,12 6.6,16" fill="${CYN}"/><polygon points="11.8,8 17.6,12 11.8,16" fill="${WHT}"/>`,
   volume:
-    `<polygon points="3 9 8 9 13 4.5 13 19.5 8 15 3 15 3 9" fill="${SKY}" fill-opacity="0.22" stroke="${SKY}" ${S}/>` +
-    `<path d="M16.5 8.5a5 5 0 0 1 0 7" stroke="${CYN}" ${S}/>` +
-    `<path d="M19.5 5.5a9 9 0 0 1 0 13" stroke="${EMR}" ${S}/>`,
+    `<path d="M3 9h4l5.2-4.6v15.2L7 15H3a1.5 1.5 0 0 1-1.5-1.5v-3A1.5 1.5 0 0 1 3 9Z" fill="${SKY}"/><path d="M7 9l5.2-4.6V12H7V9Z" fill="${WHT}" fill-opacity="0.28"/><path d="M15.4 8.6a4.8 4.8 0 0 1 0 6.8" stroke="${CYN}" stroke-width="2.2" stroke-linecap="round"/><path d="M18.4 5.8a8.6 8.6 0 0 1 0 12.4" stroke="${EMR}" stroke-width="2.2" stroke-linecap="round"/>`,
   mute:
-    `<polygon points="3 9 8 9 13 4.5 13 19.5 8 15 3 15 3 9" fill="${IND}" fill-opacity="0.18" stroke="${IND}" ${S}/>` +
-    `<line x1="16.5" y1="9" x2="21.5" y2="15" stroke="${ROS}" ${S2}/>` +
-    `<line x1="21.5" y1="9" x2="16.5" y2="15" stroke="${ORG}" ${S2}/>`,
+    `<path d="M3 9h4l5.2-4.6v15.2L7 15H3a1.5 1.5 0 0 1-1.5-1.5v-3A1.5 1.5 0 0 1 3 9Z" fill="${IND}"/><circle cx="17.8" cy="12" r="4.6" fill="${ROS}"/><path d="M16 10.2l3.6 3.6M19.6 10.2L16 13.8" stroke="${WHT}" stroke-width="2" stroke-linecap="round"/>`,
   mic:
-    `<rect x="9" y="2.5" width="6" height="11" rx="3" fill="${VIO}" fill-opacity="0.24" stroke="${VIO}" ${S}/>` +
-    `<path d="M5.5 10.5a6.5 6.5 0 0 0 13 0" stroke="${CYN}" ${S}/>` +
-    `<line x1="12" y1="17" x2="12" y2="21.5" stroke="${CYN}" ${S}/>` +
-    `<line x1="8.5" y1="21.5" x2="15.5" y2="21.5" stroke="${IND}" ${S}/>`,
+    `<rect x="8.2" y="2.5" width="7.6" height="12" rx="3.8" fill="${PNK}"/><path d="M12 2.5a3.8 3.8 0 0 1 3.8 3.8v4.4a3.8 3.8 0 0 1-3.8 3.8V2.5Z" fill="${INK}" fill-opacity="0.2"/><rect x="9.6" y="4.5" width="2.2" height="6.2" rx="1.1" fill="${WHT}" fill-opacity="0.45"/><path d="M5.5 11.2a6.5 6.5 0 0 0 13 0" stroke="${CYN}" stroke-width="2.2" stroke-linecap="round"/><path d="M12 17.7v3.6M8.5 21.3h7" stroke="${SKY}" stroke-width="2.2" stroke-linecap="round"/>`,
   headphones:
-    `<path d="M3.5 14v-2a8.5 8.5 0 0 1 17 0v2" stroke="${IND}" ${S}/>` +
-    `<rect x="3" y="13.5" width="4" height="6.5" rx="1.8" fill="${CYN}" fill-opacity="0.25" stroke="${CYN}" ${S}/>` +
-    `<rect x="17" y="13.5" width="4" height="6.5" rx="1.8" fill="${VIO}" fill-opacity="0.25" stroke="${VIO}" ${S}/>`,
+    `<path d="M4.2 13.5V12a7.8 7.8 0 0 1 15.6 0v1.5" stroke="${IND}" stroke-width="2.8" stroke-linecap="round"/><rect x="2.6" y="12.2" width="4.8" height="7.6" rx="2.2" fill="${PNK}"/><rect x="16.6" y="12.2" width="4.8" height="7.6" rx="2.2" fill="${CYN}"/><rect x="3.8" y="13.8" width="1.5" height="3.2" rx="0.7" fill="${WHT}" fill-opacity="0.55"/><rect x="17.8" y="13.8" width="1.5" height="3.2" rx="0.7" fill="${WHT}" fill-opacity="0.55"/>`,
   music:
-    `<path d="M9 18V5l12-2v13" stroke="${VIO}" ${S}/>` +
-    `<circle cx="6.5" cy="18" r="2.5" fill="${PNK}" fill-opacity="0.26" stroke="${PNK}" ${S}/>` +
-    `<circle cx="18.5" cy="16" r="2.5" fill="${CYN}" fill-opacity="0.26" stroke="${CYN}" ${S}/>`,
+    `<path d="M5 13.2V11a7 7 0 0 1 14 0v2.2" stroke="${CYN}" stroke-width="2.4" stroke-linecap="round"/><rect x="3.2" y="12.4" width="4" height="6.8" rx="1.6" fill="${PNK}"/><rect x="16.8" y="12.4" width="4" height="6.8" rx="1.6" fill="${PNK}"/><rect x="9.4" y="13" width="2" height="5.5" rx="1" fill="${AMB}"/><rect x="12.6" y="10.2" width="2" height="8.3" rx="1" fill="${EMR}"/>`,
   sliders:
-    `<line x1="4" y1="20" x2="4" y2="14" stroke="${IND}" ${S}/>` +
-    `<line x1="4" y1="10" x2="4" y2="4" stroke="${IND}" ${S}/>` +
-    `<line x1="12" y1="20" x2="12" y2="12" stroke="${CYN}" ${S}/>` +
-    `<line x1="12" y1="8" x2="12" y2="4" stroke="${CYN}" ${S}/>` +
-    `<line x1="20" y1="20" x2="20" y2="16" stroke="${VIO}" ${S}/>` +
-    `<line x1="20" y1="12" x2="20" y2="4" stroke="${VIO}" ${S}/>` +
-    `<circle cx="4" cy="12" r="2" fill="${AMB}" fill-opacity="0.3" stroke="${AMB}" ${S}/>` +
-    `<circle cx="12" cy="10" r="2" fill="${CYN}" fill-opacity="0.3" stroke="${CYN}" ${S}/>` +
-    `<circle cx="20" cy="14" r="2" fill="${PNK}" fill-opacity="0.3" stroke="${PNK}" ${S}/>`,
+    `<rect x="2.5" y="3.2" width="19" height="17.6" rx="3.4" fill="${INK}" fill-opacity="0.55" stroke="${IND}" stroke-width="1.2"/><path d="M6.8 6.5v11M12 6.5v11M17.2 6.5v11" stroke="${SKY}" stroke-width="2" stroke-linecap="round"/><circle cx="6.8" cy="14" r="2.5" fill="${AMB}" stroke="${WHT}" stroke-width="0.9"/><circle cx="12" cy="9.4" r="2.5" fill="${PNK}" stroke="${WHT}" stroke-width="0.9"/><circle cx="17.2" cy="13.2" r="2.5" fill="${EMR}" stroke="${WHT}" stroke-width="0.9"/>`,
   pip:
-    `<rect x="2.5" y="4" width="19" height="16" rx="2" fill="${IND}" fill-opacity="0.14" stroke="${IND}" ${S}/>` +
-    `<rect x="11.5" y="11" width="8" height="6.5" rx="1.2" fill="${CYN}" fill-opacity="0.3" stroke="${CYN}" ${S}/>`,
+    `<rect x="2.2" y="4" width="19.6" height="16" rx="3" fill="${IND}"/><rect x="4" y="6" width="16" height="12" rx="1.8" fill="${INK}" fill-opacity="0.45"/><rect x="11.2" y="10.8" width="8.6" height="6.8" rx="1.6" fill="${CYN}" stroke="${WHT}" stroke-width="1"/><path d="M6 8.2l3.8 3.6M9.8 8.8v3h-3" stroke="${AMB}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`,
   expand:
-    `<polyline points="15 3 21 3 21 9" stroke="${CYN}" ${S}/>` +
-    `<polyline points="9 21 3 21 3 15" stroke="${SKY}" ${S}/>` +
-    `<line x1="21" y1="3" x2="14" y2="10" stroke="${CYN}" ${S}/>` +
-    `<line x1="3" y1="21" x2="10" y2="14" stroke="${SKY}" ${S}/>`,
+    `<rect x="2.5" y="2.5" width="19" height="19" rx="4" fill="${INK}" fill-opacity="0.45" stroke="${IND}" stroke-width="1.3"/><path d="M6 10V6h4M18 10V6h-4M6 14v4h4M18 14v4h-4" stroke="${CYN}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><rect x="9.6" y="9.6" width="4.8" height="4.8" rx="1.2" fill="${AMB}"/>`,
   minimize:
-    `<polyline points="4 14 10 14 10 20" stroke="${SKY}" ${S}/>` +
-    `<polyline points="20 10 14 10 14 4" stroke="${CYN}" ${S}/>` +
-    `<line x1="14" y1="10" x2="21" y2="3" stroke="${CYN}" ${S}/>` +
-    `<line x1="3" y1="21" x2="10" y2="14" stroke="${SKY}" ${S}/>`,
+    `<rect x="2.5" y="2.5" width="19" height="19" rx="4" fill="${INK}" fill-opacity="0.45" stroke="${IND}" stroke-width="1.3"/><path d="M9.5 5.5v4h-4M14.5 5.5v4h4M9.5 18.5v-4h-4M14.5 18.5v-4h4" stroke="${SKY}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="2" fill="${AMB}"/>`,
   cast:
-    `<path d="M2 8V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-6" stroke="${IND}" ${S}/>` +
-    `<path d="M2 12a9 9 0 0 1 9 9" stroke="${CYN}" ${S}/>` +
-    `<path d="M2 16a5 5 0 0 1 5 5" stroke="${SKY}" ${S}/>` +
-    `<circle cx="3" cy="20" r="1.2" fill="${EMR}"/>`,
-
-  // Awards, Status & Highlights
+    `<rect x="2.2" y="4.2" width="19.6" height="15.6" rx="3" fill="${SKY}"/><path d="M12 4.2h6.8a3 3 0 0 1 3 3v9.6a3 3 0 0 1-3 3H12V4.2Z" fill="${INK}" fill-opacity="0.18"/><rect x="4" y="6" width="16" height="12" rx="1.8" fill="${INK}" fill-opacity="0.5"/><path d="M4.2 15.2a3.2 3.2 0 0 1 3.2 3.2" stroke="${AMB}" stroke-width="2.1" stroke-linecap="round"/><path d="M4.2 11.4a7 7 0 0 1 7 7" stroke="${CYN}" stroke-width="2.1" stroke-linecap="round"/><circle cx="4.8" cy="17.8" r="1.3" fill="${EMR}"/>`,
   crown:
-    `<path d="m2.5 7 3.5 10h12l3.5-10-5.5 4.5L12 4.5 8 11.5 2.5 7Z" fill="${AMB}" fill-opacity="0.24" stroke="${AMB}" ${S}/>` +
-    `<line x1="5.5" y1="20.5" x2="18.5" y2="20.5" stroke="${ORG}" ${S2}/>`,
+    `<path d="M3.2 17.6 2.2 7l5.4 4.4L12 4.5l4.4 6.9L21.8 7l-1 10.6a1.8 1.8 0 0 1-1.8 1.6H5a1.8 1.8 0 0 1-1.8-1.6Z" fill="${AMB}"/><path d="M12 4.5l4.4 6.9L21.8 7l-1 10.6a1.8 1.8 0 0 1-1.8 1.6H12V4.5Z" fill="${ORG}" fill-opacity="0.45"/><rect x="4" y="18.2" width="16" height="2.4" rx="1.2" fill="${ORG}"/><circle cx="12" cy="13.5" r="1.7" fill="${CYN}" stroke="${WHT}" stroke-width="0.8"/><circle cx="7.4" cy="14.5" r="1.2" fill="${ROS}"/><circle cx="16.6" cy="14.5" r="1.2" fill="${EMR}"/>`,
   trophy:
-    `<path d="M7 4h10v6a5 5 0 0 1-10 0V4Z" fill="${AMB}" fill-opacity="0.24" stroke="${AMB}" ${S}/>` +
-    `<path d="M7 6H4a1 1 0 0 0-1 1v1a4 4 0 0 0 4 4" stroke="${ORG}" ${S}/>` +
-    `<path d="M17 6h3a1 1 0 0 1 1 1v1a4 4 0 0 1-4 4" stroke="${ORG}" ${S}/>` +
-    `<line x1="12" y1="15" x2="12" y2="20" stroke="${AMB}" ${S}/>` +
-    `<line x1="8" y1="20" x2="16" y2="20" stroke="${ORG}" ${S2}/>`,
+    `<path d="M6.2 5.2H3.5v2.6a3.5 3.5 0 0 0 3.2 3.5M17.8 5.2h2.7v2.6a3.5 3.5 0 0 1-3.2 3.5" stroke="${ORG}" stroke-width="2" stroke-linecap="round"/><path d="M6.5 3.5h11v6.2a5.5 5.5 0 0 1-11 0V3.5Z" fill="${AMB}"/><path d="M12 3.5h5.5v6.2a5.5 5.5 0 0 1-5.5 5.5V3.5Z" fill="${ORG}" fill-opacity="0.42"/><rect x="8.2" y="4.8" width="2.2" height="5.2" rx="1.1" fill="${WHT}" fill-opacity="0.5"/><rect x="10.4" y="14.8" width="3.2" height="3.6" fill="${ORG}"/><rect x="7" y="18.2" width="10" height="2.8" rx="1.2" fill="${AMB}"/>`,
   star:
-    `<polygon points="12 2.5 15 8.6 21.5 9.5 16.7 14.1 17.9 20.6 12 17.5 6.1 20.6 7.3 14.1 2.5 9.5 9 8.6 12 2.5" fill="${AMB}" fill-opacity="0.26" stroke="${AMB}" ${S}/>`,
+    `<path d="M12 2.4 14.9 8.3l6.5.9-4.7 4.6 1.1 6.5L12 17.2l-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9L12 2.4Z" fill="${AMB}"/><path d="M12 2.4 14.9 8.3l6.5.9-4.7 4.6 1.1 6.5L12 17.2V2.4Z" fill="${ORG}" fill-opacity="0.38"/><path d="M12 4.8l-1.9 3.9-4.2.6 2.8 1.4L12 7V4.8Z" fill="${WHT}" fill-opacity="0.52"/>`,
   heart:
-    `<path d="M12 20.5s-7.5-4.7-9.2-9.1C1.7 8.4 3.5 5 6.8 5c2 0 3.7 1.1 5.2 2.8C13.5 6.1 15.2 5 17.2 5c3.3 0 5.1 3.4 4 6.4-1.7 4.4-9.2 9.1-9.2 9.1Z" fill="${ROS}" fill-opacity="0.26" stroke="${ROS}" ${S}/>`,
+    `<path d="M12 20.6C7 17.2 2.5 13.6 2.5 8.8A4.8 4.8 0 0 1 12 6.6a4.8 4.8 0 0 1 9.5 2.2c0 4.8-4.5 8.4-9.5 11.8Z" fill="${ROS}"/><path d="M12 6.6a4.8 4.8 0 0 1 9.5 2.2c0 4.8-4.5 8.4-9.5 11.8V6.6Z" fill="${INK}" fill-opacity="0.16"/><ellipse cx="7.8" cy="8.6" rx="2.1" ry="1.3" transform="rotate(-25 7.8 8.6)" fill="${WHT}" fill-opacity="0.58"/>`,
   bookmark:
-    `<path d="M6 3.5h12a1 1 0 0 1 1 1V21l-7-4.5L5 21V4.5a1 1 0 0 1 1-1Z" fill="${PNK}" fill-opacity="0.22" stroke="${PNK}" ${S}/>` +
-    `<line x1="9" y1="8" x2="15" y2="8" stroke="${VIO}" ${S}/>`,
+    `<path d="M5.5 3.8A2 2 0 0 1 7.5 2h9a2 2 0 0 1 2 1.8V21l-6.5-4.2L5.5 21V3.8Z" fill="${VIO}"/><path d="M12 2h4.5a2 2 0 0 1 2 1.8V21L12 16.8V2Z" fill="${INK}" fill-opacity="0.18"/><path d="M12 5.4l1.1 2.2 2.4.4-1.8 1.7.4 2.4-2.1-1.2-2.1 1.2.4-2.4-1.8-1.7 2.4-.4L12 5.4Z" fill="${AMB}"/>`,
   flame:
-    `<path d="M12 2.5c2.5 3.2 6.5 6.2 6.5 11.2a6.5 6.5 0 0 1-13 0c0-2.5 1.2-4.7 2.5-6.2.2 1.8 1.4 2.8 2.2 3-.6-2.8.3-5.8 1.8-8Z" fill="${ORG}" fill-opacity="0.26" stroke="${ORG}" ${S}/>` +
-    `<path d="M12 12.5c1.5 1.4 2.2 2.7 2.2 4a2.2 2.2 0 0 1-4.4 0c0-1.3.7-2.6 2.2-4Z" fill="${AMB}" fill-opacity="0.45" stroke="${AMB}" ${S}/>`,
+    `<path d="M12.4 2.2c.6 3.5 5.4 5.8 5.4 11.4a6.4 6.4 0 0 1-12.8 0c0-2.6 1.4-5.2 3-6.6-.1 1.8 1 3 2 3.2-1-3.2 1-5.8 2.4-8Z" fill="${ORG}"/><path d="M12 10.6c1.5 1.8 3.2 3.2 3.2 5.6a3.4 3.4 0 0 1-6.8 0c0-1.9 1.4-3.7 3.6-5.6Z" fill="${AMB}"/><circle cx="11.6" cy="17.2" r="1.5" fill="${WHT}" fill-opacity="0.72"/>`,
   bolt:
-    `<polygon points="13 2 4 13.5 11.5 13.5 10.5 22 20 10.5 12.5 10.5 13 2" fill="${AMB}" fill-opacity="0.26" stroke="${AMB}" ${S}/>`,
+    `<path d="M13.6 2 4.2 13.4h6.4L9.2 22l10.6-12h-6.4L13.6 2Z" fill="${AMB}"/><path d="M13.6 2l-.2 8h6.4L9.2 22l1.4-8.6" fill="${ORG}" fill-opacity="0.48"/><path d="M12.2 4.8 6.8 12h3.4l2-7.2Z" fill="${WHT}" fill-opacity="0.52"/>`,
   sparkle:
-    `<path d="m12 2.5 2.1 6.4 6.4 2.1-6.4 2.1L12 19.5l-2.1-6.4-6.4-2.1 6.4-2.1L12 2.5Z" fill="${VIO}" fill-opacity="0.25" stroke="${VIO}" ${S}/>` +
-    `<path d="m18.5 3.5.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7.7-2Z" fill="${CYN}"/>` +
-    `<path d="m5.5 16.5.6 1.6 1.6.6-1.6.6-.6 1.6-.6-1.6-1.6-.6 1.6-.6.6-1.6Z" fill="${AMB}"/>`,
+    `<path d="M11 2.8 13.3 9l6.2 2.3-6.2 2.3L11 19.8 8.7 13.6 2.5 11.3 8.7 9 11 2.8Z" fill="${PNK}"/><path d="M11 2.8 13.3 9l6.2 2.3L11 11.3V2.8Z" fill="${AMB}" fill-opacity="0.78"/><path d="M18.2 14.8l1 2.4 2.4 1-2.4 1-1 2.4-1-2.4-2.4-1 2.4-1 1-2.4Z" fill="${CYN}"/><circle cx="11" cy="11.3" r="1.7" fill="${WHT}" fill-opacity="0.88"/>`,
   gem:
-    `<polygon points="6 3.5 18 3.5 22 9.5 12 21 2 9.5 6 3.5" fill="${CYN}" fill-opacity="0.22" stroke="${CYN}" ${S}/>` +
-    `<line x1="2" y1="9.5" x2="22" y2="9.5" stroke="${SKY}" ${S}/>` +
-    `<polyline points="12 21 8.5 9.5 12 3.5 15.5 9.5 12 21" stroke="${VIO}" ${S}/>`,
+    `<polygon points="6,3.5 18,3.5 21.8,9 12,21 2.2,9" fill="${CYN}"/><polygon points="12,3.5 18,3.5 21.8,9 12,21" fill="${SKY}" fill-opacity="0.55"/><polygon points="6,3.5 18,3.5 15.2,9 8.8,9" fill="${WHT}" fill-opacity="0.42"/><polygon points="8.8,9 15.2,9 12,21" fill="${WHT}" fill-opacity="0.22"/><path d="M2.2 9h19.6" stroke="${WHT}" stroke-opacity="0.5" stroke-width="0.9"/>`,
   rocket:
-    `<path d="M5 14c-1.5 1.5-2 4.5-2 7 2.5 0 5.5-.5 7-2" stroke="${ORG}" ${S}/>` +
-    `<path d="M12 15 9 12c2.2-5 6.8-8.5 11.5-8.5 0 4.7-3.5 9.3-8.5 11.5Z" fill="${SKY}" fill-opacity="0.22" stroke="${SKY}" ${S}/>` +
-    `<path d="M9 12H5.5L4 14.5 9 15" stroke="${VIO}" ${S}/>` +
-    `<path d="M12 15v3.5L9.5 20 9 15" stroke="${VIO}" ${S}/>` +
-    `<circle cx="15.5" cy="8.5" r="1.4" fill="${AMB}"/>`,
+    `<path d="M15 3.8c3.2-.2 5.4.8 5.4 5.4-1.6 3.1-4.3 5.8-7.4 7.4L7.4 11c1.6-3.1 4.3-5.8 7.6-7.2Z" fill="${SKY}"/><path d="M15 3.8c3.2-.2 5.4.8 5.4 5.4l-5.4 1.8V3.8Z" fill="${WHT}" fill-opacity="0.32"/><circle cx="14.5" cy="9.6" r="2.1" fill="${IND}" stroke="${WHT}" stroke-width="1"/><path d="M7.4 11 4 11.6l2.8 2.8.6-3.4Zm5.6 5.6-.6 3.4-2.8-2.8 3.4-.6Z" fill="${ROS}"/><path d="M7 16.8c-2 .5-3 1.7-3.2 3.8 2.1-.2 3.3-1.2 3.8-3.2L7 16.8Z" fill="${AMB}"/>`,
   flag:
-    `<line x1="5" y1="3" x2="5" y2="21" stroke="${IND}" ${S2}/>` +
-    `<path d="M5 4h13l-2.5 4.5L18 13H5V4Z" fill="${EMR}" fill-opacity="0.24" stroke="${EMR}" ${S}/>`,
+    `<rect x="4.5" y="2.5" width="2.4" height="19" rx="1.2" fill="${IND}"/><path d="M6.9 4h12.8l-2.6 4.8 2.6 4.8H6.9V4Z" fill="${ROS}"/><path d="M6.9 4h12.8l-2.6 4.8H6.9V4Z" fill="${WHT}" fill-opacity="0.2"/><rect x="8.8" y="6.2" width="6" height="1.5" rx="0.7" fill="${AMB}"/>`,
   ticket:
-    `<path d="M3 8a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4V8Z" fill="${AMB}" fill-opacity="0.2" stroke="${AMB}" ${S}/>` +
-    `<line x1="9" y1="6.5" x2="9" y2="17.5" stroke="${ORG}" stroke-dasharray="2.5 2.5" ${S}/>`,
-
-  // Security, Auth & Settings
+    `<path d="M2.5 7.5A2 2 0 0 1 4.5 5.5h15a2 2 0 0 1 2 2V10a2 2 0 0 0 0 4v2.5a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2V14a2 2 0 0 0 0-4V7.5Z" fill="${AMB}"/><path d="M14.5 5.5h5a2 2 0 0 1 2 2V10a2 2 0 0 0 0 4v2.5a2 2 0 0 1-2 2h-5v-13Z" fill="${ORG}" fill-opacity="0.45"/><path d="M14.5 6.8v10.4" stroke="${WHT}" stroke-width="1.3" stroke-dasharray="2 2"/><path d="M8.6 9.5l.8 1.7 1.8.3-1.3 1.2.3 1.8-1.6-.9-1.6.9.3-1.8-1.3-1.2 1.8-.3.8-1.7Z" fill="${WHT}"/>`,
   shield:
-    `<path d="M12 2.5 4.5 5.8v5.7c0 5.1 3.2 8.7 7.5 10 4.3-1.3 7.5-4.9 7.5-10V5.8L12 2.5Z" fill="${EMR}" fill-opacity="0.2" stroke="${EMR}" ${S}/>` +
-    `<polyline points="9 12 11.2 14.2 15.5 9.8" stroke="${CYN}" ${S2}/>`,
+    `<path d="M12 2.2 4 5.5v6c0 5.2 3.4 9.4 8 10.8 4.6-1.4 8-5.6 8-10.8v-6L12 2.2Z" fill="${EMR}"/><path d="M12 2.2v20.1c4.6-1.4 8-5.6 8-10.8v-6L12 2.2Z" fill="${INK}" fill-opacity="0.18"/><path d="M12 2.2 4 5.5v1.8L12 4l8 3.3V5.5L12 2.2Z" fill="${AMB}"/><path d="m8.3 12.1 2.6 2.6 5.1-5.3" stroke="${WHT}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>`,
   lock:
-    `<rect x="5" y="10.5" width="14" height="10" rx="2" fill="${ROS}" fill-opacity="0.2" stroke="${ROS}" ${S}/>` +
-    `<path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" stroke="${AMB}" ${S}/>` +
-    `<circle cx="12" cy="15.5" r="1.2" fill="${AMB}"/>`,
+    `<path d="M7.8 10.5V7.8a4.2 4.2 0 1 1 8.4 0v2.7" stroke="${AMB}" stroke-width="2.6" stroke-linecap="round"/><rect x="4.4" y="10" width="15.2" height="11.2" rx="2.8" fill="${IND}"/><path d="M12 10h4.8a2.8 2.8 0 0 1 2.8 2.8v5.6a2.8 2.8 0 0 1-2.8 2.8H12V10Z" fill="${INK}" fill-opacity="0.2"/><rect x="4.4" y="10" width="15.2" height="2.4" rx="1.2" fill="${WHT}" fill-opacity="0.28"/><circle cx="12" cy="14.8" r="1.8" fill="${AMB}"/><path d="M12 16.2v2.4" stroke="${AMB}" stroke-width="1.9" stroke-linecap="round"/>`,
   unlock:
-    `<rect x="5" y="10.5" width="14" height="10" rx="2" fill="${EMR}" fill-opacity="0.2" stroke="${EMR}" ${S}/>` +
-    `<path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.6" stroke="${CYN}" ${S}/>` +
-    `<circle cx="12" cy="15.5" r="1.2" fill="${CYN}"/>`,
+    `<path d="M7.8 10.5V7.6a4.2 4.2 0 0 1 8.2-1.1" stroke="${AMB}" stroke-width="2.6" stroke-linecap="round"/><rect x="4.4" y="10" width="15.2" height="11.2" rx="2.8" fill="${EMR}"/><path d="M12 10h4.8a2.8 2.8 0 0 1 2.8 2.8v5.6a2.8 2.8 0 0 1-2.8 2.8H12V10Z" fill="${INK}" fill-opacity="0.18"/><rect x="4.4" y="10" width="15.2" height="2.4" rx="1.2" fill="${WHT}" fill-opacity="0.28"/><circle cx="12" cy="14.8" r="1.8" fill="${WHT}"/><path d="M12 16.2v2.4" stroke="${WHT}" stroke-width="1.9" stroke-linecap="round"/>`,
   key:
-    `<circle cx="8" cy="14" r="4.5" fill="${AMB}" fill-opacity="0.22" stroke="${AMB}" ${S}/>` +
-    `<path d="m11.5 10.5 9-7" stroke="${ORG}" ${S}/>` +
-    `<path d="m17 6 2.5 2.5M14.5 8.5 17 11" stroke="${CYN}" ${S}/>`,
+    `<circle cx="8" cy="12" r="5" fill="${AMB}"/><path d="M8 7a5 5 0 0 1 0 10V7Z" fill="${ORG}" fill-opacity="0.35"/><circle cx="8" cy="12" r="1.9" fill="${INK}" fill-opacity="0.55"/><rect x="12.2" y="10.4" width="9.2" height="3.2" rx="1.3" fill="${AMB}"/><rect x="16" y="13" width="2.2" height="3.2" rx="0.8" fill="${ORG}"/><rect x="19" y="13" width="2.2" height="2.4" rx="0.8" fill="${ORG}"/>`,
   gear:
-    `<circle cx="12" cy="12" r="3.2" fill="${CYN}" fill-opacity="0.24" stroke="${CYN}" ${S}/>` +
-    `<path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3h.1a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8v.1a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z" stroke="${IND}" ${S}/>`,
+    `<path d="M10.2 2.4h3.6l.6 2.5a7.2 7.2 0 0 1 1.8.8l2.2-1.3 2.5 2.5-1.3 2.2c.3.6.6 1.2.8 1.8l2.5.6v3.6l-2.5.6a7.2 7.2 0 0 1-.8 1.8l1.3 2.2-2.5 2.5-2.2-1.3a7.2 7.2 0 0 1-1.8.8l-.6 2.5h-3.6l-.6-2.5a7.2 7.2 0 0 1-1.8-.8l-2.2 1.3-2.5-2.5 1.3-2.2a7.2 7.2 0 0 1-.8-1.8l-2.5-.6v-3.6l2.5-.6a7.2 7.2 0 0 1 .8-1.8L3.1 6.9l2.5-2.5 2.2 1.3a7.2 7.2 0 0 1 1.8-.8l.6-2.5Z" fill="${IND}"/><circle cx="12" cy="12" r="5.4" fill="${SKY}"/><circle cx="12" cy="12" r="3.6" fill="${AMB}"/><circle cx="12" cy="12" r="1.8" fill="${WHT}"/>`,
   chart:
-    `<rect x="3.5" y="13" width="4" height="7.5" rx="1" fill="${SKY}" fill-opacity="0.28" stroke="${SKY}" ${S}/>` +
-    `<rect x="10" y="8" width="4" height="12.5" rx="1" fill="${VIO}" fill-opacity="0.28" stroke="${VIO}" ${S}/>` +
-    `<rect x="16.5" y="3.5" width="4" height="17" rx="1" fill="${EMR}" fill-opacity="0.28" stroke="${EMR}" ${S}/>`,
+    `<rect x="2.4" y="3.4" width="19.2" height="17.2" rx="3" fill="${INK}" fill-opacity="0.65" stroke="${IND}" stroke-width="1.2"/><rect x="5.2" y="12.4" width="2.8" height="5.6" rx="0.9" fill="${SKY}"/><rect x="9.5" y="9" width="2.8" height="9" rx="0.9" fill="${AMB}"/><rect x="13.8" y="10.8" width="2.8" height="7.2" rx="0.9" fill="${VIO}"/><rect x="17.4" y="6.8" width="2.2" height="11.2" rx="0.9" fill="${EMR}"/><path d="M5.4 11.4 10.4 7.6l4 2.4 4.2-4" stroke="${ROS}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><circle cx="18.6" cy="6" r="1.6" fill="${AMB}" stroke="${WHT}" stroke-width="0.8"/>`,
   palette:
-    `<path d="M12 3a9 9 0 1 0 0 18h1.5a2.2 2.2 0 0 0 1.6-3.7 2 2 0 0 1 1.5-3.3H18a3 3 0 0 0 3-3A8 8 0 0 0 12 3Z" fill="${VIO}" fill-opacity="0.18" stroke="${VIO}" ${S}/>` +
-    `<circle cx="7.8" cy="10.5" r="1.2" fill="${ROS}"/>` +
-    `<circle cx="11.2" cy="7.5" r="1.2" fill="${AMB}"/>` +
-    `<circle cx="15.5" cy="8.5" r="1.2" fill="${EMR}"/>` +
-    `<circle cx="8.5" cy="15" r="1.2" fill="${CYN}"/>`,
+    `<path d="M12 2.8a9.2 9.2 0 1 0 0 18.4h1.6a2.2 2.2 0 0 0 0-4.4h-.8a1.7 1.7 0 0 1 0-3.4h2.5a5.8 5.8 0 0 0 5.9-5.8A4.8 4.8 0 0 0 12 2.8Z" fill="${AMB}"/><path d="M12 2.8a9.2 9.2 0 0 0-8.6 6h17.5a5.4 5.4 0 0 0-8.9-6Z" fill="${WHT}" fill-opacity="0.28"/><circle cx="7.6" cy="11.2" r="1.8" fill="${ROS}" stroke="${WHT}" stroke-width="0.7"/><circle cx="10.4" cy="7.2" r="1.8" fill="${SKY}" stroke="${WHT}" stroke-width="0.7"/><circle cx="15.2" cy="7.6" r="1.8" fill="${EMR}" stroke="${WHT}" stroke-width="0.7"/><circle cx="8.2" cy="15.6" r="1.6" fill="${VIO}" stroke="${WHT}" stroke-width="0.7"/>`,
   power:
-    `<path d="M18.4 6.6a9 9 0 1 1-12.8 0" stroke="${ROS}" ${S}/>` +
-    `<line x1="12" y1="2.5" x2="12" y2="12" stroke="${CYN}" ${S2}/>`,
-
-  // Files, Storage & Actions
+    `<circle cx="12" cy="12" r="9.4" fill="${ROS}"/><path d="M12 2.6a9.4 9.4 0 0 1 0 18.8Z" fill="${INK}" fill-opacity="0.2"/><path d="M12 6.2v5.4" stroke="${WHT}" stroke-width="2.5" stroke-linecap="round"/><path d="M8 8.6a5.4 5.4 0 1 0 8 0" stroke="${WHT}" stroke-width="2.3" stroke-linecap="round"/>`,
   folder:
-    `<path d="M3 6.5a2 2 0 0 1 2-2h4.6l2.1 2.2H19a2 2 0 0 1 2 2v9.3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6.5Z" fill="${AMB}" fill-opacity="0.2" stroke="${AMB}" ${S}/>` +
-    `<line x1="3" y1="10.5" x2="21" y2="10.5" stroke="${ORG}" ${S}/>`,
+    `<path d="M2.5 6.5A2 2 0 0 1 4.5 4.5h4.8l2.2 2.2h8a2 2 0 0 1 2 2v9.8a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-12Z" fill="${ORG}"/><rect x="5" y="7.5" width="14" height="5" rx="1.2" fill="${WHT}" fill-opacity="0.92"/><path d="M2.5 10.2h19v8.3a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-8.3Z" fill="${AMB}"/><path d="M2.5 10.2h19v2.1h-19v-2.1Z" fill="${WHT}" fill-opacity="0.34"/><rect x="8.8" y="13.8" width="6.4" height="2.4" rx="1.2" fill="${SKY}"/>`,
   'folder-open':
-    `<path d="M3 7a2 2 0 0 1 2-2h4.5l2 2H18a2 2 0 0 1 2 2v1.5H5.5L3 18.5V7Z" fill="${AMB}" fill-opacity="0.18" stroke="${AMB}" ${S}/>` +
-    `<path d="M3 18.5 5.5 11H21l-2.3 7.5a1.5 1.5 0 0 1-1.4 1H4.4a1.4 1.4 0 0 1-1.4-1Z" fill="${ORG}" fill-opacity="0.22" stroke="${ORG}" ${S}/>`,
+    `<path d="M2.5 6.5A2 2 0 0 1 4.5 4.5h4.8l2 2h7.7a2 2 0 0 1 2 2V11H2.5V6.5Z" fill="${ORG}"/><rect x="5" y="7.2" width="14" height="4.8" rx="1.2" fill="${WHT}" fill-opacity="0.92"/><path d="M2.2 11.2h19.6l-2 8.2a2 2 0 0 1-1.9 1.6H6.1a2 2 0 0 1-1.9-1.6l-2-8.2Z" fill="${AMB}"/><path d="M2.2 11.2h19.6l-.5 2H2.7l-.5-2Z" fill="${WHT}" fill-opacity="0.35"/><rect x="8.8" y="14.6" width="6.4" height="2.2" rx="1.1" fill="${CYN}"/>`,
   save:
-    `<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3h11.4L21 7.1V19.5a1.5 1.5 0 0 1-1.5 1.5h-14A1.5 1.5 0 0 1 4 19.5v-15Z" fill="${SKY}" fill-opacity="0.18" stroke="${SKY}" ${S}/>` +
-    `<rect x="7.5" y="13" width="9" height="8" rx="1" fill="${CYN}" fill-opacity="0.2" stroke="${CYN}" ${S}/>` +
-    `<rect x="8" y="3" width="7" height="5" stroke="${IND}" ${S}/>`,
+    `<path d="M4.5 3.5h12.2l3.8 3.8V19a1.8 1.8 0 0 1-1.8 1.8H4.5A1.8 1.8 0 0 1 2.7 19V5.3a1.8 1.8 0 0 1 1.8-1.8Z" fill="${IND}"/><rect x="6.5" y="3.5" width="9" height="5.6" rx="1" fill="${WHT}" fill-opacity="0.92"/><rect x="11.8" y="4.6" width="2.2" height="3.2" rx="0.6" fill="${IND}"/><rect x="6" y="12.6" width="12" height="8.2" rx="1.4" fill="${EMR}"/><path d="M8.2 15.6h7.6M8.2 18h5.2" stroke="${WHT}" stroke-width="1.4" stroke-linecap="round"/>`,
   package:
-    `<path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7L12 2.5Z" fill="${ORG}" fill-opacity="0.18" stroke="${ORG}" ${S}/>` +
-    `<polyline points="3.5 7 12 12 20.5 7" stroke="${AMB}" ${S}/>` +
-    `<line x1="12" y1="12" x2="12" y2="21.5" stroke="${AMB}" ${S}/>`,
+    `<path d="M12 2.4 20.6 7v10L12 21.6 3.4 17V7L12 2.4Z" fill="${ORG}"/><path d="M12 2.4 20.6 7 12 11.6 3.4 7 12 2.4Z" fill="${AMB}"/><path d="M12 11.6 20.6 7v10L12 21.6v-10Z" fill="${INK}" fill-opacity="0.22"/><path d="M7.8 4.7 16.4 9.3v4.4l-2.1 1.1v-4.4L5.7 5.8l2.1-1.1Z" fill="${WHT}" fill-opacity="0.78"/>`,
   download:
-    `<path d="M12 3v12" stroke="${EMR}" ${S2}/>` +
-    `<polyline points="7.5 11 12 15.5 16.5 11" stroke="${CYN}" ${S2}/>` +
-    `<path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="${SKY}" ${S}/>`,
+    `<rect x="3" y="15.8" width="18" height="5" rx="2" fill="${IND}"/><rect x="4.5" y="16.8" width="15" height="1.2" rx="0.6" fill="${WHT}" fill-opacity="0.32"/><circle cx="17.8" cy="18.3" r="1" fill="${EMR}"/><path d="M9.6 3.4h4.8v6.8h3.4L12 16l-5.8-5.8h3.4V3.4Z" fill="${EMR}"/><path d="M12 3.4h2.4v6.8h3.4L12 16V3.4Z" fill="${CYN}" fill-opacity="0.55"/>`,
   upload:
-    `<path d="M12 15V3" stroke="${SKY}" ${S2}/>` +
-    `<polyline points="7.5 7.5 12 3 16.5 7.5" stroke="${CYN}" ${S2}/>` +
-    `<path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke="${IND}" ${S}/>`,
+    `<rect x="3" y="15.8" width="18" height="5" rx="2" fill="${IND}"/><rect x="4.5" y="16.8" width="15" height="1.2" rx="0.6" fill="${WHT}" fill-opacity="0.32"/><circle cx="17.8" cy="18.3" r="1" fill="${CYN}"/><path d="M9.6 15.6h4.8V8.8h3.4L12 3 6.2 8.8h3.4v6.8Z" fill="${SKY}"/><path d="M12 3l5.8 5.8h-3.4v6.8H12V3Z" fill="${CYN}" fill-opacity="0.55"/>`,
   refresh:
-    `<path d="M21 12a9 9 0 0 0-9-9 9.7 9.7 0 0 0-6.7 2.7L3 8" stroke="${IND}" ${S}/>` +
-    `<polyline points="3 3 3 8 8 8" stroke="${CYN}" ${S}/>` +
-    `<path d="M3 12a9 9 0 0 0 9 9 9.7 9.7 0 0 0 6.7-2.7L21 16" stroke="${SKY}" ${S}/>` +
-    `<polyline points="16 16 21 16 21 21" stroke="${EMR}" ${S}/>`,
+    `<circle cx="12" cy="12" r="9.4" fill="${TEL}" fill-opacity="0.22"/><path d="M5.6 10.6A6.8 6.8 0 0 1 17.6 7.4" stroke="${EMR}" stroke-width="2.5" stroke-linecap="round"/><path d="M15 7.4h3.5V3.9" stroke="${EMR}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><path d="M18.4 13.4A6.8 6.8 0 0 1 6.4 16.6" stroke="${SKY}" stroke-width="2.5" stroke-linecap="round"/><path d="M9 16.6H5.5v3.5" stroke="${SKY}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.1" fill="${AMB}"/>`,
   copy:
-    `<rect x="9" y="9" width="11.5" height="11.5" rx="2" fill="${SKY}" fill-opacity="0.2" stroke="${SKY}" ${S}/>` +
-    `<path d="M5 15H4a1.5 1.5 0 0 1-1.5-1.5V4A1.5 1.5 0 0 1 4 2.5h9.5A1.5 1.5 0 0 1 15 4v1" stroke="${IND}" ${S}/>`,
+    `<rect x="3.5" y="3.2" width="11.5" height="13.5" rx="2.4" fill="${IND}"/><rect x="8.8" y="7.2" width="11.5" height="13.6" rx="2.4" fill="${SKY}" stroke="${WHT}" stroke-width="0.9"/><path d="M11.6 11.4h6M11.6 14.4h6M11.6 17.4h4" stroke="${WHT}" stroke-width="1.6" stroke-linecap="round"/>`,
   link:
-    `<path d="M10 13a5 5 0 0 0 7.1.4l2.4-2.4a5 5 0 0 0-7.1-7.1l-1.4 1.4" stroke="${CYN}" ${S}/>` +
-    `<path d="M14 11a5 5 0 0 0-7.1-.4l-2.4 2.4a5 5 0 0 0 7.1 7.1l1.4-1.4" stroke="${SKY}" ${S}/>`,
+    `<rect x="2.2" y="8" width="10.8" height="8" rx="4" fill="none" stroke="${CYN}" stroke-width="2.8"/><rect x="11" y="8" width="10.8" height="8" rx="4" fill="none" stroke="${IND}" stroke-width="2.8"/><rect x="7.8" y="10.6" width="8.4" height="2.8" rx="1.4" fill="${AMB}"/>`,
   trash:
-    `<polyline points="3.5 6 20.5 6" stroke="${ROS}" ${S}/>` +
-    `<path d="M8.5 6V4a1.5 1.5 0 0 1 1.5-1.5h4A1.5 1.5 0 0 1 15.5 4v2" stroke="${ORG}" ${S}/>` +
-    `<path d="M6 6l1 14a1.5 1.5 0 0 0 1.5 1.5h7A1.5 1.5 0 0 0 17 20l1-14" fill="${ROS}" fill-opacity="0.16" stroke="${ROS}" ${S}/>` +
-    `<line x1="10" y1="10.5" x2="10" y2="16.5" stroke="${ORG}" ${S}/>` +
-    `<line x1="14" y1="10.5" x2="14" y2="16.5" stroke="${ORG}" ${S}/>`,
+    `<path d="M4.6 6.8h14.8v1.6a1 1 0 0 1-1 1H5.6a1 1 0 0 1-1-1V6.8Z" fill="${ROS}"/><path d="M8.8 6.8V4.6a1.4 1.4 0 0 1 1.4-1.4h3.6a1.4 1.4 0 0 1 1.4 1.4v2.2" stroke="${ROS}" stroke-width="2"/><path d="M6.4 9.2h11.2l-1 10.6a1.8 1.8 0 0 1-1.8 1.6H9.2a1.8 1.8 0 0 1-1.8-1.6L6.4 9.2Z" fill="${IND}"/><path d="M12 9.2h5.6l-1 10.6a1.8 1.8 0 0 1-1.8 1.6H12V9.2Z" fill="${INK}" fill-opacity="0.22"/><path d="M10 12.2v6M14 12.2v6" stroke="${WHT}" stroke-width="1.6" stroke-linecap="round"/>`,
   edit:
-    `<path d="M12 20h9" stroke="${IND}" ${S}/>` +
-    `<path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5Z" fill="${AMB}" fill-opacity="0.22" stroke="${AMB}" ${S}/>`,
+    `<path d="M4 20l1.2-4.8L15.6 4.8a2.2 2.2 0 0 1 3.1 0l.5.5a2.2 2.2 0 0 1 0 3.1L8.8 18.8 4 20Z" fill="${AMB}"/><path d="M14.2 6.2l3.6 3.6 1.4-1.4a2.2 2.2 0 0 0 0-3.1l-.5-.5a2.2 2.2 0 0 0-3.1 0l-1.4 1.4Z" fill="${ROS}"/><path d="M5.2 15.2l3.6 3.6L4 20l1.2-4.8Z" fill="${WHT}" fill-opacity="0.9"/><path d="M12.6 7.8l3.6 3.6" stroke="${WHT}" stroke-opacity="0.5" stroke-width="1.4"/>`,
   search:
-    `<circle cx="10.5" cy="10.5" r="7" fill="${CYN}" fill-opacity="0.16" stroke="${CYN}" ${S}/>` +
-    `<line x1="20.5" y1="20.5" x2="15.6" y2="15.6" stroke="${SKY}" ${S2}/>`,
+    `<path d="m14.8 14.8 6.4 6.4-2.2 2.2-6.4-6.4 2.2-2.2Z" fill="${ORG}"/><circle cx="10.4" cy="10.4" r="7.4" fill="${SKY}"/><circle cx="10.4" cy="10.4" r="5" fill="${WHT}" fill-opacity="0.88"/><path d="M7.6 8.2a3.6 3.6 0 0 1 4.6-1.1" stroke="${CYN}" stroke-width="1.7" stroke-linecap="round"/>`,
   clean:
-    `<path d="m14.5 3.5 6 6-9.5 9.5a2 2 0 0 1-1.4.6H5.5a1.5 1.5 0 0 1-1.1-.4L2.9 17.7a1.5 1.5 0 0 1 0-2.1L14.5 3.5Z" fill="${TEL}" fill-opacity="0.2" stroke="${TEL}" ${S}/>` +
-    `<line x1="11" y1="7" x2="17" y2="13" stroke="${CYN}" ${S}/>` +
-    `<line x1="13" y1="20" x2="21" y2="20" stroke="${AMB}" ${S}/>`,
+    `<path d="M12 2.8 14.2 8.4 20 10.6l-5.8 2.2L12 18.4l-2.2-5.6L4 10.6l5.8-2.2L12 2.8Z" fill="${CYN}"/><path d="M12 2.8 14.2 8.4 20 10.6H12V2.8Z" fill="${WHT}" fill-opacity="0.35"/><circle cx="18.6" cy="17.8" r="2.2" fill="${AMB}"/><circle cx="5.2" cy="18.6" r="1.5" fill="${EMR}"/>`,
   scissors:
-    `<circle cx="6.5" cy="6.5" r="3" fill="${PNK}" fill-opacity="0.22" stroke="${PNK}" ${S}/>` +
-    `<circle cx="6.5" cy="17.5" r="3" fill="${VIO}" fill-opacity="0.22" stroke="${VIO}" ${S}/>` +
-    `<line x1="9" y1="8.5" x2="20" y2="19" stroke="${CYN}" ${S}/>` +
-    `<line x1="9" y1="15.5" x2="20" y2="5" stroke="${SKY}" ${S}/>`,
-
-  // Time, Devices & Network
+    `<circle cx="6.2" cy="6.8" r="3.4" fill="none" stroke="${ROS}" stroke-width="2.4"/><circle cx="6.2" cy="17.2" r="3.4" fill="none" stroke="${PNK}" stroke-width="2.4"/><path d="M8.8 8.8 20.4 17.8M8.8 15.2 20.4 6.2" stroke="${SKY}" stroke-width="2.6" stroke-linecap="round"/><circle cx="12.2" cy="12" r="1.6" fill="${AMB}"/>`,
   clock:
-    `<circle cx="12" cy="12" r="9" fill="${SKY}" fill-opacity="0.16" stroke="${SKY}" ${S}/>` +
-    `<polyline points="12 7 12 12 15.5 14" stroke="${CYN}" ${S2}/>`,
+    `<circle cx="12" cy="12" r="9.6" fill="${SKY}"/><circle cx="12" cy="12" r="7.4" fill="${WHT}" fill-opacity="0.92"/><path d="M12 7v5.2l3.8 2.2" stroke="${IND}" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="1.5" fill="${ROS}"/>`,
   hourglass:
-    `<path d="M6 3h12M6 21h12" stroke="${IND}" ${S2}/>` +
-    `<path d="M7 3v3.5a5 5 0 0 0 3 4.6l2 .9 2-.9a5 5 0 0 0 3-4.6V3" fill="${AMB}" fill-opacity="0.22" stroke="${AMB}" ${S}/>` +
-    `<path d="M7 21v-3.5a5 5 0 0 1 3-4.6l2-.9 2 .9a5 5 0 0 1 3 4.6V21" fill="${CYN}" fill-opacity="0.18" stroke="${CYN}" ${S}/>`,
+    `<rect x="5" y="2.6" width="14" height="2.4" rx="1.2" fill="${IND}"/><rect x="5" y="19" width="14" height="2.4" rx="1.2" fill="${IND}"/><path d="M6.8 5h10.4c0 3.8-2.4 5.8-5.2 7-2.8-1.2-5.2-3.2-5.2-7Z" fill="${SKY}" fill-opacity="0.45" stroke="${SKY}" stroke-width="1"/><path d="M6.8 19h10.4c0-3.8-2.4-5.8-5.2-7-2.8 1.2-5.2 3.2-5.2 7Z" fill="${AMB}"/><path d="M8.6 7.4h6.8c-.4 1.6-1.8 2.8-3.4 3.4-1.6-.6-3-1.8-3.4-3.4Z" fill="${AMB}"/>`,
   calendar:
-    `<rect x="3" y="4.5" width="18" height="16.5" rx="2" fill="${IND}" fill-opacity="0.16" stroke="${IND}" ${S}/>` +
-    `<line x1="3" y1="9.5" x2="21" y2="9.5" stroke="${CYN}" ${S}/>` +
-    `<line x1="8" y1="2.5" x2="8" y2="6.5" stroke="${VIO}" ${S2}/>` +
-    `<line x1="16" y1="2.5" x2="16" y2="6.5" stroke="${VIO}" ${S2}/>` +
-    `<circle cx="8.5" cy="14" r="1.1" fill="${AMB}"/>` +
-    `<circle cx="12" cy="14" r="1.1" fill="${EMR}"/>` +
-    `<circle cx="15.5" cy="14" r="1.1" fill="${CYN}"/>`,
+    `<rect x="2.6" y="5" width="18.8" height="16.2" rx="3" fill="${WHT}" fill-opacity="0.92"/><path d="M2.6 8a3 3 0 0 1 3-3h12.8a3 3 0 0 1 3 3v2.6H2.6V8Z" fill="${ROS}"/><rect x="7" y="2.8" width="2.4" height="4.4" rx="1.2" fill="${IND}"/><rect x="14.6" y="2.8" width="2.4" height="4.4" rx="1.2" fill="${IND}"/><rect x="6" y="12.8" width="3" height="2.6" rx="0.7" fill="${SKY}"/><rect x="10.5" y="12.8" width="3" height="2.6" rx="0.7" fill="${AMB}"/><rect x="15" y="12.8" width="3" height="2.6" rx="0.7" fill="${EMR}"/><rect x="6" y="16.6" width="3" height="2.6" rx="0.7" fill="${VIO}"/><rect x="10.5" y="16.6" width="3" height="2.6" rx="0.7" fill="${SKY}"/>`,
   globe:
-    `<circle cx="12" cy="12" r="9" fill="${EMR}" fill-opacity="0.15" stroke="${EMR}" ${S}/>` +
-    `<ellipse cx="12" cy="12" rx="4.2" ry="9" stroke="${CYN}" ${S}/>` +
-    `<line x1="3" y1="12" x2="21" y2="12" stroke="${SKY}" ${S}/>`,
+    `<circle cx="12" cy="12" r="9.4" fill="${SKY}"/><path d="M12 2.6a9.4 9.4 0 0 1 0 18.8Z" fill="${INK}" fill-opacity="0.16"/><path d="M7.5 6.8c2-.4 3.4 1 3.2 2.8-.2 1.8-2.2 2.4-2 4.2.2 1.4 1.6 2.6 1 4.2a9 9 0 0 1-5-7.4 9 9 0 0 1 2.8-3.8Z" fill="${EMR}"/><path d="M15.4 6a8.6 8.6 0 0 1 4.8 6c-.4 1.4-2.2 2-3.4 1.6-1.4-.4-2.4-2.2-1.8-3.8.4-1 1-2.4.4-3.8Z" fill="${EMR}"/><ellipse cx="12" cy="12" rx="9.4" ry="4" stroke="${WHT}" stroke-opacity="0.45" stroke-width="1"/>`,
   monitor:
-    `<rect x="2.5" y="3.5" width="19" height="13" rx="2" fill="${SKY}" fill-opacity="0.18" stroke="${SKY}" ${S}/>` +
-    `<line x1="8.5" y1="20.5" x2="15.5" y2="20.5" stroke="${CYN}" ${S2}/>` +
-    `<line x1="12" y1="16.5" x2="12" y2="20.5" stroke="${IND}" ${S}/>`,
+    `<rect x="2.2" y="3.8" width="19.6" height="13.4" rx="2.6" fill="${IND}"/><rect x="4" y="5.6" width="16" height="9.8" rx="1.5" fill="${SKY}"/><path d="M4 5.6h9l-4.5 9.8H4V5.6Z" fill="${WHT}" fill-opacity="0.28"/><rect x="10.2" y="17.2" width="3.6" height="2.8" fill="${IND}"/><rect x="6.8" y="19.6" width="10.4" height="2" rx="1" fill="${CYN}"/>`,
   smartphone:
-    `<rect x="6" y="2.5" width="12" height="19" rx="2.5" fill="${CYN}" fill-opacity="0.18" stroke="${CYN}" ${S}/>` +
-    `<line x1="10.5" y1="18" x2="13.5" y2="18" stroke="${EMR}" ${S2}/>` +
-    `<line x1="10" y1="5.5" x2="14" y2="5.5" stroke="${IND}" ${S}/>`,
+    `<rect x="5.8" y="2.2" width="12.4" height="19.6" rx="2.8" fill="${IND}"/><rect x="7.4" y="4.2" width="9.2" height="14.2" rx="1.4" fill="${CYN}"/><path d="M7.4 4.2h5.2l-3.4 14.2H7.4V4.2Z" fill="${WHT}" fill-opacity="0.28"/><circle cx="12" cy="19.8" r="1" fill="${AMB}"/>`,
   gamepad:
-    `<path d="M6.5 8h11a4.5 4.5 0 0 1 4.4 5.4l-.8 3.6a2.5 2.5 0 0 1-4.3 1l-2.3-2.5h-5L7.2 18a2.5 2.5 0 0 1-4.3-1l-.8-3.6A4.5 4.5 0 0 1 6.5 8Z" fill="${VIO}" fill-opacity="0.18" stroke="${VIO}" ${S}/>` +
-    `<path d="M7.5 11v4M5.5 13h4" stroke="${CYN}" ${S}/>` +
-    `<circle cx="15.5" cy="12" r="1" fill="${AMB}"/>` +
-    `<circle cx="17.5" cy="14" r="1" fill="${EMR}"/>`,
+    `<rect x="2" y="6.8" width="20" height="11.2" rx="5.6" fill="${VIO}"/><path d="M12 6.8h4.4a5.6 5.6 0 0 1 0 11.2H12V6.8Z" fill="${INK}" fill-opacity="0.18"/><path d="M7.8 9.8v5.2M5.2 12.4h5.2" stroke="${WHT}" stroke-width="2.1" stroke-linecap="round"/><circle cx="15.8" cy="10.8" r="1.3" fill="${AMB}"/><circle cx="18.2" cy="13.2" r="1.3" fill="${EMR}"/><circle cx="14.6" cy="13.8" r="1.1" fill="${CYN}"/>`,
   radio:
-    `<circle cx="12" cy="12" r="2.2" fill="${CYN}" stroke="${CYN}" ${S}/>` +
-    `<path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7" stroke="${SKY}" ${S}/>` +
-    `<path d="M5.5 5.5a9.5 9.5 0 0 0 0 13M18.5 5.5a9.5 9.5 0 0 1 0 13" stroke="${IND}" ${S}/>`,
+    `<circle cx="12" cy="12" r="2.8" fill="${ROS}"/><path d="M8 8a5.6 5.6 0 0 0 0 8M16 8a5.6 5.6 0 0 1 0 8" stroke="${AMB}" stroke-width="2.2" stroke-linecap="round"/><path d="M4.8 4.8a10 10 0 0 0 0 14.4M19.2 4.8a10 10 0 0 1 0 14.4" stroke="${CYN}" stroke-width="2.2" stroke-linecap="round"/>`,
   magnet:
-    `<path d="M5 4v7.5a7 7 0 0 0 14 0V4h-3.8v7.5a3.2 3.2 0 0 1-6.4 0V4H5Z" fill="${ROS}" fill-opacity="0.2" stroke="${ROS}" ${S}/>` +
-    `<line x1="5" y1="8" x2="8.8" y2="8" stroke="${CYN}" ${S2}/>` +
-    `<line x1="15.2" y1="8" x2="19" y2="8" stroke="${CYN}" ${S2}/>`,
-
-  // Notifications, Checks & Feedback
+    `<path d="M5.5 4.5v7a6.5 6.5 0 0 0 13 0v-7" fill="none" stroke="${ROS}" stroke-width="4.4" stroke-linecap="butt"/><rect x="3.3" y="3.5" width="4.4" height="3.8" rx="0.9" fill="${WHT}" fill-opacity="0.92"/><rect x="16.3" y="3.5" width="4.4" height="3.8" rx="0.9" fill="${CYN}"/>`,
   bell:
-    `<path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7.5-2.5 7.5h17S18 15 18 9Z" fill="${AMB}" fill-opacity="0.22" stroke="${AMB}" ${S}/>` +
-    `<path d="M10.3 20a2 2 0 0 0 3.4 0" stroke="${ORG}" ${S}/>`,
+    `<path d="M12 3a6 6 0 0 0-6 6v4l-2 3h16l-2-3V9a6 6 0 0 0-6-6Z" fill="${AMB}"/><path d="M12 3a6 6 0 0 1 6 6v4l2 3h-8V3Z" fill="${ORG}" fill-opacity="0.4"/><path d="M9.4 6.2a3.2 3.2 0 0 0-1.6 3v2.4" stroke="${WHT}" stroke-opacity="0.58" stroke-width="1.5" stroke-linecap="round"/><circle cx="12" cy="18.6" r="2.5" fill="${ORG}"/>`,
   check:
-    `<polyline points="4.5 12.5 9.5 17.5 19.5 6.5" stroke="${EMR}" ${S2}/>`,
+    `<circle cx="12" cy="12" r="9.4" fill="${EMR}" fill-opacity="0.22"/><path d="m5.6 12.6 4.2 4.2 8.6-9" stroke="${EMR}" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/><path d="m5.6 12.2 4.2 4.2 8.6-9" stroke="${WHT}" stroke-opacity="0.42" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>`,
   'check-circle':
-    `<circle cx="12" cy="12" r="9" fill="${EMR}" fill-opacity="0.18" stroke="${EMR}" ${S}/>` +
-    `<polyline points="8.2 12.2 10.8 14.8 16 9.2" stroke="${CYN}" ${S2}/>`,
+    `<circle cx="12" cy="12" r="9.6" fill="${EMR}"/><path d="M12 2.4a9.6 9.6 0 0 1 0 19.2Z" fill="${INK}" fill-opacity="0.16"/><path d="M7.6 12.4l3 3 5.8-6.2" stroke="${WHT}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`,
   close:
-    `<line x1="18" y1="6" x2="6" y2="18" stroke="${ROS}" ${S2}/>` +
-    `<line x1="6" y1="6" x2="18" y2="18" stroke="${ORG}" ${S2}/>`,
+    `<circle cx="12" cy="12" r="9.4" fill="${ROS}" fill-opacity="0.22"/><path d="M7.2 7.2l9.6 9.6M16.8 7.2l-9.6 9.6" stroke="${ROS}" stroke-width="3" stroke-linecap="round"/><path d="M7.2 7.2l9.6 9.6" stroke="${AMB}" stroke-opacity="0.5" stroke-width="1.1" stroke-linecap="round"/>`,
   plus:
-    `<line x1="12" y1="5" x2="12" y2="19" stroke="${EMR}" ${S2}/>` +
-    `<line x1="5" y1="12" x2="19" y2="12" stroke="${CYN}" ${S2}/>`,
+    `<circle cx="12" cy="12" r="9.6" fill="${EMR}"/><path d="M12 2.4a9.6 9.6 0 0 1 0 19.2Z" fill="${INK}" fill-opacity="0.16"/><path d="M12 7v10M7 12h10" stroke="${WHT}" stroke-width="2.8" stroke-linecap="round"/>`,
   minus:
-    `<line x1="5" y1="12" x2="19" y2="12" stroke="${ORG}" ${S2}/>`,
+    `<circle cx="12" cy="12" r="9.6" fill="${ROS}"/><path d="M12 2.4a9.6 9.6 0 0 1 0 19.2Z" fill="${INK}" fill-opacity="0.16"/><path d="M7 12h10" stroke="${WHT}" stroke-width="2.8" stroke-linecap="round"/>`,
   info:
-    `<circle cx="12" cy="12" r="9" fill="${SKY}" fill-opacity="0.18" stroke="${SKY}" ${S}/>` +
-    `<line x1="12" y1="11" x2="12" y2="16" stroke="${CYN}" ${S2}/>` +
-    `<circle cx="12" cy="8" r="1" fill="${AMB}"/>`,
+    `<circle cx="12" cy="12" r="9.6" fill="${SKY}"/><path d="M12 2.4a9.6 9.6 0 0 1 0 19.2Z" fill="${INK}" fill-opacity="0.18"/><circle cx="12" cy="7.6" r="1.5" fill="${WHT}"/><rect x="10.7" y="10.6" width="2.6" height="6.6" rx="1.3" fill="${WHT}"/>`,
   warning:
-    `<path d="M10.3 3.8 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.8a2 2 0 0 0-3.4 0Z" fill="${AMB}" fill-opacity="0.22" stroke="${AMB}" ${S}/>` +
-    `<line x1="12" y1="9.5" x2="12" y2="14" stroke="${ORG}" ${S2}/>` +
-    `<circle cx="12" cy="17.2" r="1" fill="${ROS}"/>`,
+    `<path d="M12 2.8 21.6 19.8a1.4 1.4 0 0 1-1.2 2H3.6a1.4 1.4 0 0 1-1.2-2L12 2.8Z" fill="${AMB}"/><path d="M12 2.8 21.6 19.8a1.4 1.4 0 0 1-1.2 2H12V2.8Z" fill="${ORG}" fill-opacity="0.42"/><rect x="10.7" y="8.8" width="2.6" height="6.2" rx="1.3" fill="${INK}"/><circle cx="12" cy="17.8" r="1.4" fill="${INK}"/>`,
   ban:
-    `<circle cx="12" cy="12" r="9" fill="${ROS}" fill-opacity="0.16" stroke="${ROS}" ${S}/>` +
-    `<line x1="5.8" y1="5.8" x2="18.2" y2="18.2" stroke="${ORG}" ${S2}/>`,
+    `<circle cx="12" cy="12" r="9.6" fill="${ROS}" fill-opacity="0.24" stroke="${ROS}" stroke-width="2.6"/><path d="M5.6 5.6l12.8 12.8" stroke="${ROS}" stroke-width="2.8" stroke-linecap="round"/>`,
   'thumbs-up':
-    `<path d="M7 11v9H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3Zm0 0 3.6-7.2a1.5 1.5 0 0 1 2.8.7V9h5.2a2 2 0 0 1 2 2.3l-1.1 7A2 2 0 0 1 17.5 20H7" fill="${EMR}" fill-opacity="0.2" stroke="${EMR}" ${S}/>`,
+    `<rect x="2.6" y="10.5" width="4.4" height="10" rx="1.4" fill="${IND}"/><path d="M7.5 11.4 11.2 4a2 2 0 0 1 3.6 1.2V9h4.6a2 2 0 0 1 1.9 2.5l-1.5 7.2a2 2 0 0 1-2 1.6H7.5v-8.9Z" fill="${EMR}"/><path d="M7.5 11.4h12v1.8h-12v-1.8Z" fill="${WHT}" fill-opacity="0.28"/>`,
   'thumbs-down':
-    `<path d="M7 13V4H4a1 1 0 0 0-1 1v7a1 1 0 0 0 1 1h3Zm0 0 3.6 7.2a1.5 1.5 0 0 0 2.8-.7V15h5.2a2 2 0 0 0 2-2.3l-1.1-7A2 2 0 0 0 17.5 4H7" fill="${ROS}" fill-opacity="0.2" stroke="${ROS}" ${S}/>`,
+    `<rect x="17" y="3.5" width="4.4" height="10" rx="1.4" fill="${IND}"/><path d="M16.5 12.6 12.8 20a2 2 0 0 1-3.6-1.2V15H4.6a2 2 0 0 1-1.9-2.5l1.5-7.2a2 2 0 0 1 2-1.6h10.3v8.9Z" fill="${ROS}"/><path d="M4.5 11.4h12v1.8h-12v-1.8Z" fill="${INK}" fill-opacity="0.16"/>`,
   scale:
-    `<line x1="12" y1="4" x2="12" y2="20" stroke="${IND}" ${S}/>` +
-    `<line x1="7" y1="20" x2="17" y2="20" stroke="${IND}" ${S2}/>` +
-    `<line x1="4.5" y1="7" x2="19.5" y2="7" stroke="${SKY}" ${S}/>` +
-    `<path d="M4.5 7 2.5 13a3 3 0 0 0 5.5 0L6 7" fill="${AMB}" fill-opacity="0.2" stroke="${AMB}" ${S}/>` +
-    `<path d="M18 7l-2 6a3 3 0 0 0 5.5 0L19.5 7" fill="${CYN}" fill-opacity="0.2" stroke="${CYN}" ${S}/>`,
-
-  // Visual, Theme & Light
+    `<path d="M12 3.8v16M7.4 20.2h9.2M4.4 7.6h15.2" stroke="${AMB}" stroke-width="2.2" stroke-linecap="round"/><path d="M5.6 7.6 3.2 13.4a2.6 2.6 0 0 0 4.8 0L5.6 7.6Z" fill="${EMR}"/><path d="M18.4 7.6 16 13.4a2.6 2.6 0 0 0 4.8 0L18.4 7.6Z" fill="${SKY}"/><circle cx="12" cy="4.2" r="1.7" fill="${AMB}"/>`,
   camera:
-    `<path d="M3 8.5a2 2 0 0 1 2-2h2.5L9.2 4.5h5.6l1.7 2H19a2 2 0 0 1 2 2v9.5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8.5Z" fill="${IND}" fill-opacity="0.18" stroke="${IND}" ${S}/>` +
-    `<circle cx="12" cy="13" r="3.5" fill="${CYN}" fill-opacity="0.24" stroke="${CYN}" ${S}/>`,
+    `<path d="M8.5 4.8h7l1.6 2.2h3.1a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H3.8a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2h3.1l1.6-2.2Z" fill="${IND}"/><path d="M12 4.8h3.5l1.6 2.2h3.1a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H12V4.8Z" fill="${INK}" fill-opacity="0.2"/><circle cx="12" cy="13.2" r="4.6" fill="${SKY}" stroke="${WHT}" stroke-width="1.2"/><circle cx="12" cy="13.2" r="2.2" fill="${INK}" fill-opacity="0.6"/><circle cx="18.2" cy="9.8" r="1" fill="${AMB}"/>`,
   image:
-    `<rect x="3" y="4" width="18" height="16" rx="2" fill="${SKY}" fill-opacity="0.16" stroke="${SKY}" ${S}/>` +
-    `<circle cx="8.5" cy="9" r="1.6" fill="${AMB}"/>` +
-    `<polyline points="21 15.5 16 10.5 7 19.5" stroke="${EMR}" ${S}/>`,
+    `<rect x="2.6" y="4" width="18.8" height="16" rx="3" fill="${SKY}"/><path d="M2.6 16.4l5.4-5.4 4.2 4.2 3.2-3 6 5.8v.6a1.4 1.4 0 0 1-1.4 1.4H4a1.4 1.4 0 0 1-1.4-1.4v-2.2Z" fill="${EMR}"/><circle cx="8.2" cy="8.8" r="2.1" fill="${AMB}"/>`,
   moon:
-    `<path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z" fill="${IND}" fill-opacity="0.24" stroke="${IND}" ${S}/>` +
-    `<circle cx="17" cy="6" r="1" fill="${AMB}"/>`,
+    `<path d="M18.6 14.8A8.2 8.2 0 0 1 9.2 5.4a8.2 8.2 0 1 0 9.4 9.4Z" fill="${IND}"/><circle cx="17.2" cy="6.6" r="1.4" fill="${AMB}"/><circle cx="14.2" cy="9.6" r="1" fill="${CYN}"/>`,
   sun:
-    `<circle cx="12" cy="12" r="4.5" fill="${AMB}" fill-opacity="0.3" stroke="${AMB}" ${S}/>` +
-    `<path d="M12 2.5v2M12 19.5v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2.5 12h2M19.5 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" stroke="${ORG}" ${S}/>`,
+    `<circle cx="12" cy="12" r="5.4" fill="${AMB}"/><path d="M12 6.6a5.4 5.4 0 0 1 0 10.8Z" fill="${ORG}" fill-opacity="0.38"/><path d="M12 2.2v2.4M12 19.4v2.4M2.2 12h2.4M19.4 12h2.4M5.1 5.1l1.7 1.7M17.2 17.2l1.7 1.7M18.9 5.1l-1.7 1.7M6.8 17.2l-1.7 1.7" stroke="${ORG}" stroke-width="2.2" stroke-linecap="round"/>`,
   lightbulb:
-    `<path d="M9 18h6M10 21h4" stroke="${IND}" ${S}/>` +
-    `<path d="M12 3a6 6 0 0 0-3.5 10.9c.7.5 1 1.2 1 2.1h5c0-.9.3-1.6 1-2.1A6 6 0 0 0 12 3Z" fill="${AMB}" fill-opacity="0.28" stroke="${AMB}" ${S}/>`,
+    `<path d="M12 2.6a6.6 6.6 0 0 0-4.2 11.7c.8.7 1.2 1.6 1.3 2.7h5.8c.1-1.1.5-2 1.3-2.7A6.6 6.6 0 0 0 12 2.6Z" fill="${AMB}"/><path d="M12 2.6a6.6 6.6 0 0 1 4.2 11.7c-.8.7-1.2 1.6-1.3 2.7H12V2.6Z" fill="${ORG}" fill-opacity="0.32"/><rect x="9" y="17.4" width="6" height="2" rx="1" fill="${IND}"/><rect x="9.8" y="20" width="4.4" height="1.8" rx="0.9" fill="${SKY}"/><path d="M9.6 7.4a2.8 2.8 0 0 1 2.4-1.6" stroke="${WHT}" stroke-width="1.4" stroke-linecap="round"/>`,
   eye:
-    `<path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z" fill="${SKY}" fill-opacity="0.16" stroke="${SKY}" ${S}/>` +
-    `<circle cx="12" cy="12" r="3" fill="${CYN}" fill-opacity="0.32" stroke="${CYN}" ${S}/>`,
+    `<path d="M2 12s3.8-6.8 10-6.8S22 12 22 12s-3.8 6.8-10 6.8S2 12 2 12Z" fill="${SKY}"/><path d="M2 12s3.8-6.8 10-6.8S22 12 22 12" fill="${WHT}" fill-opacity="0.22"/><circle cx="12" cy="12" r="4.2" fill="${VIO}" stroke="${WHT}" stroke-width="1"/><circle cx="12" cy="12" r="2" fill="${INK}"/><circle cx="13.2" cy="10.8" r="0.85" fill="${WHT}"/>`,
   droplet:
-    `<path d="M12 3.2 6.2 11a7 7 0 1 0 11.6 0L12 3.2Z" fill="${SKY}" fill-opacity="0.24" stroke="${CYN}" ${S}/>`,
+    `<path d="M12 2.6s7 7.6 7 12.2a7 7 0 0 1-14 0C5 10.2 12 2.6 12 2.6Z" fill="${CYN}"/><path d="M12 2.6s7 7.6 7 12.2a7 7 0 0 1-7 7V2.6Z" fill="${SKY}" fill-opacity="0.45"/><path d="M9 13.8a3.2 3.2 0 0 0 1.8 3.2" stroke="${WHT}" stroke-opacity="0.72" stroke-width="1.6" stroke-linecap="round"/>`,
   square:
-    `<rect x="4" y="4" width="16" height="16" rx="2.5" fill="${IND}" fill-opacity="0.35" stroke="${IND}" ${S}/>`,
-
-  // Social, Chat & AI
+    `<rect x="3.2" y="3.2" width="17.6" height="17.6" rx="3.4" fill="${IND}"/><path d="M12 3.2h5.4a3.4 3.4 0 0 1 3.4 3.4v10.8a3.4 3.4 0 0 1-3.4 3.4H12V3.2Z" fill="${INK}" fill-opacity="0.18"/><rect x="5" y="5" width="14" height="3.2" rx="1.4" fill="${WHT}" fill-opacity="0.26"/>`,
   users:
-    `<path d="M16 20.5v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" fill="${IND}" fill-opacity="0.16" stroke="${IND}" ${S}/>` +
-    `<circle cx="9" cy="7.5" r="3.5" fill="${CYN}" fill-opacity="0.22" stroke="${CYN}" ${S}/>` +
-    `<path d="M22 20.5v-2a3.8 3.8 0 0 0-3-3.7" stroke="${VIO}" ${S}/>` +
-    `<path d="M15.5 4.2a3.5 3.5 0 0 1 0 6.6" stroke="${VIO}" ${S}/>`,
+    `<circle cx="16.4" cy="8.8" r="3" fill="${CYN}"/><path d="M14.2 19.6c0-3 2-5.2 4.6-5.2 1.8 0 3 1.2 3 3.2v2h-7.6Z" fill="${CYN}"/><circle cx="9.6" cy="8.2" r="3.8" fill="${IND}"/><path d="M2.6 19.8c0-3.8 3.1-6.4 7-6.4s7 2.6 7 6.4H2.6Z" fill="${IND}"/><path d="M9.6 13.4c3.9 0 7 2.6 7 6.4H9.6v-6.4Z" fill="${INK}" fill-opacity="0.18"/>`,
   user:
-    `<path d="M4 20.5v-2a4.5 4.5 0 0 1 4.5-4.5h7A4.5 4.5 0 0 1 20 18.5v2" fill="${IND}" fill-opacity="0.18" stroke="${IND}" ${S}/>` +
-    `<circle cx="12" cy="7.5" r="4" fill="${CYN}" fill-opacity="0.24" stroke="${CYN}" ${S}/>`,
+    `<circle cx="12" cy="7.8" r="4.4" fill="${SKY}"/><path d="M12 3.4a4.4 4.4 0 0 1 0 8.8V3.4Z" fill="${INK}" fill-opacity="0.16"/><path d="M4.2 20.4c0-4.2 3.5-7 7.8-7s7.8 2.8 7.8 7H4.2Z" fill="${IND}"/><path d="M12 13.4c4.3 0 7.8 2.8 7.8 7H12v-7Z" fill="${INK}" fill-opacity="0.18"/><circle cx="10.4" cy="6.6" r="1.2" fill="${WHT}" fill-opacity="0.5"/>`,
   chat:
-    `<path d="M20.5 11.5a7.5 7.5 0 0 1-7.5 7.5c-1.4 0-2.8-.4-4-1.1L3.5 19.5l1.6-4.7A7.5 7.5 0 1 1 20.5 11.5Z" fill="${SKY}" fill-opacity="0.18" stroke="${SKY}" ${S}/>` +
-    `<circle cx="9.2" cy="11.5" r="1" fill="${CYN}"/>` +
-    `<circle cx="12.8" cy="11.5" r="1" fill="${VIO}"/>` +
-    `<circle cx="16.4" cy="11.5" r="1" fill="${PNK}"/>`,
+    `<path d="M4.5 4.2h15a2.5 2.5 0 0 1 2.5 2.5v8.8a2.5 2.5 0 0 1-2.5 2.5H9.2L4 21.4V18a2 2 0 0 1-2-2V6.7a2.5 2.5 0 0 1 2.5-2.5Z" fill="${SKY}"/><path d="M12 4.2h7.5A2.5 2.5 0 0 1 22 6.7v8.8a2.5 2.5 0 0 1-2.5 2.5H12V4.2Z" fill="${INK}" fill-opacity="0.14"/><circle cx="8" cy="11.1" r="1.5" fill="${WHT}"/><circle cx="12" cy="11.1" r="1.5" fill="${AMB}"/><circle cx="16" cy="11.1" r="1.5" fill="${WHT}"/>`,
   smile:
-    `<circle cx="12" cy="12" r="9" fill="${AMB}" fill-opacity="0.18" stroke="${AMB}" ${S}/>` +
-    `<path d="M8.5 14.5c1 1.5 2.2 2.2 3.5 2.2s2.5-.7 3.5-2.2" stroke="${ORG}" ${S}/>` +
-    `<circle cx="9" cy="10" r="1" fill="${IND}"/>` +
-    `<circle cx="15" cy="10" r="1" fill="${IND}"/>`,
+    `<circle cx="12" cy="12" r="9.6" fill="${AMB}"/><path d="M12 2.4a9.6 9.6 0 0 1 0 19.2Z" fill="${ORG}" fill-opacity="0.32"/><circle cx="8.6" cy="9.8" r="1.5" fill="${INK}"/><circle cx="15.4" cy="9.8" r="1.5" fill="${INK}"/><path d="M7.8 14.2a4.8 4.8 0 0 0 8.4 0" stroke="${INK}" stroke-width="2" stroke-linecap="round"/>`,
   send:
-    `<polygon points="21 3 14.5 21 11 13 3 9.5 21 3" fill="${CYN}" fill-opacity="0.24" stroke="${CYN}" ${S}/>` +
-    `<line x1="21" y1="3" x2="11" y2="13" stroke="${SKY}" ${S}/>`,
+    `<path d="M2.6 10.6 21.2 3.2 14.4 21.4l-3.6-7.6-8.2-3.2Z" fill="${CYN}"/><path d="M21.2 3.2 10.8 13.8l3.6 7.6 6.8-18.2Z" fill="${SKY}" fill-opacity="0.6"/><path d="M21.2 3.2 10.8 13.8" stroke="${WHT}" stroke-width="1.3"/>`,
   'paper-plane':
-    `<polygon points="21.5 3.5 14.5 20.5 11 13 3.5 9.5 21.5 3.5" fill="${SKY}" fill-opacity="0.24" stroke="${SKY}" ${S}/>` +
-    `<line x1="21.5" y1="3.5" x2="11" y2="13" stroke="${CYN}" ${S}/>`,
+    `<path d="M2.6 10.6 21.2 3.2 14.4 21.4l-3.6-7.6-8.2-3.2Z" fill="${SKY}"/><path d="M21.2 3.2 10.8 13.8l3.6 7.6 6.8-18.2Z" fill="${IND}" fill-opacity="0.45"/><path d="M21.2 3.2 10.8 13.8" stroke="${WHT}" stroke-width="1.3"/>`,
   pin:
-    `<path d="m14.5 3.5 6 6-3 3-1.5-.5-3.5 3.5-.5 2.5-1.5 1.5-4.5-4.5-3 3 3-3-4.5-4.5L3 9l2.5-.5L9 5l-.5-1.5 3-3Z" fill="${ROS}" fill-opacity="0.22" stroke="${ROS}" ${S}/>` +
-    `<line x1="3.5" y1="20.5" x2="8.5" y2="15.5" stroke="${AMB}" ${S2}/>`,
+    `<path d="M12 2.4a7.4 7.4 0 0 0-7.4 7.4c0 5.4 7.4 12.2 7.4 12.2s7.4-6.8 7.4-12.2A7.4 7.4 0 0 0 12 2.4Z" fill="${ROS}"/><path d="M12 2.4a7.4 7.4 0 0 1 7.4 7.4c0 5.4-7.4 12.2-7.4 12.2V2.4Z" fill="${INK}" fill-opacity="0.18"/><circle cx="12" cy="9.6" r="3" fill="${WHT}"/>`,
   reply:
-    `<polyline points="9 14 4 9 9 4" stroke="${CYN}" ${S2}/>` +
-    `<path d="M20 20v-6a5 5 0 0 0-5-5H4" stroke="${SKY}" ${S}/>`,
+    `<path d="M9.6 5.2 2.8 11.4l6.8 6.2v-3.8c5.2 0 8.8 1.6 11.6 5-.8-6.4-4.6-10.2-11.6-10.2V5.2Z" fill="${CYN}"/><path d="M9.6 5.2 2.8 11.4h6.8V5.2Z" fill="${WHT}" fill-opacity="0.3"/>`,
   quote:
-    `<path d="M4.5 12h4.5v5.5H4.5V12Zm0 0c0-3.2 1.8-5.5 4.8-6.5" fill="${VIO}" fill-opacity="0.22" stroke="${VIO}" ${S}/>` +
-    `<path d="M14.5 12H19v5.5h-4.5V12Zm0 0c0-3.2 1.8-5.5 4.8-6.5" fill="${CYN}" fill-opacity="0.22" stroke="${CYN}" ${S}/>`,
+    `<path d="M4.2 8.2A3.6 3.6 0 0 1 7.8 4.6h3v6.2l-2.6 8.4H5.2l2.2-7.4H4.2V8.2Z" fill="${VIO}"/><path d="M13.2 8.2a3.6 3.6 0 0 1 3.6-3.6h3v6.2l-2.6 8.4h-3l2.2-7.4h-3.2V8.2Z" fill="${SKY}"/>`,
   brain:
-    `<path d="M9.5 4a3.5 3.5 0 0 0-3.4 2.8A3.2 3.2 0 0 0 4 9.8c0 1.2.6 2.2 1.5 2.8a3.2 3.2 0 0 0 .5 4.4A3.5 3.5 0 0 0 12 19.5V4.5A3 3 0 0 0 9.5 4Z" fill="${VIO}" fill-opacity="0.22" stroke="${VIO}" ${S}/>` +
-    `<path d="M14.5 4a3.5 3.5 0 0 1 3.4 2.8A3.2 3.2 0 0 1 20 9.8c0 1.2-.6 2.2-1.5 2.8a3.2 3.2 0 0 1-.5 4.4A3.5 3.5 0 0 1 12 19.5V4.5A3 3 0 0 1 14.5 4Z" fill="${CYN}" fill-opacity="0.2" stroke="${CYN}" ${S}/>`,
+    `<path d="M9.2 3.8a3.2 3.2 0 0 0-3 2.2 3.4 3.4 0 0 0-2.6 3.3 3.4 3.4 0 0 0 .8 2.2 3.5 3.5 0 0 0 .6 6.2 3.4 3.4 0 0 0 3.2 2.5h3.2V3.8H9.2Z" fill="${PNK}"/><path d="M14.8 3.8a3.2 3.2 0 0 1 3 2.2 3.4 3.4 0 0 1 2.6 3.3 3.4 3.4 0 0 1-.8 2.2 3.5 3.5 0 0 1-.6 6.2 3.4 3.4 0 0 1-3.2 2.5h-3.2V3.8h2.2Z" fill="${VIO}"/><path d="M8.6 9.6c1 0 1.8.8 1.8 1.8M15.4 9.6c-1 0-1.8.8-1.8 1.8M8.8 15c1.2 0 2-.7 2.2-1.8M15.2 15c-1.2 0-2-.7-2.2-1.8" stroke="${WHT}" stroke-opacity="0.7" stroke-width="1.3" stroke-linecap="round"/>`,
   compass:
-    `<circle cx="12" cy="12" r="9" fill="${SKY}" fill-opacity="0.16" stroke="${SKY}" ${S}/>` +
-    `<polygon points="15.8 8.2 13.6 13.6 8.2 15.8 10.4 10.4 15.8 8.2" fill="${ROS}" fill-opacity="0.3" stroke="${AMB}" ${S}/>`,
+    `<circle cx="12" cy="12" r="9.6" fill="${SKY}"/><circle cx="12" cy="12" r="7.4" fill="${INK}" fill-opacity="0.45"/><polygon points="16.4,7.6 13.8,13.8 7.6,16.4 10.2,10.2" fill="${ROS}"/><polygon points="16.4,7.6 13.8,13.8 10.2,10.2" fill="${AMB}"/><circle cx="12" cy="12" r="1.4" fill="${WHT}"/>`,
   book:
-    `<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" fill="${SKY}" fill-opacity="0.2" stroke="${SKY}" ${S}/>` +
-    `<path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v17h5.5A2.5 2.5 0 0 1 20 22V5.5Z" fill="${VIO}" fill-opacity="0.2" stroke="${VIO}" ${S}/>`,
+    `<path d="M3.2 5.4C6.4 4.2 9.4 4.6 12 6.4v13.4C9.4 18 6.4 17.6 3.2 18.8V5.4Z" fill="${EMR}"/><path d="M20.8 5.4c-3.2-1.2-6.2-.8-8.8 1v13.4c2.6-1.8 5.6-2.2 8.8-1V5.4Z" fill="${SKY}"/><path d="M12 6.4v13.4" stroke="${AMB}" stroke-width="1.8"/><path d="M5.8 9.2h4M5.8 12.2h3.4M14.2 9.2h4M14.2 12.2h3.4" stroke="${WHT}" stroke-width="1.4" stroke-linecap="round"/>`,
   tag:
-    `<path d="M20.5 13.2 12.2 21.5a2 2 0 0 1-2.8 0L3 15.1V4.5A1.5 1.5 0 0 1 4.5 3h10.6l5.4 5.4a2 2 0 0 1 0 2.8Z" fill="${TEL}" fill-opacity="0.2" stroke="${TEL}" ${S}/>` +
-    `<circle cx="8" cy="8" r="1.4" fill="${AMB}"/>`,
+    `<path d="M3.4 11.8 11.8 3.4H20a.8.8 0 0 1 .8.8v8.2l-8.4 8.4a1.8 1.8 0 0 1-2.5 0l-6.5-6.5a1.8 1.8 0 0 1 0-2.5Z" fill="${ORG}"/><path d="M11.8 3.4H20a.8.8 0 0 1 .8.8v8.2l-8.4 8.4V3.4Z" fill="${INK}" fill-opacity="0.16"/><circle cx="16.4" cy="7.8" r="2.1" fill="${AMB}" stroke="${WHT}" stroke-width="0.9"/>`,
   list:
-    `<line x1="9" y1="6.5" x2="20" y2="6.5" stroke="${SKY}" ${S}/>` +
-    `<line x1="9" y1="12" x2="20" y2="12" stroke="${CYN}" ${S}/>` +
-    `<line x1="9" y1="17.5" x2="20" y2="17.5" stroke="${VIO}" ${S}/>` +
-    `<circle cx="4.8" cy="6.5" r="1.2" fill="${AMB}"/>` +
-    `<circle cx="4.8" cy="12" r="1.2" fill="${EMR}"/>` +
-    `<circle cx="4.8" cy="17.5" r="1.2" fill="${PNK}"/>`,
+    `<rect x="2.6" y="4.2" width="3.8" height="3.8" rx="1.2" fill="${AMB}"/><rect x="8.2" y="4.8" width="13.2" height="2.6" rx="1.3" fill="${SKY}"/><rect x="2.6" y="10.1" width="3.8" height="3.8" rx="1.2" fill="${CYN}"/><rect x="8.2" y="10.7" width="13.2" height="2.6" rx="1.3" fill="${IND}"/><rect x="2.6" y="16" width="3.8" height="3.8" rx="1.2" fill="${EMR}"/><rect x="8.2" y="16.6" width="13.2" height="2.6" rx="1.3" fill="${VIO}"/>`,
   'list-ordered':
-    `<line x1="10" y1="6.5" x2="20" y2="6.5" stroke="${SKY}" ${S}/>` +
-    `<line x1="10" y1="12" x2="20" y2="12" stroke="${CYN}" ${S}/>` +
-    `<line x1="10" y1="17.5" x2="20" y2="17.5" stroke="${VIO}" ${S}/>` +
-    `<path d="M4.5 5.5 6 4.5V9M4 12.2c.6-.7 2-.7 2 .3 0 .8-2 1.8-2 2.5h2.4M4 17.5h2.2l-1.2 1.2c1 .2 1.2 1.5-.8 1.8" stroke="${AMB}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`,
+    `<circle cx="4.8" cy="6.2" r="2.4" fill="${AMB}"/><rect x="9" y="4.8" width="12.4" height="2.6" rx="1.3" fill="${SKY}"/><circle cx="4.8" cy="12" r="2.4" fill="${EMR}"/><rect x="9" y="10.7" width="12.4" height="2.6" rx="1.3" fill="${IND}"/><circle cx="4.8" cy="17.8" r="2.4" fill="${ROS}"/><rect x="9" y="16.6" width="12.4" height="2.6" rx="1.3" fill="${VIO}"/>`,
   grid:
-    `<rect x="3.5" y="3.5" width="7" height="7" rx="1.5" fill="${SKY}" fill-opacity="0.22" stroke="${SKY}" ${S}/>` +
-    `<rect x="13.5" y="3.5" width="7" height="7" rx="1.5" fill="${VIO}" fill-opacity="0.22" stroke="${VIO}" ${S}/>` +
-    `<rect x="3.5" y="13.5" width="7" height="7" rx="1.5" fill="${EMR}" fill-opacity="0.22" stroke="${EMR}" ${S}/>` +
-    `<rect x="13.5" y="13.5" width="7" height="7" rx="1.5" fill="${AMB}" fill-opacity="0.22" stroke="${AMB}" ${S}/>`,
+    `<rect x="3" y="3" width="8" height="8" rx="2.2" fill="${VIO}"/><rect x="13" y="3" width="8" height="8" rx="2.2" fill="${SKY}"/><rect x="3" y="13" width="8" height="8" rx="2.2" fill="${EMR}"/><rect x="13" y="13" width="8" height="8" rx="2.2" fill="${AMB}"/><rect x="4.6" y="4.6" width="4.8" height="1.6" rx="0.8" fill="${WHT}" fill-opacity="0.38"/><rect x="14.6" y="4.6" width="4.8" height="1.6" rx="0.8" fill="${WHT}" fill-opacity="0.38"/>`,
   layers:
-    `<polygon points="12 3 21 7.8 12 12.5 3 7.8 12 3" fill="${VIO}" fill-opacity="0.24" stroke="${VIO}" ${S}/>` +
-    `<polyline points="3 12.5 12 17.2 21 12.5" stroke="${CYN}" ${S}/>` +
-    `<polyline points="3 17 12 21.5 21 17" stroke="${SKY}" ${S}/>`,
+    `<path d="m12 13.8 9.2-4.6v2.2L12 16l-9.2-4.6V9.2l9.2 4.6Z" fill="${TEL}"/><path d="m12 17.8 9.2-4.6v2.2L12 20l-9.2-4.6v-2.2l9.2 4.6Z" fill="${EMR}"/><path d="m12 10.6 9.2-4.5L12 2 2.8 6.1 12 10.6Z" fill="${VIO}"/><path d="m12 10.6 9.2-4.5L12 2v8.6Z" fill="${INK}" fill-opacity="0.22"/><path d="m12 14.4 9.2-4.5-2.6-1.3L12 11.9 5.4 8.6 2.8 9.9 12 14.4Z" fill="${SKY}"/>`,
   dice:
-    `<rect x="3.5" y="3.5" width="17" height="17" rx="3" fill="${VIO}" fill-opacity="0.2" stroke="${VIO}" ${S}/>` +
-    `<circle cx="8.5" cy="8.5" r="1.2" fill="${AMB}"/>` +
-    `<circle cx="15.5" cy="8.5" r="1.2" fill="${CYN}"/>` +
-    `<circle cx="12" cy="12" r="1.2" fill="${PNK}"/>` +
-    `<circle cx="8.5" cy="15.5" r="1.2" fill="${EMR}"/>` +
-    `<circle cx="15.5" cy="15.5" r="1.2" fill="${SKY}"/>`,
+    `<rect x="3" y="3" width="18" height="18" rx="4" fill="${PNK}"/><path d="M12 3h5a4 4 0 0 1 4 4v10a4 4 0 0 1-4 4h-5V3Z" fill="${INK}" fill-opacity="0.16"/><circle cx="8" cy="8" r="1.7" fill="${WHT}"/><circle cx="16" cy="8" r="1.7" fill="${WHT}"/><circle cx="12" cy="12" r="1.8" fill="${AMB}"/><circle cx="8" cy="16" r="1.7" fill="${WHT}"/><circle cx="16" cy="16" r="1.7" fill="${WHT}"/>`,
   ghost:
-    `<path d="M5 19.5v-8a7 7 0 0 1 14 0v8l-2.3-1.8-2.3 1.8-2.4-1.8-2.4 1.8-2.3-1.8L5 19.5Z" fill="${VIO}" fill-opacity="0.22" stroke="${VIO}" ${S}/>` +
-    `<circle cx="9.5" cy="11" r="1.1" fill="${CYN}"/>` +
-    `<circle cx="14.5" cy="11" r="1.1" fill="${CYN}"/>`,
+    `<path d="M12 2.6a7.6 7.6 0 0 0-7.6 7.6v9.8l2.5-2.2 2.6 2.2 2.5-2.2 2.5 2.2 2.6-2.2 2.5 2.2v-9.8A7.6 7.6 0 0 0 12 2.6Z" fill="${IND}"/><path d="M12 2.6a7.6 7.6 0 0 1 7.6 7.6v9.8l-2.5-2.2-2.6 2.2L12 17.8V2.6Z" fill="${INK}" fill-opacity="0.16"/><circle cx="9.2" cy="10.4" r="1.7" fill="${WHT}"/><circle cx="14.8" cy="10.4" r="1.7" fill="${WHT}"/><circle cx="9.2" cy="10.4" r="0.8" fill="${INK}"/><circle cx="14.8" cy="10.4" r="0.8" fill="${INK}"/>`,
   sword:
-    `<path d="M19.5 4.5 14 5.5 6.5 13l4.5 4.5 7.5-7.5 1-5.5Z" fill="${SKY}" fill-opacity="0.22" stroke="${SKY}" ${S}/>` +
-    `<path d="m5 11.5 7.5 7.5" stroke="${AMB}" ${S2}/>` +
-    `<path d="M7.5 16.5 4.5 19.5" stroke="${ORG}" ${S2}/>`,
+    `<path d="M19.8 3.2l-9.2 9.2-2-2 9.2-9.2h2v2Z" fill="${SKY}"/><path d="M19.8 3.2l-9.2 9.2 1 1 8.2-8.2v-2Z" fill="${WHT}" fill-opacity="0.5"/><path d="M6.4 10.6l7 7-1.8 1.8-7-7 1.8-1.8Z" fill="${AMB}"/><path d="M4.2 18.2l3.2-3.2 1.8 1.8-3.2 3.2-2.6.8.8-2.6Z" fill="${ORG}"/>`,
   target:
-    `<circle cx="12" cy="12" r="9" stroke="${ROS}" ${S}/>` +
-    `<circle cx="12" cy="12" r="5" fill="${AMB}" fill-opacity="0.18" stroke="${AMB}" ${S}/>` +
-    `<circle cx="12" cy="12" r="1.8" fill="${CYN}"/>`,
+    `<circle cx="12" cy="12" r="9.6" fill="${ROS}"/><circle cx="12" cy="12" r="6.4" fill="${WHT}"/><circle cx="12" cy="12" r="3.6" fill="${ROS}"/><circle cx="12" cy="12" r="1.4" fill="${AMB}"/>`,
   filter:
-    `<polygon points="3 4.5 21 4.5 14 13 14 19.5 10 21 10 13 3 4.5" fill="${SKY}" fill-opacity="0.2" stroke="${SKY}" ${S}/>` +
-    `<line x1="6" y1="4.5" x2="18" y2="4.5" stroke="${CYN}" ${S2}/>`,
-
-  // Chevrons & Arrows
+    `<path d="M2.6 4.4A1.2 1.2 0 0 1 3.8 3h16.4a1.2 1.2 0 0 1 .9 2l-6.5 7.4v6.6a1 1 0 0 1-.5.9l-3.4 1.9a1 1 0 0 1-1.5-.9v-8.5L2.9 5a1.2 1.2 0 0 1-.3-.6Z" fill="${CYN}"/><path d="M12 3h8.2a1.2 1.2 0 0 1 .9 2l-6.5 7.4v6.6a1 1 0 0 1-.5.9L12 21V3Z" fill="${VIO}" fill-opacity="0.42"/><rect x="4.5" y="4.2" width="15" height="1.8" rx="0.9" fill="${WHT}" fill-opacity="0.45"/>`,
   'chevron-left':
-    `<polyline points="15 6 9 12 15 18" stroke="${SKY}" ${S2}/>`,
+    `<path d="M15 5l-7 7 7 7" stroke="${SKY}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`,
   'chevron-right':
-    `<polyline points="9 6 15 12 9 18" stroke="${SKY}" ${S2}/>`,
+    `<path d="M9 5l7 7-7 7" stroke="${SKY}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`,
   'chevron-up':
-    `<polyline points="6 15 12 9 18 15" stroke="${SKY}" ${S2}/>`,
+    `<path d="M5 15l7-7 7 7" stroke="${SKY}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`,
   'chevron-down':
-    `<polyline points="6 9 12 15 18 9" stroke="${IND}" ${S2}/>`,
+    `<path d="M5 9l7 7 7-7" stroke="${IND}" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>`,
   'arrow-right':
-    `<line x1="4.5" y1="12" x2="19.5" y2="12" stroke="${CYN}" ${S2}/>` +
-    `<polyline points="13.5 6 19.5 12 13.5 18" stroke="${SKY}" ${S2}/>`,
+    `<rect x="3.2" y="10.4" width="11.6" height="3.2" rx="1.6" fill="${CYN}"/><path d="M12.6 5.6 20.4 12l-7.8 6.4V5.6Z" fill="${SKY}"/>`,
   'arrow-down':
-    `<line x1="12" y1="4.5" x2="12" y2="19.5" stroke="${CYN}" ${S2}/>` +
-    `<polyline points="6 13.5 12 19.5 18 13.5" stroke="${SKY}" ${S2}/>`,
-
-  // Status Dots
+    `<rect x="10.4" y="3.2" width="3.2" height="11.6" rx="1.6" fill="${CYN}"/><path d="M5.6 12.6 12 20.4l6.4-7.8H5.6Z" fill="${SKY}"/>`,
   'dot-live':
-    `<circle cx="12" cy="12" r="8" fill="${EMR}" fill-opacity="0.24" stroke="${EMR}" stroke-width="1.6"/>` +
-    `<circle cx="12" cy="12" r="4.2" fill="${EMR}"/>`,
+    `<circle cx="12" cy="12" r="9.4" fill="${EMR}" fill-opacity="0.28"/><circle cx="12" cy="12" r="5.6" fill="${EMR}"/><circle cx="10.2" cy="10.2" r="1.8" fill="${WHT}" fill-opacity="0.68"/>`,
   'dot-idle':
-    `<circle cx="12" cy="12" r="7" fill="${IND}" fill-opacity="0.18" stroke="${IND}" stroke-width="1.8"/>` +
-    `<circle cx="12" cy="12" r="3" fill="${SKY}" fill-opacity="0.7"/>`,
+    `<circle cx="12" cy="12" r="9" fill="${IND}" fill-opacity="0.24"/><circle cx="12" cy="12" r="5.2" fill="${IND}"/><circle cx="10.4" cy="10.4" r="1.5" fill="${WHT}" fill-opacity="0.5"/>`,
   'dot-error':
-    `<circle cx="12" cy="12" r="8" fill="${ROS}" fill-opacity="0.24" stroke="${ROS}" stroke-width="1.6"/>` +
-    `<circle cx="12" cy="12" r="4.2" fill="${ROS}"/>`,
+    `<circle cx="12" cy="12" r="9.4" fill="${ROS}" fill-opacity="0.28"/><circle cx="12" cy="12" r="5.6" fill="${ROS}"/><circle cx="10.2" cy="10.2" r="1.8" fill="${WHT}" fill-opacity="0.68"/>`,
   'dot-warn':
-    `<circle cx="12" cy="12" r="8" fill="${AMB}" fill-opacity="0.24" stroke="${AMB}" stroke-width="1.6"/>` +
-    `<circle cx="12" cy="12" r="4.2" fill="${AMB}"/>`
+    `<circle cx="12" cy="12" r="9.4" fill="${AMB}" fill-opacity="0.28"/><circle cx="12" cy="12" r="5.6" fill="${AMB}"/><circle cx="10.2" cy="10.2" r="1.8" fill="${WHT}" fill-opacity="0.68"/>`
 };
 
 const ICON_ALIASES = {
@@ -598,13 +456,95 @@ const ICON_ALIASES = {
   blackout: 'square'
 };
 
-export function stormIcon(name, size = 15, className = '') {
+function renderMonolithBody(resolved, packId) {
+  const pk = normPack(packId);
+  const raw = ICON_PATHS[resolved] || ICON_PATHS.sparkle;
+  const pair = ICON_COLORS[resolved] || [IND, AMB];
+  const c1 = pair[0];
+  const c2 = pair[1];
+  if (pk === 'minimal') {
+    const mono = raw
+      .replace(/fill="var\(--ico-[^"]+\)"/g, `fill="${c1}"`)
+      .replace(/stroke="var\(--ico-[^"]+\)"/g, `stroke="${c1}"`)
+      .replace(/fill="#0f172a" fill-opacity="0\.[0-9]+"/g, 'fill="none"');
+    return `<g class="si-min">${mono}</g>`;
+  }
+  if (pk === 'neo_enamel') {
+    return (
+      `<rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="${c1}"/>` +
+      `<path d="M1.5 15.5h21v1a6 6 0 0 1-6 6h-9a6 6 0 0 1-6-6v-1Z" fill="${INK}" fill-opacity="0.34"/>` +
+      `<path d="M3 7a4.5 4.5 0 0 1 4.5-4.5h9A4.5 4.5 0 0 1 21 7v4.2C17.5 12.6 6.5 12.6 3 11.2V7Z" fill="${WHT}" fill-opacity="0.24" class="si-sheen"/>` +
+      `<rect x="2" y="2" width="20" height="20" rx="5.6" stroke="${WHT}" stroke-opacity="0.48" stroke-width="1"/>` +
+      `<g transform="translate(12,12) scale(0.68) translate(-12,-12)">${raw}</g>`
+    );
+  }
+  if (pk === 'vector_ink') {
+    return (
+      `<circle cx="12" cy="12" r="9.4" fill="${c1}" fill-opacity="0.20" stroke="${INK}" stroke-width="1.35"/>` +
+      `<g transform="translate(12,12) scale(0.86) translate(-12,-12)" stroke="${INK}" stroke-width="0.45" stroke-linejoin="round">${raw}</g>`
+    );
+  }
+  if (pk === 'duotone_pro') {
+    const duo = raw
+      .replace(/fill="var\(--ico-[^"]+\)"/g, `fill="${c2}" fill-opacity="0.30" stroke="${c1}" stroke-width="1.35"`)
+      .replace(/fill="#0f172a" fill-opacity="0\.[0-9]+"/g, 'fill="none"');
+    return `<g class="si-duo">${duo}</g>`;
+  }
+  return raw;
+}
+
+export function stormIcon(name, size = 15, className = '', packOverride = '') {
   const key = String(name || 'sparkle').trim().toLowerCase();
   const resolved = ICON_PATHS[key] ? key : (ICON_ALIASES[key] || 'sparkle');
-  const body = ICON_PATHS[resolved] || ICON_PATHS.sparkle;
+  const pk = normPack(packOverride || getActiveIconPack());
   const px = Number.isFinite(Number(size)) && Number(size) > 0 ? Math.round(Number(size)) : 15;
   const extra = className ? ` ${String(className).replace(/[^a-zA-Z0-9 _-]/g, '').trim()}` : '';
-  return `<svg class="storm-ico${extra}" width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" aria-hidden="true">${body}</svg>`;
+  const prismKey = Object.prototype.hasOwnProperty.call(PRISM_KEY_MAP, resolved) ? PRISM_KEY_MAP[resolved] : '';
+  if (prismKey && typeof window !== 'undefined' && window.StormPrismIcons && typeof window.StormPrismIcons.render === 'function') {
+    let rendered = window.StormPrismIcons.render(prismKey, px, pk);
+    rendered = rendered.replace(/data-storm-icon="[^"]*"/, `data-storm-icon="${resolved}"`);
+    if (extra) {
+      rendered = rendered.replace(/class="storm-ico\s+([^"]*)"/, `class="storm-ico $1${extra}"`);
+    }
+    return rendered;
+  }
+  const body = renderMonolithBody(resolved, pk);
+  return `<svg class="storm-ico si-pack-${pk}${extra}" data-storm-icon="${resolved}" data-storm-pack="${pk}" width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true">${body}</svg>`;
+}
+
+export function syncDomIcons(packOverride = '') {
+  if (typeof document === 'undefined') return 0;
+  const pk = normPack(packOverride || getActiveIconPack());
+  const nodes = document.querySelectorAll('svg[data-storm-icon]');
+  let updated = 0;
+  for (let i = 0; i < nodes.length; i += 1) {
+    const svg = nodes[i];
+    if (svg.closest && svg.closest('.hyp-choice-pack, #hypLivePreview, [data-storm-pack-locked="1"]')) continue;
+    const rawKey = String(svg.getAttribute('data-storm-icon') || '').trim().toLowerCase();
+    if (!rawKey) continue;
+    const resolved = ICON_PATHS[rawKey] ? rawKey : (ICON_ALIASES[rawKey] || '');
+    if (!resolved) continue;
+    if (svg.getAttribute('data-storm-pack') === pk) continue;
+    const prismKey = Object.prototype.hasOwnProperty.call(PRISM_KEY_MAP, resolved) ? PRISM_KEY_MAP[resolved] : '';
+    if (prismKey && typeof window !== 'undefined' && window.StormPrismIcons && typeof window.StormPrismIcons.render === 'function') {
+      const sz = parseInt(svg.getAttribute('width') || '16', 10) || 16;
+      const tmp = window.StormPrismIcons.render(prismKey, sz, pk);
+      const innerStart = tmp.indexOf('>');
+      const innerEnd = tmp.lastIndexOf('</svg>');
+      if (innerStart >= 0 && innerEnd > innerStart) {
+        svg.innerHTML = tmp.slice(innerStart + 1, innerEnd);
+      }
+    } else {
+      svg.innerHTML = renderMonolithBody(resolved, pk);
+    }
+    svg.setAttribute('data-storm-pack', pk);
+    for (let j = 0; j < APPROVED_PACK_IDS.length; j += 1) {
+      svg.classList.remove(`si-pack-${APPROVED_PACK_IDS[j]}`);
+    }
+    svg.classList.add(`si-pack-${pk}`);
+    updated += 1;
+  }
+  return updated;
 }
 
 export function stripLeadingEmoji(text) {
@@ -914,6 +854,12 @@ export function legacyEmojiToStormIcon(emojiOrName, size = 15, className = '') {
 
 export const StormIcons = {
   stormIcon,
+  syncDomIcons,
+  getActiveIconPack,
+  APPROVED_PACK_IDS,
+  PRISM_KEY_MAP,
+  ICON_PATHS,
+  ICON_COLORS,
   stripLeadingEmoji,
   getGenreIconSvg,
   getCountryIconSvg,
@@ -925,4 +871,15 @@ export const StormIcons = {
 if (typeof window !== 'undefined') {
   window.stormIcon = stormIcon;
   window.StormIcons = StormIcons;
+  const runInitialSync = () => {
+    try {
+      const pk = getActiveIconPack();
+      if (pk !== 'studio_3d') syncDomIcons(pk);
+    } catch (_) { /* ignore early init error */ void _; }
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', runInitialSync, { once: true });
+  } else {
+    runInitialSync();
+  }
 }

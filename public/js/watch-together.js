@@ -5,10 +5,10 @@
    host moderation, ready-check 3-2-1 countdown, and resilient auto-reconnect.
    ========================================================================== */
 
-import { getUser, getToken, showToast } from './auth.js?v=2.1.2';
-import { trackClientAction } from './achievements.js?v=2.1.2';
-import { t, translations, getResolvedLanguage } from './i18n.js?v=2.1.2';
-import { stormIcon } from './storm-icons.js?v=2.1.2';
+import { getUser, getToken, showToast } from './auth.js?v=2.1.3';
+import { trackClientAction } from './achievements.js?v=2.1.3';
+import { t, translations, getResolvedLanguage } from './i18n.js?v=2.1.3';
+import { stormIcon } from './storm-icons.js?v=2.1.3';
 
 const openPlayerModal = (...args) => (
   typeof window !== 'undefined' && typeof window.openPlayerModal === 'function'
@@ -1847,7 +1847,7 @@ function handleSocketMessage(data) {
     }
 
     case 'storm_remote_action':
-      import('./storm-remote.js?v=2.1.2').then(m => m.handleIncomingRemoteAction?.(data)).catch(() => {});
+      import('./storm-remote.js?v=2.1.3').then(m => m.handleIncomingRemoteAction?.(data)).catch(() => {});
       break;
 
     case 'error':

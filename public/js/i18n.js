@@ -4808,7 +4808,7 @@ export function setLanguage(lang) {
       localStorage.setItem('storm_lang_history', jsonStr);
       localStorage.setItem('storm_langs_history', jsonStr);
     }
-    import('./achievements.js?v=2.1.2').then(m => {
+    import('./achievements.js?v=2.1.3').then(m => {
       m.trackClientAction?.('switch_lang', { langs_count: langsCount, lang: resolved });
     }).catch(() => {});
   } catch (_) { /* storm-monolith handled */ void _; }

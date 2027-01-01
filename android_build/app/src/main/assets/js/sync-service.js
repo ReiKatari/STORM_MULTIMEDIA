@@ -3,8 +3,8 @@
  * аналитики «Кино-итоги STORM Rewind» и сканера локальной медиатеки (ПК / NAS)
  */
 
-import { showToast, getUser, getToken } from './auth.js?v=2.1.2';
-import { stormIcon } from './storm-icons.js?v=2.1.2';
+import { showToast, getUser, getToken } from './auth.js?v=2.1.3';
+import { stormIcon } from './storm-icons.js?v=2.1.3';
 
 function getAuthHeaders() {
   const token = (typeof getToken === 'function' ? getToken() : '') || localStorage.getItem('storm_token') || localStorage.getItem('storm_auth_token');
@@ -340,7 +340,7 @@ function renderLocalLibraryCards(container, items) {
       const item = items[parseInt(card.dataset.idx, 10)];
       if (!item) return;
       document.getElementById('sync-modal')?.classList.remove('is-open');
-      import('./player.js?v=2.1.2').then(m => {
+      import('./player.js?v=2.1.3').then(m => {
         if (m.openPlayerModal) {
           m.openPlayerModal({
             ...item,

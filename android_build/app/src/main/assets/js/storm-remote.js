@@ -3,8 +3,8 @@
    Генерация QR-кода (с автоопределением LAN IP) и управление ТВ/плеером
    ========================================================================== */
 
-import { showToast } from './auth.js?v=2.1.2';
-import { t } from './i18n.js?v=2.1.2';
+import { showToast } from './auth.js?v=2.1.3';
+import { t } from './i18n.js?v=2.1.3';
 
 let remoteSessionId = localStorage.getItem('storm_remote_session') || ('storm_' + Math.random().toString(36).substring(2, 8));
 localStorage.setItem('storm_remote_session', remoteSessionId);
@@ -134,11 +134,11 @@ export function initRemoteHost() {
   } catch (_) { /* storm-monolith handled */ void _; }
 }
 
-const ICON_PHONE_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.5" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" fill="var(--ico-violet, #c084fc)" fill-opacity="0.18"/><line x1="10" y1="18" x2="14" y2="18" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="9" r="2.2" stroke="var(--ico-sky, #38bdf8)" stroke-width="1.8"/></svg>';
-const ICON_STATUS_ONLINE_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="var(--ico-emerald, #34d399)" fill-opacity="0.25" stroke="var(--ico-emerald, #34d399)" stroke-width="2"/><circle cx="12" cy="12" r="3.5" fill="var(--ico-lime, #a3e635)"/></svg>';
-const ICON_STATUS_WAIT_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12.5a9.5 9.5 0 0 1 14 0" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linecap="round"/><path d="M8.5 16a5 5 0 0 1 7 0" stroke="var(--ico-sky, #38bdf8)" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="19" r="1.6" fill="var(--ico-amber, #fbbf24)"/></svg>';
-const ICON_COPY_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" fill="var(--ico-sky, #38bdf8)" fill-opacity="0.16"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" stroke="var(--ico-violet, #c084fc)" stroke-width="2" stroke-linecap="round"/></svg>';
-const ICON_LAUNCH_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M14 3h7v7" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M10 14L21 3" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2" stroke-linecap="round"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" stroke="var(--ico-emerald, #34d399)" stroke-width="2" stroke-linecap="round"/></svg>';
+const ICON_PHONE_SVG = '<svg class="storm-ico si-pack-studio_3d" data-storm-icon="smartphone" data-storm-pack="studio_3d" width="20" height="20" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><rect x="5.8" y="2.2" width="12.4" height="19.6" rx="2.8" fill="var(--ico-indigo, #818cf8)"/><rect x="7.4" y="4.2" width="9.2" height="14.2" rx="1.4" fill="var(--ico-cyan, #22d3ee)"/><path d="M7.4 4.2h5.2l-3.4 14.2H7.4V4.2Z" fill="#ffffff" fill-opacity="0.28"/><circle cx="12" cy="19.8" r="1" fill="var(--ico-amber, #fbbf24)"/></svg>';
+const ICON_STATUS_ONLINE_SVG = '<svg class="storm-ico si-pack-studio_3d" data-storm-icon="dot-live" data-storm-pack="studio_3d" width="14" height="14" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--ico-emerald, #34d399)" fill-opacity="0.28"/><circle cx="12" cy="12" r="5.6" fill="var(--ico-emerald, #34d399)"/><circle cx="10.2" cy="10.2" r="1.8" fill="#ffffff" fill-opacity="0.68"/></svg>';
+const ICON_STATUS_WAIT_SVG = '<svg class="storm-ico si-pack-studio_3d" data-storm-icon="radio" data-storm-pack="studio_3d" width="14" height="14" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="2.8" fill="var(--ico-rose, #fb7185)"/><path d="M8 8a5.6 5.6 0 0 0 0 8M16 8a5.6 5.6 0 0 1 0 8" stroke="var(--ico-amber, #fbbf24)" stroke-width="2.2" stroke-linecap="round"/><path d="M4.8 4.8a10 10 0 0 0 0 14.4M19.2 4.8a10 10 0 0 1 0 14.4" stroke="var(--ico-cyan, #22d3ee)" stroke-width="2.2" stroke-linecap="round"/></svg>';
+const ICON_COPY_SVG = '<svg class="storm-ico si-pack-studio_3d" data-storm-icon="copy" data-storm-pack="studio_3d" width="15" height="15" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><rect x="3.5" y="3.2" width="11.5" height="13.5" rx="2.4" fill="var(--ico-indigo, #818cf8)"/><rect x="8.8" y="7.2" width="11.5" height="13.6" rx="2.4" fill="var(--ico-sky, #38bdf8)" stroke="#ffffff" stroke-width="0.9"/><path d="M11.6 11.4h6M11.6 14.4h6M11.6 17.4h4" stroke="#ffffff" stroke-width="1.6" stroke-linecap="round"/></svg>';
+const ICON_LAUNCH_SVG = '<svg class="storm-ico si-pack-studio_3d" data-storm-icon="arrow-right" data-storm-pack="studio_3d" width="15" height="15" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><rect x="3.2" y="10.4" width="11.6" height="3.2" rx="1.6" fill="var(--ico-cyan, #22d3ee)"/><path d="M12.6 5.6 20.4 12l-7.8 6.4V5.6Z" fill="var(--ico-sky, #38bdf8)"/></svg>';
 
 function encodeLocalQrMatrix(text) {
   const bytes = Array.from(new TextEncoder().encode(text));
@@ -403,7 +403,7 @@ export async function openRemoteQrModal() {
           ${ICON_PHONE_SVG}
           <h3 style="margin: 0; font-size: 16px;">${t('remote_title')}</h3>
         </div>
-        <button type="button" class="storm-modal-close" id="remote-modal-close-btn" aria-label="${t('btn_cancel')}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-orange, #fb923c)"/></svg></button>
+        <button type="button" class="storm-modal-close" id="remote-modal-close-btn" aria-label="${t('btn_cancel')}"><svg class="storm-ico si-pack-studio_3d" data-storm-icon="close" data-storm-pack="studio_3d" width="16" height="16" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--ico-rose, #fb7185)" fill-opacity="0.22"/><path d="M7.2 7.2l9.6 9.6M16.8 7.2l-9.6 9.6" stroke="var(--ico-rose, #fb7185)" stroke-width="3" stroke-linecap="round"/><path d="M7.2 7.2l9.6 9.6" stroke="var(--ico-amber, #fbbf24)" stroke-opacity="0.5" stroke-width="1.1" stroke-linecap="round"/></svg></button>
       </div>
       <div class="storm-modal-body" style="display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 20px;">
         <div id="remote-host-status-badge" style="font-size: 12px; font-weight: 700; padding: 6px 14px; border-radius: 6px; border: 1px solid rgba(0, 210, 255, 0.3); background: rgba(0, 210, 255, 0.12); color: var(--accent-primary, #00d2ff);">
@@ -487,7 +487,7 @@ export function handleIncomingRemoteAction(data) {
     if (typeof window.toggleTvMode === 'function') {
       window.toggleTvMode(true);
     } else {
-      import('./gamepad-tv.js?v=2.1.2').then(m => {
+      import('./gamepad-tv.js?v=2.1.3').then(m => {
         if (typeof m.toggleTvMode === 'function') m.toggleTvMode(true);
       }).catch(() => {});
     }
@@ -526,7 +526,7 @@ export function handleIncomingRemoteAction(data) {
       if (typeof window.closePlayerModal === 'function') {
         window.closePlayerModal();
       } else {
-        import('./player.js?v=2.1.2').then(m => {
+        import('./player.js?v=2.1.3').then(m => {
           if (typeof m.closePlayerModal === 'function') m.closePlayerModal();
           else document.getElementById('cinema-modal')?.classList.remove('is-open');
         }).catch(() => {
@@ -586,12 +586,12 @@ export function handleIncomingRemoteAction(data) {
       break;
     }
     case 'next_ep':
-      import('./player.js?v=2.1.2').then(m => {
+      import('./player.js?v=2.1.3').then(m => {
         if (m.playInPlayerNextEpisode) m.playInPlayerNextEpisode();
       }).catch(() => {});
       break;
     case 'prev_ep':
-      import('./player.js?v=2.1.2').then(m => {
+      import('./player.js?v=2.1.3').then(m => {
         if (m.playInPlayerPrevEpisode) m.playInPlayerPrevEpisode();
       }).catch(() => {});
       break;
@@ -607,7 +607,7 @@ export function handleIncomingRemoteAction(data) {
       break;
     }
     case 'toggle_tv_mode':
-      import('./gamepad-tv.js?v=2.1.2').then(m => {
+      import('./gamepad-tv.js?v=2.1.3').then(m => {
         if (m.toggleTvMode) m.toggleTvMode();
       }).catch(() => {});
       break;

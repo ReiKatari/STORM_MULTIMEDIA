@@ -4,8 +4,8 @@
    с переключением недель, фильтрами в памяти, EPG-сеткой и STORM PRISM UI
    ========================================================================== */
 
-import { showToast } from './auth.js?v=2.1.2';
-import { stormIcon } from './storm-icons.js?v=2.1.2';
+import { showToast } from './auth.js?v=2.1.3';
+import { stormIcon } from './storm-icons.js?v=2.1.3';
 
 const openPlayerModal = (...args) => (typeof window !== 'undefined' && window.openPlayerModal ? window.openPlayerModal(...args) : console.warn('Player modal not ready'));
 
@@ -556,7 +556,7 @@ export async function openReleaseCalendarModal() {
             <button type="button" class="storm-btn storm-btn-secondary storm-btn-sm" id="cal-manual-refresh-btn" title="Принудительно обновить расписание в фоне" style="border-radius: 6px; font-size: 11.5px; padding: 4px 10px;">
               Обновить
             </button>
-            <button type="button" class="storm-modal-close" id="calendar-modal-close-btn" title="Закрыть" aria-label="Закрыть"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-orange, #fb923c)"/></svg></button>
+            <button type="button" class="storm-modal-close" id="calendar-modal-close-btn" title="Закрыть" aria-label="Закрыть"><svg class="storm-ico si-pack-studio_3d" data-storm-icon="close" data-storm-pack="studio_3d" width="16" height="16" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--ico-rose, #fb7185)" fill-opacity="0.22"/><path d="M7.2 7.2l9.6 9.6M16.8 7.2l-9.6 9.6" stroke="var(--ico-rose, #fb7185)" stroke-width="3" stroke-linecap="round"/><path d="M7.2 7.2l9.6 9.6" stroke="var(--ico-amber, #fbbf24)" stroke-opacity="0.5" stroke-width="1.1" stroke-linecap="round"/></svg></button>
           </div>
         </div>
         <div class="storm-modal-body" id="release-calendar-body" style="padding: 16px 20px 24px;"></div>

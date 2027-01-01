@@ -3,8 +3,8 @@
  * и интерактивным живым словарем (STORM Subtitles Studio 2.0)
  */
 
-import { showToast } from './auth.js?v=2.1.2';
-import { stormIcon } from './storm-icons.js?v=2.1.2';
+import { showToast } from './auth.js?v=2.1.3';
+import { stormIcon } from './storm-icons.js?v=2.1.3';
 
 let currentVideo = null;
 let parsedCues = [];
@@ -23,7 +23,7 @@ let liveDictEnabled = localStorage.getItem('storm_live_dict') !== 'false';
 let autoPauseOnHover = localStorage.getItem('storm_sub_autopause') !== 'false';
 let wasPlayingBeforeHover = false;
 
-const DICT_CLOSE_ICON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--ico-rose, #fb7185)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18" stroke="var(--ico-orange, #fb923c)"/></svg>';
+const DICT_CLOSE_ICON_SVG = '<svg class="storm-ico si-pack-studio_3d" data-storm-icon="close" data-storm-pack="studio_3d" width="14" height="14" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--ico-rose, #fb7185)" fill-opacity="0.22"/><path d="M7.2 7.2l9.6 9.6M16.8 7.2l-9.6 9.6" stroke="var(--ico-rose, #fb7185)" stroke-width="3" stroke-linecap="round"/><path d="M7.2 7.2l9.6 9.6" stroke="var(--ico-amber, #fbbf24)" stroke-opacity="0.5" stroke-width="1.1" stroke-linecap="round"/></svg>';
 
 let subtitleStyle = {
   fontSize: parseInt(localStorage.getItem('storm_sub_size') || '22', 10),

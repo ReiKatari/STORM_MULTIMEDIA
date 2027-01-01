@@ -420,6 +420,9 @@
     syncAndroidSystemBars(th);
     syncControlsUi();
     renderNavigationShellIcons();
+    if (window.StormIcons && typeof window.StormIcons.syncDomIcons === 'function') {
+      try { window.StormIcons.syncDomIcons(state.iconPack); } catch (err) { void err; }
+    }
     if (syncRemote) persistEcosystemProfile({ fromUser: true });
   }
 
@@ -468,6 +471,9 @@
     state.iconPack = normalized;
     writeStore('storm_hyp_icon_pack', normalized);
     applyStateToDom(Boolean(opts && opts.fromUser));
+    if (window.StormIcons && typeof window.StormIcons.syncDomIcons === 'function') {
+      try { window.StormIcons.syncDomIcons(normalized); } catch (err) { void err; }
+    }
   }
 
   function setGlassDepth(depth, opts) {
@@ -4252,6 +4258,9 @@ const StormLivePreview = (function () {
     try { enhanceStormPrismUi(); } catch (err) { void err; }
     try { initLiveAppearancePreview(); } catch (err) { void err; }
     try { populateHyperionSettingsPanels(); } catch (err) { void err; }
+    if (global.StormIcons && typeof global.StormIcons.syncDomIcons === 'function') {
+      try { global.StormIcons.syncDomIcons(state.iconPack); } catch (err) { void err; }
+    }
   }
 
   if (document.readyState === 'loading') {

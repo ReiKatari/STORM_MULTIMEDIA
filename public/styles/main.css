@@ -146,10 +146,12 @@ body {
 }
 
 .storm-brand-logo {
-  width: 34px;
-  height: 34px;
+  width: 38px;
+  height: 38px;
+  display: block;
+  flex-shrink: 0;
   object-fit: contain;
-  filter: drop-shadow(0 0 8px var(--accent-glow));
+  filter: none;
   transition: transform 0.2s ease;
 }
 
@@ -8796,7 +8798,7 @@ body.hide-hero-showcase #hero-showcase-container {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  line-height: 1;
+  line-height: 0;
 }
 
 /* Адаптивный нижний лист чата Кинозала и плавающая пилюля на смартфонах (P0-901 / P1-905) */

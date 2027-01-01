@@ -1,6 +1,7 @@
 /* ==========================================================================
-   STORM MULTIMEDIA - СИСТЕМА АНИМИРОВАННЫХ ИКОНОК СТАТУСОВ
-   Современные, насыщенные, векторные SVG-иконки с неоновыми градиентами
+   STORM MULTIMEDIA - UNIFIED STORM MONOLITH 5-PACK STATUS ICONS (LAW 61)
+   100% volumetric multi-layer vector SVG iconography with --ico-* tokens.
+   Zero SVG gradients, zero inline id attributes, full 5-pack live sync.
    ========================================================================== */
 
 export const STATUS_LIST = [
@@ -12,6 +13,17 @@ export const STATUS_LIST = [
   { id: 'dropped', name: 'Заброшено', label: 'Заброшено', color: '#ef4444', glow: 'rgba(239, 68, 68, 0.6)' },
   { id: 'wont_watch', name: 'Не буду смотреть', label: 'Не буду смотреть', color: '#64748b', glow: 'rgba(100, 116, 139, 0.5)' }
 ];
+
+const STATUS_TO_ICON = {
+  watching: 'play',
+  planned: 'bookmark',
+  completed: 'check-circle',
+  favorite: 'heart',
+  on_hold: 'pause',
+  dropped: 'ban',
+  wont_watch: 'minus',
+  not_started: 'dot-idle'
+};
 
 export function normalizeStatus(status) {
   if (!status) return 'not_started';
@@ -38,38 +50,50 @@ export function getStatusLabel(status) {
   return labels[norm] || 'Статус';
 }
 
-let iconUid = 0;
+function getActivePack() {
+  try {
+    if (typeof window !== 'undefined' && window.StormIcons && typeof window.StormIcons.getActiveIconPack === 'function') {
+      return window.StormIcons.getActiveIconPack();
+    }
+    if (typeof document !== 'undefined') {
+      const a = document.documentElement.getAttribute('data-hyp-icon-pack');
+      if (a) return a;
+    }
+  } catch (_) { /* ignore */ void _; }
+  return 'studio_3d';
+}
 
 /**
- * Генерирует ультра-современную насыщенную анимированную SVG-иконку статуса
+ * Генерирует объемную иконку статуса в активном стиле STORM MONOLITH (5 комплектов)
  */
 export function getStatusIconSvg(status, { size = 16, animated = true, className = '' } = {}) {
   const norm = normalizeStatus(status);
   const animClass = animated ? 'storm-status-anim' : '';
-  const fullClass = `storm-status-svg storm-status-${norm} ${animClass} ${className}`.trim();
+  const iconKey = STATUS_TO_ICON[norm] || 'dot-idle';
+  const pk = getActivePack();
+  const fullClass = `storm-ico storm-status-svg storm-status-${norm} si-pack-${pk} ${animClass} ${className}`.trim();
+
+  if (typeof window !== 'undefined' && typeof window.stormIcon === 'function') {
+    const out = window.stormIcon(iconKey, size, `storm-status-svg storm-status-${norm} ${animClass} ${className}`.trim(), pk);
+    if (out && out.includes('<svg')) return out;
+  }
 
   switch (norm) {
     case 'watching':
-      return `<svg class="${fullClass}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle class="storm-svg-radar" cx="12" cy="12" r="9.5" stroke="var(--ico-cyan, #22d3ee)" stroke-width="1.8" stroke-opacity="0.65" /><circle cx="12" cy="12" r="8.5" fill="var(--ico-sky, #38bdf8)" fill-opacity="0.18" /><polygon class="storm-svg-play" points="10,7.8 17.2,12 10,16.2" fill="var(--ico-cyan, #22d3ee)" /></svg>`;
-
+      return `<svg class="${fullClass}" data-storm-icon="play" data-storm-pack="${pk}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><rect x="2.5" y="3.5" width="19" height="17" rx="4.5" fill="var(--ico-cyan, #22d3ee)"/><path d="M12 3.5h5a4.5 4.5 0 0 1 4.5 4.5v8a4.5 4.5 0 0 1-4.5 4.5h-5v-17Z" fill="#0f172a" fill-opacity="0.2"/><path d="M4.5 7.5A2.5 2.5 0 0 1 7 5h10a2.5 2.5 0 0 1 2.5 2.5v2H4.5v-2Z" fill="#ffffff" fill-opacity="0.26"/><polygon class="storm-svg-play" points="9.5,7.8 17.2,12 9.5,16.2" fill="#ffffff"/></svg>`;
     case 'planned':
-      return `<svg class="${fullClass}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path class="storm-svg-bookmark" d="M6 3C4.9 3 4 3.9 4 5V21L12 16.5L20 21V5C20 3.9 19.1 3 18 3H6Z" fill="var(--ico-violet, #c084fc)" /><path d="M9 8H15M9 11.2H13.5" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" /></svg>`;
-
+      return `<svg class="${fullClass}" data-storm-icon="bookmark" data-storm-pack="${pk}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><path class="storm-svg-bookmark" d="M5.5 3.8A2 2 0 0 1 7.5 2h9a2 2 0 0 1 2 1.8V21l-6.5-4.2L5.5 21V3.8Z" fill="var(--ico-violet, #c084fc)"/><path d="M12 2h4.5a2 2 0 0 1 2 1.8V21L12 16.8V2Z" fill="#0f172a" fill-opacity="0.18"/><path d="M12 5.4l1.1 2.2 2.4.4-1.8 1.7.4 2.4-2.1-1.2-2.1 1.2.4-2.4-1.8-1.7 2.4-.4L12 5.4Z" fill="var(--ico-amber, #fbbf24)"/></svg>`;
     case 'completed':
-      return `<svg class="${fullClass}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="10" fill="var(--ico-emerald, #34d399)" /><path class="storm-svg-check" d="M7.2 12.4L10.6 15.8L16.9 8.6" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>`;
-
+      return `<svg class="${fullClass}" data-storm-icon="check-circle" data-storm-pack="${pk}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="9.6" fill="var(--ico-emerald, #34d399)"/><path d="M12 2.4a9.6 9.6 0 0 1 0 19.2Z" fill="#0f172a" fill-opacity="0.16"/><path class="storm-svg-check" d="M7.6 12.4l3 3 5.8-6.2" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     case 'favorite':
-      return `<svg class="${fullClass}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path class="storm-svg-heart" d="M12 21.35L10.55 20.03C5.4 15.36 2 12.28 2 8.5C2 5.42 4.42 3 7.5 3C9.24 3 10.91 3.81 12 5.09C13.09 3.81 14.76 3 16.5 3C19.58 3 22 5.42 22 8.5C22 12.28 18.6 15.36 13.45 20.04L12 21.35Z" fill="var(--ico-rose, #fb7185)" /><circle cx="8.2" cy="8.2" r="1.4" fill="#ffffff" fill-opacity="0.45" /></svg>`;
-
+      return `<svg class="${fullClass}" data-storm-icon="heart" data-storm-pack="${pk}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><path class="storm-svg-heart" d="M12 20.6C7 17.2 2.5 13.6 2.5 8.8A4.8 4.8 0 0 1 12 6.6a4.8 4.8 0 0 1 9.5 2.2c0 4.8-4.5 8.4-9.5 11.8Z" fill="var(--ico-rose, #fb7185)"/><path d="M12 6.6a4.8 4.8 0 0 1 9.5 2.2c0 4.8-4.5 8.4-9.5 11.8V6.6Z" fill="#0f172a" fill-opacity="0.16"/><ellipse cx="7.8" cy="8.6" rx="2.1" ry="1.3" transform="rotate(-25 7.8 8.6)" fill="#ffffff" fill-opacity="0.58"/></svg>`;
     case 'on_hold':
-      return `<svg class="${fullClass}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="9.5" fill="var(--ico-amber, #fbbf24)" fill-opacity="0.20" stroke="var(--ico-amber, #fbbf24)" stroke-width="2" /><rect class="storm-svg-pause-bar" x="8.8" y="8" width="2.4" height="8" rx="1.2" fill="var(--ico-amber, #fbbf24)" /><rect class="storm-svg-pause-bar" x="12.8" y="8" width="2.4" height="8" rx="1.2" fill="var(--ico-orange, #fb923c)" /></svg>`;
-
+      return `<svg class="${fullClass}" data-storm-icon="pause" data-storm-pack="${pk}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><rect x="2.5" y="3.5" width="19" height="17" rx="4.5" fill="var(--ico-amber, #fbbf24)"/><path d="M12 3.5h5a4.5 4.5 0 0 1 4.5 4.5v8a4.5 4.5 0 0 1-4.5 4.5h-5v-17Z" fill="var(--ico-orange, #fb923c)" fill-opacity="0.45"/><rect class="storm-svg-pause-bar" x="7.8" y="7.5" width="3.2" height="9" rx="1.2" fill="#ffffff"/><rect class="storm-svg-pause-bar" x="13" y="7.5" width="3.2" height="9" rx="1.2" fill="#ffffff"/></svg>`;
     case 'dropped':
-      return `<svg class="${fullClass}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M7.86 2H16.14L22 7.86V16.14L16.14 22H7.86L2 16.14V7.86L7.86 2Z" fill="var(--ico-rose, #fb7185)" /><path class="storm-svg-cross" d="M9 9L15 15M15 9L9 15" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" /></svg>`;
-
+      return `<svg class="${fullClass}" data-storm-icon="ban" data-storm-pack="${pk}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="9.6" fill="var(--ico-rose, #fb7185)"/><path d="M12 2.4a9.6 9.6 0 0 1 0 19.2Z" fill="#0f172a" fill-opacity="0.2"/><path class="storm-svg-cross" d="M8.5 8.5L15.5 15.5M15.5 8.5L8.5 15.5" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round"/></svg>`;
     case 'wont_watch':
     case 'not_started':
     default:
-      return `<svg class="${fullClass}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><circle cx="12" cy="12" r="9" stroke="var(--ico-indigo, #818cf8)" stroke-width="2" stroke-dasharray="3 3" /><circle cx="12" cy="12" r="3.5" fill="var(--ico-indigo, #818cf8)" /></svg>`;
+      return `<svg class="${fullClass}" data-storm-icon="dot-idle" data-storm-pack="${pk}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="var(--ico-indigo, #818cf8)" fill-opacity="0.24"/><circle cx="12" cy="12" r="5.2" fill="var(--ico-indigo, #818cf8)"/><circle cx="10.4" cy="10.4" r="1.5" fill="#ffffff" fill-opacity="0.5"/></svg>`;
   }
 }
