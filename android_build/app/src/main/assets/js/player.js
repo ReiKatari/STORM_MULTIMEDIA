@@ -4,22 +4,22 @@
    Ambilight эффекта, пропуска интро/аутро, PiP, субтитров и совместного просмотра
    ========================================================================== */
 
-import { saveBookmarkStatus, deleteBookmark, syncWatchProgress, fetchCustomLists, addItemToCollection, createCustomCollection, detectClientMediaType, detectClientYear, resolveMediaUserStatus, saveSeriesCompletedMeta } from './bookmarks.js?v=2.1.0';
-import { getUser, showToast } from './auth.js?v=2.1.0';
-import { t } from './i18n.js?v=2.1.0';
-import { trackClientAction } from './achievements.js?v=2.1.0';
-import { renderReviewsSection } from './reviews.js?v=2.1.0';
-import { attachPlayerToRoom, detachPlayerFromRoom, handleIframeSyncTelemetry, isApplyingRemoteWatchSync, isUserHost, createWatchRoom, joinWatchRoom, leaveWatchRoom, getActiveRoom, broadcastEpisodeSync, broadcastMediaChange, openOrFocusWatchRoomPanel } from './watch-together.js?v=2.1.0';
-import { initSubtitlesManager, renderSubtitlesControls } from './subtitles-manager.js?v=2.1.0';
-import { initSmartSkip, renderChaptersOnTrack, setSmartSkipIntervals } from './smart-skip.js?v=2.1.0';
-import { getSmartLightsConfig, sendSmartLightsFrame, renderSmartLightsSettings } from './smart-lights.js?v=2.1.0';
-import { saveMediaForOffline } from './offline-storage.js?v=2.1.0';
-import { renderTorrServerSettings } from './torrserver-client.js?v=2.1.0';
-import { applyProVideoSettings, initProAudioEngine, initVideoUpscalerShaders, stopVideoUpscalerShaders, teardownProMediaEngine, renderProVideoPanel, renderProAudioPanel, setProAudioNightMode, getProAudioNightMode, applyProAudioSettings, getStormNativeDeviceProfile, isAudioPassthroughEnabled, hasActiveProAudioDsp, getVideoUpscalerShader, isLowPowerGpuDevice } from './pro-media-engine.js?v=2.1.0';
-import { getStatusIconSvg, getStatusLabel, STATUS_LIST } from './status-icons.js?v=2.1.0';
-import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.1.0';
-import { mountCleanViewOverlay, toggleCleanViewModal, initAdSkipper, applyMaskSettings } from './ad-shield.js?v=2.1.0';
-import { resolveFanFilmUrl } from './fanfilm-catalog-intel.js?v=2.1.0';
+import { saveBookmarkStatus, deleteBookmark, syncWatchProgress, fetchCustomLists, addItemToCollection, createCustomCollection, detectClientMediaType, detectClientYear, resolveMediaUserStatus, saveSeriesCompletedMeta } from './bookmarks.js?v=2.1.1';
+import { getUser, showToast } from './auth.js?v=2.1.1';
+import { t } from './i18n.js?v=2.1.1';
+import { trackClientAction } from './achievements.js?v=2.1.1';
+import { renderReviewsSection } from './reviews.js?v=2.1.1';
+import { attachPlayerToRoom, detachPlayerFromRoom, handleIframeSyncTelemetry, isApplyingRemoteWatchSync, isUserHost, createWatchRoom, joinWatchRoom, leaveWatchRoom, getActiveRoom, broadcastEpisodeSync, broadcastMediaChange, openOrFocusWatchRoomPanel } from './watch-together.js?v=2.1.1';
+import { initSubtitlesManager, renderSubtitlesControls } from './subtitles-manager.js?v=2.1.1';
+import { initSmartSkip, renderChaptersOnTrack, setSmartSkipIntervals } from './smart-skip.js?v=2.1.1';
+import { getSmartLightsConfig, sendSmartLightsFrame, renderSmartLightsSettings } from './smart-lights.js?v=2.1.1';
+import { saveMediaForOffline } from './offline-storage.js?v=2.1.1';
+import { renderTorrServerSettings } from './torrserver-client.js?v=2.1.1';
+import { applyProVideoSettings, initProAudioEngine, initVideoUpscalerShaders, stopVideoUpscalerShaders, teardownProMediaEngine, renderProVideoPanel, renderProAudioPanel, setProAudioNightMode, getProAudioNightMode, applyProAudioSettings, getStormNativeDeviceProfile, isAudioPassthroughEnabled, hasActiveProAudioDsp, getVideoUpscalerShader, isLowPowerGpuDevice } from './pro-media-engine.js?v=2.1.1';
+import { getStatusIconSvg, getStatusLabel, STATUS_LIST } from './status-icons.js?v=2.1.1';
+import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.1.1';
+import { mountCleanViewOverlay, toggleCleanViewModal, initAdSkipper, applyMaskSettings } from './ad-shield.js?v=2.1.1';
+import { resolveFanFilmUrl } from './fanfilm-catalog-intel.js?v=2.1.1';
 
 const _ico = (name, size = 15, cls = '') => {
   const fn = typeof stormIcon === 'function'

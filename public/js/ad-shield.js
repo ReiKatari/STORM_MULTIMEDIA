@@ -4,7 +4,7 @@
  * и маскирования/вырезания рекламных логотипов (1XBET, Winline, Мелбет и др.)
  */
 
-import { stormIcon } from './storm-icons.js?v=2.1.0';
+import { stormIcon } from './storm-icons.js?v=2.1.1';
 
 // Конфигурация пресетов водяных знаков с точной калибровкой под реальные релизы
 export const WATERMARK_PRESETS = {

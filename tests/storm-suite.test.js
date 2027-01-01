@@ -638,9 +638,9 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     assert.equal(/\.storm-toggle-switch\s+\.slider\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide .storm-toggle-switch .slider');
     assert.equal(/input\[type="checkbox"\]:checked::after\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide checkbox ::after checkmark');
 
-    // 3. Version 2.1.0 parity & PWA precache
-    assert.ok(appJs.includes("STORM_ASSET_VER = '2.1.0'") || appJs.includes('STORM_ASSET_VER = "2.1.0"'), 'app.js STORM_ASSET_VER must be 2.1.0');
-    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '2.1.0'") || updaterJs.includes('CURRENT_APP_VERSION = "2.1.0"'), 'updater.js CURRENT_APP_VERSION must be 2.1.0');
+    // 3. Version 2.1.1 parity & PWA precache
+    assert.ok(appJs.includes("STORM_ASSET_VER = '2.1.1'") || appJs.includes('STORM_ASSET_VER = "2.1.1"'), 'app.js STORM_ASSET_VER must be 2.1.1');
+    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '2.1.1'") || updaterJs.includes('CURRENT_APP_VERSION = "2.1.1"'), 'updater.js CURRENT_APP_VERSION must be 2.1.1');
     assert.ok(swJs.includes('storm-prism.css') && swJs.includes('storm-prism.js'), 'sw.js must precache STORM HYPERION 2026 modules');
 
     // 4. GPL-2.0 anixapi removed; native REST exports preserved
@@ -1356,11 +1356,11 @@ describe('Test 27: 1.9.5 Deep Performance Optimization for Kickpi KP1 & Weak/Leg
     const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
     const gradleKts = fs.readFileSync(path.join(root, 'android_build', 'app', 'build.gradle.kts'), 'utf8');
 
-    assert.equal(pkgJson.version, '2.1.0');
-    assert.ok(gradleKts.includes('versionCode = 82') && gradleKts.includes('versionName = "2.1.0"'));
+    assert.equal(pkgJson.version, '2.1.1');
+    assert.ok(gradleKts.includes('versionCode = 83') && gradleKts.includes('versionName = "2.1.1"'));
     assert.ok(mainKt.includes('public, max-age=31536000, immutable'), 'MainActivity.kt must enable V8 bytecode caching for bundled static assets');
     assert.ok(mainKt.includes('perfTier') && mainKt.includes('storm:memory-trim') && mainKt.includes('pauseTimers()'), 'MainActivity.kt must expose perfTier, memory-trim event, and pauseTimers');
-    assert.ok(swJs.includes("APP_VERSION = '2.1.0'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 2.1.0 and throttle trimCache');
+    assert.ok(swJs.includes("APP_VERSION = '2.1.1'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 2.1.1 and throttle trimCache');
     assert.equal(dbEngineJs.includes('initTvFloatingFocusAura'), false, 'Hidden focus aura layout-thrash must be removed');
     assert.equal(dbEngineJs.includes('initAsyncImageDecoderObserver'), false, 'Global image-decode MutationObserver must be removed');
     assert.ok(gamepadJs.includes('preventScroll: true') && gamepadJs.includes('invalidateFocusableCache'), 'gamepad-tv.js must use preventScroll and cached focusable list');
@@ -1788,7 +1788,7 @@ describe('Test 32: STORM TEAM 13 + STORM PRISM 5.0.0 (Laws 83-90) + 2.0.0 Stabil
     assert.equal(parity.design_system, 'STORM PRISM');
     assert.equal(parity.design_system_version, '5.0.0');
     assert.equal(parity.council_version, '13.0.0');
-    assert.equal(parity.manifest_sha256, '04ca8dcce1c0d26b630db269c045a83818620d07da9ced632175c913d0b04c00');
+    assert.equal(parity.manifest_sha256, '80452c0f9526210cc7249200532554c9a9f43a6e6e06de965ca2b1692021447e');
 
     // 2. STORM PRISM CSS/JS Law 83-89 + Eco-Perf blur >= 10px + 8 volumetric icon packs + zero inline gradient IDs
     const prismCss = fs.readFileSync(join(root, 'public/styles/storm-prism.css'), 'utf8');
@@ -1870,12 +1870,12 @@ describe('Test 33: STORM TEAM 13 epoch=48 + DEF-045..047 + Volumetric In-App Ico
     // 1. Council epoch >= 48 & manifest SHA-256
     const parity = JSON.parse(fs.readFileSync(join(root, '.agents/storm_design_parity.json'), 'utf8'));
     assert.ok(parity.inoculation_epoch >= 48, `Expected inoculation_epoch >= 48, got ${parity.inoculation_epoch}`);
-    assert.equal(parity.manifest_sha256, '04ca8dcce1c0d26b630db269c045a83818620d07da9ced632175c913d0b04c00');
+    assert.equal(parity.manifest_sha256, '80452c0f9526210cc7249200532554c9a9f43a6e6e06de965ca2b1692021447e');
 
     // 2. DEF-045: version badge adjacent to title, STORM PRISM badge only inside Settings, zero raw title= on badges/nav
     const indexHtml = fs.readFileSync(join(root, 'public/index.html'), 'utf8');
     const prismJs = fs.readFileSync(join(root, 'public/js/storm-prism.js'), 'utf8');
-    assert.ok(indexHtml.includes('storm-brand-title-row') && indexHtml.includes('data-app-version="2.1.0"'), 'Missing adjacent version badge 2.1.0 in brand title row');
+    assert.ok(indexHtml.includes('storm-brand-title-row') && indexHtml.includes('data-app-version="2.1.1"'), 'Missing adjacent version badge 2.1.1 in brand title row');
     const designBadgeMatches = indexHtml.match(/class="storm-design-badge"/g) || [];
     assert.equal(designBadgeMatches.length, 1, 'STORM PRISM design badge must appear ONLY once (inside Settings)');
     const settingsStart = indexHtml.indexOf('data-uset-pane="appearance"');
@@ -1948,5 +1948,13 @@ describe('Test 33: STORM TEAM 13 epoch=48 + DEF-045..047 + Volumetric In-App Ico
       const hAnd = crypto.createHash('sha256').update(fs.readFileSync(join(root, 'android_build/app/src/main/assets', rel))).digest('hex');
       assert.equal(hPub, hAnd, `Android asset SHA-256 mismatch on ${rel}`);
     }
+
+    // 9. P1-1710: strict 2D icon centering (display:block, inline-flex wrappers, centered chevron, centered pack cards)
+    const prismCss = fs.readFileSync(join(root, 'public/styles/storm-prism.css'), 'utf8');
+    assert.ok(prismJs.includes('style="flex-shrink:0;display:block"'), 'StormPrismIcons.render must use display:block to avoid baseline descender shift');
+    assert.ok(prismCss.includes('.hyp-nav-ico') && prismCss.includes('line-height: 0;'), 'storm-prism.css must center .hyp-nav-ico with inline-flex and line-height: 0');
+    assert.ok(/\.hyp-choice-pack\s*\{[^}]*align-items:\s*center\s*!important/s.test(prismCss), '.hyp-choice-pack must center swatches and labels');
+    assert.ok(indexHtml.includes('points="12.5 18 6.5 12 12.5 6"') && indexHtml.includes('points="17.5 18 11.5 12 17.5 6"'), '#hypSidebarIconOnlyBtn double-chevron must be centered symmetrically around x=12');
+    assert.equal(prismCss.includes('rotate(-4deg)'), false, 'Crooked -4deg hover tilt must be removed from .si-flap');
   });
 });

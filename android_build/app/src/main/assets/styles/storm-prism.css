@@ -736,7 +736,39 @@ html:not([data-hyp-struct="s1"]):not([data-hyp-struct="s4"]) .sidebar-resizer {
 }
 
 .hyp-nav-btn svg {
+  display: block;
   flex-shrink: 0;
+}
+
+.hyp-nav-ico,
+.storm-prism-badge-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  flex-shrink: 0;
+}
+
+.hyp-nav-ico {
+  width: 20px;
+  height: 20px;
+}
+
+:is(button, a, .storm-btn, .hv-btn, .hyp-nav-btn, .hero-btn-bookmark, .hero-btn-trailer, .storm-settings-nav-btn, .storm-tab-btn, .storm-design-badge) > span:has(> svg) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  flex-shrink: 0;
+}
+
+:is(button, a, .storm-btn, .hv-btn, .hyp-nav-btn, .hero-btn-bookmark, .hero-btn-trailer, .storm-settings-nav-btn, .storm-tab-btn, .hyp-sidebar-collapse-btn) svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.hyp-sidebar-collapse-btn svg {
+  transform-origin: 50% 50%;
 }
 
 .hyp-nav-btn:hover {
@@ -3616,7 +3648,8 @@ html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], 
 
 /* Law 89: Volumetric Animated Program Icons (GPU-only transform + opacity) */
 .storm-ico {
-  display: inline-block;
+  display: block;
+  vertical-align: middle;
   flex-shrink: 0;
   overflow: visible;
   transform-origin: 50% 50%;
@@ -3653,13 +3686,11 @@ html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], 
 .storm-ico .si-shackle { transform-origin: left bottom; }
 .storm-ico .si-sheen { opacity: 0.72; }
 
-/* Hover & focus triggers on icon or any interactive parent */
+/* Hover triggers on icon or any interactive parent (zero sticky :focus-visible shift) */
 :is(button, a, .nav-item, .st-icon-tile, .sv-ico-card, [role="menuitem"], .st-theme-chip, .st-btn):hover > .storm-ico,
-:is(button, a, .nav-item, .st-icon-tile, .sv-ico-card, [role="menuitem"], .st-theme-chip, .st-btn):focus-visible > .storm-ico,
 :is(button, a, .nav-item, .st-icon-tile, .sv-ico-card, [role="menuitem"], .st-theme-chip, .st-btn):hover .storm-ico,
-:is(button, a, .nav-item, .st-icon-tile, .sv-ico-card, [role="menuitem"], .st-theme-chip, .st-btn):focus-visible .storm-ico,
 .storm-ico:hover {
-  transform: translateY(-1px) scale(1.08);
+  transform: scale(1.06);
 }
 :is(button, a, .nav-item, .st-icon-tile, .sv-ico-card, [role="menuitem"]):hover .storm-ico .si-spin,
 .storm-ico:hover .si-spin { transform: rotate(90deg); }
@@ -3672,7 +3703,7 @@ html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], 
 :is(button, a, .nav-item, .st-icon-tile, .sv-ico-card, [role="menuitem"]):hover .storm-ico .si-rocket,
 .storm-ico:hover .si-rocket { transform: translate(1.8px, -2.2px) scale(1.04); }
 :is(button, a, .nav-item, .st-icon-tile, .sv-ico-card, [role="menuitem"]):hover .storm-ico .si-flap,
-.storm-ico:hover .si-flap { transform: translateY(-1.6px) rotate(-4deg); }
+.storm-ico:hover .si-flap { transform: translateY(-1.2px); }
 :is(button, a, .nav-item, .st-icon-tile, .sv-ico-card, [role="menuitem"]):hover .storm-ico .si-lid,
 .storm-ico:hover .si-lid { transform: translateY(-1.4px) rotate(16deg); }
 :is(button, a, .nav-item, .st-icon-tile, .sv-ico-card, [role="menuitem"]):hover .storm-ico .si-shackle,
@@ -4355,7 +4386,9 @@ html.hyp-sidebar-collapsed .hyp-sidebar .storm-version-badge,
 .storm-pack-swatches {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  justify-content: center;
+  gap: 6px;
+  line-height: 0;
   flex-shrink: 0;
 }
 .storm-live-nav-pill {
@@ -4489,7 +4522,10 @@ html.hyp-sidebar-collapsed .hyp-sidebar .storm-version-badge,
 }
 .hyp-choice-pack {
   flex-direction: column !important;
-  align-items: flex-start !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  padding: 8px 10px !important;
   gap: 6px !important;
 }
 .storm-themed-select-dialog.has-preview {
