@@ -289,7 +289,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private val effectivePosterDiskCacheMaxBytes: Long
-        get() = if (isLowRamDevice) POSTER_DISK_CACHE_LOW_RAM_MAX_BYTES else POSTER_DISK_CACHE_MAX_BYTES
+        get() = when {
+            is32BitOnly -> 12L * 1024L * 1024L
+            isLowRamDevice -> POSTER_DISK_CACHE_LOW_RAM_MAX_BYTES
+            else -> POSTER_DISK_CACHE_MAX_BYTES
+        }
 
     private val cachedVideoCapabilitiesJson: String by lazy {
         buildVideoCapabilitiesJson().toString()
@@ -302,7 +306,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private val posterMemoryCache: LruCache<String, ByteArray> by lazy {
-        val budgetBytes = if (isLowRamDevice) 4 * 1024 * 1024 else 8 * 1024 * 1024
+        val budgetBytes = when {
+            is32BitOnly -> 2 * 1024 * 1024
+            isLowRamDevice -> 3 * 1024 * 1024
+            else -> 8 * 1024 * 1024
+        }
         object : LruCache<String, ByteArray>(budgetBytes) {
             override fun sizeOf(key: String, value: ByteArray): Int = value.size
         }
@@ -1138,8 +1146,13 @@ class MainActivity : ComponentActivity() {
         settings.mediaPlaybackRequiresUserGesture = false
         settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
         settings.cacheMode = WebSettings.LOAD_DEFAULT
-        // Avoid redundant FBO RAM allocation (LAYER_TYPE_HARDWARE) on 2 GB DDR4 devices
+        // Avoid redundant FBO RAM allocation (LAYER_TYPE_HARDWARE) on 2 GB DDR4 / 32-bit devices
         webView.setLayerType(View.LAYER_TYPE_NONE, null)
+        if ((is32BitOnly || isLowRamDevice || isTvDevice) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            try {
+                settings.offscreenPreRaster = false
+            } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
                 webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, true)
@@ -1337,7 +1350,7 @@ class MainActivity : ComponentActivity() {
                 (mime == "image/webp" && isOpaqueWebp(rawBytes))
             val decodeOpts = BitmapFactory.Options().apply {
                 inSampleSize = sampleSize
-                inPreferredConfig = if (isLowRamDevice && isOpaquePoster) {
+                inPreferredConfig = if ((is32BitOnly || isLowRamDevice) && isOpaquePoster) {
                     Bitmap.Config.RGB_565
                 } else {
                     Bitmap.Config.ARGB_8888
@@ -1633,8 +1646,16 @@ class MainActivity : ComponentActivity() {
     private fun handleNativeImageProxy(uri: Uri): WebResourceResponse {
         var rawUrl = uri.getQueryParameter("url") ?: ""
         val title = uri.getQueryParameter("title") ?: ""
-        val maxPosterWidth = if (isLowRamDevice) 640 else 960
-        val defaultPosterWidth = if (isLowRamDevice || isTvDevice) 240 else 420
+        val maxPosterWidth = when {
+            is32BitOnly -> 420
+            isLowRamDevice -> 540
+            else -> 960
+        }
+        val defaultPosterWidth = when {
+            is32BitOnly -> 185
+            isLowRamDevice || isTvDevice -> 220
+            else -> 420
+        }
         val targetWidth = uri.getQueryParameter("w")?.toIntOrNull()?.coerceIn(120, maxPosterWidth) ?: defaultPosterWidth
 
         while (rawUrl.contains("/api/media/image-proxy")) {
@@ -3070,6 +3091,14 @@ class MainActivity : ComponentActivity() {
 
                 val checkJs = """
                     (function() {
+                        var cb = document.getElementById('stormCookieBanner');
+                        if (cb && !cb.hidden && cb.style.display !== 'none') {
+                            var cbClose = cb.querySelector('.storm-cookie-close');
+                            if (cbClose) cbClose.click();
+                            else if (window.StormCookieConsent && typeof window.StormCookieConsent.dismissEssential === 'function') window.StormCookieConsent.dismissEssential();
+                            else { cb.hidden = true; cb.style.display = 'none'; }
+                            return true;
+                        }
                         if (typeof window.handleStormBackNavigation === 'function') {
                             return window.handleStormBackNavigation();
                         }
@@ -3993,6 +4022,20 @@ class MainActivity : ComponentActivity() {
 
         @android.webkit.JavascriptInterface
         fun isLowRamDevice(): Boolean = this@MainActivity.isLowRamDevice
+
+        @android.webkit.JavascriptInterface
+        fun is32BitDevice(): Boolean = this@MainActivity.is32BitOnly
+
+        @android.webkit.JavascriptInterface
+        fun flushCookies() {
+            bgIoExecutor.execute {
+                try {
+                    android.webkit.CookieManager.getInstance().flush()
+                } catch (_: Throwable) {
+                    android.util.Log.v("StormMultimedia", "flushCookies handled")
+                }
+            }
+        }
 
         @android.webkit.JavascriptInterface
         fun getPerfTier(): String = this@MainActivity.perfTier

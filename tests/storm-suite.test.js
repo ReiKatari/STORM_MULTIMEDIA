@@ -638,9 +638,9 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     assert.equal(/\.storm-toggle-switch\s+\.slider\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide .storm-toggle-switch .slider');
     assert.equal(/input\[type="checkbox"\]:checked::after\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide checkbox ::after checkmark');
 
-    // 3. Version 2.1.3 parity & PWA precache
-    assert.ok(appJs.includes("STORM_ASSET_VER = '2.1.3'") || appJs.includes('STORM_ASSET_VER = "2.1.3"'), 'app.js STORM_ASSET_VER must be 2.1.3');
-    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '2.1.3'") || updaterJs.includes('CURRENT_APP_VERSION = "2.1.3"'), 'updater.js CURRENT_APP_VERSION must be 2.1.3');
+    // 3. Version 2.1.4 parity & PWA precache
+    assert.ok(appJs.includes("STORM_ASSET_VER = '2.1.4'") || appJs.includes('STORM_ASSET_VER = "2.1.4"'), 'app.js STORM_ASSET_VER must be 2.1.4');
+    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '2.1.4'") || updaterJs.includes('CURRENT_APP_VERSION = "2.1.4"'), 'updater.js CURRENT_APP_VERSION must be 2.1.4');
     assert.ok(swJs.includes('storm-prism.css') && swJs.includes('storm-prism.js'), 'sw.js must precache STORM HYPERION 2026 modules');
 
     // 4. GPL-2.0 anixapi removed; native REST exports preserved
@@ -1356,11 +1356,11 @@ describe('Test 27: 1.9.5 Deep Performance Optimization for Kickpi KP1 & Weak/Leg
     const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
     const gradleKts = fs.readFileSync(path.join(root, 'android_build', 'app', 'build.gradle.kts'), 'utf8');
 
-    assert.equal(pkgJson.version, '2.1.3');
-    assert.ok(gradleKts.includes('versionCode = 85') && gradleKts.includes('versionName = "2.1.3"'));
+    assert.equal(pkgJson.version, '2.1.4');
+    assert.ok(gradleKts.includes('versionCode = 86') && gradleKts.includes('versionName = "2.1.4"'));
     assert.ok(mainKt.includes('public, max-age=31536000, immutable'), 'MainActivity.kt must enable V8 bytecode caching for bundled static assets');
     assert.ok(mainKt.includes('perfTier') && mainKt.includes('storm:memory-trim') && mainKt.includes('pauseTimers()'), 'MainActivity.kt must expose perfTier, memory-trim event, and pauseTimers');
-    assert.ok(swJs.includes("APP_VERSION = '2.1.3'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 2.1.3 and throttle trimCache');
+    assert.ok(swJs.includes("APP_VERSION = '2.1.4'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 2.1.4 and throttle trimCache');
     assert.equal(dbEngineJs.includes('initTvFloatingFocusAura'), false, 'Hidden focus aura layout-thrash must be removed');
     assert.equal(dbEngineJs.includes('initAsyncImageDecoderObserver'), false, 'Global image-decode MutationObserver must be removed');
     assert.ok(gamepadJs.includes('preventScroll: true') && gamepadJs.includes('invalidateFocusableCache'), 'gamepad-tv.js must use preventScroll and cached focusable list');
@@ -1879,7 +1879,7 @@ describe('Test 33: STORM TEAM 13 epoch=48 + DEF-045..047 + Restored MONOLITH Ico
     // 2. DEF-045: version badge adjacent to title, STORM PRISM badge only inside Settings, zero raw title= on badges/nav
     const indexHtml = fs.readFileSync(join(root, 'public/index.html'), 'utf8');
     const prismJs = fs.readFileSync(join(root, 'public/js/storm-prism.js'), 'utf8');
-    assert.ok(indexHtml.includes('storm-brand-title-row') && indexHtml.includes('data-app-version="2.1.3"'), 'Missing adjacent version badge 2.1.3 in brand title row');
+    assert.ok(indexHtml.includes('storm-brand-title-row') && indexHtml.includes('data-app-version="2.1.4"'), 'Missing adjacent version badge 2.1.4 in brand title row');
     const designBadgeMatches = indexHtml.match(/class="storm-design-badge"/g) || [];
     assert.equal(designBadgeMatches.length, 1, 'STORM PRISM design badge must appear ONLY once (inside Settings)');
     const settingsStart = indexHtml.indexOf('data-uset-pane="appearance"');
@@ -2025,5 +2025,47 @@ describe('Test 33: STORM TEAM 13 epoch=48 + DEF-045..047 + Restored MONOLITH Ico
     const remMonolithMatches = remoteHtml.match(/data-storm-icon="[^"]+"/g) || [];
     assert.ok(remMonolithMatches.length >= 20, `remote.html must stamp >= 20 data-storm-icon icons, got ${remMonolithMatches.length}`);
     assert.equal(remoteHtml.includes('stroke="currentColor"'), false, 'remote.html must have zero stroke="currentColor"');
+  });
+});
+
+describe('Test 34: 2.1.4 32-Bit Android TV & Legacy Phone Optimization + TV Cookies Dismissal (P0-1717..P0-1722)', () => {
+  it('enforces TV D-Pad Cookies banner dismissal, flushCookies bridge, Turbo GPU Shield, zero .storm-ico will-change, WebGL skip, low-tier pagination/hero cap, and 32-bit Android budgets', async () => {
+    const fs = await import('node:fs');
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const prismJs = fs.readFileSync(join(root, 'public/js/storm-prism.js'), 'utf8');
+    const prismCss = fs.readFileSync(join(root, 'public/styles/storm-prism.css'), 'utf8');
+    const tvCss = fs.readFileSync(join(root, 'public/styles/tv-mode.css'), 'utf8');
+    const gamepadJs = fs.readFileSync(join(root, 'public/js/gamepad-tv.js'), 'utf8');
+    const appJs = fs.readFileSync(join(root, 'public/js/app.js'), 'utf8');
+    const mainKt = fs.readFileSync(join(root, 'android_build/app/src/main/java/com/reikatari/stormmultimedia/MainActivity.kt'), 'utf8');
+
+    // P0-1717: TV Cookies dismissal & D-Pad focus
+    assert.ok(prismJs.includes("StormModalStack.push('storm-cookie-banner'"), 'StormCookieConsent must register on StormModalStack');
+    assert.ok(prismJs.includes('dismissEssential') && prismJs.includes('flushCookies'), 'StormCookieConsent must expose dismissEssential and flush native cookies');
+    assert.ok(prismJs.includes("banner.style.display = openFlag ? '' : 'none'"), 'StormCookieConsent must sync style.display with hidden for older WebViews');
+    assert.ok(gamepadJs.includes("'#stormCookieBanner:not([hidden])'") && gamepadJs.includes("'.storm-cookie-btn'") && gamepadJs.includes("if (topOverlay.id === 'stormCookieBanner')"), 'gamepad-tv.js must include #stormCookieBanner in overlay detection, focusable selector, and Back handler');
+    assert.ok(appJs.includes("document.getElementById('stormCookieBanner')") && appJs.includes('dismissEssential'), 'handleStormBackNavigation must dismiss #stormCookieBanner before switching tabs or exit modal');
+    assert.ok(tvCss.includes('body.tv-mode .storm-cookie-banner') && tvCss.includes('z-index: 9995'), 'tv-mode.css must style TV D-Pad Cookie banner with high z-index and solid background');
+
+    // P0-1718: Zero unconditional will-change on .storm-ico + Turbo GPU Shield
+    const icoBlock = prismCss.match(/\.storm-ico\s*\{[^}]*\}/);
+    assert.ok(icoBlock, '.storm-ico rule must exist in storm-prism.css');
+    assert.equal(/will-change\s*:/i.test(icoBlock[0]), false, '.storm-ico must NOT set unconditional will-change: transform (GPU layer explosion on 32-bit TV)');
+    assert.ok(prismCss.includes('html[data-perf-tier="low"]') && prismCss.includes('content-visibility: auto'), 'storm-prism.css must define low-tier Turbo GPU Shield and content-visibility: auto');
+
+    // P0-1719 & P1-1721: WebGL skip on Android/TV + lazy Settings DOM build
+    assert.ok(prismJs.includes('br.is32BitDevice') && prismJs.includes('!isMobileOrAndroid && detectWeakWebGlRenderer()'), 'storm-prism.js must detect 32-bit bridge and skip WebGL allocation on Android/Mobile/TV');
+    assert.ok(prismJs.includes('ensureSettingsPanelsReady') && prismJs.includes('requestIdleCallback'), 'storm-prism.js must defer heavy Settings DOM build to click or idle');
+
+    // P0-1720: Low-tier pagination, hero w780 cap, progressive rails & aggressive memory trim
+    assert.ok(appJs.includes('isUltraLightPerfEnv() ? 24 : 36'), 'app.js must cap catalog pageSize to 24 on ultra-light devices');
+    assert.ok(appJs.includes('/t/p/w780/') && appJs.includes('intervalMs = isUltraLightPerfEnv() ? 18000 : 7000'), 'app.js must cap hero TMDB images and slow hero timer on low-tier devices');
+    assert.ok(appJs.includes('data-orig-src'), 'app.js must release off-screen modal images on aggressive storm:memory-trim');
+
+    // P0-1722: Native Android 32-bit WebView optimization & bridge methods
+    assert.ok(mainKt.includes('settings.offscreenPreRaster = false'), 'MainActivity.kt must disable offscreenPreRaster on 32-bit/low-RAM/TV');
+    assert.ok(mainKt.includes('is32BitOnly -> 2 * 1024 * 1024') && mainKt.includes('is32BitOnly -> 420') && mainKt.includes('is32BitOnly -> 185'), 'MainActivity.kt must tighten 32-bit poster RAM & width caps');
+    assert.ok(mainKt.includes('fun is32BitDevice(): Boolean') && mainKt.includes('fun flushCookies()'), 'StormAndroidBridge must expose is32BitDevice and flushCookies');
+    assert.ok(mainKt.includes("document.getElementById('stormCookieBanner')"), 'MainActivity.kt setupBackNavigation must include #stormCookieBanner guard');
   });
 });

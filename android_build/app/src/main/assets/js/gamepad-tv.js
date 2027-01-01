@@ -4,12 +4,12 @@
    Leanback HUD 2.0 с динамическим авто-затуханием и полной навигацией во всех меню
    ========================================================================== */
 
-import { showToast } from './auth.js?v=2.1.3';
-import { stormIcon } from './storm-icons.js?v=2.1.3';
+import { showToast } from './auth.js?v=2.1.4';
+import { stormIcon } from './storm-icons.js?v=2.1.4';
 
 let _achModPromise = null;
 function trackClientActionLazy(action, meta) {
-  (_achModPromise ||= import('./achievements.js?v=2.1.3'))
+  (_achModPromise ||= import('./achievements.js?v=2.1.4'))
     .then(m => m.trackClientAction?.(action, meta))
     .catch(() => {});
 }
@@ -31,6 +31,23 @@ export function invalidateFocusableCache() {
   focusableCache.scope = null;
   focusableCache.items = null;
   focusableCache.ts = 0;
+}
+
+function getFocusableCacheTtlMs() {
+  return (document.documentElement?.dataset?.perfTier === 'low' || document.body?.classList.contains('storm-low-ram-tv'))
+    ? 450
+    : FOCUSABLE_CACHE_TTL_MS;
+}
+
+if (typeof window !== 'undefined') {
+  window.__invalidateTvFocusableCache = invalidateFocusableCache;
+  window.focusInitialTvElement = () => {
+    try { focusInitialElement(); } catch (_) { void _; }
+  };
+  window.addEventListener('storm:cookie-banner-state', () => {
+    invalidateFocusableCache();
+    try { syncModalFocusState(); } catch (_) { void _; }
+  });
 }
 
 function getTvScrollBehavior() {
@@ -322,6 +339,7 @@ export function pokeTvHud() {
 
 function getTopmostOpenOverlay() {
   const selector = [
+    '#stormCookieBanner:not([hidden])',
     '.storm-modal-backdrop.is-open',
     '.storm-exit-modal-backdrop.is-open',
     '#hypCmdOverlay.open',
@@ -331,6 +349,7 @@ function getTopmostOpenOverlay() {
     '#lift-download-modal'
   ].join(', ');
   const candidates = Array.from(document.querySelectorAll(selector)).filter(el => {
+    if (el.hidden || el.getAttribute('aria-hidden') === 'true') return false;
     const cs = window.getComputedStyle(el);
     if (cs.display === 'none' || cs.visibility === 'hidden') return false;
     return el.offsetParent !== null || cs.position === 'fixed';
@@ -550,6 +569,7 @@ function setupModalFocusWatcher() {
   };
 
   const MODAL_BACKDROP_SELECTOR = [
+    '#stormCookieBanner',
     '.storm-modal-backdrop',
     '.storm-exit-modal-backdrop',
     '#hypCmdOverlay',
@@ -592,6 +612,15 @@ function setupModalFocusWatcher() {
 
 function focusInitialElementInContainer(container) {
   if (!container) return;
+
+  // Если открыт баннер Cookies - фокусируем кнопку «Принять» (или закрытия)
+  if (container.id === 'stormCookieBanner') {
+    const cookieBtn = container.querySelector('.storm-cookie-btn.is-primary') || container.querySelector('.storm-cookie-btn') || container.querySelector('.storm-cookie-close');
+    if (cookieBtn) {
+      setFocusTo(cookieBtn);
+      return;
+    }
+  }
 
   // Если это окно профиля - фокусируем активную вкладку
   if (container.id === 'profile-modal') {
@@ -1469,6 +1498,9 @@ const FOCUSABLE_BASE_SELECTOR = [
   '#under-player-lift-download-btn',
   '.storm-modal-tool-btn',
   '.storm-modal-fullscreen-btn',
+  '.storm-cookie-btn',
+  '.storm-cookie-close',
+  '.storm-cookie-link',
   '.storm-modal-close',
   '.storm-focusable',
   'select:not([disabled])',
@@ -1479,12 +1511,17 @@ const FOCUSABLE_CINEMA_SELECTOR = '.cinema-player-container, .player-video-box, 
 
 function isFastVisibleFocusable(el) {
   if (!el || el.hidden || el.getAttribute('aria-hidden') === 'true') return false;
-  return el.offsetParent !== null;
+  if (el.offsetParent !== null) return true;
+  if (el.closest && el.closest('#stormCookieBanner, .storm-cookie-banner, .storm-modal-backdrop, .storm-exit-modal-backdrop')) {
+    return el.getClientRects().length > 0;
+  }
+  return false;
 }
 
 function getFocusableElements() {
   const activeModal = getTopmostOpenOverlay();
   const root = activeModal || document;
+  const cacheTtl = getFocusableCacheTtlMs();
 
   // Если открыто выпадающее меню выбора плеера, сезона, серии, озвучки или коллекций - ограничиваем фокус его элементами
   for (let i = 0; i < SCOPED_DROPDOWN_MENUS.length; i++) {
@@ -1492,7 +1529,7 @@ function getFocusableElements() {
     const menuEl = document.getElementById(menuDef.id);
     if (menuEl && (!activeModal || activeModal.contains(menuEl)) && isFastVisibleFocusable(menuEl)) {
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      if (focusableCache.items && focusableCache.scope === menuEl && (now - focusableCache.ts) < FOCUSABLE_CACHE_TTL_MS) {
+      if (focusableCache.items && focusableCache.scope === menuEl && (now - focusableCache.ts) < cacheTtl) {
         return focusableCache.items;
       }
       const menuItems = Array.from(menuEl.querySelectorAll(menuDef.itemSelector)).filter(isFastVisibleFocusable);
@@ -1504,7 +1541,7 @@ function getFocusableElements() {
   }
 
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  if (focusableCache.items && focusableCache.scope === root && (now - focusableCache.ts) < FOCUSABLE_CACHE_TTL_MS) {
+  if (focusableCache.items && focusableCache.scope === root && (now - focusableCache.ts) < cacheTtl) {
     return focusableCache.items;
   }
 
@@ -1868,8 +1905,28 @@ function closeActiveModalOrBack() {
   playTvBackSound();
   invalidateFocusableCache();
 
+  const cookieBanner = document.getElementById('stormCookieBanner');
+  if (cookieBanner && !cookieBanner.hidden && cookieBanner.style.display !== 'none') {
+    const cbClose = cookieBanner.querySelector('.storm-cookie-close');
+    if (cbClose) {
+      cbClose.click();
+    } else if (window.StormCookieConsent && typeof window.StormCookieConsent.dismissEssential === 'function') {
+      window.StormCookieConsent.dismissEssential();
+    } else {
+      cookieBanner.hidden = true;
+      cookieBanner.style.display = 'none';
+    }
+    return;
+  }
+
   const topOverlay = getTopmostOpenOverlay();
   if (topOverlay) {
+    if (topOverlay.id === 'stormCookieBanner') {
+      const cbClose = topOverlay.querySelector('.storm-cookie-close');
+      if (cbClose) cbClose.click();
+      else if (window.StormCookieConsent && typeof window.StormCookieConsent.dismissEssential === 'function') window.StormCookieConsent.dismissEssential();
+      return;
+    }
     if (topOverlay.id === 'player-studio-modal-backdrop') {
       topOverlay.style.display = 'none';
       return;

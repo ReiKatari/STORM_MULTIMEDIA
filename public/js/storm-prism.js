@@ -92,35 +92,38 @@
 
   function getStormPerfTier() {
     try {
+      const ua = (typeof navigator !== 'undefined' && navigator.userAgent) ? navigator.userAgent : '';
       const br = global.StormAndroidBridge || global.StormNativeApp;
       if (br) {
+        if (typeof br.is32BitDevice === 'function' && br.is32BitDevice()) return 'low';
         const rawTier = typeof br.getPerfTier === 'function' ? br.getPerfTier() : br.perfTier;
         const normTier = String(rawTier || '').trim().toLowerCase();
-        if (normTier === 'low' || normTier === 'medium' || normTier === 'high') {
-          if (normTier === 'low') return 'low';
-        }
+        if (normTier === 'low') return 'low';
         if (typeof br.isTvDevice === 'function' && br.isTvDevice()) return 'low';
         if (typeof br.isLowRamDevice === 'function' && br.isLowRamDevice()) return 'low';
       }
-      if (document.body && document.body.classList.contains('tv-mode')) return 'low';
+      if (document.body && (document.body.classList.contains('tv-mode') || document.body.classList.contains('storm-low-ram-tv'))) return 'low';
       if (readStore('storm_tv_mode', '') === 'true') return 'low';
+      // 32-bit ARMv7 / legacy Android TV box UA signals (zero-cost, no WebGL context allocation)
+      if (/armeabi|armv7/i.test(ua)) return 'low';
       if (typeof navigator !== 'undefined') {
         if (typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 3) return 'low';
+        if (navigator.connection && navigator.connection.saveData === true) return 'low';
+        const isLegacyAndroidOrTv = /Android [4-9]\.|Android 10\b|AndroidTV|AFT|BRAVIA|MiBOX|Kickpi|Amlogic|RK3|H313|H616|S905|wv\)/i.test(ua);
         const isMobileOrAndroid = Boolean(
           br ||
-          /Android|Mobile|iPhone|iPad|iPod|TV|AFT|BRAVIA|Web0S|Tizen|MiBOX/i.test(navigator.userAgent || '') ||
+          isLegacyAndroidOrTv ||
+          /Android|Mobile|iPhone|iPad|iPod|TV|Web0S|Tizen/i.test(ua) ||
           (typeof window !== 'undefined' && (window.innerWidth || 1280) <= 960 && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
         );
         if (isMobileOrAndroid && typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 4) {
           return 'low';
         }
-        if (navigator.connection && navigator.connection.saveData === true) return 'low';
-      }
-      if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 'low';
-      }
-      if (detectWeakWebGlRenderer()) return 'low';
-      if (typeof navigator !== 'undefined') {
+        if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+          if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 'low';
+        }
+        // Skip synchronous WebGL context allocation on Android/Mobile/TV (saves 15-30 MB CMA RAM on cold boot)
+        if (!isMobileOrAndroid && detectWeakWebGlRenderer()) return 'low';
         if ((typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 4) ||
             (typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 4)) {
           return 'medium';
@@ -403,8 +406,10 @@
     root.setAttribute('data-hyp-struct', state.structId);
     root.setAttribute('data-hyp-icon-pack', state.iconPack);
     root.setAttribute('data-icon-pack', state.iconPack);
-    root.setAttribute('data-low-power-pref', state.lowPower ? 'true' : 'false');
-    root.setAttribute('data-perf-tier', getStormPerfTier());
+    const perfTier = getStormPerfTier();
+    const effectiveLowPower = hasExplicitLowPowerPref() ? Boolean(state.lowPower) : Boolean(state.lowPower || perfTier === 'low');
+    root.setAttribute('data-low-power-pref', effectiveLowPower ? 'true' : 'false');
+    root.setAttribute('data-perf-tier', perfTier);
     root.setAttribute('data-hyp-icon-only', state.iconOnly ? 'true' : 'false');
     root.style.setProperty('--lg-depth', String(state.glassDepth));
     root.style.setProperty('--sidebar-width', state.sidebarWidth + 'px');
@@ -414,6 +419,7 @@
         document.body.classList.remove('theme-' + k);
       });
       document.body.classList.add('theme-' + th.ssot);
+      document.body.classList.toggle('storm-low-ram-tv', perfTier === 'low' || effectiveLowPower);
     }
 
     applySystemColorSchemeMeta(th);
@@ -989,13 +995,21 @@
     if (document.documentElement) {
       document.documentElement.setAttribute('data-perf-tier', tier);
     }
-    if (hasExplicitLowPowerPref()) return;
+    if (hasExplicitLowPowerPref()) {
+      if (document.body) {
+        document.body.classList.toggle('storm-low-ram-tv', tier === 'low' || state.lowPower);
+      }
+      return;
+    }
     const autoLp = tier === 'low';
     if (autoLp !== state.lowPower) {
       state.lowPower = autoLp;
-      document.documentElement.setAttribute('data-low-power-pref', state.lowPower ? 'true' : 'false');
-      syncControlsUi();
     }
+    document.documentElement.setAttribute('data-low-power-pref', (state.lowPower || autoLp) ? 'true' : 'false');
+    if (document.body) {
+      document.body.classList.toggle('storm-low-ram-tv', autoLp);
+    }
+    syncControlsUi();
   }
 
   let lastStickyH = -1;
@@ -1004,6 +1018,7 @@
     const hdr = document.getElementById('storm-sticky-header-container');
     if (!hdr) return;
     const isUnpinned = hdr.getAttribute('data-sticky-unpinned') === 'true';
+    if (isUnpinned && document.body && document.body.classList.contains('tv-mode')) return;
     const rect = hdr.getBoundingClientRect();
     const topOffset = isUnpinned
       ? Math.max(0, Math.ceil(rect.bottom))
@@ -1045,12 +1060,40 @@
     });
   }
 
+  let _settingsPanelsReady = false;
+  function ensureSettingsPanelsReady() {
+    if (_settingsPanelsReady) return;
+    _settingsPanelsReady = true;
+    try { populateHyperionSettingsPanels(); } catch (err) { _settingsPanelsReady = false; void err; }
+  }
+
   function initHyperion() {
-    populateHyperionSettingsPanels();
+    // Defer heavy 13-theme/13-accent/5-pack Settings DOM build until first open or browser idle
+    const bindLazySettings = () => {
+      ['desktop-unified-settings-btn', 'drawer-open-unified-settings-btn', 'profile-open-unified-settings-btn'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && el.dataset.lazySettingsBound !== '1') {
+          el.dataset.lazySettingsBound = '1';
+          el.addEventListener('click', ensureSettingsPanelsReady, true);
+        }
+      });
+      const uset = document.getElementById('storm-unified-settings-modal');
+      if (uset && uset.classList.contains('is-open')) {
+        ensureSettingsPanelsReady();
+      } else {
+        const idleRun = () => { ensureSettingsPanelsReady(); };
+        if (typeof window.requestIdleCallback === 'function') {
+          window.requestIdleCallback(idleRun, { timeout: 2500 });
+        } else {
+          setTimeout(idleRun, 1500);
+        }
+      }
+    };
     initRangeFaderSync();
     initStormContextMenu();
     attachSidebarResizer();
     bindEvents();
+    bindLazySettings();
     syncAutoLowPowerOnHardwareChange();
     applyStateToDom(false);
     syncPointerShortcutHints();
@@ -1761,6 +1804,12 @@ const StormCookieConsent = (function () {
       if (typeof console !== 'undefined' && console.debug) console.debug('[StormCookieConsent:save]', err);
     }
     writeCookieRaw(serialized);
+    try {
+      const br = global.StormAndroidBridge || global.StormNativeApp;
+      if (br && typeof br.flushCookies === 'function') br.flushCookies();
+    } catch (err) {
+      if (typeof console !== 'undefined' && console.debug) console.debug('[StormCookieConsent:bridgeFlush]', err);
+    }
     return rec;
   }
 
@@ -1797,12 +1846,65 @@ const StormCookieConsent = (function () {
     }
 
     let banner = hostEl.querySelector(':scope > .storm-cookie-banner') || doc.getElementById('stormCookieBanner');
+    let choose = function (mode) {
+      const rec = saveConsent(mode);
+      setOpenState(false);
+      if (onChange) onChange(rec);
+    };
+    const isTvEnv = function () {
+      try {
+        return Boolean(
+          (doc.body && (doc.body.classList.contains('tv-mode') || doc.body.classList.contains('form-factor-tv'))) ||
+          (global.StormAndroidBridge && typeof global.StormAndroidBridge.isTvDevice === 'function' && global.StormAndroidBridge.isTvDevice())
+        );
+      } catch (_) { return false; }
+    };
     const setOpenState = function (isOpenFlag) {
-      banner.hidden = !isOpenFlag;
-      if (isOpenFlag) {
+      const openFlag = Boolean(isOpenFlag);
+      banner.hidden = !openFlag;
+      banner.style.display = openFlag ? '' : 'none';
+      if (openFlag) {
         banner.removeAttribute('aria-hidden');
+        try {
+          if (typeof StormModalStack !== 'undefined' && StormModalStack && typeof StormModalStack.push === 'function') {
+            StormModalStack.push('storm-cookie-banner', function () { choose('essential'); });
+          }
+        } catch (_) { /* ignore */ void _; }
+        try {
+          global.dispatchEvent(new CustomEvent('storm:cookie-banner-state', { detail: { open: true } }));
+        } catch (_) { /* ignore */ void _; }
+        if (isTvEnv()) {
+          setTimeout(function () {
+            if (banner.hidden) return;
+            const target = banner.querySelector('.storm-cookie-btn.is-primary') || banner.querySelector('.storm-cookie-close');
+            if (target && typeof target.focus === 'function') {
+              try {
+                if (typeof global.__invalidateTvFocusableCache === 'function') global.__invalidateTvFocusableCache();
+                target.classList.add('tv-focused');
+                target.focus({ preventScroll: true });
+              } catch (_) { try { target.focus(); } catch (__) { void __; } }
+            }
+          }, 60);
+        }
       } else {
         banner.setAttribute('aria-hidden', 'true');
+        banner.querySelectorAll('.tv-focused').forEach(function (el) { el.classList.remove('tv-focused'); });
+        try {
+          if (typeof StormModalStack !== 'undefined' && StormModalStack && typeof StormModalStack.remove === 'function') {
+            StormModalStack.remove('storm-cookie-banner');
+          }
+        } catch (_) { /* ignore */ void _; }
+        try {
+          global.dispatchEvent(new CustomEvent('storm:cookie-banner-state', { detail: { open: false } }));
+        } catch (_) { /* ignore */ void _; }
+        if (isTvEnv()) {
+          setTimeout(function () {
+            try {
+              if (typeof global.__invalidateTvFocusableCache === 'function') global.__invalidateTvFocusableCache();
+              if (typeof global.focusInitialTvElement === 'function') global.focusInitialTvElement();
+            } catch (_) { /* ignore */ void _; }
+          }, 40);
+        }
       }
     };
 
@@ -1810,7 +1912,9 @@ const StormCookieConsent = (function () {
       banner = doc.createElement('aside');
       banner.id = 'stormCookieBanner';
       banner.className = 'storm-cookie-banner';
-      banner.setAttribute('role', 'region');
+      banner.setAttribute('role', 'dialog');
+      banner.setAttribute('aria-modal', 'false');
+      banner.setAttribute('tabindex', '-1');
       banner.setAttribute('aria-label', 'Уведомление о cookie и локальном хранилище');
       setOpenState(false);
 
@@ -1818,14 +1922,14 @@ const StormCookieConsent = (function () {
         if (onOpenLegal) {
           const b = doc.createElement('button');
           b.type = 'button';
-          b.className = 'storm-cookie-link';
+          b.className = 'storm-cookie-link storm-focusable';
           b.setAttribute('data-legal-tab', tab);
           b.textContent = label;
           b.addEventListener('click', function () { onOpenLegal(tab); });
           return b;
         }
         const a = doc.createElement('a');
-        a.className = 'storm-cookie-link';
+        a.className = 'storm-cookie-link storm-focusable';
         a.href = href || ('/' + tab);
         a.textContent = label;
         return a;
@@ -1838,7 +1942,8 @@ const StormCookieConsent = (function () {
       title.textContent = 'Cookie и локальные настройки ' + siteName;
       const closeBtn = doc.createElement('button');
       closeBtn.type = 'button';
-      closeBtn.className = 'storm-cookie-close';
+      closeBtn.className = 'storm-cookie-close storm-focusable';
+      closeBtn.setAttribute('data-cookie-close', '1');
       closeBtn.setAttribute('aria-label', 'Закрыть уведомление о cookie');
       closeBtn.textContent = 'x';
       hd.appendChild(title);
@@ -1858,12 +1963,12 @@ const StormCookieConsent = (function () {
       actions.className = 'storm-cookie-actions';
       const btnEssential = doc.createElement('button');
       btnEssential.type = 'button';
-      btnEssential.className = 'storm-cookie-btn';
+      btnEssential.className = 'storm-cookie-btn storm-focusable';
       btnEssential.setAttribute('data-cookie-action', 'essential');
       btnEssential.textContent = 'Только обязательные';
       const btnAcceptAll = doc.createElement('button');
       btnAcceptAll.type = 'button';
-      btnAcceptAll.className = 'storm-cookie-btn is-primary';
+      btnAcceptAll.className = 'storm-cookie-btn is-primary storm-focusable';
       btnAcceptAll.setAttribute('data-cookie-action', 'all');
       btnAcceptAll.textContent = 'Принять';
       actions.appendChild(btnEssential);
@@ -1875,19 +1980,25 @@ const StormCookieConsent = (function () {
       banner.appendChild(actions);
       hostEl.appendChild(banner);
 
-      const choose = function (mode) {
-        const rec = saveConsent(mode);
-        setOpenState(false);
-        if (onChange) onChange(rec);
-      };
       closeBtn.addEventListener('click', function () { choose('essential'); });
       btnEssential.addEventListener('click', function () { choose('essential'); });
       btnAcceptAll.addEventListener('click', function () { choose('all'); });
+      banner.addEventListener('keydown', function (ev) {
+        const k = ev.key || '';
+        const c = ev.keyCode || 0;
+        if (k === 'Escape' || k === 'Back' || k === 'GoBack' || k === 'Backspace' || c === 4 || c === 27 || c === 461 || c === 10009) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          choose('essential');
+        }
+      });
     }
 
+    const dismissEssential = function () { choose('essential'); };
+    banner._stormDismissEssential = dismissEssential;
     const open = function () { setOpenState(true); };
     const close = function () { setOpenState(false); };
-    const isOpen = function () { return !banner.hidden; };
+    const isOpen = function () { return !banner.hidden && banner.style.display !== 'none'; };
 
     const autoShow = cfg.autoShow === undefined ? true : Boolean(cfg.autoShow);
     if (cfg.forceShow || urlForce || (autoShow && !getConsent())) {
@@ -1896,10 +2007,32 @@ const StormCookieConsent = (function () {
       close();
     }
 
-    return { el: banner, open, close, isOpen, getConsent, saveConsent, clearConsent };
+    return { el: banner, open, close, isOpen, dismissEssential, getConsent, saveConsent, clearConsent };
   }
 
-  return { STORAGE_KEY, CONSENT_VERSION, getConsent, saveConsent, clearConsent, mount };
+  function dismissEssential() {
+    const rec = saveConsent('essential');
+    try {
+      const doc = global.document;
+      const banner = doc && doc.getElementById('stormCookieBanner');
+      if (banner) {
+        if (typeof banner._stormDismissEssential === 'function') {
+          banner._stormDismissEssential();
+          return rec;
+        }
+        banner.hidden = true;
+        banner.style.display = 'none';
+        banner.setAttribute('aria-hidden', 'true');
+        if (typeof StormModalStack !== 'undefined' && StormModalStack && typeof StormModalStack.remove === 'function') {
+          StormModalStack.remove('storm-cookie-banner');
+        }
+        global.dispatchEvent(new CustomEvent('storm:cookie-banner-state', { detail: { open: false } }));
+      }
+    } catch (err) { void err; }
+    return rec;
+  }
+
+  return { STORAGE_KEY, CONSENT_VERSION, getConsent, saveConsent, clearConsent, dismissEssential, mount };
 })();
 
 const StormLegalFooter = (function () {
@@ -4257,7 +4390,6 @@ const StormLivePreview = (function () {
     try { initHyperion(); } catch (err) { void err; }
     try { enhanceStormPrismUi(); } catch (err) { void err; }
     try { initLiveAppearancePreview(); } catch (err) { void err; }
-    try { populateHyperionSettingsPanels(); } catch (err) { void err; }
     if (global.StormIcons && typeof global.StormIcons.syncDomIcons === 'function') {
       try { global.StormIcons.syncDomIcons(state.iconPack); } catch (err) { void err; }
     }

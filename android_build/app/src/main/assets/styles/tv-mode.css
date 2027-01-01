@@ -1745,3 +1745,39 @@ body.tv-mode .hyp-sidebar-cmd-btn .hyp-kbd {
     padding: 12px 16px !important;
   }
 }
+
+/* TV D-Pad Cookie Consent Banner (P0-1717) */
+body.tv-mode .storm-cookie-banner,
+body.form-factor-tv .storm-cookie-banner {
+  z-index: 9995 !important;
+  background: var(--surface-solid, #121526) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border: 2px solid var(--accent, #8b5cf6) !important;
+  box-shadow: none !important;
+  bottom: 24px !important;
+  right: 24px !important;
+  left: auto !important;
+  max-width: min(520px, calc(100vw - 48px)) !important;
+}
+
+body.tv-mode .storm-cookie-btn,
+body.form-factor-tv .storm-cookie-btn {
+  min-height: 40px !important;
+  padding: 8px 18px !important;
+  font-size: 13.5px !important;
+}
+
+body.tv-mode .storm-cookie-close,
+body.form-factor-tv .storm-cookie-close {
+  width: 34px !important;
+  height: 34px !important;
+  font-size: 16px !important;
+}
+
+body.tv-mode :is(.storm-cookie-btn, .storm-cookie-close, .storm-cookie-link):is(.tv-focused, :focus, :focus-visible),
+body.form-factor-tv :is(.storm-cookie-btn, .storm-cookie-close, .storm-cookie-link):is(.tv-focused, :focus, :focus-visible) {
+  outline: 2.5px solid var(--accent, #00d2ff) !important;
+  outline-offset: 2px !important;
+  box-shadow: none !important;
+}

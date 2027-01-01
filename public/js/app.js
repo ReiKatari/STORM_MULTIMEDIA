@@ -52,9 +52,9 @@
   });
 })();
 
-import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=2.1.3';
-import { setLanguage, applyTranslations, t } from './i18n.js?v=2.1.3';
-import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, bindAndSyncPlayerSettingsControls, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=2.1.3';
+import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=2.1.4';
+import { setLanguage, applyTranslations, t } from './i18n.js?v=2.1.4';
+import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, bindAndSyncPlayerSettingsControls, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=2.1.4';
 
 // Centralized LIFO Escape Stack (Law 76 - ported from STORM MINERVA)
 const stormEscapeStack = (typeof window !== 'undefined'
@@ -79,12 +79,12 @@ if (typeof window !== 'undefined') {
   window.registerEscapeHandler = registerEscapeHandler;
   window.unregisterEscapeHandler = unregisterEscapeHandler;
 }
-import { fetchUserBookmarks, getMemoryBookmarksCache, fetchContinueWatching, getLocalContinueWatching, qualifiesForContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchWatchHistory, clearAllWatchHistory, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=2.1.3';
+import { fetchUserBookmarks, getMemoryBookmarksCache, fetchContinueWatching, getLocalContinueWatching, qualifiesForContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchWatchHistory, clearAllWatchHistory, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=2.1.4';
 let _baselineMod = null;
 let _baselineModPromise = null;
 function loadBaselineCatalogMod() {
   if (_baselineMod) return Promise.resolve(_baselineMod);
-  return (_baselineModPromise ||= import('./catalog-baseline.js?v=2.1.3').then(m => (_baselineMod = m)).catch(() => null));
+  return (_baselineModPromise ||= import('./catalog-baseline.js?v=2.1.4').then(m => (_baselineMod = m)).catch(() => null));
 }
 function getBaselineCatalog(category) {
   if (_baselineMod && typeof _baselineMod.getBaselineCatalog === 'function') {
@@ -104,9 +104,9 @@ function searchBaselineCatalog(q) {
   }
   return [];
 }
-import { getStatusIconSvg } from './status-icons.js?v=2.1.3';
-import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.1.3';
-import { initFormFactorEngine } from './form-factor.js?v=2.1.3';
+import { getStatusIconSvg } from './status-icons.js?v=2.1.4';
+import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.1.4';
+import { initFormFactorEngine } from './form-factor.js?v=2.1.4';
 
 const _ico = (name, size = 15, cls = '') => {
   const fn = typeof stormIcon === 'function'
@@ -137,7 +137,7 @@ const _sourceIco = (id, size = 14) => {
 };
 
 // Ленивая подгрузка тяжёлых подсистем по требованию (Code-Splitting: -75% стартового JS)
-const STORM_ASSET_VER = '2.1.3';
+const STORM_ASSET_VER = '2.1.4';
 
 let _playerModLoaded = null;
 let _playerModPromise = null;
@@ -670,11 +670,22 @@ async function startStormApp() {
     window.addEventListener('storm:tv-mode-changed', () => {
       refreshPerfEnvFlags();
     }, { passive: true });
-    window.addEventListener('storm:memory-trim', () => {
+    window.addEventListener('storm:memory-trim', (ev) => {
       clientTabCache.clear();
       _stormSessionTabCache.clear();
       invalidateWatchedCardKeysCache();
       hideCardHoverPreview();
+      if (typeof window.__invalidateTvFocusableCache === 'function') {
+        window.__invalidateTvFocusableCache();
+      }
+      if (ev && ev.detail && ev.detail.aggressive) {
+        document.querySelectorAll('.storm-modal-backdrop:not(.is-open) img').forEach(img => {
+          if (img.getAttribute('src') && !img.getAttribute('data-orig-src')) {
+            img.setAttribute('data-orig-src', img.getAttribute('src'));
+            img.removeAttribute('src');
+          }
+        });
+      }
     });
   } catch (_) { /* storm-monolith handled */ void _; }
   try { initFilterDropdowns(); } catch (e) { console.warn('initFilterDropdowns error:', e); }
@@ -1293,7 +1304,36 @@ export function closeExitConfirmModal() {
   }
 }
 
+function isUltraLightPerfEnv() {
+  try {
+    return Boolean(
+      document.documentElement?.dataset?.perfTier === 'low' ||
+      document.documentElement?.dataset?.lowPowerPref === 'true' ||
+      document.body?.classList.contains('storm-low-ram-tv') ||
+      document.body?.classList.contains('tv-mode') ||
+      cachedIsTvOrLowRam
+    );
+  } catch (_) {
+    return Boolean(cachedIsTvOrLowRam);
+  }
+}
+
 export function handleStormBackNavigation() {
+  // 0. Закрываем баннер Cookies с сохранением обязательных настроек (DEF-046, P0-1717)
+  const cookieBanner = document.getElementById('stormCookieBanner');
+  if (cookieBanner && !cookieBanner.hidden && cookieBanner.style.display !== 'none') {
+    const cbClose = cookieBanner.querySelector('.storm-cookie-close');
+    if (cbClose) {
+      cbClose.click();
+    } else if (window.StormCookieConsent && typeof window.StormCookieConsent.dismissEssential === 'function') {
+      window.StormCookieConsent.dismissEssential();
+    } else {
+      cookieBanner.hidden = true;
+      cookieBanner.style.display = 'none';
+    }
+    return true;
+  }
+
   // 1. Если открыто окно видеоплеера - закрываем его и остаемся в приложении
   const cinemaModal = document.getElementById('cinema-modal');
   if (cinemaModal && (cinemaModal.classList.contains('is-open') || document.body.classList.contains('cinema-open'))) {
@@ -3050,9 +3090,10 @@ export function getSafePosterUrl(rawUrl, title = '', originalTitle = '', options
 
   const isHero = Boolean(opts.hero || opts.isHero || opts.backdrop || opts.role === 'hero' || opts.role === 'backdrop');
   const vpW = typeof window !== 'undefined' ? (window.innerWidth || 1024) : 1024;
-  const mobileOrLowRam = cachedIsTvOrLowRam || cachedIsMobileVp || vpW <= 768;
-  const defaultCardW = mobileOrLowRam ? (vpW <= 420 ? 200 : 240) : 320;
-  const targetW = Number(opts.width || opts.w) || (isHero ? (cachedIsTvOrLowRam ? 640 : 960) : defaultCardW);
+  const ultraLight = isUltraLightPerfEnv();
+  const mobileOrLowRam = ultraLight || cachedIsMobileVp || vpW <= 768;
+  const defaultCardW = ultraLight ? (opts.wide ? 300 : 185) : (mobileOrLowRam ? (vpW <= 420 ? 200 : 240) : 320);
+  const targetW = Number(opts.width || opts.w) || (isHero ? (ultraLight ? 640 : 960) : defaultCardW);
   const targetFmt = opts.fmt || 'webp';
   const resizeParams = `&w=${targetW}&fmt=${targetFmt}`;
   const origParam = cleanOrig ? `&orig=${encodeURIComponent(cleanOrig)}` : '';
@@ -3109,6 +3150,9 @@ export function getSafePosterUrl(rawUrl, title = '', originalTitle = '', options
   }
 
   if (clean.startsWith('//')) clean = `https:${clean}`;
+  if (ultraLight && isHero && /\/t\/p\/original\//i.test(clean)) {
+    clean = clean.replace(/\/t\/p\/original\//i, '/t/p/w780/');
+  }
   if (!isHero && /\/t\/p\/(?:original|w780|w500)\//i.test(clean)) {
     const tmdbSize = targetW <= 220 ? 'w185' : 'w342';
     clean = clean.replace(/\/t\/p\/(?:original|w780|w500)\//i, `/t/p/${tmdbSize}/`);
@@ -3790,7 +3834,7 @@ async function loadCurrentTab(opts = {}) {
   const tabAtStart = currentTab;
 
   if (searchQuery && searchQuery.trim().length >= 2 && Array.isArray(allSearchResults) && allSearchResults.length > 0) {
-    const pageSize = 36;
+    const pageSize = isUltraLightPerfEnv() ? 24 : 36;
     totalCatalogItems = allSearchResults.length;
     totalCatalogPages = Math.max(1, Math.ceil(totalCatalogItems / pageSize));
     if (currentPage > totalCatalogPages) currentPage = 1;
@@ -3999,7 +4043,7 @@ async function loadCurrentTab(opts = {}) {
       });
     }
 
-    const pageSize = 36;
+    const pageSize = isUltraLightPerfEnv() ? 24 : 36;
     totalCatalogItems = filtered.length;
     totalCatalogPages = Math.max(1, Math.ceil(totalCatalogItems / pageSize));
     if (currentPage > totalCatalogPages) currentPage = 1;
@@ -4949,18 +4993,19 @@ function renderHeroShowcase(items) {
   function startAutoRotation() {
     if (currentTab !== 'home' || heroSliderItems.length <= 1) return;
     if (heroSliderTimer) clearInterval(heroSliderTimer);
+    const intervalMs = isUltraLightPerfEnv() ? 18000 : 7000;
     heroSliderTimer = setInterval(() => {
       if (currentTab !== 'home') {
         stopAutoRotation();
         hideHeroShowcase();
         return;
       }
-      if (typeof document !== 'undefined' && (document.hidden || !isHeroVisible || container.contains(document.activeElement))) {
+      if (typeof document !== 'undefined' && (document.hidden || !isHeroVisible || container.contains(document.activeElement) || (window.scrollY || 0) > 360 || document.querySelector('.storm-modal-backdrop.is-open'))) {
         return; // Пропускаем смену слайдов, когда блок вне экрана, вкладка в фоне или фокус внутри витрины
       }
       currentHeroIndex = (currentHeroIndex + 1) % heroSliderItems.length;
       renderSlide(currentHeroIndex);
-    }, 7000);
+    }, intervalMs);
   }
 
   function stopAutoRotation() {
@@ -6922,7 +6967,13 @@ function renderHomeView(items) {
       };
     }
 
-    renderRailPage(0, false, initialAvailW);
+    if (isUltraLightPerfEnv() && rIdx >= 2 && typeof requestAnimationFrame === 'function') {
+      const batchDelay = Math.floor((rIdx - 2) / 2);
+      const schedule = (fn, n) => (n <= 0 ? requestAnimationFrame(fn) : requestAnimationFrame(() => schedule(fn, n - 1)));
+      schedule(() => renderRailPage(0, false, initialAvailW), batchDelay);
+    } else {
+      renderRailPage(0, false, initialAvailW);
+    }
     railControllers.push({ renderRailPage, getPage: () => currentRailPage });
   });
 

@@ -242,6 +242,7 @@ body.tv-mode #torrent-loader-overlay {
   -webkit-backdrop-filter: none !important;
 }
 
+
 html[data-low-power-pref="true"] .hyp-glass,
 html[data-low-power-pref="true"] .storm-tv-hud-bar,
 html[data-low-power-pref="true"] #player-resume-prompt-banner,
@@ -323,6 +324,7 @@ html[data-hyp-view="minimal"] .media-card {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
+
 
 html[data-hyp-view="cybergrid"] .hyp-glass,
 html[data-hyp-view="cybergrid"] #media-render-container.media-container.view-grid .media-card,
@@ -2734,6 +2736,7 @@ body.st-no-glass :is(.storm-sticky-header-container, .storm-navbar, .hyp-sidebar
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
+
 body.st-no-glass :is(.storm-sticky-header-container, .hyp-sidebar, .hyp-bottom-dock, .storm-modal, .hyp-cmd-dialog, .storm-ctx-menu) {
   background: var(--surface-solid, #141925) !important;
 }
@@ -3645,7 +3648,6 @@ html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], 
   overflow: visible;
   transform-origin: 50% 50%;
   transition: transform 0.22s var(--st-ease-spring), opacity 0.18s ease;
-  will-change: transform;
 }
 .storm-ico .si-spin,
 .storm-ico .si-orbit,
@@ -4005,6 +4007,7 @@ html:is([data-hyp-theme="t01"], [data-hyp-theme="t04"], [data-hyp-theme="t05"], 
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
+
 [data-eco-perf="eco"] .storm-modal-backdrop,
 [data-eco-perf="eco"] .storm-dialog-backdrop,
 [data-eco-perf="eco"] .storm-cmdk-backdrop,
@@ -4674,4 +4677,120 @@ html.hyp-sidebar-collapsed .hyp-sidebar .storm-version-badge,
   .storm-select-live-stage {
     order: -1;
   }
+}
+
+/* ============================================================================
+   32-Bit Android TV & Legacy Low-RAM Turbo GPU Shield (P0-1718)
+   Zero glass blur, zero GPU layer explosion, zero ambient animations, fast paint
+   ============================================================================ */
+:is(html[data-low-power-pref="true"], html[data-perf-tier="low"]) body,
+body:is(.tv-mode, .storm-low-ram-tv) {
+  background-image: none !important;
+  background-color: var(--bg, #0a091c) !important;
+}
+
+:is(html[data-low-power-pref="true"], html[data-perf-tier="low"]) :is(
+  .storm-sticky-header-container, .storm-navbar, .hyp-sidebar, .hyp-bottom-dock,
+  .storm-modal-backdrop, .storm-modal, .storm-cookie-banner, .storm-dropdown-menu,
+  .storm-search-suggestions, .storm-toast, .hyp-overlay, .hyp-cmd-dialog,
+  .storm-ctx-menu, .storm-tv-hud-bar, .filter-sheet-container,
+  .action-sheet-container, .cinema-modal-dialog, .player-dropdown-menu,
+  .watch-together-sidebar, .media-card-overlay,
+  .player-series-quick-bar, .quick-dropdown-menu, .player-tap-indicator,
+  .storm-drawer-backdrop, .storm-scroll-top-fab, .storm-dynamic-media-island
+),
+html body:is(.tv-mode, .storm-low-ram-tv) :is(
+  .storm-sticky-header-container, .storm-navbar, .hyp-sidebar, .hyp-bottom-dock,
+  .storm-modal-backdrop, .storm-modal, .storm-cookie-banner, .storm-dropdown-menu,
+  .storm-search-suggestions, .storm-toast, .hyp-overlay, .hyp-cmd-dialog,
+  .storm-ctx-menu, .storm-tv-hud-bar, .filter-sheet-container,
+  .action-sheet-container, .cinema-modal-dialog, .player-dropdown-menu,
+  .watch-together-sidebar, .media-card-overlay,
+  .player-series-quick-bar, .quick-dropdown-menu, .player-tap-indicator,
+  .storm-drawer-backdrop, .storm-scroll-top-fab, .storm-dynamic-media-island
+) {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+
+:is(html[data-low-power-pref="true"], html[data-perf-tier="low"]) :is(
+  .storm-sticky-header-container, .hyp-sidebar, .hyp-bottom-dock,
+  .storm-modal, .storm-cookie-banner, .storm-dropdown-menu,
+  .storm-search-suggestions, .hyp-cmd-dialog, .storm-ctx-menu,
+  .filter-sheet-container, .action-sheet-container
+),
+body:is(.tv-mode, .storm-low-ram-tv) :is(
+  .storm-sticky-header-container, .hyp-sidebar, .hyp-bottom-dock,
+  .storm-modal, .storm-cookie-banner, .storm-dropdown-menu,
+  .storm-search-suggestions, .hyp-cmd-dialog, .storm-ctx-menu,
+  .filter-sheet-container, .action-sheet-container
+) {
+  background: var(--surface-solid, #121526) !important;
+}
+
+:is(html[data-low-power-pref="true"], html[data-perf-tier="low"]) :is(
+  .storm-ico, .media-card, .rail-card, .storm-card,
+  .storm-skeleton::after, .ambilight-aura, .jog-dial-wheel, .wt-reaction-bubble
+),
+body:is(.tv-mode, .storm-low-ram-tv) :is(
+  .storm-ico, .media-card, .rail-card, .storm-card,
+  .storm-skeleton::after, .ambilight-aura, .jog-dial-wheel, .wt-reaction-bubble
+) {
+  will-change: auto !important;
+}
+
+:is(html[data-low-power-pref="true"], html[data-perf-tier="low"]) :is(
+  .storm-ico, .storm-ico *, .media-card, .rail-card, .storm-card,
+  .storm-skeleton::after, .storm-skeleton-poster, .storm-skeleton-line,
+  .hero-showcase-skeleton::after, .ambilight-aura
+),
+body:is(.tv-mode, .storm-low-ram-tv) :is(
+  .storm-ico, .storm-ico *, .media-card, .rail-card, .storm-card,
+  .storm-skeleton::after, .storm-skeleton-poster, .storm-skeleton-line,
+  .hero-showcase-skeleton::after, .ambilight-aura
+) {
+  animation: none !important;
+  transition: none !important;
+}
+
+:is(html[data-low-power-pref="true"], html[data-perf-tier="low"]) :is(
+  .media-card, .rail-card, .storm-card, .storm-badge, .storm-btn, .hyp-nav-btn, .storm-ico
+),
+body:is(.tv-mode, .storm-low-ram-tv) :is(
+  .media-card, .rail-card, .storm-card, .storm-badge, .storm-btn, .hyp-nav-btn, .storm-ico
+) {
+  box-shadow: none !important;
+  filter: none !important;
+}
+
+:is(html[data-low-power-pref="true"], html[data-perf-tier="low"]) .home-rail-section,
+body:is(.tv-mode, .storm-low-ram-tv) .home-rail-section {
+  content-visibility: auto;
+  contain-intrinsic-size: 360px;
+  contain: layout style;
+}
+
+:is(html[data-low-power-pref="true"], html[data-perf-tier="low"]) :is(.media-card, .rail-card),
+body:is(.tv-mode, .storm-low-ram-tv) :is(.media-card, .rail-card) {
+  contain: layout style paint;
+}
+
+.storm-cookie-btn:focus-visible,
+.storm-cookie-close:focus-visible,
+.storm-cookie-link:focus-visible {
+  outline: 2px solid var(--accent, #8b5cf6);
+  outline-offset: 2px;
+}
+
+/* Override DEF-030 modal blur(22px) specificity strictly on 32-bit TV / low-power devices */
+html[data-low-power-pref="true"] .storm-modal-backdrop:not(.filter-sheet-backdrop):not(.action-sheet-backdrop),
+html[data-perf-tier="low"] .storm-modal-backdrop:not(.filter-sheet-backdrop):not(.action-sheet-backdrop),
+html body.tv-mode .storm-modal-backdrop:not(.filter-sheet-backdrop):not(.action-sheet-backdrop),
+html body.storm-low-ram-tv .storm-modal-backdrop:not(.filter-sheet-backdrop):not(.action-sheet-backdrop),
+html[data-low-power-pref="true"] .hyp-overlay,
+html[data-perf-tier="low"] .hyp-overlay {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(5, 7, 14, 0.88) !important;
 }
