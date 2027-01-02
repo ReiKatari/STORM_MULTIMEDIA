@@ -1,5 +1,5 @@
 /* ==========================================================================
-   STORM MULTIMEDIA - UNIFIED STORM MONOLITH 5-PACK STATUS ICONS (LAW 61)
+   STORM MULTIMEDIA - UNIFIED STORM PRISM 5-PACK STATUS ICONS (LAW 61)
    100% volumetric multi-layer vector SVG iconography with --ico-* tokens.
    Zero SVG gradients, zero inline id attributes, full 5-pack live sync.
    ========================================================================== */
@@ -60,11 +60,11 @@ function getActivePack() {
       if (a) return a;
     }
   } catch (_) { /* ignore */ void _; }
-  return 'studio_3d';
+  return 'sculpted_toy_hd';
 }
 
 /**
- * Генерирует объемную иконку статуса в активном стиле STORM MONOLITH (5 комплектов)
+ * Генерирует объемную иконку статуса в активном стиле STORM PRISM (5 комплектов)
  */
 export function getStatusIconSvg(status, { size = 16, animated = true, className = '' } = {}) {
   const norm = normalizeStatus(status);

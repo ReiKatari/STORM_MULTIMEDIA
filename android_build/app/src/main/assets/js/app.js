@@ -52,9 +52,9 @@
   });
 })();
 
-import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=2.1.5';
-import { setLanguage, applyTranslations, t } from './i18n.js?v=2.1.5';
-import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, bindAndSyncPlayerSettingsControls, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=2.1.5';
+import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=2.1.6';
+import { setLanguage, applyTranslations, t } from './i18n.js?v=2.1.6';
+import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, bindAndSyncPlayerSettingsControls, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=2.1.6';
 
 // Centralized LIFO Escape Stack (Law 76 - ported from STORM MINERVA)
 const stormEscapeStack = (typeof window !== 'undefined'
@@ -79,12 +79,12 @@ if (typeof window !== 'undefined') {
   window.registerEscapeHandler = registerEscapeHandler;
   window.unregisterEscapeHandler = unregisterEscapeHandler;
 }
-import { fetchUserBookmarks, getMemoryBookmarksCache, fetchContinueWatching, getLocalContinueWatching, qualifiesForContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchWatchHistory, clearAllWatchHistory, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=2.1.5';
+import { fetchUserBookmarks, getMemoryBookmarksCache, fetchContinueWatching, getLocalContinueWatching, qualifiesForContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchWatchHistory, clearAllWatchHistory, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=2.1.6';
 let _baselineMod = null;
 let _baselineModPromise = null;
 function loadBaselineCatalogMod() {
   if (_baselineMod) return Promise.resolve(_baselineMod);
-  return (_baselineModPromise ||= import('./catalog-baseline.js?v=2.1.5').then(m => (_baselineMod = m)).catch(() => null));
+  return (_baselineModPromise ||= import('./catalog-baseline.js?v=2.1.6').then(m => (_baselineMod = m)).catch(() => null));
 }
 function getBaselineCatalog(category) {
   if (_baselineMod && typeof _baselineMod.getBaselineCatalog === 'function') {
@@ -104,9 +104,9 @@ function searchBaselineCatalog(q) {
   }
   return [];
 }
-import { getStatusIconSvg } from './status-icons.js?v=2.1.5';
-import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.1.5';
-import { initFormFactorEngine } from './form-factor.js?v=2.1.5';
+import { getStatusIconSvg } from './status-icons.js?v=2.1.6';
+import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.1.6';
+import { initFormFactorEngine } from './form-factor.js?v=2.1.6';
 
 const _ico = (name, size = 15, cls = '') => {
   const fn = typeof stormIcon === 'function'
@@ -137,7 +137,7 @@ const _sourceIco = (id, size = 14) => {
 };
 
 // Ленивая подгрузка тяжёлых подсистем по требованию (Code-Splitting: -75% стартового JS)
-const STORM_ASSET_VER = '2.1.5';
+const STORM_ASSET_VER = '2.1.6';
 
 let _playerModLoaded = null;
 let _playerModPromise = null;
@@ -2242,7 +2242,7 @@ function initCardActionSheet() {
     rmBtn.className = 'action-sheet-btn';
     rmBtn.id = 'action-sheet-remove-continue-btn';
     rmBtn.innerHTML = `
-      <span class="action-sheet-btn-icon"><svg class="storm-ico si-pack-studio_3d" data-storm-icon="close" data-storm-pack="studio_3d" width="16" height="16" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--ico-rose, #fb7185)" fill-opacity="0.22"/><path d="M7.2 7.2l9.6 9.6M16.8 7.2l-9.6 9.6" stroke="var(--ico-rose, #fb7185)" stroke-width="3" stroke-linecap="round"/><path d="M7.2 7.2l9.6 9.6" stroke="var(--ico-amber, #fbbf24)" stroke-opacity="0.5" stroke-width="1.1" stroke-linecap="round"/></svg></span>
+      <span class="action-sheet-btn-icon"><svg class="storm-ico si-pack-sculpted_toy_hd" data-storm-icon="close" data-storm-pack="sculpted_toy_hd" width="16" height="16" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--ico-rose, #fb7185)" fill-opacity="0.22"/><path d="M7.2 7.2l9.6 9.6M16.8 7.2l-9.6 9.6" stroke="var(--ico-rose, #fb7185)" stroke-width="3" stroke-linecap="round"/><path d="M7.2 7.2l9.6 9.6" stroke="var(--ico-amber, #fbbf24)" stroke-opacity="0.5" stroke-width="1.1" stroke-linecap="round"/></svg></span>
       <div class="action-sheet-btn-text">
         <span class="action-sheet-btn-title">Убрать из «Продолжить просмотр»</span>
         <span class="action-sheet-btn-desc">Скрыть релиз из ленты продолжения просмотра</span>
@@ -9904,6 +9904,20 @@ function initModals() {
       return true;
     };
 
+    // 0. Открытое универсальное контекстное меню STORM PRISM (DEF-034 / Law 82) всегда закрывается первым
+    const openCtxMenus = Array.from(document.querySelectorAll('.storm-ctx-menu:not([hidden])'))
+      .filter(el => el.style.display !== 'none');
+    if (openCtxMenus.length > 0) {
+      for (const el of openCtxMenus) {
+        el.hidden = true;
+        el.style.display = '';
+      }
+      if (window.StormContextMenu && typeof window.StormContextMenu.close === 'function') {
+        try { window.StormContextMenu.close(); } catch (_) { /* storm-monolith handled */ }
+      }
+      return markHandled();
+    }
+
     // 1. Открытые кастомные выпадающие списки
     const openDropdowns = document.querySelectorAll('.storm-custom-dropdown.is-open');
     if (openDropdowns.length > 0) {
@@ -9921,12 +9935,12 @@ function initModals() {
       closedPopover = true;
     }
     const stickerPopover = document.getElementById('chat-stickers-popover');
-    if (stickerPopover && stickerPopover.style.display !== 'none') {
+    if (stickerPopover && stickerPopover.style.display !== 'none' && getComputedStyle(stickerPopover).display !== 'none') {
       stickerPopover.style.display = 'none';
       closedPopover = true;
     }
     const wpPopover = document.getElementById('room-wallpapers-popover');
-    if (wpPopover && wpPopover.style.display !== 'none') {
+    if (wpPopover && wpPopover.style.display !== 'none' && getComputedStyle(wpPopover).display !== 'none') {
       wpPopover.style.display = 'none';
       closedPopover = true;
     }

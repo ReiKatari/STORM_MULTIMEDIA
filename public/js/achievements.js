@@ -3,8 +3,8 @@
    Гибридный движок: 100% поддержка Гостевого (локального) и Облачного режимов
    ========================================================================== */
 
-import { getUser } from './auth.js?v=2.1.5';
-import { stormIcon, legacyEmojiToStormIcon } from './storm-icons.js?v=2.1.5';
+import { getUser } from './auth.js?v=2.1.6';
+import { stormIcon, legacyEmojiToStormIcon } from './storm-icons.js?v=2.1.6';
 
 function renderAchievementIcon(icon, size = 24) {
   return legacyEmojiToStormIcon(icon || 'trophy', size);
@@ -982,11 +982,11 @@ export async function openAchievementsModal(initialCategory = 'all') {
       <div class="storm-modal storm-achievements-dialog">
         <div class="storm-modal-header">
           <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 auto;">
-            <svg class="storm-ico si-pack-studio_3d" data-storm-icon="trophy" data-storm-pack="studio_3d" width="20" height="20" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><path d="M6.2 5.2H3.5v2.6a3.5 3.5 0 0 0 3.2 3.5M17.8 5.2h2.7v2.6a3.5 3.5 0 0 1-3.2 3.5" stroke="var(--ico-orange, #fb923c)" stroke-width="2" stroke-linecap="round"/><path d="M6.5 3.5h11v6.2a5.5 5.5 0 0 1-11 0V3.5Z" fill="var(--ico-amber, #fbbf24)"/><path d="M12 3.5h5.5v6.2a5.5 5.5 0 0 1-5.5 5.5V3.5Z" fill="var(--ico-orange, #fb923c)" fill-opacity="0.42"/><rect x="8.2" y="4.8" width="2.2" height="5.2" rx="1.1" fill="#ffffff" fill-opacity="0.5"/><rect x="10.4" y="14.8" width="3.2" height="3.6" fill="var(--ico-orange, #fb923c)"/><rect x="7" y="18.2" width="10" height="2.8" rx="1.2" fill="var(--ico-amber, #fbbf24)"/></svg>
+            <svg class="storm-ico si-pack-sculpted_toy_hd" data-storm-icon="trophy" data-storm-pack="sculpted_toy_hd" width="20" height="20" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><path d="M6.2 5.2H3.5v2.6a3.5 3.5 0 0 0 3.2 3.5M17.8 5.2h2.7v2.6a3.5 3.5 0 0 1-3.2 3.5" stroke="var(--ico-orange, #fb923c)" stroke-width="2" stroke-linecap="round"/><path d="M6.5 3.5h11v6.2a5.5 5.5 0 0 1-11 0V3.5Z" fill="var(--ico-amber, #fbbf24)"/><path d="M12 3.5h5.5v6.2a5.5 5.5 0 0 1-5.5 5.5V3.5Z" fill="var(--ico-orange, #fb923c)" fill-opacity="0.42"/><rect x="8.2" y="4.8" width="2.2" height="5.2" rx="1.1" fill="#ffffff" fill-opacity="0.5"/><rect x="10.4" y="14.8" width="3.2" height="3.6" fill="var(--ico-orange, #fb923c)"/><rect x="7" y="18.2" width="10" height="2.8" rx="1.2" fill="var(--ico-amber, #fbbf24)"/></svg>
             <h3 class="storm-modal-title" style="margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Достижения и звания</h3>
           </div>
           <button type="button" class="storm-modal-close" id="storm-achievements-close-btn" aria-label="Закрыть" title="Закрыть">
-            <svg class="storm-ico si-pack-studio_3d" data-storm-icon="close" data-storm-pack="studio_3d" width="16" height="16" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--ico-rose, #fb7185)" fill-opacity="0.22"/><path d="M7.2 7.2l9.6 9.6M16.8 7.2l-9.6 9.6" stroke="var(--ico-rose, #fb7185)" stroke-width="3" stroke-linecap="round"/><path d="M7.2 7.2l9.6 9.6" stroke="var(--ico-amber, #fbbf24)" stroke-opacity="0.5" stroke-width="1.1" stroke-linecap="round"/></svg>
+            <svg class="storm-ico si-pack-sculpted_toy_hd" data-storm-icon="close" data-storm-pack="sculpted_toy_hd" width="16" height="16" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--ico-rose, #fb7185)" fill-opacity="0.22"/><path d="M7.2 7.2l9.6 9.6M16.8 7.2l-9.6 9.6" stroke="var(--ico-rose, #fb7185)" stroke-width="3" stroke-linecap="round"/><path d="M7.2 7.2l9.6 9.6" stroke="var(--ico-amber, #fbbf24)" stroke-opacity="0.5" stroke-width="1.1" stroke-linecap="round"/></svg>
           </button>
         </div>
         <div class="storm-modal-body storm-achievements-modal-body" id="storm-achievements-modal-body">

@@ -1,9 +1,12 @@
 /* ==========================================================================
-   STORM MULTIMEDIA - UNIFIED STORM MONOLITH 5-PACK ICON ENGINE (LAW 61)
+   STORM MULTIMEDIA - UNIFIED STORM PRISM 5.0.0 10-PACK CRISP ICON ENGINE
    100% multi-color volumetric vector SVG iconography using ONLY --ico-* tokens.
-   Supports all 5 approved STORM MONOLITH packs:
-     minimal | studio_3d (default) | neo_enamel | vector_ink | duotone_pro
-   Zero SVG gradients and zero inline id attributes inside storm-icons.js.
+   Supports all 10 approved crisp unboxed STORM PRISM packs (0 blur, 0 tile):
+     sculpted_toy_hd (default) | ultra_gloss_3d | jewel_enamel_chrome |
+     hyper_vector_25d | studio_cel_vivid | anodized_neon_precision |
+     crisp_optical_glass | vivid_porcelain_3d | premium_ink_vivid |
+     luxe_electro_3d
+   Zero SVG gradients, zero feGaussianBlur, zero inline id attributes.
    ========================================================================== */
 
 const VIO = 'var(--ico-violet, #c084fc)';
@@ -22,7 +25,19 @@ const INK = '#0f172a';
 const S = 'stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
 const S2 = 'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"';
 
-const APPROVED_PACK_IDS = ['minimal', 'studio_3d', 'neo_enamel', 'vector_ink', 'duotone_pro'];
+const APPROVED_PACK_IDS = [
+  'sculpted_toy_hd',
+  'ultra_gloss_3d',
+  'jewel_enamel_chrome',
+  'hyper_vector_25d',
+  'studio_cel_vivid',
+  'anodized_neon_precision',
+  'crisp_optical_glass',
+  'vivid_porcelain_3d',
+  'premium_ink_vivid',
+  'luxe_electro_3d'
+];
+const LEGACY_PACK_CLASSES = ['minimal', 'studio_3d', 'neo_enamel', 'vector_ink', 'duotone_pro'];
 
 // Exact 1-to-1 delegation map to StormPrismIcons canonical 32-icon registry
 const PRISM_KEY_MAP = {
@@ -92,8 +107,8 @@ const ICON_COLORS = {
 };
 
 function normPack(p) {
-  const k = String(p || 'studio_3d').trim();
-  return APPROVED_PACK_IDS.indexOf(k) >= 0 ? k : 'studio_3d';
+  const k = String(p || 'sculpted_toy_hd').trim();
+  return APPROVED_PACK_IDS.indexOf(k) >= 0 ? k : 'sculpted_toy_hd';
 }
 
 export function getActiveIconPack() {
@@ -107,7 +122,7 @@ export function getActiveIconPack() {
       if (stored) return normPack(stored);
     }
   } catch (_) { /* ignore storage access error */ void _; }
-  return 'studio_3d';
+  return 'sculpted_toy_hd';
 }
 
 // Rich STORM MONOLITH studio_3d volumetric multi-layer vector artwork (0 gradients, 100% --ico-*)
@@ -456,39 +471,41 @@ const ICON_ALIASES = {
   blackout: 'square'
 };
 
-function renderMonolithBody(resolved, packId) {
+function renderPrismBody(resolved, packId) {
   const pk = normPack(packId);
   const raw = ICON_PATHS[resolved] || ICON_PATHS.sparkle;
   const pair = ICON_COLORS[resolved] || [IND, AMB];
   const c1 = pair[0];
   const c2 = pair[1];
-  if (pk === 'minimal') {
-    const mono = raw
-      .replace(/fill="var\(--ico-[^"]+\)"/g, `fill="${c1}"`)
-      .replace(/stroke="var\(--ico-[^"]+\)"/g, `stroke="${c1}"`)
-      .replace(/fill="#0f172a" fill-opacity="0\.[0-9]+"/g, 'fill="none"');
-    return `<g class="si-min">${mono}</g>`;
+  if (pk === 'ultra_gloss_3d') {
+    return `<g class="si-ug3d">${raw}<path d="M5.5 5.5h5.2" stroke="${WHT}" stroke-opacity="0.72" stroke-width="1.1" stroke-linecap="round"/></g>`;
   }
-  if (pk === 'neo_enamel') {
-    return (
-      `<rect x="1.5" y="1.5" width="21" height="21" rx="6" fill="${c1}"/>` +
-      `<path d="M1.5 15.5h21v1a6 6 0 0 1-6 6h-9a6 6 0 0 1-6-6v-1Z" fill="${INK}" fill-opacity="0.34"/>` +
-      `<path d="M3 7a4.5 4.5 0 0 1 4.5-4.5h9A4.5 4.5 0 0 1 21 7v4.2C17.5 12.6 6.5 12.6 3 11.2V7Z" fill="${WHT}" fill-opacity="0.24" class="si-sheen"/>` +
-      `<rect x="2" y="2" width="20" height="20" rx="5.6" stroke="${WHT}" stroke-opacity="0.48" stroke-width="1"/>` +
-      `<g transform="translate(12,12) scale(0.68) translate(-12,-12)">${raw}</g>`
-    );
+  if (pk === 'jewel_enamel_chrome') {
+    return `<g class="si-jec" stroke="#e2e8f0" stroke-width="0.65" stroke-linejoin="round">${raw}</g>`;
   }
-  if (pk === 'vector_ink') {
-    return (
-      `<circle cx="12" cy="12" r="9.4" fill="${c1}" fill-opacity="0.20" stroke="${INK}" stroke-width="1.35"/>` +
-      `<g transform="translate(12,12) scale(0.86) translate(-12,-12)" stroke="${INK}" stroke-width="0.45" stroke-linejoin="round">${raw}</g>`
-    );
+  if (pk === 'hyper_vector_25d') {
+    return `<g class="si-hv25"><g transform="translate(0.6,0.7)" opacity="0.28">${raw}</g><g>${raw}</g></g>`;
   }
-  if (pk === 'duotone_pro') {
-    const duo = raw
-      .replace(/fill="var\(--ico-[^"]+\)"/g, `fill="${c2}" fill-opacity="0.30" stroke="${c1}" stroke-width="1.35"`)
-      .replace(/fill="#0f172a" fill-opacity="0\.[0-9]+"/g, 'fill="none"');
-    return `<g class="si-duo">${duo}</g>`;
+  if (pk === 'studio_cel_vivid') {
+    return `<g class="si-scv" stroke="${INK}" stroke-width="0.9" stroke-linejoin="round">${raw}</g>`;
+  }
+  if (pk === 'anodized_neon_precision') {
+    const anp = raw.replace(/fill="var\(--ico-[^"]+\)"/g, `fill="${INK}" fill-opacity="0.68" stroke="${c1}" stroke-width="1.25"`);
+    return `<g class="si-anp">${anp}</g>`;
+  }
+  if (pk === 'crisp_optical_glass') {
+    const cog = raw.replace(/fill="var\(--ico-[^"]+\)"/g, `fill="${c1}" fill-opacity="0.72" stroke="${WHT}" stroke-opacity="0.55" stroke-width="0.55"`);
+    return `<g class="si-cog">${cog}</g>`;
+  }
+  if (pk === 'vivid_porcelain_3d') {
+    return `<g class="si-vp3d">${raw}<circle cx="8" cy="6.2" r="0.9" fill="${WHT}" fill-opacity="0.82"/></g>`;
+  }
+  if (pk === 'premium_ink_vivid') {
+    return `<g class="si-piv" stroke="#1e1b4b" stroke-width="0.75" stroke-linejoin="round">${raw}</g>`;
+  }
+  if (pk === 'luxe_electro_3d') {
+    const le3 = raw.replace(/fill="var\(--ico-[^"]+\)"/g, `fill="${c2}" stroke="${AMB}" stroke-width="0.55"`);
+    return `<g class="si-le3d">${le3}</g>`;
   }
   return raw;
 }
@@ -503,13 +520,16 @@ export function stormIcon(name, size = 15, className = '', packOverride = '') {
   if (prismKey && typeof window !== 'undefined' && window.StormPrismIcons && typeof window.StormPrismIcons.render === 'function') {
     let rendered = window.StormPrismIcons.render(prismKey, px, pk);
     rendered = rendered.replace(/data-storm-icon="[^"]*"/, `data-storm-icon="${resolved}"`);
+    if (!/shape-rendering=/i.test(rendered)) {
+      rendered = rendered.replace(/<svg\s+/, '<svg shape-rendering="geometricPrecision" ');
+    }
     if (extra) {
       rendered = rendered.replace(/class="storm-ico\s+([^"]*)"/, `class="storm-ico $1${extra}"`);
     }
     return rendered;
   }
-  const body = renderMonolithBody(resolved, pk);
-  return `<svg class="storm-ico si-pack-${pk}${extra}" data-storm-icon="${resolved}" data-storm-pack="${pk}" width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true">${body}</svg>`;
+  const body = renderPrismBody(resolved, pk);
+  return `<svg class="storm-ico si-pack-${pk}${extra}" data-storm-icon="${resolved}" data-storm-pack="${pk}" width="${px}" height="${px}" viewBox="0 0 24 24" fill="none" shape-rendering="geometricPrecision" style="flex-shrink:0;display:block" aria-hidden="true">${body}</svg>`;
 }
 
 export function syncDomIcons(packOverride = '') {
@@ -524,9 +544,12 @@ export function syncDomIcons(packOverride = '') {
     if (!rawKey) continue;
     const resolved = ICON_PATHS[rawKey] ? rawKey : (ICON_ALIASES[rawKey] || '');
     if (!resolved) continue;
-    if (svg.getAttribute('data-storm-pack') === pk) continue;
     const prismKey = Object.prototype.hasOwnProperty.call(PRISM_KEY_MAP, resolved) ? PRISM_KEY_MAP[resolved] : '';
-    if (prismKey && typeof window !== 'undefined' && window.StormPrismIcons && typeof window.StormPrismIcons.render === 'function') {
+    const targetVb = (prismKey && typeof window !== 'undefined' && window.StormPrismIcons && typeof window.StormPrismIcons.render === 'function')
+      ? '0 0 32 32'
+      : '0 0 24 24';
+    if (svg.getAttribute('data-storm-pack') === pk && svg.getAttribute('viewBox') === targetVb) continue;
+    if (targetVb === '0 0 32 32') {
       const sz = parseInt(svg.getAttribute('width') || '16', 10) || 16;
       const tmp = window.StormPrismIcons.render(prismKey, sz, pk);
       const innerStart = tmp.indexOf('>');
@@ -535,9 +558,14 @@ export function syncDomIcons(packOverride = '') {
         svg.innerHTML = tmp.slice(innerStart + 1, innerEnd);
       }
     } else {
-      svg.innerHTML = renderMonolithBody(resolved, pk);
+      svg.innerHTML = renderPrismBody(resolved, pk);
     }
+    svg.setAttribute('viewBox', targetVb);
+    svg.setAttribute('shape-rendering', 'geometricPrecision');
     svg.setAttribute('data-storm-pack', pk);
+    for (let j = 0; j < LEGACY_PACK_CLASSES.length; j += 1) {
+      svg.classList.remove(`si-pack-${LEGACY_PACK_CLASSES[j]}`);
+    }
     for (let j = 0; j < APPROVED_PACK_IDS.length; j += 1) {
       svg.classList.remove(`si-pack-${APPROVED_PACK_IDS[j]}`);
     }
@@ -874,7 +902,7 @@ if (typeof window !== 'undefined') {
   const runInitialSync = () => {
     try {
       const pk = getActiveIconPack();
-      if (pk !== 'studio_3d') syncDomIcons(pk);
+      syncDomIcons(pk);
     } catch (_) { /* ignore early init error */ void _; }
   };
   if (document.readyState === 'loading') {

@@ -4,11 +4,11 @@
    настроения, компании и семантического запроса зрителя
    ========================================================================== */
 
-import { fetchUserBookmarks, fetchContinueWatching, saveBookmarkStatus } from './bookmarks.js?v=2.1.5';
+import { fetchUserBookmarks, fetchContinueWatching, saveBookmarkStatus } from './bookmarks.js?v=2.1.6';
 const openPlayerModal = (...args) => (typeof window !== 'undefined' && window.openPlayerModal ? window.openPlayerModal(...args) : console.warn('Player modal not ready'));
-import { showToast } from './auth.js?v=2.1.5';
-import { getBaselineCatalog } from './catalog-baseline.js?v=2.1.5';
-import { stormIcon } from './storm-icons.js?v=2.1.5';
+import { showToast } from './auth.js?v=2.1.6';
+import { getBaselineCatalog } from './catalog-baseline.js?v=2.1.6';
+import { stormIcon } from './storm-icons.js?v=2.1.6';
 
 let advisorState = {
   mood: 'personal',

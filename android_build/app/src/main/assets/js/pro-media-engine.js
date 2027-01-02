@@ -12,8 +12,8 @@
  * - Студийный 10-полосный параметрический эквалайзер и Subwoofer Bass Boost
  */
 
-import { showToast } from './auth.js?v=2.1.5';
-import { stormIcon } from './storm-icons.js?v=2.1.5';
+import { showToast } from './auth.js?v=2.1.6';
+import { stormIcon } from './storm-icons.js?v=2.1.6';
 
 // ==========================================
 // 0. ПРОФИЛЬ АППАРАТНЫХ ВОЗМОЖНОСТЕЙ УСТРОЙСТВА (KICKPI KP1 / ANDROID TV)
@@ -262,7 +262,7 @@ function clampAudioDelayMs(ms) {
   return Math.max(0, Math.min(1500, Math.round(num)));
 }
 
-const PRO_CLOSE_ICON_SVG = '<svg class="storm-ico si-pack-studio_3d" data-storm-icon="close" data-storm-pack="studio_3d" width="14" height="14" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--ico-rose, #fb7185)" fill-opacity="0.22"/><path d="M7.2 7.2l9.6 9.6M16.8 7.2l-9.6 9.6" stroke="var(--ico-rose, #fb7185)" stroke-width="3" stroke-linecap="round"/><path d="M7.2 7.2l9.6 9.6" stroke="var(--ico-amber, #fbbf24)" stroke-opacity="0.5" stroke-width="1.1" stroke-linecap="round"/></svg>';
+const PRO_CLOSE_ICON_SVG = '<svg class="storm-ico si-pack-sculpted_toy_hd" data-storm-icon="close" data-storm-pack="sculpted_toy_hd" width="14" height="14" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--ico-rose, #fb7185)" fill-opacity="0.22"/><path d="M7.2 7.2l9.6 9.6M16.8 7.2l-9.6 9.6" stroke="var(--ico-rose, #fb7185)" stroke-width="3" stroke-linecap="round"/><path d="M7.2 7.2l9.6 9.6" stroke="var(--ico-amber, #fbbf24)" stroke-opacity="0.5" stroke-width="1.1" stroke-linecap="round"/></svg>';
 
 export let proAudioSettings = { ...DEFAULT_AUDIO_SETTINGS };
 

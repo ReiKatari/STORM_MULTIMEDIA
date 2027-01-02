@@ -1,30 +1,32 @@
 ---
 name: storm-team-multimedia
-description: STORM TEAM 13 (13.0.0) Always-On council (G-STORM-TEAM-ALWAYS-ON, G-STORM-ARTIST-ALWAYS-ON, STORM PRISM).
+description: STORM TEAM (14.0.0) Always-On council for STORM MULTIMEDIA (8 Tier-1 roles, G-STORM-TEAM-ALWAYS-ON, G-STORM-ARTIST-ALWAYS-ON, STORM PRISM).
 ---
 
-# STORM TEAM Project Council: STORM MULTIMEDIA (39 специалистов, Tier-1)
+# STORM TEAM Project Council: STORM MULTIMEDIA (8 специалистов, Tier-1)
 
-> **СТАНДАРТ КОМАНДЫ**: Все специалисты во всех 97 отдельных профильных командах (11 дивизионов) соответствуют исключительно высочайшему профессиональному уровню (Master / Principal / Tier-1), обладают безупречной репутацией, глубокой экспертизой, культурой речи и способностью выдавать результат мирового класса.
+> **СТАНДАРТ КОМАНДЫ**: STORM TEAM 14.0.0: 12 дивизионов, 146 выделенных команд (T01-T146), 667 ролей Master / Principal / Tier-1, 105 архетипов
 
-- **Архетип(ы)**: `web_site, android_native, unified_ecosystem_design, localization, accessibility_lab` (Full-Stack Media Streaming Portal + Android/TV Client + STORM HYPERION 2026)
-- **Стек**: `Node.js 22 ESM (Express, WS, node:sqlite, MariaDB), Vanilla JS PWA (STORM HYPERION 2026), Android Kotlin WebView/TV, Docker/Synology` (Rust-First: `CURRENT_STACK_KEEP_UNTIL_CONFIRMED`)
-- **Баланс SoD**: `GOVERNANCE=7`, `AUTHOR=17`, `VERIFIER=12`, `OPS=3`
-- **Кластер(ы) синергии**: Кластер D (Чтение, Литература, Медиа и Производство контента) + Кластер G (Реставрация, Пресса, Наука и Цифровой Архив)
+- **Архетип(ы)**: `smart_tv_big_picture_streaming`
+- **Стек**: `Android / Kotlin, Docker, HTML/CSS Web UI, TypeScript/JavaScript`
+- **Баланс SoD**: `GOVERNANCE=1`, `AUTHOR=3`, `VERIFIER=4`, `OPS=0`
+- **Кластер(ы) синергии**: Кластер D: Чтение, Литература, Медиа, Творчество и Производство контента
 - **Смежные продукты STORM**: STORM READER, STORM MINERVA, STORM STUDIO, STORM AVATAR, STORM PRINT RADAR
-- **Мастер-реестр**: `F:\STORM TEAM\` (v7.0, 11 дивизионов, 97 отдельных профильных команд, 426 ролей; каноническая беседа `bcb38095-c393-475d-ab88-9268f8d087c9`)
+- **Мастер-реестр**: `F:\STORM TEAM\` (v14.0.0, 12 дивизионов, 146 отдельных профильных команд, 667 ролей; каноническая беседа `bcb38095-c393-475d-ab88-9268f8d087c9`)
 
 ## Обязательные инварианты
-0. **Постоянное подключение на КАЖДОМ изменении (`G-STORM-TEAM-ALWAYS-ON`)**: совет `storm-team-multimedia` ВСЕГДА автоматически подключается при КАЖДЫХ правках в `STORM MULTIMEDIA` (безусловно, без ожидания упоминания STORM TEAM пользователем). Точечная правка/багфикс -> профильный `AUTHOR` + минимум 1 независимый `VERIFIER` (при правках UI/DnD + Команды 48/49 и 50) + воспроизводящий тест (Правило #6); фича/рефакторинг/UI/релиз -> полный 3-фазный цикл `Audit -> Build -> Verify`. В итоговом ответе после правок фиксируй задействованные роли и проверенные гейты.
-1. **Стандарт Master / Principal / Tier-1**: каждый специалист работает на уровне мирового класса, с безупречной репутацией, культурой речи и проверяемыми фактами.
-2. **Стратегия Rust-First (с обязательным подтверждением)**: целевой стек экосистемы - `Rust` (включая перевод решений с других движков), но переписывать существующий проект на Rust разрешено СТРОГО после явного подтверждения пользователя; без запроса продолжаем развивать текущий стек.
-3. **Утвержденный дизайн `STORM HYPER VELVET 2.0.0` и межпроектная сверка** (`F:\STORM TEAM\standards\ECOSYSTEM_UNIFICATION.md`, `design_system_manifest.json`, `storm_hyper_velvet.css`, `storm_uniform_icon_grid.js`): `STORM AURORA FLUID NEXT` = компактность `HYPER COMPACT PRO` (`30px` контролы, `7px` радиус, `28px` статусбар) + выделение `VELVET NEUMORPH` + **тонкая `1px` видимая огранка полей** (`--f-width: 1px`), всегда **жирные названия полей и столбцов** (`.hv-field-label`), гармоничные цвета кнопок с единым белым текстом `#ffffff` (0 резких перепадов цвета текста), **0 сокращений** (`Синхронизация`, не `Синхр.`), **плитки иконок до 3 строк по полным словам с единым авторазмером**, **гарантированный живой Drag-and-Drop (Закон 71, `G-DRAG-DROP-LIVE`: 0 мертвых надписей «Перетащите сюда файл» без реального рабочего обработчика, защита от Windows UIPI, 0 `file.path` в WebView2, обязательная живая проверка VERIFIER)**, **единые контролы 1-в-1 с шаблоном `storm_hyper_velvet.css` (Закон 72, `G-UNIFIED-CONTROLS-1TO1`: чекбоксы `16x16px` квадрат `4px`, переключатели `34x19px`, радиокнопки, выпадающие списки, поля, индикаторы, шкалы, графики, ползунки, вертикальные и горизонтальные полосы прокрутки, таблицы с видимыми вертикальными и горизонтальными разделителями и центрированной шапкой)**, уникальные многоцветные иконки `--ico-*` (`16x16..1024x1024`, Закон 61, 0 дублирования), 60-120 FPS (`prefers-reduced-motion`), 9 тем ALL CAPS, 13 акцентов, 11 шрифтов, 16 языков + RTL (`auto` ОС), установщик `STORM CONNECT`, Single-Instance, корректное `[X]`, память окон, версии без `v`. Обязательна межпроектная сверка `python "F:\STORM TEAM\tools\storm_team_cli.py" audit-design --projects <DIR_A> <DIR_B>`.
-4. **Синергия программ** (`F:\STORM TEAM\standards\SYNERGY_MATRIX.md`): объединяй смежные сценарии и общие библиотеки/крейты с соседними продуктами STORM вместо дублирования.
-5. **3-фазный AAA-цикл с Separation of Duties и 0 пропущенных находок (`G-ZERO-DROPPED-FINDINGS`, Закон 74)**: `Phase 1: Audit & Blueprint` (все находки с кодами `P0-xxx`/`P1-xxx`/`P2-xxx` в `WORK/*audit*.md` + `init-ledger`) -> `Phase 2: Build & Integrate (AUTHOR)` (выполнять ВСЕ 100% находок, не пропуская ни одной `P0`/`P1`/`P2`) -> `Phase 3: Verify & Release Gate (VERIFIER + OPS)` (независимая сверка 1-в-1 каждого пункта командой `storm_team_cli.py verify-ledger --strict` + `audit-design --strict` + `storm_ui_runtime_audit.py --strict`). Автор никогда не закрывает свой тикет сам и не может самовольно отложить находку.
-6. **Тихий фон и лимиты**: `STORM_QA_SILENT_BG=1`, `BelowNormal`, >=1 свободное ядро ЦП, только ASCII `-` (`#2093`).
+0. **Always-On (`G-STORM-TEAM-ALWAYS-ON`)**: `storm-team-multimedia` подключается при КАЖДЫХ правках в `STORM MULTIMEDIA` (точечная правка -> `AUTHOR` + `VERIFIER` + тест; фича/UI/релиз -> `Audit -> Build -> Verify`). В ответе перечисляй роли и гейты.
+1. **Tier-1**: уровень Master/Principal/Tier-1, проверяемые факты `file:line`.
+2. **Rust-First (по подтверждению)**: миграция существующего стека на Rust СТРОГО после подтверждения пользователя.
+3. **Дизайн `STORM HYPERION 2026` (`3.0.0`, Законы 61, 71-76 / `G-STORM-HYPERION-2026`)**: 13 тем (`STORM MIDNIGHT` по умолч. для всех программ и установщиков), 13 акцентов, 5 структур, 8 иконок (`--ico-*`, 0 эмодзи), 4 вида, `#000000`/`#ffffff` `Century Gothic`, 0 `U+00B7`, радиусы `<= 8px`, 0 скролла 390px..4K, 100% офлайн, живой DnD (71), 1-в-1 контролы/таблицы (72), 0 наездов (73), ресайз-сайдбар (75), `audit-design --strict` (`F:\STORM TEAM\standards\ECOSYSTEM_UNIFICATION.md`).
+4. **Синергия**: объединяй общие модули по `F:\STORM TEAM\standards\SYNERGY_MATRIX.md`.
+5. **3-фазный SoD (`G-ZERO-DROPPED-FINDINGS`, Закон 74 + `G-LIVE-ALL-STATES-VISUAL-PROOF` + `G-COLLAPSED-SIDEBAR-CONTAINMENT`)**: 100% находок `P0/P1/P2` -> `WORK/storm_audit_ledger.json` -> `verify-ledger --strict` + `storm_ui_runtime_audit.py --strict` + просмотр PNG всех состояний (`AUTHOR != VERIFIER`).
+6. **16/16 Арт-критика (G-STORM-ARTIST-ALWAYS-ON, T125)**: лого/обложки/спрайты через Nano Banana (0 PIL/TTF) + приемка по пиксельной линейке.
+7. **Горячие клавиши и `F11` (Закон 77 / `G-FULL-HOTKEYS-AND-F11-FULLSCREEN`)**: `F11` fullscreen/restore, `Esc`, `Ctrl+K/F/B/S/Z/Y`, `e.code` RU+EN, `isTypingTarget`.
+8. **Тихий фон**: `STORM_QA_SILENT_BG=1`, `BelowNormal`, >=1 свободное ядро ЦП, только ASCII `-` (`#2093`).
 
 <!-- STORM_INOCULATION_START -->
-## Активный реестр нулевого повтора ошибок (`G-ZERO-REPEAT-ERRORS`, epoch=49)
+## Активный реестр нулевого повтора ошибок (`G-ZERO-REPEAT-ERRORS`, epoch=51)
 - **Безусловное Always-On подключение (`G-STORM-TEAM-ALWAYS-ON`) и 0 пропущенных находок (`G-ZERO-DROPPED-FINDINGS`)**: совет подключается при КАЖДЫХ изменениях; 100% находок `P0/P1/P2` закрываются и сверяются `verify-ledger --strict`.
 - **Автономный цикл самопроверки (`G-AUTONOMOUS-SELF-VERIFY-LOOP`)**: до показа результата пользователю ОБЯЗАТЕЛЕН цикл `AUTHOR -> независимый VERIFIER -> verify-release --strict -> исправление -> повторная проверка` до `0 P0 / 0 P1 / 0 P2`.
 - **Жесткий предрелизный гейт (`G-PRE-DELIVERY-HARD-GATE`)**: `python "F:\STORM TEAM\tools\storm_team_cli.py" verify-release --project-dir "<PROJECT_DIR>" [--ui-target "<URL_OR_HTML>"] [--test-cmd "<CMD>"] --strict`.
@@ -77,178 +79,27 @@ description: STORM TEAM 13 (13.0.0) Always-On council (G-STORM-TEAM-ALWAYS-ON, G
   - `DEF-046` (`P1`, Law 84, `COOKIE_CONSENT_PERSISTENCE_FAILURE`): Cookie consent banner keeps reappearing after accept or dismiss due to intercepted localStorage and missing cookie fallback
   - `DEF-047` (`P1`, Law 76 / Law 85 / Law 89, `MISSING_LIVE_PREVIEW_OR_LIFO_ESCAPE_VIOLATION`): Customization pickers lacked dynamic live previews and nested modals violated LIFO Escape closing
   - `DEF-048` (`P0`, Law 74, `CHECK-WINFORMS-FONT-POOL`): WinForms Control.Font value-equality dispose causes Parameter is not valid crash
+  - `DEF-049` (`P1`, Law 84 / Law 89 / Law 90, `CLEAN_BRAND_ICON_OR_FOOTER_DRIFT`): Clean brand drift (STORM TEAM 13/14), pale/blurry icons, or missing universal legal footer
+  - `DEF-050` (`P0`, Law 74, `CHK-8X-SHARPNESS-GUARD`): Desktop 8X downscale blurry from LowEndPassGuard and MMPX
 - Полные правила профилактики: `F:\STORM TEAM\standards\defect_inoculation_registry.json`.
 <!-- STORM_INOCULATION_END -->
 
 ## Состав совета по профильным командам
 
-### Команда 1: Команда высшего руководства, стратегии и управления прибыльностью (Executive & P&L Management)
+- **Фокус проекта**: `WORK/, android_build/, assets/, data/, database/, middlewares/`
 
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-creative-editorial-profile-directors` | Креативные, редакционные и профильные директора | `GOVERNANCE` | `AGENTS.md, README.md, package.json, WORK/storm_team_multimedia_full_audit.md` |
-
-### Команда 2: Команда продюсирования, проектного и программного менеджмента (Production, TPM & Delivery)
-
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-product-manager` | Продуктовые менеджеры и владельцы продуктов | `GOVERNANCE` | `README.md, AGENTS.md, public/index.html, public/js/app.js, public/js/bookmarks.js` |
-| `multimedia-producer-tpm-delivery` | Продюсеры и программные менеджеры | `GOVERNANCE` | `package.json, .github/workflows/release.yml, WORK/storm_audit_ledger.json, AGENTS.md` |
-
-### Команда 4: Команда юридического сопровождения, регистрации бизнеса и комплаенса (Legal & Corporate Incorporation)
-
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-copyright-media-oss-licensing-lawyer` | Юристы по авторскому праву, СМИ, кино, архивам и лицензированию | `VERIFIER` | `package.json, android_build/app/build.gradle.kts, README.md, services/anixart*, public/vendor/` |
-
-### Команда 6: Команда технической документации, инструкций, регламентов и базы знаний (Documentation, Manuals & SOPs)
-
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-technical-writer` | Технические писатели | `AUTHOR` | `README.md, AGENTS.md, .agents/rules/, .env.example` |
-| `multimedia-user-manual-helpcenter-writer` | Авторы пользовательских инструкций и руководств | `AUTHOR` | `public/index.html (.guide-shell, #hypHotkeysOverlay, tooltips), public/js/i18n.js` |
-
-### Команда 21: Команда разработки под Android (Legacy - Latest и AOSP) (Dedicated Android Engineering - Legacy to Latest & AOSP)
-
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-android-kotlin-compose-ndk-vulkan-engineer` | Ведущие разработчики Android (Kotlin, Jetpack Compose, NDK/C++/JNI, Vulkan) | `AUTHOR` | `android_build/app/src/main/java/com/reikatari/stormmultimedia/MainActivity.kt, android_build/app/build.gradle.kts, android_build/app/src/main/res/` |
-| `multimedia-android-legacy-armv7-lowram-engineer` | Инженеры поддержки старых версий Android (Legacy API, ARMv7, малый объем ОЗУ) | `AUTHOR` | `android_build/app/build.gradle.kts, android_build/app/src/main/AndroidManifest.xml, public/styles/tv-mode.css` |
-| `multimedia-android-aosp-custom-rom-apk-engineer` | Инженеры AOSP, кастомных прошивок и упаковки Android (APK/AAB) | `OPS` | `android_build/app/build.gradle.kts, android_build/gradle/, android_build/settings.gradle.kts, Files/` |
-
-### Команда 25: Команда разработки прикладных и корпоративных систем (Application & Enterprise Software)
-
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-software-architect-tech-lead` | Архитекторы ПО и технические лиды | `GOVERNANCE` | `server.js, db.js, mariadb.js, routes/, services/, sockets/, types/storm.d.ts, tsconfig.json` |
-
-### Команда 26: Команда создания и дизайна сайтов (Web Design & Website Development)
-
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-web-designer-architect` | Веб-дизайнеры и архитекторы сайтов | `AUTHOR` | `public/index.html, public/remote.html, public/manifest.json, public/sw.js, public/styles/storm-hyperion-2026.css` |
-| `multimedia-frontend-layout-engineer` | Фронтенд-разработчики и верстальщики | `AUTHOR` | `public/js/app.js, public/js/player.js, public/js/auth.js, public/js/bookmarks.js, public/js/storm-hyperion-2026.js, public/styles/` |
-| `multimedia-creative-web-webgl-developer` | Креативные веб-разработчики и специалисты по веб-графике | `AUTHOR` | `public/js/storm-hyperion-2026.js (#hypShaderCanvas), public/styles/storm-hyperion-2026.css, public/js/pro-media-engine.js` |
-| `multimedia-web-perf-a11y-specialist` | Инженеры производительности и доступности веба | `VERIFIER` | `public/styles/, public/js/, public/sw.js, public/vendor/` |
-
-### Команда 27: Команда бэкенда, облачных сервисов, API и баз данных (Backend, Distributed Systems & DBA)
-
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-backend-netcode-distributed-engineer` | Бэкенд-, сетевые и распределенные разработчики | `AUTHOR` | `server.js, routes/auth.routes.js, routes/user-media.routes.js, routes/admin.routes.js, sockets/watch-room.socket.js` |
-| `multimedia-database-engineer-dba` | Инженеры баз данных | `AUTHOR` | `db.js, mariadb.js, database/stormmultimedia.sql, migrate-sqlite-to-mariadb.js, scripts/reconcile-databases.js` |
-
-### Команда 28: Команда оптимизации, портирования и обратной совместимости (Performance Optimization & Porting)
-
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-low-level-performance-engineer` | Инженеры низкоуровневой оптимизации | `AUTHOR` | `public/js/pro-media-engine.js, public/vendor/hls.min.js, public/vendor/webtorrent.min.js, server.js (image-proxy & stream proxies)` |
-
-### Команда 29: Команда внедрения, упаковки и системной интеграции (Enterprise Deployment & Rollout)
-
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-implementation-deployment-engineer` | Инженеры внедрения и системной интеграции | `OPS` | `start.bat, storm-service.vbs, setup-autostart.ps1, synology-daemon.sh, Fix-Hosts.bat, env-loader.js, make_fix_hosts.js` |
-
-### Команда 31: Команда разработки и эксплуатации VPN, прокси и геораспределенных сервисов (VPN, Proxy & Multi-Region Access)
-
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-network-resilience-loadbalance-engineer` | Инженеры производительности, отказоустойчивости и стабильности каналов | `AUTHOR` | `services/lift-service.js, services/fanfilm-service.js, services/tmdb-service.js, services/tvdb-service.js, services/anixart*` |
-
-### Команда 33: Команда дата-инженерии и аналитики данных (Data Engineering & Analytics)
-
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-data-engineer-dataset-lead` | Дата-инженеры и специалисты по датасетам | `AUTHOR` | `services/canonical-media-intel.js, services/catalog-fallback.js, services/canonical-descriptions.js, public/js/catalog-baseline.js` |
-
-### Команда 34: Команда облачной инфраструктуры, дата-центров, DevOps и SRE (Cloud, Data Centers, DevOps & SRE)
-
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-devops-cicd-release-engineer` | DevOps и инженеры сборки/релизов | `OPS` | `.github/workflows/release.yml, Dockerfile, .dockerignore, docker-compose.yml, scripts/sync-portainer.js` |
-| `multimedia-sre-reliability-engineer` | Инженеры надежности | `VERIFIER` | `watchdog.js, synology-daemon.sh, docker-compose.yml, db.js (PRAGMA quick_check)` |
-
-### Команда 36: Команда кибербезопасности, криптографии, DRM и античита (Cybersecurity, AppSec & Anti-Cheat)
-
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-appsec-devsecops-engineer` | Инженеры AppSec, DevSecOps и Cloud Security | `VERIFIER` | `middlewares/security.middleware.js, server.js (CORS/SSRF/auth/admin), routes/, android_build/.../MainActivity.kt` |
-
-### Команда 37: Команда корпоративной безопасности, защиты от утечек и непрерывности бизнеса (Corporate Security & Anti-Leak)
-
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-antileak-dlp-ip-protection-officer` | Специалисты по защите от утечек и охране коммерческой тайны | `VERIFIER` | `.env.example, .gitignore, .dockerignore, server.js, services/, public/js/admin-dashboard.js` |
-
-### Команда 48: Команда единого дизайна экосистемы, совместной работы, современных цветных иконок и текстур (Unified Ecosystem Design, Color Icons & Textures)
-
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-chief-unified-design-ecosystem-architect` | Главные архитекторы единого дизайна и визуальной экосистемы | `GOVERNANCE` | `public/styles/storm-hyperion-2026.css, public/styles/storm-hyper-velvet.css, public/styles/storm-theme.css, .agents/storm_design_parity.json` |
-| `multimedia-ecosystem-continuity-crossdevice-designer` | Архитекторы экосистемного взаимодействия и бесшовной связки продуктов | `AUTHOR` | `public/js/storm-hyperion-2026.js, public/js/form-factor.js, public/remote.html, android_build/app/src/main/assets/` |
-| `multimedia-master-modern-fullcolor-iconographer` | Мастера современных красивых цветных иконок | `AUTHOR` | `public/js/status-icons.js, public/js/storm-hyperion-2026.js (5 icon packs), public/assets/favicon.svg, public/assets/avatar_default.svg` |
-| `multimedia-master-surface-ui-pbr-texture-artist` | Мастера цифровых, интерфейсных и художественных текстур | `AUTHOR` | `public/styles/storm-hyperion-2026.css, public/styles/storm-hyper-velvet.css` |
-| `multimedia-design-tokens-asset-consistency-auditor` | Хранители дизайн-токенов, библиотек и визуальной целостности | `VERIFIER` | `.agents/storm_design_parity.json, public/styles/, android_build/app/src/main/assets/` |
-
-### Команда 49: Команда улучшения, аудита и полировки интерфейсов (UI/UX Audit, Polish & Design Systems)
-
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-ui-ux-audit-polish-cro-designer` | Специалисты по аудиту, редизайну и полировке интерфейсов | `VERIFIER` | `public/index.html, public/styles/components.css, public/styles/main.css, public/js/storm-uniform-icon-grid.js` |
-| `multimedia-design-systems-typography-motion-engineer` | Инженеры дизайн-систем, типографики и микроанимаций UI | `GOVERNANCE` | `public/styles/storm-hyperion-2026.css, public/styles/storm-theme.css, public/js/theme.js` |
-
-### Команда 50: Команда QA, кроссплатформенного тестирования, совместимости и исследований (QA, Compatibility & User Research)
-
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-qa-functional-systems-tester` | Функциональные, системные, веб- и игровые QA-инженеры | `VERIFIER` | `tests/storm-suite.test.js, public/js/player.js, public/js/storm-hyperion-2026.js, db.js` |
-| `multimedia-qa-compat-legacy-engineer` | Инженеры тестирования совместимости | `VERIFIER` | `public/styles/main.css, public/styles/tv-mode.css, public/js/form-factor.js, android_build/app/build.gradle.kts` |
-| `multimedia-qa-automation-sdet` | Инженеры автоматизации и нагрузочного тестирования | `VERIFIER` | `tests/storm-suite.test.js, db.js, .github/workflows/release.yml` |
-
-### Команда 60: Команда аудиоэффектов (SFX), фоли и интерактивного звука (Sound Effects, Foley & Interactive Audio)
-
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-tech-sound-audio-programmer` | Технические саунд-дизайнеры и аудиопрограммисты | `AUTHOR` | `public/js/storm-hyperion-2026.js (Web Audio UI tones), public/js/pro-media-engine.js, public/js/player.js` |
-
-### Команда 65: Команда локализации и интернационализации игр, ПО, сайтов и медиа (Localization & I18n)
-
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-i18n-l10n-cat-engineer` | Инженеры интернационализации, локализации и CAT/TMS | `AUTHOR` | `public/js/i18n.js, public/index.html, public/styles/storm-hyper-velvet.css (RTL)` |
-| `multimedia-lqa-lead-tester` | Тестировщики и лиды локализации | `VERIFIER` | `public/js/i18n.js, public/index.html, routes/, sockets/, README.md, AGENTS.md` |
-
-### Команда 68: Команда трансмедиа и хранителей вселенных (Franchise & Lore Architecture)
-
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-canon-continuity-curator` | Хранители канона | `VERIFIER` | `public/js/app.js (season normalization), public/js/player.js, services/canonical-media-intel.js` |
-
-### Команда 95: Команда лаборатории доступности и ассистивных технологий (Accessibility & Assistive Tech Lab)
-
-| Agent ID | Роль (RU) | SoD | Фокус |
-| :--- | :--- | :---: | :--- |
-| `multimedia-a11y-digital-architect` | Специалисты по цифровой доступности игр, ОС, книг, журналов и веба | `GOVERNANCE` | `public/js/gamepad-tv.js, public/styles/tv-mode.css, public/styles/storm-hyperion-2026.css, public/index.html` |
+### T125: Команда художников логотипов, эмблем, обложек, пиксель-арта, шрифтовой линейки и 16/16 Арт-критики (Nano Banana / 1G)
+- `multimedia-master-logo-emblem-nanobanana-artist` (`AUTHOR`)
+- `multimedia-independent-16-of-16-art-director-critic` (`VERIFIER`)
+- `multimedia-independent-type-ruler-pattern-pixel-metrologist` (`VERIFIER`)
+### T139: Команда Smart TV, 10-ft Big Picture, HLS/IPTV и DLNA/Cast медиасистем
+- `multimedia-smart-tv-10ft-architect` (`GOVERNANCE`)
+- `multimedia-hls-iptv-player-engineer` (`AUTHOR`)
+- `multimedia-dlna-cast-discovery-engineer` (`AUTHOR`)
+- `multimedia-independent-tv-focus-remote-verifier` (`VERIFIER`)
+- `multimedia-independent-stream-latency-codec-verifier` (`VERIFIER`)
 
 ## Протокол запуска
 - Вызывай профильных агентов через `invoke_subagent` (`Model="flash"` для сбора фактов и аудита) или параллельно через `run_workflow`.
 - После первичного скаффолдинга замени общие фокусные пути точными директориями/файлами проекта и дополни специфические метрики.
 - Проверяй валидность плагина командой: `python "F:\STORM TEAM\tools\storm_team_cli.py" validate --target "<PLUGIN_DIR>"`.
-
-### Расширенный пул независимых верификаторов (v8.1.0)
-- `multimedia-independent-pixel-screenshot-verifier` (`VERIFIER` - expanded independent QA & verification bench)
-- `multimedia-independent-redteam-defect-hunter` (`VERIFIER` - expanded independent QA & verification bench)
-
-### Расширенный пул независимых верификаторов (v8.1.0)
-- `multimedia-qa-exploratory-edge-case-tester` (`VERIFIER` - expanded independent QA & verification bench)
-- `multimedia-live-visual-matrix-geometry-verifier` (`VERIFIER` - expanded independent QA & verification bench)
-
-### Расширенный пул независимых верификаторов (v8.1.0)
-- `multimedia-independent-security-appsec-verifier` (`VERIFIER` - expanded independent QA & verification bench)
-- `multimedia-independent-release-veto-ombudsman` (`VERIFIER` - expanded independent QA & verification bench)
-
-### Универсальная 16/16 Арт-критика (Команда 125) и независимые верификаторы (v9.0.0)
-- `multimedia-master-logo-emblem-nanobanana-artist` (`AUTHOR` - Команда 125 - Мастер логотипов, эмблем, вордмарков и обложек (Nano Banana / Reference-Locked Glyph DNA))
-- `multimedia-independent-16-of-16-art-director-critic` (`VERIFIER` - Команда 125 - Независимый 16/16 Арт-директор-критик с контролем «по линеечке» (высота шрифтов, узоры, Glyph DNA, альфа, палитры))
-- `multimedia-independent-type-ruler-pattern-pixel-metrologist` (`VERIFIER` - Команда 125 - Независимый пиксельный метролог шрифтовой линейки, узоров, обложек и спрайтов (All-Domain Visual Ruler))

@@ -337,47 +337,68 @@ html[data-hyp-view="cybergrid"] .hv-facet-field {
   box-shadow: 3px 3px 0 0 rgba(var(--accent-rgb, 139, 92, 246), 0.34) !important;
 }
 
-/* 4.1 STORM MONOLITH 5 Icon Packs (minimal / studio_3d / neo_enamel / vector_ink / duotone_pro) */
-html[data-hyp-icon-pack="minimal"] .storm-ico,
-html[data-hyp-icon-pack="minimal"] .storm-navbar svg,
-html[data-hyp-icon-pack="minimal"] .storm-settings-nav-btn svg {
-  stroke-width: 1.5;
-  opacity: 0.9;
-  filter: saturate(0.84) contrast(0.98);
+/* 4.1 STORM PRISM 5.0.0 - 10 Crisp Unboxed Icon Packs (0 blur, 0 tile) */
+html[data-hyp-icon-pack="sculpted_toy_hd"] .storm-ico,
+html[data-hyp-icon-pack="ultra_gloss_3d"] .storm-ico,
+html[data-hyp-icon-pack="jewel_enamel_chrome"] .storm-ico,
+html[data-hyp-icon-pack="hyper_vector_25d"] .storm-ico,
+html[data-hyp-icon-pack="studio_cel_vivid"] .storm-ico,
+html[data-hyp-icon-pack="anodized_neon_precision"] .storm-ico,
+html[data-hyp-icon-pack="crisp_optical_glass"] .storm-ico,
+html[data-hyp-icon-pack="vivid_porcelain_3d"] .storm-ico,
+html[data-hyp-icon-pack="premium_ink_vivid"] .storm-ico,
+html[data-hyp-icon-pack="luxe_electro_3d"] .storm-ico {
+  shape-rendering: geometricPrecision;
 }
 
-html[data-hyp-icon-pack="minimal"] .storm-ico *,
-html[data-hyp-icon-pack="minimal"] .storm-navbar svg *,
-html[data-hyp-icon-pack="minimal"] .storm-settings-nav-btn svg * {
-  stroke-width: 1.5;
+html[data-hyp-icon-pack="sculpted_toy_hd"] .storm-navbar svg,
+html[data-hyp-icon-pack="sculpted_toy_hd"] .storm-settings-nav-btn svg {
+  filter: contrast(1.04) saturate(1.08);
 }
 
-html[data-hyp-icon-pack="studio_3d"] .storm-ico,
-html[data-hyp-icon-pack="studio_3d"] .storm-navbar svg,
-html[data-hyp-icon-pack="studio_3d"] .storm-settings-nav-btn svg {
-  stroke-width: 1.9;
-  filter: contrast(1.06) saturate(1.12);
+html[data-hyp-icon-pack="ultra_gloss_3d"] .storm-navbar svg,
+html[data-hyp-icon-pack="ultra_gloss_3d"] .storm-settings-nav-btn svg {
+  filter: contrast(1.08) saturate(1.14);
 }
 
-html[data-hyp-icon-pack="neo_enamel"] .storm-ico,
-html[data-hyp-icon-pack="neo_enamel"] .storm-navbar svg,
-html[data-hyp-icon-pack="neo_enamel"] .storm-settings-nav-btn svg {
-  stroke-width: 1.9;
+html[data-hyp-icon-pack="jewel_enamel_chrome"] .storm-navbar svg,
+html[data-hyp-icon-pack="jewel_enamel_chrome"] .storm-settings-nav-btn svg {
+  filter: contrast(1.06) brightness(1.03);
+}
+
+html[data-hyp-icon-pack="hyper_vector_25d"] .storm-navbar svg,
+html[data-hyp-icon-pack="hyper_vector_25d"] .storm-settings-nav-btn svg {
+  filter: contrast(1.05) saturate(1.06);
+}
+
+html[data-hyp-icon-pack="studio_cel_vivid"] .storm-navbar svg,
+html[data-hyp-icon-pack="studio_cel_vivid"] .storm-settings-nav-btn svg {
+  filter: contrast(1.10) saturate(1.12);
+}
+
+html[data-hyp-icon-pack="anodized_neon_precision"] .storm-navbar svg,
+html[data-hyp-icon-pack="anodized_neon_precision"] .storm-settings-nav-btn svg {
   filter: contrast(1.08) saturate(1.16);
 }
 
-html[data-hyp-icon-pack="vector_ink"] .storm-ico,
-html[data-hyp-icon-pack="vector_ink"] .storm-navbar svg,
-html[data-hyp-icon-pack="vector_ink"] .storm-settings-nav-btn svg {
-  stroke-width: 1.85;
-  filter: contrast(1.1) saturate(1.08);
+html[data-hyp-icon-pack="crisp_optical_glass"] .storm-navbar svg,
+html[data-hyp-icon-pack="crisp_optical_glass"] .storm-settings-nav-btn svg {
+  filter: contrast(1.03) brightness(1.04);
 }
 
-html[data-hyp-icon-pack="duotone_pro"] .storm-ico,
-html[data-hyp-icon-pack="duotone_pro"] .storm-navbar svg,
-html[data-hyp-icon-pack="duotone_pro"] .storm-settings-nav-btn svg {
-  stroke-width: 1.75;
-  filter: contrast(1.04) saturate(1.06);
+html[data-hyp-icon-pack="vivid_porcelain_3d"] .storm-navbar svg,
+html[data-hyp-icon-pack="vivid_porcelain_3d"] .storm-settings-nav-btn svg {
+  filter: contrast(1.06) saturate(1.12);
+}
+
+html[data-hyp-icon-pack="premium_ink_vivid"] .storm-navbar svg,
+html[data-hyp-icon-pack="premium_ink_vivid"] .storm-settings-nav-btn svg {
+  filter: contrast(1.09) saturate(1.08);
+}
+
+html[data-hyp-icon-pack="luxe_electro_3d"] .storm-navbar svg,
+html[data-hyp-icon-pack="luxe_electro_3d"] .storm-settings-nav-btn svg {
+  filter: contrast(1.08) saturate(1.14);
 }
 
 html[data-low-power-pref="true"] .storm-ico,
@@ -4473,18 +4494,17 @@ html.hyp-sidebar-collapsed .hyp-sidebar .storm-version-badge,
   overflow-wrap: anywhere;
 }
 .hv-appearance-preview.is-sticky-stage {
-  position: sticky;
-  top: -14px;
-  z-index: 12;
-  margin: -14px -16px 12px -16px !important;
-  padding: 14px 16px 10px 16px !important;
-  background: var(--bg-secondary, #0f1024) !important;
+  position: relative;
+  top: 0;
+  z-index: 2;
+  margin: 0 0 14px 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
   border: 0 !important;
-  border-bottom: 1px solid var(--border-subtle, rgba(148, 163, 184, 0.24)) !important;
   border-radius: 0 !important;
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.34);
+  box-shadow: none !important;
   box-sizing: border-box;
-  width: calc(100% + 32px) !important;
+  width: 100% !important;
 }
 .storm-catalog-live-preview {
   padding: 0 !important;
@@ -4674,10 +4694,10 @@ html.hyp-sidebar-collapsed .hyp-sidebar .storm-version-badge,
 }
 @media (max-width: 780px) {
   .hv-appearance-preview.is-sticky-stage {
-    top: -12px;
-    margin: -12px -14px 10px -14px !important;
-    padding: 12px 14px 8px 14px !important;
-    width: calc(100% + 28px) !important;
+    top: 0;
+    margin: 0 0 12px 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
   }
   .storm-themed-select-dialog.has-preview {
     width: 90% !important;
@@ -4900,4 +4920,62 @@ html body.storm-low-ram-tv :is(.storm-modal-backdrop, .storm-dialog-backdrop, .s
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
   background: rgba(5, 7, 14, 0.88) !important;
+}
+
+/* Ensure 10-pack crisp icon tiles wrap cleanly on full words with comfortable padding */
+#hypIconPackGrid button,
+#hypIconPackGrid button *,
+#hypIconPackGrid [data-hyp-pack-pick],
+#hypIconPackGrid [data-hyp-pack-pick] * {
+  white-space: normal !important;
+  text-align: center;
+  line-height: 1.22;
+  overflow-wrap: break-word;
+}
+#hypIconPackGrid [data-hyp-pack-pick] {
+  padding: 8px 8px !important;
+  min-height: 60px;
+  font-size: 11.5px;
+}
+/* Reserve right clearance so floating scroll-to-top never overlaps footer actions */
+.storm-legal-footer {
+  padding-right: 72px !important;
+}
+
+/* STORM PRISM 5.0.0 - 10 crisp unboxed icon packs (sculpted_toy_hd default, 0 blur) */
+.storm-ico.si-pack-sculpted_toy_hd,
+.storm-ico.si-pack-ultra_gloss_3d,
+.storm-ico.si-pack-jewel_enamel_chrome,
+.storm-ico.si-pack-hyper_vector_25d,
+.storm-ico.si-pack-studio_cel_vivid,
+.storm-ico.si-pack-anodized_neon_precision,
+.storm-ico.si-pack-crisp_optical_glass,
+.storm-ico.si-pack-vivid_porcelain_3d,
+.storm-ico.si-pack-premium_ink_vivid,
+.storm-ico.si-pack-luxe_electro_3d {
+  transition: transform 0.20s cubic-bezier(0.22, 1, 0.36, 1), filter 0.16s ease, opacity 0.16s ease;
+  shape-rendering: geometricPrecision;
+}
+button:hover > .storm-ico, .sv-ico-card:hover .storm-ico, .ico-tile:hover .storm-ico {
+  transform: scale(1.06);
+  filter: brightness(1.06) contrast(1.04);
+}
+html[data-low-power-pref="true"] :is(button:hover > .storm-ico, .sv-ico-card:hover .storm-ico, .ico-tile:hover .storm-ico),
+html[data-perf-tier="low"] :is(button:hover > .storm-ico, .sv-ico-card:hover .storm-ico, .ico-tile:hover .storm-ico),
+body:is(.tv-mode, .storm-low-ram-tv) :is(button:hover > .storm-ico, .sv-ico-card:hover .storm-ico, .ico-tile:hover .storm-ico) {
+  transform: none !important;
+  filter: none !important;
+  transition: none !important;
+}
+.storm-copyright-sign {
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-style: normal;
+  font-weight: 700;
+  display: inline;
+}
+@media (prefers-reduced-motion: reduce) {
+  button:hover > .storm-ico, .sv-ico-card:hover .storm-ico, .ico-tile:hover .storm-ico {
+    transform: none !important;
+    filter: none !important;
+  }
 }

@@ -2,7 +2,7 @@
    STORM MULTIMEDIA - МОДУЛЬ АУТЕНТИФИКАЦИИ И ПРОФИЛЯ ПОЛЬЗОВАТЕЛЯ
    ========================================================================== */
 
-import { t, formatDate } from './i18n.js?v=2.1.5';
+import { t, formatDate } from './i18n.js?v=2.1.6';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -238,10 +238,27 @@ export async function checkAuth() {
       headers['X-Storm-Vault'] = vaultTokens.join('.');
     }
 
+    if (
+      !currentToken &&
+      vaultTokens.length === 0 &&
+      typeof window !== 'undefined' &&
+      window.__STORM_BOOTSTRAP_DATA__ &&
+      window.__STORM_BOOTSTRAP_DATA__.authenticated === false
+    ) {
+      window.__STORM_BACKEND_ONLINE__ = true;
+      currentToken = null;
+      currentUser = null;
+      updateAuthUI();
+      window.updateMobileDrawerUser?.();
+      window.syncUnifiedSettingsUI?.();
+      notifyAuthChanged();
+      return null;
+    }
+
     const res = await fetch('/api/auth/me', {
       credentials: 'same-origin',
       headers,
-      signal: AbortSignal.timeout(6000)
+      signal: AbortSignal.timeout(15000)
     });
     if (typeof window !== 'undefined') window.__STORM_BACKEND_ONLINE__ = true;
 
@@ -1501,18 +1518,18 @@ export function openProfileModal() {
   if (profileLangSelect) {
     profileLangSelect.value = localStorage.getItem('storm_lang') || 'ru';
     profileLangSelect.onchange = (e) => {
-      import('./i18n.js?v=2.1.5').then(m => m.setLanguage(e.target.value));
+      import('./i18n.js?v=2.1.6').then(m => m.setLanguage(e.target.value));
       showToast('Язык интерфейса обновлён', 'info');
     };
   }
 
   // Синхронизируем счётчик достижений на вкладке сразу при открытии профиля
-  import('./achievements.js?v=2.1.5').then(achMod => {
+  import('./achievements.js?v=2.1.6').then(achMod => {
     achMod.autoSyncAchievementsFromState?.();
   }).catch(() => {});
 
   // Тема оформления, акцент, шрифт и масштаб в настройках профиля
-  import('./theme.js?v=2.1.5').then(themeMod => {
+  import('./theme.js?v=2.1.6').then(themeMod => {
     const currentTheme = themeMod.getTheme ? themeMod.getTheme() : (localStorage.getItem('storm_theme') || 'midnight');
     const currentAccent = themeMod.getAccent ? themeMod.getAccent() : (localStorage.getItem('storm_accent') || 'default');
     const currentFont = themeMod.getFont ? themeMod.getFont() : (localStorage.getItem('storm_font') || 'Century Gothic');
@@ -1783,7 +1800,7 @@ export function switchProfileTab(tabName) {
   if (achievements) {
     achievements.style.display = tabName === 'achievements' ? 'block' : 'none';
     if (tabName === 'achievements') {
-      import('./achievements.js?v=2.1.5').then(m => m.renderProfileAchievements(achievements));
+      import('./achievements.js?v=2.1.6').then(m => m.renderProfileAchievements(achievements));
     }
   }
 }
@@ -1823,7 +1840,7 @@ export function bindAndSyncPlayerSettingsControls() {
         const val = e.target.value || 'lift_adfree';
         localStorage.setItem('storm_default_player', val);
         localStorage.setItem('storm_default_player_v42_migrated', '1');
-        import('./player.js?v=2.1.5').then(m => {
+        import('./player.js?v=2.1.6').then(m => {
           if (m.setPreferredDefaultPlayerId) m.setPreferredDefaultPlayerId(val);
         }).catch(() => {});
         dispatchSettingChanged('default_player', val);
@@ -1841,10 +1858,10 @@ export function bindAndSyncPlayerSettingsControls() {
       adblockToggle.addEventListener('change', (e) => {
         const enabled = e.target.checked;
         localStorage.setItem('storm_adblock_enabled', enabled ? 'true' : 'false');
-        import('./player.js?v=2.1.5').then(m => {
+        import('./player.js?v=2.1.6').then(m => {
           if (m.setAdblockEnabled) m.setAdblockEnabled(enabled);
         }).catch(() => {});
-        import('./ad-shield.js?v=2.1.5').then(m => {
+        import('./ad-shield.js?v=2.1.6').then(m => {
           if (m.setAdShieldEnabled) m.setAdShieldEnabled(enabled);
         }).catch(() => {});
         dispatchSettingChanged('adblock', enabled);
@@ -1872,7 +1889,7 @@ export function bindAndSyncPlayerSettingsControls() {
           parsed.watermarkMaskEnabled = enabled;
           localStorage.setItem('storm_cleanview_settings', JSON.stringify(parsed));
         } catch (_) { /* storm-monolith handled */ void _; }
-        import('./ad-shield.js?v=2.1.5').then(m => {
+        import('./ad-shield.js?v=2.1.6').then(m => {
           if (m.setCleanViewMaskEnabled) m.setCleanViewMaskEnabled(enabled);
         }).catch(() => {});
         dispatchSettingChanged('cleanview', enabled);
@@ -1889,7 +1906,7 @@ export function bindAndSyncPlayerSettingsControls() {
       autoskipToggle.addEventListener('change', (e) => {
         const enabled = e.target.checked;
         localStorage.setItem('storm_autoskip_intro', enabled ? 'true' : 'false');
-        import('./smart-skip.js?v=2.1.5').then(m => {
+        import('./smart-skip.js?v=2.1.6').then(m => {
           if (m.setAutoSkipIntroEnabled) m.setAutoSkipIntroEnabled(enabled);
         }).catch(() => {});
         dispatchSettingChanged('autoskip', enabled);
@@ -1906,7 +1923,7 @@ export function bindAndSyncPlayerSettingsControls() {
       autonextToggle.addEventListener('change', (e) => {
         const enabled = e.target.checked;
         localStorage.setItem('storm_autonext_enabled', enabled ? 'true' : 'false');
-        import('./player.js?v=2.1.5').then(m => {
+        import('./player.js?v=2.1.6').then(m => {
           if (m.setAutoNextEnabled) m.setAutoNextEnabled(enabled);
         }).catch(() => {});
         dispatchSettingChanged('autonext', enabled);
@@ -1928,11 +1945,11 @@ export function bindAndSyncPlayerSettingsControls() {
           ambiAura.classList.toggle('active', enabled);
           ambiAura.style.opacity = enabled ? '0.85' : '0';
         }
-        import('./player.js?v=2.1.5').then(m => {
+        import('./player.js?v=2.1.6').then(m => {
           if (m.setAmbilightEnabled) m.setAmbilightEnabled(enabled);
         }).catch(() => {});
         if (enabled) {
-          import('./achievements.js?v=2.1.5').then(m => m.trackClientAction?.('use_ambilight')).catch(() => {});
+          import('./achievements.js?v=2.1.6').then(m => m.trackClientAction?.('use_ambilight')).catch(() => {});
         }
         dispatchSettingChanged('ambilight', enabled);
         showToast(enabled ? 'Подсветка Ambilight включена' : 'Подсветка Ambilight выключена', 'info');
@@ -2047,7 +2064,7 @@ export function initProfileHandlers() {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 2000);
-        import('./achievements.js?v=2.1.5').then(m => m.trackClientAction?.('sync_data')).catch(() => {});
+        import('./achievements.js?v=2.1.6').then(m => m.trackClientAction?.('sync_data')).catch(() => {});
         showToast('Резервная копия базы успешно сохранена!', 'success');
       } catch (err) {
         showToast('Ошибка экспорта базы: ' + err.message, 'error');
@@ -2713,14 +2730,14 @@ export function openProfileSwitcherModal() {
         <div class="storm-modal-header" style="justify-content: space-between; padding: 14px 16px;">
           <div style="display: flex; align-items: center; gap: 10px; text-align: left; min-width: 0; flex: 1 1 auto;">
             <div style="width: 34px; height: 34px; flex-shrink: 0; border-radius: 6px; background: color-mix(in srgb, var(--accent) 14%, var(--hyp-surf-2)); border: 1px solid var(--hyp-border, var(--border-subtle)); display: flex; align-items: center; justify-content: center; color: var(--accent, #00d2ff);">
-              <svg class="storm-ico si-pack-studio_3d" data-storm-icon="users" data-storm-pack="studio_3d" width="18" height="18" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="16.4" cy="8.8" r="3" fill="var(--ico-cyan, #22d3ee)"/><path d="M14.2 19.6c0-3 2-5.2 4.6-5.2 1.8 0 3 1.2 3 3.2v2h-7.6Z" fill="var(--ico-cyan, #22d3ee)"/><circle cx="9.6" cy="8.2" r="3.8" fill="var(--ico-indigo, #818cf8)"/><path d="M2.6 19.8c0-3.8 3.1-6.4 7-6.4s7 2.6 7 6.4H2.6Z" fill="var(--ico-indigo, #818cf8)"/><path d="M9.6 13.4c3.9 0 7 2.6 7 6.4H9.6v-6.4Z" fill="#0f172a" fill-opacity="0.18"/></svg>
+              <svg class="storm-ico si-pack-sculpted_toy_hd" data-storm-icon="users" data-storm-pack="sculpted_toy_hd" width="18" height="18" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="16.4" cy="8.8" r="3" fill="var(--ico-cyan, #22d3ee)"/><path d="M14.2 19.6c0-3 2-5.2 4.6-5.2 1.8 0 3 1.2 3 3.2v2h-7.6Z" fill="var(--ico-cyan, #22d3ee)"/><circle cx="9.6" cy="8.2" r="3.8" fill="var(--ico-indigo, #818cf8)"/><path d="M2.6 19.8c0-3.8 3.1-6.4 7-6.4s7 2.6 7 6.4H2.6Z" fill="var(--ico-indigo, #818cf8)"/><path d="M9.6 13.4c3.9 0 7 2.6 7 6.4H9.6v-6.4Z" fill="#0f172a" fill-opacity="0.18"/></svg>
             </div>
             <div style="min-width: 0;">
               <h3 class="storm-modal-title" style="margin: 0; font-size: 16px;">Семейный доступ</h3>
               <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Профили, рекомендации и детский режим</div>
             </div>
           </div>
-          <button type="button" class="storm-modal-close" id="close-profiles-modal-btn" aria-label="Закрыть" title="Закрыть"><svg class="storm-ico si-pack-studio_3d" data-storm-icon="close" data-storm-pack="studio_3d" width="16" height="16" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--ico-rose, #fb7185)" fill-opacity="0.22"/><path d="M7.2 7.2l9.6 9.6M16.8 7.2l-9.6 9.6" stroke="var(--ico-rose, #fb7185)" stroke-width="3" stroke-linecap="round"/><path d="M7.2 7.2l9.6 9.6" stroke="var(--ico-amber, #fbbf24)" stroke-opacity="0.5" stroke-width="1.1" stroke-linecap="round"/></svg></button>
+          <button type="button" class="storm-modal-close" id="close-profiles-modal-btn" aria-label="Закрыть" title="Закрыть"><svg class="storm-ico si-pack-sculpted_toy_hd" data-storm-icon="close" data-storm-pack="sculpted_toy_hd" width="16" height="16" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--ico-rose, #fb7185)" fill-opacity="0.22"/><path d="M7.2 7.2l9.6 9.6M16.8 7.2l-9.6 9.6" stroke="var(--ico-rose, #fb7185)" stroke-width="3" stroke-linecap="round"/><path d="M7.2 7.2l9.6 9.6" stroke="var(--ico-amber, #fbbf24)" stroke-opacity="0.5" stroke-width="1.1" stroke-linecap="round"/></svg></button>
         </div>
         <div class="storm-modal-body" id="family-profiles-modal-body" style="padding: 14px 16px; flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;"></div>
         <div class="storm-modal-footer" style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border-subtle); background: var(--bg-tertiary); flex-shrink: 0;">
@@ -2918,7 +2935,7 @@ export function openProfileManagementModal() {
               <div style="font-size: 11.5px; color: var(--text-muted); margin-top: 2px;">Аватары, возрастной ценз и PIN-коды</div>
             </div>
           </div>
-          <button type="button" class="storm-modal-close" id="close-manage-profiles-btn" aria-label="Закрыть"><svg class="storm-ico si-pack-studio_3d" data-storm-icon="close" data-storm-pack="studio_3d" width="16" height="16" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--ico-rose, #fb7185)" fill-opacity="0.22"/><path d="M7.2 7.2l9.6 9.6M16.8 7.2l-9.6 9.6" stroke="var(--ico-rose, #fb7185)" stroke-width="3" stroke-linecap="round"/><path d="M7.2 7.2l9.6 9.6" stroke="var(--ico-amber, #fbbf24)" stroke-opacity="0.5" stroke-width="1.1" stroke-linecap="round"/></svg></button>
+          <button type="button" class="storm-modal-close" id="close-manage-profiles-btn" aria-label="Закрыть"><svg class="storm-ico si-pack-sculpted_toy_hd" data-storm-icon="close" data-storm-pack="sculpted_toy_hd" width="16" height="16" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--ico-rose, #fb7185)" fill-opacity="0.22"/><path d="M7.2 7.2l9.6 9.6M16.8 7.2l-9.6 9.6" stroke="var(--ico-rose, #fb7185)" stroke-width="3" stroke-linecap="round"/><path d="M7.2 7.2l9.6 9.6" stroke="var(--ico-amber, #fbbf24)" stroke-opacity="0.5" stroke-width="1.1" stroke-linecap="round"/></svg></button>
         </div>
         <div class="storm-modal-body" id="manage-profiles-modal-body" style="padding: 14px 16px; flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;"></div>
         <div class="storm-modal-footer" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border-subtle); background: var(--bg-tertiary); flex-shrink: 0;">
@@ -3057,7 +3074,7 @@ export function openProfileEditorModal(profileId = null) {
             <span style="display: inline-flex; align-items: center; flex-shrink: 0;" id="editor-title-icon">${_ico('edit', 17)}</span>
             <h3 class="storm-modal-title" id="editor-title-text" style="margin: 0; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Редактирование профиля</h3>
           </div>
-          <button type="button" class="storm-modal-close" id="close-profile-editor-btn" aria-label="Закрыть"><svg class="storm-ico si-pack-studio_3d" data-storm-icon="close" data-storm-pack="studio_3d" width="16" height="16" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--ico-rose, #fb7185)" fill-opacity="0.22"/><path d="M7.2 7.2l9.6 9.6M16.8 7.2l-9.6 9.6" stroke="var(--ico-rose, #fb7185)" stroke-width="3" stroke-linecap="round"/><path d="M7.2 7.2l9.6 9.6" stroke="var(--ico-amber, #fbbf24)" stroke-opacity="0.5" stroke-width="1.1" stroke-linecap="round"/></svg></button>
+          <button type="button" class="storm-modal-close" id="close-profile-editor-btn" aria-label="Закрыть"><svg class="storm-ico si-pack-sculpted_toy_hd" data-storm-icon="close" data-storm-pack="sculpted_toy_hd" width="16" height="16" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--ico-rose, #fb7185)" fill-opacity="0.22"/><path d="M7.2 7.2l9.6 9.6M16.8 7.2l-9.6 9.6" stroke="var(--ico-rose, #fb7185)" stroke-width="3" stroke-linecap="round"/><path d="M7.2 7.2l9.6 9.6" stroke="var(--ico-amber, #fbbf24)" stroke-opacity="0.5" stroke-width="1.1" stroke-linecap="round"/></svg></button>
         </div>
         <div class="storm-modal-body" id="profile-editor-body" style="padding: 14px 16px; flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;"></div>
         <div class="storm-modal-footer" id="profile-editor-footer" style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border-subtle); background: var(--bg-tertiary); flex-shrink: 0;"></div>
@@ -3509,7 +3526,7 @@ export function openPinPromptModal(targetProfile, onSuccess, customTitle = null)
             ${_ico('lock', 18)}
             <h3 class="storm-modal-title" id="pin-prompt-header-title" style="margin: 0;">Вход в защищенный профиль</h3>
           </div>
-          <button type="button" class="storm-modal-close" id="close-pin-prompt-btn" aria-label="Закрыть"><svg class="storm-ico si-pack-studio_3d" data-storm-icon="close" data-storm-pack="studio_3d" width="16" height="16" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--ico-rose, #fb7185)" fill-opacity="0.22"/><path d="M7.2 7.2l9.6 9.6M16.8 7.2l-9.6 9.6" stroke="var(--ico-rose, #fb7185)" stroke-width="3" stroke-linecap="round"/><path d="M7.2 7.2l9.6 9.6" stroke="var(--ico-amber, #fbbf24)" stroke-opacity="0.5" stroke-width="1.1" stroke-linecap="round"/></svg></button>
+          <button type="button" class="storm-modal-close" id="close-pin-prompt-btn" aria-label="Закрыть"><svg class="storm-ico si-pack-sculpted_toy_hd" data-storm-icon="close" data-storm-pack="sculpted_toy_hd" width="16" height="16" viewBox="0 0 24 24" fill="none" style="flex-shrink:0;display:block" aria-hidden="true"><circle cx="12" cy="12" r="9.4" fill="var(--ico-rose, #fb7185)" fill-opacity="0.22"/><path d="M7.2 7.2l9.6 9.6M16.8 7.2l-9.6 9.6" stroke="var(--ico-rose, #fb7185)" stroke-width="3" stroke-linecap="round"/><path d="M7.2 7.2l9.6 9.6" stroke="var(--ico-amber, #fbbf24)" stroke-opacity="0.5" stroke-width="1.1" stroke-linecap="round"/></svg></button>
         </div>
         <div class="storm-modal-body" id="pin-prompt-body" style="padding: 24px 20px;"></div>
       </div>

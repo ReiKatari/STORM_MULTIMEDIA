@@ -3,8 +3,8 @@
    Предзагрузка серий и фильмов для просмотра без интернета
    ========================================================================== */
 
-import { showToast } from './auth.js?v=2.1.5';
-import { stormIcon } from './storm-icons.js?v=2.1.5';
+import { showToast } from './auth.js?v=2.1.6';
+import { stormIcon } from './storm-icons.js?v=2.1.6';
 const openPlayerModal = (...args) => (typeof window !== 'undefined' && window.openPlayerModal ? window.openPlayerModal(...args) : console.warn('Player modal not ready'));
 
 const DB_NAME = 'storm_offline_media_db';

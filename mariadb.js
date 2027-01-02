@@ -258,7 +258,7 @@ function remapLocalUserIdInSqlite(sqliteDb, oldId, newId) {
  * защитой от параллельного шторма подключений (single-flight) и кулдауном 60 сек.
  */
 export async function initMariaDb(force = false) {
-  if (IS_TEST_RUNTIME) return null;
+  if (IS_TEST_RUNTIME || process.env.STORM_DISABLE_MARIADB === '1') return null;
   if (pool && isConnected) return pool;
   if (initInFlightPromise) return initInFlightPromise;
   if (!force && lastFailedInitAt > 0 && (Date.now() - lastFailedInitAt) < INIT_RETRY_COOLDOWN_MS) {
