@@ -12,8 +12,8 @@
  * - Студийный 10-полосный параметрический эквалайзер и Subwoofer Bass Boost
  */
 
-import { showToast } from './auth.js?v=2.1.6';
-import { stormIcon } from './storm-icons.js?v=2.1.6';
+import { showToast } from './auth.js?v=2.1.7';
+import { stormIcon } from './storm-icons.js?v=2.1.7';
 
 // ==========================================
 // 0. ПРОФИЛЬ АППАРАТНЫХ ВОЗМОЖНОСТЕЙ УСТРОЙСТВА (KICKPI KP1 / ANDROID TV)

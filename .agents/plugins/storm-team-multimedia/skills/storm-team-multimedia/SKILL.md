@@ -1,15 +1,15 @@
 ---
 name: storm-team-multimedia
-description: STORM TEAM (14.0.0) Always-On council for STORM MULTIMEDIA (8 Tier-1 roles, G-STORM-TEAM-ALWAYS-ON, G-STORM-ARTIST-ALWAYS-ON, STORM PRISM).
+description: STORM TEAM (14.0.0) Always-On council for STORM MULTIMEDIA (18 Tier-1 roles, G-STORM-TEAM-ALWAYS-ON, G-STORM-ARTIST-ALWAYS-ON, STORM PRISM).
 ---
 
-# STORM TEAM Project Council: STORM MULTIMEDIA (8 специалистов, Tier-1)
+# STORM TEAM Project Council: STORM MULTIMEDIA (18 специалистов, Tier-1)
 
 > **СТАНДАРТ КОМАНДЫ**: STORM TEAM 14.0.0: 12 дивизионов, 146 выделенных команд (T01-T146), 667 ролей Master / Principal / Tier-1, 105 архетипов
 
-- **Архетип(ы)**: `smart_tv_big_picture_streaming`
+- **Архетип(ы)**: `smart_tv_big_picture_streaming, android_native, webgl_coldstart_perf_audio_privacy, runtime_ui_svg_i18n_integrity`
 - **Стек**: `Android / Kotlin, Docker, HTML/CSS Web UI, TypeScript/JavaScript`
-- **Баланс SoD**: `GOVERNANCE=1`, `AUTHOR=3`, `VERIFIER=4`, `OPS=0`
+- **Баланс SoD**: `GOVERNANCE=1`, `AUTHOR=8`, `VERIFIER=8`, `OPS=1`
 - **Кластер(ы) синергии**: Кластер D: Чтение, Литература, Медиа, Творчество и Производство контента
 - **Смежные продукты STORM**: STORM READER, STORM MINERVA, STORM STUDIO, STORM AVATAR, STORM PRINT RADAR
 - **Мастер-реестр**: `F:\STORM TEAM\` (v14.0.0, 12 дивизионов, 146 отдельных профильных команд, 667 ролей; каноническая беседа `bcb38095-c393-475d-ab88-9268f8d087c9`)
@@ -88,10 +88,25 @@ description: STORM TEAM (14.0.0) Always-On council for STORM MULTIMEDIA (8 Tier-
 
 - **Фокус проекта**: `WORK/, android_build/, assets/, data/, database/, middlewares/`
 
+### T15: Команда игровой и профессиональной периферии
+- `multimedia-input-haptics-peripherals-engineer` (`AUTHOR`)
+### T21: Команда разработки под Android (Legacy - Latest и AOSP)
+- `multimedia-android-kotlin-compose-ndk-vulkan-engineer` (`AUTHOR`)
+- `multimedia-android-legacy-armv7-lowram-engineer` (`AUTHOR`)
+- `multimedia-android-aosp-custom-rom-apk-engineer` (`OPS`)
+### T106: Команда независимой крипто-верификации улик, Live Visual Lab и флот-сентинела дефектов
+- `multimedia-live-visual-matrix-geometry-verifier` (`VERIFIER`)
+- `multimedia-independent-accessibility-i18n-verifier` (`VERIFIER`)
 ### T125: Команда художников логотипов, эмблем, обложек, пиксель-арта, шрифтовой линейки и 16/16 Арт-критики (Nano Banana / 1G)
 - `multimedia-master-logo-emblem-nanobanana-artist` (`AUTHOR`)
 - `multimedia-independent-16-of-16-art-director-critic` (`VERIFIER`)
 - `multimedia-independent-type-ruler-pattern-pixel-metrologist` (`VERIFIER`)
+### T127: Команда целостности рантайм-UI, Law-61 SVG-иконок и 16-языковой локализации ПО
+- `multimedia-independent-hotkey-f11-accessibility-verifier` (`VERIFIER`)
+### T129: Команда производительности 3D/WebGL/Canvas, холодного старта и приватности аудио-устройств
+- `multimedia-local-audio-voice-and-mic-privacy-engineer` (`AUTHOR`)
+- `multimedia-cold-start-swr-etag-delta-sync-engineer` (`AUTHOR`)
+- `multimedia-independent-audio-privacy-and-provenance-verifier` (`VERIFIER`)
 ### T139: Команда Smart TV, 10-ft Big Picture, HLS/IPTV и DLNA/Cast медиасистем
 - `multimedia-smart-tv-10ft-architect` (`GOVERNANCE`)
 - `multimedia-hls-iptv-player-engineer` (`AUTHOR`)

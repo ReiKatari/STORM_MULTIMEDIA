@@ -3,8 +3,8 @@
  * и интерактивным живым словарем (STORM Subtitles Studio 2.0)
  */
 
-import { showToast } from './auth.js?v=2.1.6';
-import { stormIcon } from './storm-icons.js?v=2.1.6';
+import { showToast } from './auth.js?v=2.1.7';
+import { stormIcon } from './storm-icons.js?v=2.1.7';
 
 let currentVideo = null;
 let parsedCues = [];

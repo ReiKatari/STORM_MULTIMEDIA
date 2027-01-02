@@ -4,22 +4,22 @@
    Ambilight эффекта, пропуска интро/аутро, PiP, субтитров и совместного просмотра
    ========================================================================== */
 
-import { saveBookmarkStatus, deleteBookmark, syncWatchProgress, fetchCustomLists, addItemToCollection, createCustomCollection, detectClientMediaType, detectClientYear, resolveMediaUserStatus, saveSeriesCompletedMeta } from './bookmarks.js?v=2.1.6';
-import { getUser, showToast } from './auth.js?v=2.1.6';
-import { t } from './i18n.js?v=2.1.6';
-import { trackClientAction } from './achievements.js?v=2.1.6';
-import { renderReviewsSection } from './reviews.js?v=2.1.6';
-import { attachPlayerToRoom, detachPlayerFromRoom, handleIframeSyncTelemetry, isApplyingRemoteWatchSync, isUserHost, createWatchRoom, joinWatchRoom, leaveWatchRoom, getActiveRoom, broadcastEpisodeSync, broadcastMediaChange, openOrFocusWatchRoomPanel } from './watch-together.js?v=2.1.6';
-import { initSubtitlesManager, renderSubtitlesControls } from './subtitles-manager.js?v=2.1.6';
-import { initSmartSkip, renderChaptersOnTrack, setSmartSkipIntervals } from './smart-skip.js?v=2.1.6';
-import { getSmartLightsConfig, sendSmartLightsFrame, renderSmartLightsSettings } from './smart-lights.js?v=2.1.6';
-import { saveMediaForOffline } from './offline-storage.js?v=2.1.6';
-import { renderTorrServerSettings } from './torrserver-client.js?v=2.1.6';
-import { applyProVideoSettings, initProAudioEngine, initVideoUpscalerShaders, stopVideoUpscalerShaders, teardownProMediaEngine, renderProVideoPanel, renderProAudioPanel, setProAudioNightMode, getProAudioNightMode, applyProAudioSettings, getStormNativeDeviceProfile, isAudioPassthroughEnabled, hasActiveProAudioDsp, getVideoUpscalerShader, isLowPowerGpuDevice } from './pro-media-engine.js?v=2.1.6';
-import { getStatusIconSvg, getStatusLabel, STATUS_LIST } from './status-icons.js?v=2.1.6';
-import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.1.6';
-import { mountCleanViewOverlay, toggleCleanViewModal, initAdSkipper, applyMaskSettings } from './ad-shield.js?v=2.1.6';
-import { resolveFanFilmUrl } from './fanfilm-catalog-intel.js?v=2.1.6';
+import { saveBookmarkStatus, deleteBookmark, syncWatchProgress, fetchCustomLists, addItemToCollection, createCustomCollection, detectClientMediaType, detectClientYear, resolveMediaUserStatus, saveSeriesCompletedMeta } from './bookmarks.js?v=2.1.7';
+import { getUser, showToast } from './auth.js?v=2.1.7';
+import { t } from './i18n.js?v=2.1.7';
+import { trackClientAction } from './achievements.js?v=2.1.7';
+import { renderReviewsSection } from './reviews.js?v=2.1.7';
+import { attachPlayerToRoom, detachPlayerFromRoom, handleIframeSyncTelemetry, isApplyingRemoteWatchSync, isUserHost, createWatchRoom, joinWatchRoom, leaveWatchRoom, getActiveRoom, broadcastEpisodeSync, broadcastMediaChange, openOrFocusWatchRoomPanel } from './watch-together.js?v=2.1.7';
+import { initSubtitlesManager, renderSubtitlesControls } from './subtitles-manager.js?v=2.1.7';
+import { initSmartSkip, renderChaptersOnTrack, setSmartSkipIntervals } from './smart-skip.js?v=2.1.7';
+import { getSmartLightsConfig, sendSmartLightsFrame, renderSmartLightsSettings } from './smart-lights.js?v=2.1.7';
+import { saveMediaForOffline } from './offline-storage.js?v=2.1.7';
+import { renderTorrServerSettings } from './torrserver-client.js?v=2.1.7';
+import { applyProVideoSettings, initProAudioEngine, initVideoUpscalerShaders, stopVideoUpscalerShaders, teardownProMediaEngine, renderProVideoPanel, renderProAudioPanel, setProAudioNightMode, getProAudioNightMode, applyProAudioSettings, getStormNativeDeviceProfile, isAudioPassthroughEnabled, hasActiveProAudioDsp, getVideoUpscalerShader, isLowPowerGpuDevice } from './pro-media-engine.js?v=2.1.7';
+import { getStatusIconSvg, getStatusLabel, STATUS_LIST } from './status-icons.js?v=2.1.7';
+import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.1.7';
+import { mountCleanViewOverlay, toggleCleanViewModal, initAdSkipper, applyMaskSettings } from './ad-shield.js?v=2.1.7';
+import { resolveFanFilmUrl } from './fanfilm-catalog-intel.js?v=2.1.7';
 
 const _ico = (name, size = 15, cls = '') => {
   const fn = typeof stormIcon === 'function'
@@ -3018,14 +3018,22 @@ function initFullscreenControls() {
             adjustCinemaModalScale();
             setupQuickBarOutsideListeners();
           } else {
+            const activeSNumSync = Number(quickBarActiveSeason) || Number(quickBarSeriesData.seasons[0]?.season) || 1;
+            const activeENumSync = Number(quickBarActiveEpisode) || 1;
             quickBarSeriesData.seasons.forEach(s => {
-              if (Array.isArray(s.episodes)) {
-                s.episodes.forEach(ep => {
-                  if (!Array.isArray(ep.translations) || ep.translations.length === 0 || (!quickBarSeriesData.isAnime && !ep.translations.some(t => String(t.id).startsWith('lift_vo_')))) {
+              if (!Array.isArray(s.episodes)) return;
+              const isActSeason = Number(s.season) === activeSNumSync;
+              s.episodes.forEach(ep => {
+                const isActEp = isActSeason && Number(ep.episode) === activeENumSync;
+                const curLen = Array.isArray(ep.translations) ? ep.translations.length : 0;
+                if (isActEp) {
+                  if (!quickBarSeriesData.isAnime || curLen === 0 || liftTracks.length >= curLen) {
                     ep.translations = liftTracks;
                   }
-                });
-              }
+                } else if (curLen === 0 || (!quickBarSeriesData.isAnime && isActSeason && curLen < liftTracks.length)) {
+                  ep.translations = liftTracks;
+                }
+              });
             });
           }
 
@@ -4689,6 +4697,9 @@ export async function openPlayerModal(mediaItem, options = {}) {
   } catch (_) { /* storm-monolith handled */ void _; }
   quickBarSeriesData = null;
   quickBarActiveTranslationId = null;
+  lastUserSeasonSelectAt = 0;
+  quickBarInitSeq++;
+  seriesRenderSeq++;
   activeIframeIsLift = false;
   currentEpisodes = [];
   currentEpisodeIndex = 1;
@@ -5107,12 +5118,26 @@ export async function openPlayerModal(mediaItem, options = {}) {
           p.is_cam_or_ts || p.quality_tier === 'cam_ts' || isCamOrTsClient(p.quality_badge || p.quality || '')
         ));
 
+        const patchUrlSeasonEp = (rawUrl) => {
+          if (!rawUrl || typeof rawUrl !== 'string' || !lastUserSeasonSelectAt || !quickBarActiveSeason) return rawUrl;
+          let patched = rawUrl;
+          const sVal = String(quickBarActiveSeason);
+          const eVal = String(quickBarActiveEpisode || 1);
+          if (/([?&])season=\d+/i.test(patched)) patched = patched.replace(/([?&])season=\d+/gi, `$1season=${sVal}`);
+          else if (patched.includes('/api/player/')) patched += (patched.includes('?') ? '&' : '?') + `season=${sVal}`;
+          if (/([?&])episode=\d+/i.test(patched)) patched = patched.replace(/([?&])episode=\d+/gi, `$1episode=${eVal}`);
+          else if (patched.includes('/api/player/')) patched += (patched.includes('?') ? '&' : '?') + `episode=${eVal}`;
+          return patched;
+        };
+
         if (activeIsCam && verifiedDigitalSources.length > 0 && (Date.now() - lastUserManualSelectionTime > 10000)) {
           const upgradedSource = verifiedDigitalSources[0];
+          if (lastUserSeasonSelectAt > 0 && upgradedSource.url) upgradedSource.url = patchUrlSeasonEp(upgradedSource.url);
           selectPlayer(upgradedSource, false);
           renderCamQualityInfoBanner(false);
           showToast(`Найден цифровой источник (${upgradedSource.quality_badge || upgradedSource.quality || 'HD'}): ${upgradedSource.name}`, 'success');
-        } else if (defaultPlayer && (!initialStartedPlayerId || defaultPlayer.id !== initialStartedPlayerId || defaultPlayer.url !== initialStartedPlayerUrl)) {
+        } else if (defaultPlayer && (Date.now() - lastUserManualSelectionTime >= 15000) && (!initialStartedPlayerId || defaultPlayer.id !== initialStartedPlayerId || defaultPlayer.url !== initialStartedPlayerUrl)) {
+          if (lastUserSeasonSelectAt > 0 && defaultPlayer.url) defaultPlayer.url = patchUrlSeasonEp(defaultPlayer.url);
           selectPlayer(defaultPlayer);
           renderCamQualityInfoBanner(Boolean(allSourcesCam || defaultPlayer.is_cam_or_ts || defaultPlayer.quality_tier === 'cam_ts'));
         } else {
@@ -5624,9 +5649,29 @@ function selectPlayer(player, isUserManual = false) {
     triedSourcesForCurrentMedia.add(player.id);
   }
 
+  const prevPlayerId = currentActivePlayer?.id || null;
   currentActivePlayer = player;
   activeLiftStreamMeta = null;
-  activeIframeIsLift = Boolean(player.id === 'lift_adfree' || (typeof player.url === 'string' && player.url.includes('/api/player/lift-embed')));
+  const nextIsLift = Boolean(player.id === 'lift_adfree' || (typeof player.url === 'string' && player.url.includes('/api/player/lift-embed')));
+  activeIframeIsLift = nextIsLift;
+  if (prevPlayerId && prevPlayerId !== player.id) {
+    if (currentMedia) currentMedia.realAudioTracks = [];
+    quickBarActiveTranslationId = null;
+    if (!nextIsLift && !isFanFilmHostUrl(player.url || '') && !quickBarSeriesData?.isAnime && Array.isArray(quickBarSeriesData?.seasons)) {
+      let strippedAny = false;
+      quickBarSeriesData.seasons.forEach(s => {
+        if (Array.isArray(s.episodes)) {
+          s.episodes.forEach(ep => {
+            if (Array.isArray(ep.translations) && ep.translations.some(t => String(t?.id || '').startsWith('lift_vo_'))) {
+              ep.translations = ep.translations.filter(t => !String(t?.id || '').startsWith('lift_vo_'));
+              strippedAny = true;
+            }
+          });
+        }
+      });
+      if (strippedAny) renderQuickBarDropdowns();
+    }
+  }
   renderCamQualityInfoBanner(Boolean(player.is_cam_or_ts || player.quality_tier === 'cam_ts' || isCamOrTsClient(player.quality_badge || player.quality || '')));
   updatePlayerTriggerInfo(player);
 
@@ -5993,17 +6038,23 @@ let quickBarActiveSeason = 1;
 let quickBarActiveEpisode = 1;
 let quickBarActiveTranslationId = null;
 let quickBarBaseUrl = null;
+let quickBarInitSeq = 0;
+let seriesRenderSeq = 0;
+let lastUserSeasonSelectAt = 0;
 
 async function initSeriesQuickBar(playerUrl) {
   const quickBar = document.getElementById('player-series-quick-bar');
   if (!quickBar) return;
 
+  const myInitSeq = ++quickBarInitSeq;
+  const initMediaId = currentMedia?.id;
   quickBarBaseUrl = playerUrl;
   try {
     const curMediaId = currentMedia?.id || '';
     const mediaTitle = currentMedia?.title || currentMedia?.name || '';
     const mediaTmdbId = currentMedia?.tmdb_id || '';
     const res = await fetch(`/api/player/series-options?url=${encodeURIComponent(playerUrl)}&title=${encodeURIComponent(mediaTitle)}&mediaId=${encodeURIComponent(curMediaId)}&tmdbId=${encodeURIComponent(mediaTmdbId)}`);
+    if (myInitSeq !== quickBarInitSeq || currentMedia?.id !== initMediaId) return;
     if (!res.ok) {
       if (checkIfMediaIsSeries(currentMedia)) {
         initUniversalSeriesQuickBar(quickBarActiveSeason, quickBarActiveEpisode);
@@ -6014,6 +6065,7 @@ async function initSeriesQuickBar(playerUrl) {
       return;
     }
     const data = await res.json();
+    if (myInitSeq !== quickBarInitSeq || currentMedia?.id !== initMediaId) return;
     if (!data.success || !data.seasons || data.seasons.length === 0) {
       if (checkIfMediaIsSeries(currentMedia)) {
         initUniversalSeriesQuickBar(quickBarActiveSeason, quickBarActiveEpisode);
@@ -6040,8 +6092,12 @@ async function initSeriesQuickBar(playerUrl) {
       ? Number(quickBarActiveSeason)
       : null;
 
-    quickBarActiveSeason = explicitUrlSeason || keepCurrentSeason || Number(data.seasons[0]?.season) || 1;
-    quickBarActiveEpisode = explicitUrlEp || (quickBarActiveEpisode && Number.isFinite(Number(quickBarActiveEpisode)) ? Number(quickBarActiveEpisode) : 1);
+    quickBarActiveSeason = (lastUserSeasonSelectAt > 0 && keepCurrentSeason)
+      ? keepCurrentSeason
+      : (explicitUrlSeason || keepCurrentSeason || Number(data.seasons[0]?.season) || 1);
+    quickBarActiveEpisode = (lastUserSeasonSelectAt > 0 && quickBarActiveEpisode && Number.isFinite(Number(quickBarActiveEpisode)))
+      ? Number(quickBarActiveEpisode)
+      : (explicitUrlEp || (quickBarActiveEpisode && Number.isFinite(Number(quickBarActiveEpisode)) ? Number(quickBarActiveEpisode) : 1));
     quickBarActiveTranslationId = data.active?.id_translation || null;
 
     // Умный выбор озвучки: проверяем любимую студию пользователя
@@ -7490,15 +7546,6 @@ async function updateQuickIframeSrc(opts = {}) {
         return;
       }
 
-      try {
-        if (quickBarSeriesData?.type !== 'movie') {
-          iframe.contentWindow?.postMessage({
-            event: 'playlist go',
-            season: quickBarActiveSeason,
-            episode: String(quickBarActiveEpisode)
-          }, '*');
-        }
-      } catch (_) { /* storm-monolith handled */ void _; }
       if (quickBarSeriesData?.type !== 'movie') {
         let curSrc = iframe.src || (currentActivePlayer?.url || quickBarBaseUrl || '');
         if (curSrc) {
@@ -7513,8 +7560,18 @@ async function updateQuickIframeSrc(opts = {}) {
             newUrl = setOrReplaceQueryParam(newUrl, 'voice', activeVoiceName);
           }
           newUrl = appendLiftPlaybackParams(newUrl);
+          if (currentActivePlayer && currentActivePlayer.url) currentActivePlayer.url = newUrl;
+          if (quickBarBaseUrl && (quickBarBaseUrl.includes('season=') || quickBarBaseUrl.includes('/api/player/'))) quickBarBaseUrl = newUrl;
           if (newUrl !== curSrc) {
             replaceIframeSrcNoHistory(iframe, newUrl);
+          } else {
+            try {
+              iframe.contentWindow?.postMessage({
+                event: 'playlist go',
+                season: quickBarActiveSeason,
+                episode: String(quickBarActiveEpisode)
+              }, '*');
+            } catch (_) { /* storm-monolith handled */ void _; }
           }
         }
       }
@@ -7557,6 +7614,8 @@ async function updateQuickIframeSrc(opts = {}) {
         if (activeVoiceName && newUrl.includes('/api/player/kinobox-embed')) {
           newUrl = setOrReplaceQueryParam(newUrl, 'voice', activeVoiceName);
         }
+        if (currentActivePlayer && currentActivePlayer.url) currentActivePlayer.url = newUrl;
+        if (quickBarBaseUrl && (quickBarBaseUrl.includes('season=') || quickBarBaseUrl.includes('/api/player/'))) quickBarBaseUrl = newUrl;
         replaceIframeSrcNoHistory(iframe, newUrl);
       }
     }
@@ -7581,6 +7640,12 @@ function highlightActiveEpisodeInGrid(episodeNum) {
 
 async function selectQuickSeason(seasonNum) {
   if (quickBarActiveSeason === seasonNum) return;
+  lastUserSeasonSelectAt = Date.now();
+  quickBarInitSeq++;
+  if (currentMedia) {
+    currentMedia.season = seasonNum;
+    currentMedia.episode = 1;
+  }
 
   if (quickBarSeriesData?.isAnime && quickBarSeriesData.animeSource === 'anixart') {
     const targetSeasonObj = quickBarSeriesData.seasons.find(s => s.season === seasonNum);
@@ -8360,8 +8425,16 @@ function playStreamUrl(url, playOpts = {}) {
   }
 
   let streamUrl = url;
+  if (typeof streamUrl === 'string' && (streamUrl.includes('/api/player/kinobox-embed') || streamUrl.includes('/api/player/lift-embed')) && quickBarSeriesData?.type !== 'movie' && quickBarActiveSeason) {
+    const sSync = String(quickBarActiveSeason);
+    const eSync = String(quickBarActiveEpisode || 1);
+    if (/([?&])season=\d+/i.test(streamUrl)) streamUrl = streamUrl.replace(/([?&])season=\d+/gi, `$1season=${sSync}`);
+    else streamUrl += (streamUrl.includes('?') ? '&' : '?') + `season=${sSync}`;
+    if (/([?&])episode=\d+/i.test(streamUrl)) streamUrl = streamUrl.replace(/([?&])episode=\d+/gi, `$1episode=${eSync}`);
+    else streamUrl += (streamUrl.includes('?') ? '&' : '?') + `episode=${eSync}`;
+  }
   const isFanfilmOrStravers = typeof url === 'string' && !url.startsWith('/api/player/fanfilm-embed') && isFanFilmHostUrl(url);
-  const isLiftPlayer = typeof url === 'string' && url.includes('/api/player/lift-embed');
+  const isLiftPlayer = typeof streamUrl === 'string' && streamUrl.includes('/api/player/lift-embed');
 
   if (isLiftPlayer) {
     streamUrl = appendLiftPlaybackParams(streamUrl);
@@ -14370,6 +14443,35 @@ function markEpisodeWatched(mediaId, seasonOrEp, maybeEpisode, maybeWatched) {
     if (tKey) {
       localStorage.setItem(`storm_watched_eps_title_${tKey}_s${seasonNum}`, jsonStr);
     }
+    if (typeof window !== 'undefined') {
+      const tsMap = (window.__STORM_WATCHED_EP_LOCAL_TS__ = window.__STORM_WATCHED_EP_LOCAL_TS__ || {});
+      const editNow = Date.now();
+      tsMap[String(mediaId)] = editNow;
+      if (tKey) tsMap[tKey] = editNow;
+      if (typeof currentMedia !== 'undefined' && currentMedia) {
+        const bmId = currentMedia.user_bookmark?.media_id ? String(currentMedia.user_bookmark.media_id).trim() : '';
+        const tmdbKey = currentMedia.tmdb_id ? `tmdb_${String(currentMedia.tmdb_id).replace(/^tmdb_/i, '')}` : '';
+        for (const aliasId of [bmId, tmdbKey]) {
+          if (aliasId && aliasId !== String(mediaId)) {
+            localStorage.setItem(`storm_watched_eps_${aliasId}_s${seasonNum}`, jsonStr);
+            if (seasonNum === 1) localStorage.setItem(`storm_watched_eps_${aliasId}`, jsonStr);
+            tsMap[aliasId] = editNow;
+          }
+        }
+        if (currentMedia.user_bookmark && typeof currentMedia.user_bookmark === 'object') {
+          let bmParsed = {};
+          try {
+            bmParsed = typeof currentMedia.user_bookmark.watched_episodes_json === 'string'
+              ? JSON.parse(currentMedia.user_bookmark.watched_episodes_json || '{}')
+              : (currentMedia.user_bookmark.watched_episodes_json || {});
+          } catch (_) { bmParsed = {}; }
+          if (!bmParsed || typeof bmParsed !== 'object') bmParsed = {};
+          bmParsed.seasons = { ...(bmParsed.seasons || {}), [String(seasonNum)]: arr };
+          bmParsed.updated_at = editNow;
+          currentMedia.user_bookmark.watched_episodes_json = JSON.stringify(bmParsed);
+        }
+      }
+    }
   } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
 
   // МГНОВЕННО обновляем DOM элементов серии, вкладок и быстрой панели без перезагрузки страницы
@@ -17220,6 +17322,7 @@ window.seekPlayerToTimecode = function(timecodeStr) {
 async function renderSeriesSeasons(mediaDetails, initialSeason = null, initialEpisode = null) {
   const container = document.getElementById('series-seasons-container');
   if (!container) return;
+  const myRenderSeq = ++seriesRenderSeq;
 
   if (quickBarSeriesData?.type === 'movie') {
     container.style.display = 'none';
@@ -17323,8 +17426,10 @@ async function renderSeriesSeasons(mediaDetails, initialSeason = null, initialEp
       const activeTok = localStorage.getItem('storm_token');
       if (activeTok) tmdbAuthHeaders['Authorization'] = `Bearer ${activeTok}`;
       const itemRes = await fetch(`/api/media/item?title=${encodeURIComponent(cleanSerTitle)}&source=tmdb&media_type=series`, { headers: tmdbAuthHeaders });
+      if (myRenderSeq !== seriesRenderSeq) return;
       if (itemRes.ok) {
         const itemData = await itemRes.json();
+        if (myRenderSeq !== seriesRenderSeq) return;
         if (itemData?.user_bookmark && !mediaDetails.user_bookmark) {
           mediaDetails.user_bookmark = itemData.user_bookmark;
           if (itemData.user_bookmark.status && !mediaDetails.user_status) {
@@ -17526,6 +17631,12 @@ async function renderSeriesSeasons(mediaDetails, initialSeason = null, initialEp
     tabsContainer.querySelectorAll('.series-season-tab').forEach(tab => {
       tab.onclick = () => {
         const sNum = parseInt(tab.dataset.seasonNum, 10);
+        lastUserSeasonSelectAt = Date.now();
+        quickBarInitSeq++;
+        if (currentMedia) {
+          currentMedia.season = sNum;
+          currentMedia.episode = 1;
+        }
         activeSeasonNum = sNum;
         activeEpisodeNum = 1;
         renderSeasonTabs();
@@ -17588,8 +17699,10 @@ async function renderSeriesSeasons(mediaDetails, initialSeason = null, initialEp
           const res = await fetch(`/api/media/series-episodes?tvId=${encodeURIComponent(tvId)}&season=${seasonNum}&title=${encodeURIComponent(cleanSerTitle)}`, {
             signal: AbortSignal.timeout(6000)
           });
+          if (myRenderSeq !== seriesRenderSeq) return;
           if (res.ok) {
             const data = await res.json();
+            if (myRenderSeq !== seriesRenderSeq) return;
             episodes = data.episodes || [];
             const isTmdbSeasonOverviewDup = data.overview && mediaDetails.description && data.overview.trim() === mediaDetails.description.trim();
             seasonOverview = (!isTmdbSeasonOverviewDup && data.overview) || season.overview || `${season.name || `Сезон ${seasonNum}`} - ${episodes.length} серий.`;
@@ -17868,7 +17981,7 @@ async function renderSeriesSeasons(mediaDetails, initialSeason = null, initialEp
       if (effectiveTargetEp) {
         const activeCard = gridEl.querySelector(`.series-episode-card[data-ep-num="${effectiveTargetEp}"]`);
         if (activeCard) {
-          activeCard.classList.add('active', 'watched');
+          activeCard.classList.add('active');
         }
       }
     } catch (err) {

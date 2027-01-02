@@ -49,6 +49,9 @@ STORM TEAM 14.0.0: 12 дивизионов, 146 выделенных коман�
 - `F:\STORM STANDARTS\STORM UI\01_rules\STORM Unified UI and Installer Standard.md`
 - `F:\STORM TEAM\standards\ECOSYSTEM_UNIFICATION.md`
 - `F:\STORM TEAM\standards\SYNERGY_MATRIX.md`
+- `F:\STORM STANDARTS\STORM UI\01_rules\STORM Unified UI - Android and Installer Architecture.md`
+- `F:\STORM TEAM\standards\defect_inoculation_registry.json`
+- `F:\STORM TEAM\standards\design_system_manifest.json`
 
 ## Измеримые AAA-критерии приемки
 - Оценка ровно `16/16` по всем критериям `art_director_review.json` (0 поблажек, 0 waiver).

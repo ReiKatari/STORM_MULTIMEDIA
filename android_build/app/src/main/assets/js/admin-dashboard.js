@@ -4,8 +4,8 @@
  * мониторинг пользователей, сессий, CDN-балансеров, L1 кэша и СУБД MariaDB 10.
  */
 
-import { showToast } from './auth.js?v=2.1.6';
-import { stormIcon } from './storm-icons.js?v=2.1.6';
+import { showToast } from './auth.js?v=2.1.7';
+import { stormIcon } from './storm-icons.js?v=2.1.7';
 
 let adminDataCache = null;
 let adminBalancersCache = null;

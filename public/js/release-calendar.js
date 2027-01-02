@@ -4,8 +4,8 @@
    с переключением недель, фильтрами в памяти, EPG-сеткой и STORM PRISM UI
    ========================================================================== */
 
-import { showToast } from './auth.js?v=2.1.6';
-import { stormIcon } from './storm-icons.js?v=2.1.6';
+import { showToast } from './auth.js?v=2.1.7';
+import { stormIcon } from './storm-icons.js?v=2.1.7';
 
 const openPlayerModal = (...args) => (typeof window !== 'undefined' && window.openPlayerModal ? window.openPlayerModal(...args) : console.warn('Player modal not ready'));
 

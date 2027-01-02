@@ -203,34 +203,42 @@
     return true;
   }
 
+  function flushDirtyKvImmediate() {
+    if (syncTimer) {
+      clearTimeout(syncTimer);
+      syncTimer = null;
+    }
+    if (!isRealAuthenticatedSession()) return;
+    const keysToSync = Object.keys(dirtyKv).filter(k => !isVolatilePlaybackKey(k));
+    for (const k of Object.keys(dirtyKv)) {
+      if (isVolatilePlaybackKey(k)) delete dirtyKv[k];
+    }
+    if (keysToSync.length === 0) return;
+    const payloadKv = {};
+    for (const k of keysToSync) {
+      payloadKv[k] = dirtyKv[k];
+      delete dirtyKv[k];
+    }
+    try {
+      const headers = { 'Content-Type': 'application/json' };
+      const token = ramStore.get('storm_token');
+      if (token) headers['Authorization'] = `Bearer ${token}`;
+      fetch('/api/user/settings', {
+        method: 'POST',
+        headers,
+        credentials: 'same-origin',
+        keepalive: true,
+        body: JSON.stringify({ kv: payloadKv })
+      }).catch(() => {});
+    } catch (_) { /* storm-monolith handled */ void _; }
+  }
+
   function scheduleDatabaseSettingsSync() {
     if (!isRealAuthenticatedSession()) return;
     if (syncTimer) clearTimeout(syncTimer);
-    syncTimer = setTimeout(async () => {
+    syncTimer = setTimeout(() => {
       syncTimer = null;
-      if (!isRealAuthenticatedSession()) return;
-      const keysToSync = Object.keys(dirtyKv).filter(k => !isVolatilePlaybackKey(k));
-      for (const k of Object.keys(dirtyKv)) {
-        if (isVolatilePlaybackKey(k)) delete dirtyKv[k];
-      }
-      if (keysToSync.length === 0) return;
-      const payloadKv = {};
-      for (const k of keysToSync) {
-        payloadKv[k] = dirtyKv[k];
-        delete dirtyKv[k];
-      }
-
-      try {
-        const headers = { 'Content-Type': 'application/json' };
-        const token = ramStore.get('storm_token');
-        if (token) headers['Authorization'] = `Bearer ${token}`;
-        await fetch('/api/user/settings', {
-          method: 'POST',
-          headers,
-          credentials: 'same-origin',
-          body: JSON.stringify({ kv: payloadKv })
-        });
-      } catch (_) { /* storm-monolith handled */ void _; }
+      flushDirtyKvImmediate();
     }, 350);
   }
 
@@ -365,6 +373,7 @@
 
   window.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') {
+      flushDirtyKvImmediate();
       flushClientProgressBatch();
       flushGuestVaultToDiskImmediate();
     }
@@ -372,6 +381,7 @@
     document.body.classList.toggle('storm-tab-hidden', document.hidden);
   });
   window.addEventListener('pagehide', () => {
+    flushDirtyKvImmediate();
     flushClientProgressBatch();
     flushGuestVaultToDiskImmediate();
   });
@@ -438,6 +448,40 @@
               setHydratedKey(`storm_status_title_${normT}`, bStatus);
               const canonT = normT.replace(/[^\p{L}\p{N}]+/gu, '');
               if (canonT) setHydratedKey(`storm_status_canon_${canonT}`, bStatus);
+            }
+            if (b.watched_episodes_json && b.watched_episodes_json !== '{}') {
+              try {
+                const parsedEp = typeof b.watched_episodes_json === 'string'
+                  ? JSON.parse(b.watched_episodes_json)
+                  : b.watched_episodes_json;
+                if (parsedEp && parsedEp.seasons && typeof parsedEp.seasons === 'object') {
+                  const tKeyEp = normT.replace(/[^\p{L}\p{N}]+/gu, '');
+                  for (const [sStr, epArr] of Object.entries(parsedEp.seasons)) {
+                    const sNum = Number(sStr) || 1;
+                    if (!Array.isArray(epArr)) continue;
+                    const mergedSet = new Set(epArr.map(Number).filter(n => Number.isFinite(n) && n > 0));
+                    for (const exKey of [
+                      bId ? `storm_watched_eps_${bId}_s${sNum}` : '',
+                      (bId && sNum === 1) ? `storm_watched_eps_${bId}` : '',
+                      tKeyEp ? `storm_watched_eps_title_${tKeyEp}_s${sNum}` : ''
+                    ]) {
+                      if (!exKey) continue;
+                      const exRaw = ramStore.get(exKey);
+                      if (!exRaw) continue;
+                      try {
+                        const exArr = JSON.parse(exRaw);
+                        if (Array.isArray(exArr)) exArr.map(Number).filter(n => Number.isFinite(n) && n > 0).forEach(n => mergedSet.add(n));
+                      } catch (_) { /* storm-monolith handled */ void _; }
+                    }
+                    const jsonEps = JSON.stringify(Array.from(mergedSet).sort((a, b) => a - b));
+                    if (bId) {
+                      setHydratedKey(`storm_watched_eps_${bId}_s${sNum}`, jsonEps);
+                      if (sNum === 1) setHydratedKey(`storm_watched_eps_${bId}`, jsonEps);
+                    }
+                    if (tKeyEp) setHydratedKey(`storm_watched_eps_title_${tKeyEp}_s${sNum}`, jsonEps);
+                  }
+                }
+              } catch (_) { /* storm-monolith handled */ void _; }
             }
           }
         }

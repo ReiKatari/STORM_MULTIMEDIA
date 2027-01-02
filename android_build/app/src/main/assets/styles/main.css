@@ -4073,7 +4073,7 @@ body.drawer-open {
   gap: 5px;
   padding: 3px 8px;
   border-radius: 6px;
-  background: rgba(0, 210, 255, 0.18);
+  background: rgba(10, 9, 28, 0.9);
   border: 1px solid rgba(0, 210, 255, 0.45);
   color: #ffffff;
   font-size: 11.5px;

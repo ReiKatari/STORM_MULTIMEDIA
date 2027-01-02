@@ -339,7 +339,7 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-let APP_VERSION = '2.1.6';
+let APP_VERSION = '2.1.7';
 try {
   const pkgJson = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8'));
   if (pkgJson && pkgJson.version) APP_VERSION = String(pkgJson.version).trim();
@@ -6144,7 +6144,7 @@ function buildNormalizedSearchQueries(rawQuery) {
 
 async function executeUnifiedSearch(query, source = 'all') {
   const tasks = [];
-  const withTimeout = (promise, ms = 9000) =>
+  const withTimeout = (promise, ms = 3200) =>
     Promise.race([
       promise,
       new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout')), ms))
@@ -6153,40 +6153,133 @@ async function executeUnifiedSearch(query, source = 'all') {
   const queryVariants = buildNormalizedSearchQueries(query);
   const primaryQuery = queryVariants[0];
 
+  // Instant local SQLite catalog results (<5ms) so search never stalls on slow remote scrapers
+  let localDbItems = [];
+  try {
+    if (typeof queryCatalogItems === 'function') {
+      const dbRes = queryCatalogItems({
+        category: 'all',
+        source: source === 'all' ? '' : source,
+        q: primaryQuery,
+        page: 1,
+        limit: 36
+      });
+      if (dbRes && Array.isArray(dbRes.items) && dbRes.items.length > 0) {
+        localDbItems = dbRes.items;
+      }
+    }
+  } catch (_) { /* storm-monolith handled */ void _; }
+
+  const registerTask = (promise) => {
+    tasks.push(promise);
+  };
+
   for (const qVar of queryVariants.slice(0, 2)) {
     if (source === 'all' || source === 'lift') {
-      tasks.push(withTimeout(searchLift(qVar, 24), 7000).catch(() => []));
-    }
-
-    if (source === 'all' || source === 'fanfilm4k') {
-      tasks.push(withTimeout(searchFanFilm(qVar), 9000).catch(() => []));
+      registerTask(withTimeout(searchLift(qVar, 24), 3000).catch(() => []));
     }
 
     if (source === 'all' || source === 'tmdb' || ['kodik', 'hdrezka', 'collaps', 'alloha', 'videocdn', 'ashdi', 'kinobox'].includes(source)) {
-      tasks.push(withTimeout(searchTmdb(qVar), 9000).then(r => r?.items || []).catch(() => []));
-    }
-
-    if (source === 'all' || source === 'anixart') {
-      tasks.push(withTimeout(searchAnixart(qVar, 0), 9000).then(r => r?.items || []).catch(() => []));
+      registerTask(withTimeout(searchTmdb(qVar), 3200).then(r => r?.items || []).catch(() => []));
     }
 
     if (source === 'all' || source === 'anilibria') {
-      tasks.push(withTimeout(searchAniLibria(qVar), 9000).then(r => r?.items || []).catch(() => []));
+      registerTask(withTimeout(searchAniLibria(qVar), 2800).then(r => r?.items || []).catch(() => []));
     }
 
-    if (source === 'all' || source === 'shikimori') {
-      tasks.push(withTimeout(searchShikimori(qVar), 9000).catch(() => []));
+    // Slow scrapers only on primaryQuery (never duplicated across variants)
+    if (qVar === primaryQuery) {
+      if (source === 'all' || source === 'fanfilm4k') {
+        registerTask(withTimeout(searchFanFilm(qVar), 3000).catch(() => []));
+      }
+
+      if (source === 'all' || source === 'anixart') {
+        registerTask(withTimeout(searchAnixart(qVar, 0), 2800).then(r => r?.items || []).catch(() => []));
+      }
+
+      if (source === 'all' || source === 'shikimori') {
+        registerTask(withTimeout(searchShikimori(qVar), 2800).catch(() => []));
+      }
     }
   }
 
+  // Incremental collector with hard deadline (3400ms) and early-finish fast path (>=1800ms && >=6 items)
+  const collected = [];
+  const searchStartedAt = Date.now();
+  let deadlineResolved = false;
+  let settleWaiter = null;
+  let earlyTimer = null;
+  let hardTimer = null;
+
+  const finishWait = () => {
+    if (deadlineResolved) return;
+    deadlineResolved = true;
+    if (earlyTimer) { clearTimeout(earlyTimer); earlyTimer = null; }
+    if (hardTimer) { clearTimeout(hardTimer); hardTimer = null; }
+    if (settleWaiter) settleWaiter();
+  };
+
+  const trackedTasks = tasks.map(p =>
+    Promise.resolve(p)
+      .then(arr => {
+        if (Array.isArray(arr) && arr.length > 0) {
+          collected.push(...arr);
+          if (!deadlineResolved && (Date.now() - searchStartedAt) >= 1800 && (localDbItems.length + collected.length) >= 6) {
+            finishWait();
+          }
+        }
+        return arr;
+      })
+      .catch(() => [])
+  );
+
+  const allDonePromise = Promise.all(trackedTasks).then(() => {
+    finishWait();
+  });
+
+  await new Promise((resolve) => {
+    settleWaiter = resolve;
+    if (trackedTasks.length === 0) {
+      finishWait();
+      return;
+    }
+    earlyTimer = setTimeout(() => {
+      if ((localDbItems.length + collected.length) >= 6) {
+        finishWait();
+      }
+    }, 1800);
+    hardTimer = setTimeout(() => {
+      finishWait();
+    }, 3400);
+  });
+
+  // Let any still-pending slow tasks quietly enrich search cache in the background
+  allDonePromise.then(() => {
+    try {
+      const cacheKeyBg = `${String(query || '').trim().toLowerCase()}_${source}`;
+      const existingCached = memorySearchCache.get(cacheKeyBg);
+      const totalBgCount = localDbItems.length + collected.length;
+      if (existingCached && Array.isArray(existingCached.items) && totalBgCount > existingCached.items.length) {
+        const bgSeen = new Set(existingCached.items.map(it => `${it.source || ''}_${it.id || ''}_${String(it.title || '').toLowerCase()}`));
+        const bgMerged = [...existingCached.items];
+        for (const it of [...localDbItems, ...collected]) {
+          if (!it || isTrailerMedia(it)) continue;
+          const k = `${it.source || ''}_${it.id || ''}_${String(it.title || '').toLowerCase()}`;
+          if (!bgSeen.has(k)) {
+            bgSeen.add(k);
+            bgMerged.push(it);
+          }
+        }
+        if (bgMerged.length > existingCached.items.length) {
+          setMemorySearchEntry(cacheKeyBg, { items: bgMerged, timestamp: Date.now() });
+        }
+      }
+    } catch (_) { /* storm-monolith handled */ void _; }
+  }).catch(() => {});
+
   // В общем поиске каталога (source === 'all') используем ТОЛЬКО официальные базы кино и аниме
   // (TMDB, Lift, FanFilm4K, AniLibria, AniXart, Shikimori), полностью исключая пользовательские видео и влоги из RuTube/VK
-
-  const settled = await Promise.all(tasks);
-  let rawItems = [];
-  settled.forEach(arr => {
-    if (Array.isArray(arr)) rawItems.push(...arr);
-  });
+  let rawItems = [...localDbItems, ...collected];
   // 100% исключение трейлеров, промо, влогов, обзоров, аудиокниг и пользовательского мусора
   const GARBAGE_SEARCH_TITLE_RE = /(?:steelbook|распаковк|обзор\s+фильм|реакци[яи]\s+на|места\s+съ[её]мок|тогда\s+и\s+сейчас|фильмы\s+ужасов\s+и\s+их\s+ремейки|аудиокниг|читает\s+|bdrip|web-?dl|remux|hevc|korsar|все\s+части|\d{4}\s*,\s*\d{4}\s*,\s*\d{4}|_\d{8}\b|вмз-\d+|срам\s*:|королева\s+обнаж)/i;
   const ALLOWED_SEARCH_SOURCES = new Set(['tmdb', 'lift', 'fanfilm4k', 'anilibria', 'anixart', 'shikimori']);
@@ -6542,7 +6635,10 @@ async function executeUnifiedSearch(query, source = 'all') {
   }
 
   let items = Array.from(mergedMap.values());
-  await verifyItemsDigitalStreamAvailability(items);
+  await Promise.race([
+    verifyItemsDigitalStreamAvailability(items.slice(0, 12)).catch(() => items),
+    new Promise(r => setTimeout(r, 900))
+  ]);
 
   // Синтезируем полный объединенный список плееров для каждой карточки, гарантируя FanFilm4K на первом месте
   for (const it of items) {
@@ -12238,6 +12334,17 @@ app.get('/api/player/kinobox-embed', async (req, res) => {
           if (['alloha', 'collaps', 'hdrezka', 'videocdn', 'kodik', 'bazon'].includes(balancer)) {
             chosenKb = kbPlayers.find(p => p.balancer === balancer && p.iframeUrl) || null;
           }
+          if (!chosenKb && balancer === 'rhs') {
+            const rhsVoiceRe = /red\s*head\s*sound|\brhs\b|lostfilm|дубляж/i;
+            const playerHasRhsVoice = (p) => {
+              if (!p || !p.iframeUrl) return false;
+              const hay = `${p.name || ''} ${p.translation || ''} ${Array.isArray(p.translations) ? p.translations.map(tr => (typeof tr === 'string' ? tr : (tr?.name || tr?.title || ''))).join(' ') : ''}`;
+              return rhsVoiceRe.test(hay);
+            };
+            chosenKb = kbPlayers.find(playerHasRhsVoice)
+              || kbPlayers.find(p => p.iframeUrl && ['alloha', 'collaps', 'hdrezka'].includes(p.balancer))
+              || null;
+          }
           if (!chosenKb && (balancer === 'kinobox' || balancer === 'kinobox_all' || balancer === 'auto' || balancer === 'rhs')) {
             const sortedKb = [...kbPlayers].sort(
               (a, b) => getPlayerPriorityRank(a, { isAnime: isAnimeReq }) - getPlayerPriorityRank(b, { isAnime: isAnimeReq })
@@ -15262,14 +15369,72 @@ app.get('/api/player/lift-embed', async (req, res) => {
       }
       if (app._settings && app._settings.ctrl) {
         var ctrl = app._settings.ctrl;
+        function collectAllLiftAudioTracks(epHint) {
+          var seen = {};
+          var merged = [];
+          function addTrack(item) {
+            if (!item && item !== 0) return;
+            var label = (typeof item === 'object') ? String(item.name || item.title || item.label || item.language || '').trim() : String(item).trim();
+            if (!label) return;
+            var key = label.toLowerCase();
+            if (seen[key]) return;
+            seen[key] = true;
+            merged.push(label);
+          }
+          try {
+            var cNow = (window.app && app._settings && app._settings.ctrl) ? app._settings.ctrl : ctrl;
+            if (cNow && cNow.ls && cNow.ls.sound && Array.isArray(cNow.ls.sound.value)) {
+              cNow.ls.sound.value.forEach(addTrack);
+            }
+          } catch (_) { /* storm-monolith handled */ void _; }
+          try {
+            if (epHint && epHint.audio && Array.isArray(epHint.audio.names)) {
+              epHint.audio.names.forEach(addTrack);
+            }
+            if (Array.isArray(window._stormLiftSeasons)) {
+              var curPl = (window.app && app.playlist && app.playlist.current) || {};
+              var curSNum = Number((epHint && epHint.season) || curPl.season || REQ_SEASON || 1);
+              var curENum = String((epHint && epHint.episode) || curPl.episode || REQ_EPISODE || '1');
+              var sObj = window._stormLiftSeasons.find(function(s) { return Number(s.season) === curSNum; }) || window._stormLiftSeasons[0];
+              if (sObj && Array.isArray(sObj.episodes)) {
+                var eObj = sObj.episodes.find(function(e) { return String(e.episode) === curENum; }) || sObj.episodes[0];
+                if (eObj && eObj.audio && Array.isArray(eObj.audio.names)) {
+                  eObj.audio.names.forEach(addTrack);
+                }
+              }
+            }
+          } catch (_) { /* storm-monolith handled */ void _; }
+          try {
+            var vEl = document.querySelector('video');
+            if (vEl && vEl.audioTracks && vEl.audioTracks.length > 0) {
+              for (var ti = 0; ti < vEl.audioTracks.length; ti++) {
+                var at = vEl.audioTracks[ti];
+                addTrack(at && (at.label || at.language));
+              }
+            }
+          } catch (_) { /* storm-monolith handled */ void _; }
+          return merged;
+        }
+        function emitAllLiftAudioTracks(epHint) {
+          try {
+            var allTracks = collectAllLiftAudioTracks(epHint);
+            if (allTracks.length > 0) {
+              var cNow = (window.app && app._settings && app._settings.ctrl) ? app._settings.ctrl : ctrl;
+              window.parent.postMessage({
+                type: 'STORM_LIFT_AUDIO_TRACKS',
+                liftId: LIFT_ID,
+                tracks: allTracks,
+                active: (cNow && cNow.sound) ? cNow.sound.value : ''
+              }, '*');
+            }
+          } catch (_) { /* storm-monolith handled */ void _; }
+        }
+        emitAllLiftAudioTracks(null);
         try {
-          if (ctrl.ls && ctrl.ls.sound && Array.isArray(ctrl.ls.sound.value) && ctrl.ls.sound.value.length > 0) {
-            window.parent.postMessage({
-              type: 'STORM_LIFT_AUDIO_TRACKS',
-              liftId: LIFT_ID,
-              tracks: ctrl.ls.sound.value,
-              active: ctrl.sound ? ctrl.sound.value : ''
-            }, '*');
+          var vMetaEl = document.querySelector('video');
+          if (vMetaEl && !vMetaEl._stormAudioMetaBound) {
+            vMetaEl._stormAudioMetaBound = true;
+            vMetaEl.addEventListener('loadedmetadata', function() { emitAllLiftAudioTracks(null); });
           }
         } catch (_) { /* storm-monolith handled */ void _; }
         if (ctrl.sound && typeof ctrl.sound.watch === 'function') {
@@ -15308,7 +15473,9 @@ app.get('/api/player/lift-embed', async (req, res) => {
           setTimeout(function() {
             applySavedPreferences();
             try {
-              if (app._settings && app._settings.ctrl) {
+              if (typeof emitAllLiftAudioTracks === 'function') {
+                emitAllLiftAudioTracks(ep);
+              } else if (app._settings && app._settings.ctrl) {
                 var c = app._settings.ctrl;
                 if (c.ls && c.ls.sound && Array.isArray(c.ls.sound.value) && c.ls.sound.value.length > 0) {
                   window.parent.postMessage({
@@ -15324,6 +15491,7 @@ app.get('/api/player/lift-embed', async (req, res) => {
           window.parent.postMessage({
             type: 'STORM_LIFT_EPISODE_CHANGED',
             liftId: LIFT_ID,
+            season: ep && ep.season,
             episodeId: ep && ep.id,
             episode: ep && ep.episode,
             title: ep && ep.title
@@ -15347,6 +15515,7 @@ app.get('/api/player/lift-embed', async (req, res) => {
               s.episodes.sort(function(a, b) { return (parseFloat(a.episode) || 0) - (parseFloat(b.episode) || 0); });
             }
           });
+          window._stormLiftSeasons = opts.playlist.seasons;
           var targetS = Number(REQ_SEASON) || (opts.playlist.seasons[0] ? Number(opts.playlist.seasons[0].season) : 1);
           var targetE = String(REQ_EPISODE || "1");
           opts.playlist.current = { season: targetS, episode: targetE };
@@ -15490,15 +15659,21 @@ app.get('/api/player/series-options', async (req, res) => {
       try {
         let liftIdParam = '';
         let yearParam = req.query.year || '';
+        let reqSeasonNum = parseInt(req.query.season || '', 10) || 0;
+        let reqEpisodeNum = parseInt(req.query.episode || '', 10) || 0;
         let isSeriesParam = true;
         try {
           const parsedUrl = new URL(targetUrl, 'http://localhost');
           liftIdParam = parsedUrl.searchParams.get('lift_id') || '';
           yearParam = yearParam || parsedUrl.searchParams.get('year') || '';
+          if (!reqSeasonNum) reqSeasonNum = parseInt(parsedUrl.searchParams.get('season') || '', 10) || 0;
+          if (!reqEpisodeNum) reqEpisodeNum = parseInt(parsedUrl.searchParams.get('episode') || '', 10) || 0;
           if (parsedUrl.searchParams.has('is_series')) {
             isSeriesParam = parsedUrl.searchParams.get('is_series') === '1' || parsedUrl.searchParams.get('is_series') === 'true';
           }
         } catch (_) { /* storm-monolith handled */ void _; }
+        const effectiveReqSeason = reqSeasonNum > 0 ? reqSeasonNum : 1;
+        const effectiveReqEpisode = reqEpisodeNum > 0 ? reqEpisodeNum : 1;
         if (!liftIdParam && String(mediaId || '').startsWith('lift_')) {
           liftIdParam = String(mediaId).replace(/^lift_/i, '');
         }
@@ -15520,12 +15695,12 @@ app.get('/api/player/series-options', async (req, res) => {
         });
         if (matchedLiftId) {
           const [liftStream, liftDetails, liftStreamOpts] = await Promise.all([
-            extractLiftStreamData(matchedLiftId, { season: 1, episode: 1, userAgent: req.headers['user-agent'] || '' }),
+            extractLiftStreamData(matchedLiftId, { season: effectiveReqSeason, episode: effectiveReqEpisode, userAgent: req.headers['user-agent'] || '' }),
             getLiftDetails(matchedLiftId).catch(() => null),
             Promise.race([
               getLiftDownloadAndStreamOptions(matchedLiftId, {
-                season: isSeriesParam ? 1 : '',
-                episode: isSeriesParam ? 1 : '',
+                season: isSeriesParam ? effectiveReqSeason : '',
+                episode: isSeriesParam ? effectiveReqEpisode : '',
                 userAgent: req.headers['user-agent'] || ''
               }).catch(() => null),
               new Promise(r => setTimeout(() => r(null), 2000))
@@ -15585,7 +15760,23 @@ app.get('/api/player/series-options', async (req, res) => {
               return list;
             };
 
-            const voiceTranslations = buildLiftTranslations(liftStream.audioTracks || []);
+            const mergeAudioTrackNames = (primaryList, extraList) => {
+              const seen = new Set();
+              const out = [];
+              for (const raw of [...(Array.isArray(primaryList) ? primaryList : []), ...(Array.isArray(extraList) ? extraList : [])]) {
+                const nameStr = (raw && typeof raw === 'object')
+                  ? String(raw.name || raw.title || raw.label || raw.language || '').trim()
+                  : String(raw || '').trim();
+                if (!nameStr) continue;
+                const key = nameStr.toLowerCase();
+                if (seen.has(key)) continue;
+                seen.add(key);
+                out.push(nameStr);
+              }
+              return out;
+            };
+            const hlsAudioTrackNames = Array.isArray(liftStreamOpts?.audioTracks) ? liftStreamOpts.audioTracks : [];
+            const voiceTranslations = buildLiftTranslations(mergeAudioTrackNames(liftStream.audioTracks || [], hlsAudioTrackNames));
 
             if (liftStream.isSeries && liftStream.seasons.length > 0) {
               const formattedSeasons = liftStream.seasons
@@ -15598,7 +15789,12 @@ app.get('/api/player/series-options', async (req, res) => {
                       name: e.title || `${e.episode} серия`,
                       duration: e.duration ? `${Math.round(e.duration / 60)} мин.` : '',
                       sections: e.sections || [],
-                      translations: buildLiftTranslations(e.audioNames || liftStream.audioTracks || [])
+                      translations: buildLiftTranslations(
+                        mergeAudioTrackNames(
+                          e.audioNames || liftStream.audioTracks || [],
+                          (Number(s.season) === effectiveReqSeason && Number(e.episode) === effectiveReqEpisode) ? hlsAudioTrackNames : []
+                        )
+                      )
                     }));
                   return {
                     season: Number(s.season),
@@ -17740,7 +17936,7 @@ function renderStormLegalPage(title, subtitle, bodyHtml) {
     <article class="card">
       <div class="badges">
         <span class="badge" data-design-system="STORM PRISM">STORM PRISM</span>
-        <span class="badge storm-version-badge" data-app-version="2.1.6">2.1.6</span>
+        <span class="badge storm-version-badge" data-app-version="2.1.7">2.1.7</span>
       </div>
       <h1>${title}</h1>
       <p>${subtitle}</p>
@@ -17753,7 +17949,7 @@ function renderStormLegalPage(title, subtitle, bodyHtml) {
       </div>
       <footer class="storm-legal-footer">
         <span>© 2026 STORM TEAM. Все права защищены.</span>
-        <span>STORM MULTIMEDIA 2.1.6</span>
+        <span>STORM MULTIMEDIA 2.1.7</span>
       </footer>
     </article>
   </main>

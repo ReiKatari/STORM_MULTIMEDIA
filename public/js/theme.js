@@ -6,7 +6,7 @@
 
 let _achModPromise = null;
 function trackClientActionLazy(action, meta) {
-  (_achModPromise ||= import('./achievements.js?v=2.1.6'))
+  (_achModPromise ||= import('./achievements.js?v=2.1.7'))
     .then(m => m.trackClientAction?.(action, meta))
     .catch(() => {});
 }
@@ -485,7 +485,7 @@ export function initTheme() {
           const nextKey = normalizeThemeKey(raw);
           setTheme(nextKey, { fromUser: true });
           triggerHapticFeedback(12);
-          import('./auth.js?v=2.1.6').then(m => m.showToast?.(`Тема оформления: ${THEME_NAME_BY_KEY[nextKey]}`, 'info')).catch(() => {});
+          import('./auth.js?v=2.1.7').then(m => m.showToast?.(`Тема оформления: ${THEME_NAME_BY_KEY[nextKey]}`, 'info')).catch(() => {});
         }
         return;
       }
@@ -497,7 +497,7 @@ export function initTheme() {
           const nextKey = normalizeThemeKey(raw);
           setTheme(nextKey, { fromUser: true });
           triggerHapticFeedback(12);
-          import('./auth.js?v=2.1.6').then(m => m.showToast?.(`Тема оформления: ${THEME_NAME_BY_KEY[nextKey]}`, 'info')).catch(() => {});
+          import('./auth.js?v=2.1.7').then(m => m.showToast?.(`Тема оформления: ${THEME_NAME_BY_KEY[nextKey]}`, 'info')).catch(() => {});
         }
         return;
       }
@@ -510,7 +510,7 @@ export function initTheme() {
           setAccent(norm, { fromUser: true });
           triggerHapticFeedback(12);
           const label = accentDot.getAttribute('title') || norm;
-          import('./auth.js?v=2.1.6').then(m => m.showToast?.(`Акцент подсветки: ${label}`, 'info')).catch(() => {});
+          import('./auth.js?v=2.1.7').then(m => m.showToast?.(`Акцент подсветки: ${label}`, 'info')).catch(() => {});
         }
       }
     });

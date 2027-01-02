@@ -2,7 +2,7 @@
    STORM MULTIMEDIA - МОДУЛЬ АУТЕНТИФИКАЦИИ И ПРОФИЛЯ ПОЛЬЗОВАТЕЛЯ
    ========================================================================== */
 
-import { t, formatDate } from './i18n.js?v=2.1.6';
+import { t, formatDate } from './i18n.js?v=2.1.7';
 
 function escapeHtml(str) {
   if (!str) return '';
@@ -1518,18 +1518,18 @@ export function openProfileModal() {
   if (profileLangSelect) {
     profileLangSelect.value = localStorage.getItem('storm_lang') || 'ru';
     profileLangSelect.onchange = (e) => {
-      import('./i18n.js?v=2.1.6').then(m => m.setLanguage(e.target.value));
+      import('./i18n.js?v=2.1.7').then(m => m.setLanguage(e.target.value));
       showToast('Язык интерфейса обновлён', 'info');
     };
   }
 
   // Синхронизируем счётчик достижений на вкладке сразу при открытии профиля
-  import('./achievements.js?v=2.1.6').then(achMod => {
+  import('./achievements.js?v=2.1.7').then(achMod => {
     achMod.autoSyncAchievementsFromState?.();
   }).catch(() => {});
 
   // Тема оформления, акцент, шрифт и масштаб в настройках профиля
-  import('./theme.js?v=2.1.6').then(themeMod => {
+  import('./theme.js?v=2.1.7').then(themeMod => {
     const currentTheme = themeMod.getTheme ? themeMod.getTheme() : (localStorage.getItem('storm_theme') || 'midnight');
     const currentAccent = themeMod.getAccent ? themeMod.getAccent() : (localStorage.getItem('storm_accent') || 'default');
     const currentFont = themeMod.getFont ? themeMod.getFont() : (localStorage.getItem('storm_font') || 'Century Gothic');
@@ -1800,7 +1800,7 @@ export function switchProfileTab(tabName) {
   if (achievements) {
     achievements.style.display = tabName === 'achievements' ? 'block' : 'none';
     if (tabName === 'achievements') {
-      import('./achievements.js?v=2.1.6').then(m => m.renderProfileAchievements(achievements));
+      import('./achievements.js?v=2.1.7').then(m => m.renderProfileAchievements(achievements));
     }
   }
 }
@@ -1840,7 +1840,7 @@ export function bindAndSyncPlayerSettingsControls() {
         const val = e.target.value || 'lift_adfree';
         localStorage.setItem('storm_default_player', val);
         localStorage.setItem('storm_default_player_v42_migrated', '1');
-        import('./player.js?v=2.1.6').then(m => {
+        import('./player.js?v=2.1.7').then(m => {
           if (m.setPreferredDefaultPlayerId) m.setPreferredDefaultPlayerId(val);
         }).catch(() => {});
         dispatchSettingChanged('default_player', val);
@@ -1858,10 +1858,10 @@ export function bindAndSyncPlayerSettingsControls() {
       adblockToggle.addEventListener('change', (e) => {
         const enabled = e.target.checked;
         localStorage.setItem('storm_adblock_enabled', enabled ? 'true' : 'false');
-        import('./player.js?v=2.1.6').then(m => {
+        import('./player.js?v=2.1.7').then(m => {
           if (m.setAdblockEnabled) m.setAdblockEnabled(enabled);
         }).catch(() => {});
-        import('./ad-shield.js?v=2.1.6').then(m => {
+        import('./ad-shield.js?v=2.1.7').then(m => {
           if (m.setAdShieldEnabled) m.setAdShieldEnabled(enabled);
         }).catch(() => {});
         dispatchSettingChanged('adblock', enabled);
@@ -1889,7 +1889,7 @@ export function bindAndSyncPlayerSettingsControls() {
           parsed.watermarkMaskEnabled = enabled;
           localStorage.setItem('storm_cleanview_settings', JSON.stringify(parsed));
         } catch (_) { /* storm-monolith handled */ void _; }
-        import('./ad-shield.js?v=2.1.6').then(m => {
+        import('./ad-shield.js?v=2.1.7').then(m => {
           if (m.setCleanViewMaskEnabled) m.setCleanViewMaskEnabled(enabled);
         }).catch(() => {});
         dispatchSettingChanged('cleanview', enabled);
@@ -1906,7 +1906,7 @@ export function bindAndSyncPlayerSettingsControls() {
       autoskipToggle.addEventListener('change', (e) => {
         const enabled = e.target.checked;
         localStorage.setItem('storm_autoskip_intro', enabled ? 'true' : 'false');
-        import('./smart-skip.js?v=2.1.6').then(m => {
+        import('./smart-skip.js?v=2.1.7').then(m => {
           if (m.setAutoSkipIntroEnabled) m.setAutoSkipIntroEnabled(enabled);
         }).catch(() => {});
         dispatchSettingChanged('autoskip', enabled);
@@ -1923,7 +1923,7 @@ export function bindAndSyncPlayerSettingsControls() {
       autonextToggle.addEventListener('change', (e) => {
         const enabled = e.target.checked;
         localStorage.setItem('storm_autonext_enabled', enabled ? 'true' : 'false');
-        import('./player.js?v=2.1.6').then(m => {
+        import('./player.js?v=2.1.7').then(m => {
           if (m.setAutoNextEnabled) m.setAutoNextEnabled(enabled);
         }).catch(() => {});
         dispatchSettingChanged('autonext', enabled);
@@ -1945,11 +1945,11 @@ export function bindAndSyncPlayerSettingsControls() {
           ambiAura.classList.toggle('active', enabled);
           ambiAura.style.opacity = enabled ? '0.85' : '0';
         }
-        import('./player.js?v=2.1.6').then(m => {
+        import('./player.js?v=2.1.7').then(m => {
           if (m.setAmbilightEnabled) m.setAmbilightEnabled(enabled);
         }).catch(() => {});
         if (enabled) {
-          import('./achievements.js?v=2.1.6').then(m => m.trackClientAction?.('use_ambilight')).catch(() => {});
+          import('./achievements.js?v=2.1.7').then(m => m.trackClientAction?.('use_ambilight')).catch(() => {});
         }
         dispatchSettingChanged('ambilight', enabled);
         showToast(enabled ? 'Подсветка Ambilight включена' : 'Подсветка Ambilight выключена', 'info');
@@ -2064,7 +2064,7 @@ export function initProfileHandlers() {
         a.click();
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 2000);
-        import('./achievements.js?v=2.1.6').then(m => m.trackClientAction?.('sync_data')).catch(() => {});
+        import('./achievements.js?v=2.1.7').then(m => m.trackClientAction?.('sync_data')).catch(() => {});
         showToast('Резервная копия базы успешно сохранена!', 'success');
       } catch (err) {
         showToast('Ошибка экспорта базы: ' + err.message, 'error');

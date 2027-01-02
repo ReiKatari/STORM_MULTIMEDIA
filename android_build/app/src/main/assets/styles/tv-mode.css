@@ -1824,7 +1824,7 @@ body.form-factor-tv .storm-cookie-banner {
   -webkit-backdrop-filter: none !important;
   border: 2px solid var(--accent, #8b5cf6) !important;
   box-shadow: none !important;
-  bottom: 24px !important;
+  bottom: 58px !important;
   right: 24px !important;
   left: auto !important;
   max-width: min(520px, calc(100vw - 48px)) !important;
@@ -1849,4 +1849,100 @@ body.form-factor-tv :is(.storm-cookie-btn, .storm-cookie-close, .storm-cookie-li
   outline: 2.5px solid var(--accent, #8b5cf6) !important;
   outline-offset: 2px !important;
   box-shadow: none !important;
+}
+
+/* ==========================================================================
+   32-BIT / LOW-RAM LEGACY TV BOX ULTRA-FAST MODE
+   ========================================================================== */
+:root[data-perf-tier="low"] body.tv-mode .media-card,
+:root[data-perf-tier="low"] body.tv-mode .rail-card,
+:root[data-perf-tier="low"] body.tv-mode .media-detailed-card,
+:root[data-perf-tier="low"] body.tv-mode .storm-tab-btn,
+body.storm-low-ram-tv .media-card,
+body.storm-low-ram-tv .rail-card,
+body.storm-low-ram-tv .media-detailed-card,
+body.storm-low-ram-tv .storm-tab-btn,
+body.storm-tv-32bit .media-card,
+body.storm-tv-32bit .rail-card,
+body.storm-tv-32bit .media-detailed-card,
+body.storm-tv-32bit .storm-tab-btn {
+  transition: none !important;
+  animation: none !important;
+  box-shadow: none !important;
+}
+
+:root[data-perf-tier="low"] body.tv-mode .media-card,
+:root[data-perf-tier="low"] body.tv-mode .rail-card,
+body.storm-low-ram-tv .media-card,
+body.storm-low-ram-tv .rail-card,
+body.storm-tv-32bit .media-card,
+body.storm-tv-32bit .rail-card {
+  contain: layout style paint;
+  content-visibility: auto;
+  contain-intrinsic-size: 210px 340px;
+}
+
+body.storm-low-ram-tv .storm-skeleton,
+body.storm-tv-32bit .storm-skeleton,
+:root[data-perf-tier="low"] body.tv-mode .storm-skeleton {
+  animation: none !important;
+}
+
+/* ==========================================================================
+   AIR-MOUSE ERGONOMICS & GENEROUS HIT TARGETS
+   ========================================================================== */
+body.tv-mode.air-mouse-active :is(
+  .media-card,
+  .rail-card,
+  .storm-btn,
+  .storm-tab-btn,
+  .quick-dropdown-item,
+  .player-dropdown-item,
+  .storm-modal-close,
+  .storm-cookie-btn,
+  .storm-cookie-close,
+  .filter-chip,
+  .series-episode-card,
+  .form-factor-card,
+  .storm-settings-tab,
+  .storm-theme-card
+):hover {
+  outline: 2px solid var(--accent, #8b5cf6) !important;
+  outline-offset: 2px !important;
+}
+
+body.tv-mode .storm-dialog-backdrop,
+body.tv-mode .storm-cmdk-backdrop,
+body.tv-mode #storm-voice-live-hud {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body.tv-mode :is(.storm-dialog-backdrop button, .storm-modal button, .storm-cookie-btn, #storm-voice-live-hud button) {
+  min-height: 38px;
+}
+
+body.tv-mode :is(.storm-modal-close, .storm-cookie-close, #storm-voice-hud-close) {
+  min-width: 36px !important;
+  min-height: 36px !important;
+}
+
+body.tv-mode :is(.storm-dialog-backdrop button, .storm-cmdk-backdrop button, .storm-cmdk-backdrop input, #storm-voice-live-hud button, #storm-voice-live-hud select):is(.tv-focused, :focus, :focus-visible) {
+  outline: 2.5px solid var(--accent, #8b5cf6) !important;
+  outline-offset: 2px !important;
+  box-shadow: none !important;
+}
+
+/* Keep crisp indicator when active input mode is gamepad/airmouse/dpad */
+body.tv-mode .tv-hud-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent, #8b5cf6) 22%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent, #8b5cf6) 55%, transparent);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text-primary, #ffffff);
 }

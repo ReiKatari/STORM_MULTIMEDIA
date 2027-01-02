@@ -101,14 +101,14 @@
       const br = global.StormAndroidBridge || global.StormNativeApp;
       if (br) {
         if (typeof br.is32BitDevice === 'function' && br.is32BitDevice()) return 'low';
+        if (typeof br.isLowRamDevice === 'function' && br.isLowRamDevice()) return 'low';
         const rawTier = typeof br.getPerfTier === 'function' ? br.getPerfTier() : br.perfTier;
         const normTier = String(rawTier || '').trim().toLowerCase();
         if (normTier === 'low') return 'low';
-        if (typeof br.isTvDevice === 'function' && br.isTvDevice()) return 'low';
-        if (typeof br.isLowRamDevice === 'function' && br.isLowRamDevice()) return 'low';
+        if (normTier === 'mid' || normTier === 'medium') return 'medium';
+        if (normTier === 'high') return 'high';
       }
-      if (document.body && (document.body.classList.contains('tv-mode') || document.body.classList.contains('storm-low-ram-tv'))) return 'low';
-      if (readStore('storm_tv_mode', '') === 'true') return 'low';
+      if (document.body && document.body.classList.contains('storm-low-ram-tv')) return 'low';
       // 32-bit ARMv7 / legacy Android TV box UA signals (zero-cost, no WebGL context allocation)
       if (/armeabi|armv7/i.test(ua)) return 'low';
       if (typeof navigator !== 'undefined') {
@@ -1406,7 +1406,9 @@
     }
 
     document.addEventListener('contextmenu', (e) => {
-      if (e.shiftKey) return;
+      if (e.shiftKey || e.defaultPrevented) return;
+      const isAndroidAppUa = typeof navigator !== 'undefined' && /StormMultimediaApp/i.test(navigator.userAgent || '');
+      if (document.body && document.body.classList.contains('tv-mode') && (document.body.classList.contains('air-mouse-active') || isAndroidAppUa)) return;
       e.preventDefault();
       lastTriggerEl = document.activeElement;
       const spec = buildSpecForTarget(e.target);
@@ -3102,15 +3104,32 @@ const StormDialog = (function () {
       const cancelBtn = document.createElement("button");
       cancelBtn.type = "button";
       cancelBtn.className = "st-btn";
+      cancelBtn.setAttribute("data-cancel", "1");
       cancelBtn.textContent = o.cancelLabel || "Отмена";
       const okBtn = document.createElement("button");
       okBtn.type = "button";
       okBtn.className = "st-btn st-btn-primary";
+      okBtn.setAttribute("data-confirm", "1");
       okBtn.textContent = o.confirmLabel || "Подтвердить";
-      function finish(val) { close(); resolve(val); }
+      let settled = false;
+      function finish(val) {
+        if (settled) return;
+        settled = true;
+        if (typeof StormModalStack !== "undefined" && StormModalStack.remove) StormModalStack.remove("storm-dialog-confirm");
+        document.removeEventListener("keydown", onKey, true);
+        close();
+        resolve(val);
+      }
+      function onKey(ev) {
+        if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); finish(false); }
+      }
       cancelBtn.addEventListener("click", function () { finish(false); });
       okBtn.addEventListener("click", function () { finish(true); });
       back.addEventListener("click", function (e) { if (e.target === back) finish(false); });
+      document.addEventListener("keydown", onKey, true);
+      if (typeof StormModalStack !== "undefined" && StormModalStack.push) {
+        StormModalStack.push("storm-dialog-confirm", function () { finish(false); return true; });
+      }
       actions.appendChild(cancelBtn);
       actions.appendChild(okBtn);
       box.appendChild(h);

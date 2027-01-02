@@ -638,9 +638,9 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     assert.equal(/\.storm-toggle-switch\s+\.slider\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide .storm-toggle-switch .slider');
     assert.equal(/input\[type="checkbox"\]:checked::after\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide checkbox ::after checkmark');
 
-    // 3. Version 2.1.6 parity & PWA precache
-    assert.ok(appJs.includes("STORM_ASSET_VER = '2.1.6'") || appJs.includes('STORM_ASSET_VER = "2.1.6"'), 'app.js STORM_ASSET_VER must be 2.1.6');
-    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '2.1.6'") || updaterJs.includes('CURRENT_APP_VERSION = "2.1.6"'), 'updater.js CURRENT_APP_VERSION must be 2.1.6');
+    // 3. Version 2.1.7 parity & PWA precache
+    assert.ok(appJs.includes("STORM_ASSET_VER = '2.1.7'") || appJs.includes('STORM_ASSET_VER = "2.1.7"'), 'app.js STORM_ASSET_VER must be 2.1.7');
+    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '2.1.7'") || updaterJs.includes('CURRENT_APP_VERSION = "2.1.7"'), 'updater.js CURRENT_APP_VERSION must be 2.1.7');
     assert.ok(swJs.includes('storm-prism.css') && swJs.includes('storm-prism.js'), 'sw.js must precache STORM HYPERION 2026 modules');
 
     // 4. GPL-2.0 anixapi removed; native REST exports preserved
@@ -1356,11 +1356,11 @@ describe('Test 27: 1.9.5 Deep Performance Optimization for Kickpi KP1 & Weak/Leg
     const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
     const gradleKts = fs.readFileSync(path.join(root, 'android_build', 'app', 'build.gradle.kts'), 'utf8');
 
-    assert.equal(pkgJson.version, '2.1.6');
-    assert.ok(gradleKts.includes('versionCode = 88') && gradleKts.includes('versionName = "2.1.6"'));
+    assert.equal(pkgJson.version, '2.1.7');
+    assert.ok(gradleKts.includes('versionCode = 89') && gradleKts.includes('versionName = "2.1.7"'));
     assert.ok(mainKt.includes('public, max-age=31536000, immutable'), 'MainActivity.kt must enable V8 bytecode caching for bundled static assets');
     assert.ok(mainKt.includes('perfTier') && mainKt.includes('storm:memory-trim') && mainKt.includes('pauseTimers()'), 'MainActivity.kt must expose perfTier, memory-trim event, and pauseTimers');
-    assert.ok(swJs.includes("APP_VERSION = '2.1.6'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 2.1.6 and throttle trimCache');
+    assert.ok(swJs.includes("APP_VERSION = '2.1.7'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 2.1.7 and throttle trimCache');
     assert.equal(dbEngineJs.includes('initTvFloatingFocusAura'), false, 'Hidden focus aura layout-thrash must be removed');
     assert.equal(dbEngineJs.includes('initAsyncImageDecoderObserver'), false, 'Global image-decode MutationObserver must be removed');
     assert.ok(gamepadJs.includes('preventScroll: true') && gamepadJs.includes('invalidateFocusableCache'), 'gamepad-tv.js must use preventScroll and cached focusable list');
@@ -1878,7 +1878,7 @@ describe('Test 33: STORM TEAM 13 epoch=48 + DEF-045..047 + Restored MONOLITH Ico
     // 2. DEF-045: version badge adjacent to title, STORM PRISM badge only inside Settings, zero raw title= on badges/nav
     const indexHtml = fs.readFileSync(join(root, 'public/index.html'), 'utf8');
     const prismJs = fs.readFileSync(join(root, 'public/js/storm-prism.js'), 'utf8');
-    assert.ok(indexHtml.includes('storm-brand-title-row') && indexHtml.includes('data-app-version="2.1.6"'), 'Missing adjacent version badge 2.1.6 in brand title row');
+    assert.ok(indexHtml.includes('storm-brand-title-row') && indexHtml.includes('data-app-version="2.1.7"'), 'Missing adjacent version badge 2.1.7 in brand title row');
     const designBadgeMatches = indexHtml.match(/class="storm-design-badge"/g) || [];
     assert.equal(designBadgeMatches.length, 1, 'STORM PRISM design badge must appear ONLY once (inside Settings)');
     const settingsStart = indexHtml.indexOf('data-uset-pane="appearance"');
@@ -2165,7 +2165,7 @@ describe('Test 36: 2.1.6 STORM TEAM 14.0.0 (epoch>=50, DEF-049) + 10 Crisp Unbox
     }
     assert.ok(i18nJs.includes('10 четких комплектов иконок') && i18nJs.includes('10 crisp unboxed icon packs'), 'i18n.js must advertise 10 crisp unboxed icon packs');
     assert.equal(prismJs.includes('Ink & Vivid'), false, 'storm-prism.js must not contain forbidden & in icon pack labels (AGENTS.md 5.1)');
-    assert.ok(swJs.includes("APP_VERSION = '2.1.6'"), 'sw.js must be bumped to 2.1.6');
+    assert.ok(swJs.includes("APP_VERSION = '2.1.7'"), 'sw.js must be bumped to 2.1.7');
 
     // 9-layer sculpted_toy_hd ICO verification & backup directory
     for (const icoRel of ['AppIcon.ico', 'public/assets/favicon.ico']) {
@@ -2186,5 +2186,116 @@ describe('Test 36: 2.1.6 STORM TEAM 14.0.0 (epoch>=50, DEF-049) + 10 Crisp Unbox
     const ctxIdx = appJs.indexOf(".storm-ctx-menu:not([hidden])", escFnStart);
     const stackPopIdx = appJs.indexOf('stormEscapeStack.pop()', escFnStart);
     assert.ok(escFnStart >= 0 && ctxIdx > escFnStart && stackPopIdx > ctxIdx, 'app.js closeTopmostStormModalOnEscape must close .storm-ctx-menu before popping stormEscapeStack');
+  });
+});
+
+describe('Test 37: 2.1.7 Bugfixes - Search Deadline, Season Race Guards, Watched Persistence, Voiceover Sync & TV Update Focus', () => {
+  it('verifies all 5 user-reported fixes across server.js, app.js, player.js, bookmarks.js, db-state-engine.js, updater.js, and gamepad-tv.js', async () => {
+    const fs = await import('node:fs');
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const serverJs = fs.readFileSync(join(root, 'server.js'), 'utf8');
+    const appJs = fs.readFileSync(join(root, 'public/js/app.js'), 'utf8');
+    const playerJs = fs.readFileSync(join(root, 'public/js/player.js'), 'utf8');
+    const bookmarksJs = fs.readFileSync(join(root, 'public/js/bookmarks.js'), 'utf8');
+    const dbEngineJs = fs.readFileSync(join(root, 'public/js/db-state-engine.js'), 'utf8');
+    const updaterJs = fs.readFileSync(join(root, 'public/js/updater.js'), 'utf8');
+    const gamepadJs = fs.readFileSync(join(root, 'public/js/gamepad-tv.js'), 'utf8');
+    const mainCss = fs.readFileSync(join(root, 'public/styles/main.css'), 'utf8');
+
+    // 1. Bug 1: Search latency (instant SQLite catalog + bounded 3400ms deadline + <=6500ms client timeout)
+    const searchFnIdx = serverJs.indexOf('async function executeUnifiedSearch(');
+    assert.ok(searchFnIdx >= 0, 'executeUnifiedSearch must exist');
+    const searchFnBody = serverJs.slice(searchFnIdx, searchFnIdx + 5500);
+    assert.ok(searchFnBody.includes('queryCatalogItems('), 'executeUnifiedSearch must query local SQLite catalog first');
+    assert.ok(searchFnBody.includes('3400') && searchFnBody.includes('1800'), 'executeUnifiedSearch must enforce 3400ms hard deadline and 1800ms early finish');
+    assert.ok(searchFnBody.includes('qVar === primaryQuery'), 'slow scrapers must only run on primaryQuery');
+    assert.ok(serverJs.includes('verifyItemsDigitalStreamAvailability(items.slice(0, 12))'), 'verifyItemsDigitalStreamAvailability must be bounded in search');
+    assert.ok(appJs.includes('createTabFetchSignal(6500)') && appJs.includes('createTabFetchSignal(4500)'), 'app.js search timeouts must be tightened to 6500/4500ms');
+
+    // 2. Bug 2: Season revert race guards + URL sync + no fake watched class
+    assert.ok(playerJs.includes('let quickBarInitSeq = 0;') && playerJs.includes('let seriesRenderSeq = 0;') && playerJs.includes('let lastUserSeasonSelectAt = 0;'), 'player.js must define async race guards for season selection');
+    assert.ok(playerJs.includes('if (myInitSeq !== quickBarInitSeq || currentMedia?.id !== initMediaId) return;'), 'initSeriesQuickBar must abort stale responses');
+    assert.ok(playerJs.includes('lastUserSeasonSelectAt > 0 && keepCurrentSeason'), 'initSeriesQuickBar must prefer user-selected season over stale URL season');
+    assert.ok(playerJs.includes('if (currentActivePlayer && currentActivePlayer.url) currentActivePlayer.url = newUrl;'), 'updateQuickIframeSrc must sync currentActivePlayer.url');
+    assert.ok(playerJs.includes('if (myRenderSeq !== seriesRenderSeq) return;'), 'renderSeriesSeasons must abort stale fetches');
+    assert.equal(playerJs.includes("activeCard.classList.add('active', 'watched')"), false, 'renderSeriesSeasons must not paint unwatched active card as watched');
+
+    // 3. Bug 3: Watched episode persistence across reload & hydration
+    assert.ok(bookmarksJs.includes('__STORM_WATCHED_EP_LOCAL_TS__'), 'bookmarks.js must track local watched edit timestamps');
+    assert.ok(bookmarksJs.includes('keepalive: true') && bookmarksJs.includes('flushPendingEpisodeSync'), 'bookmarks.js must flush watched episodes with keepalive on unload');
+    assert.ok(bookmarksJs.includes('watched_episodes_json: existingWatchedJson'), 'syncMemoryAndBootstrapBookmarks must preserve watched_episodes_json');
+    assert.ok(dbEngineJs.includes('flushDirtyKvImmediate') && dbEngineJs.includes('parsedEp.seasons'), 'db-state-engine.js must hydrate watched_episodes_json and flush dirtyKv on unload');
+    assert.ok(playerJs.includes('__STORM_WATCHED_EP_LOCAL_TS__') && playerJs.includes('bmParsed.seasons'), 'markEpisodeWatched must update local timestamps and user_bookmark memory');
+
+    // 4. Bug 4: Voiceover sync & RHS/LostFilm priority & HLS merge
+    assert.equal(playerJs.includes("!ep.translations.some(t => String(t.id).startsWith('lift_vo_'))"), false, 'STORM_LIFT_AUDIO_TRACKS must not block live track updates with lift_vo_ guard');
+    assert.ok(playerJs.includes("String(t?.id || '').startsWith('lift_vo_')"), 'selectPlayer must clear stale lift_vo_ tracks when switching away from Lift');
+    assert.ok(serverJs.includes("balancer === 'rhs'") && serverJs.includes('rhsVoiceRe'), '/api/player/kinobox-embed must prioritize RHS/LostFilm voices');
+    assert.ok(serverJs.includes('collectAllLiftAudioTracks') && serverJs.includes('window._stormLiftSeasons'), 'lift-embed must collect and emit full union of audio tracks');
+    assert.ok(serverJs.includes('effectiveReqSeason') && serverJs.includes('hlsAudioTrackNames'), '/api/player/series-options must respect requested season/episode and merge HLS audio tracks');
+    assert.ok(mainCss.includes('background: rgba(10, 9, 28, 0.9);'), '.inplayer-badge must have an opaque dark backdrop');
+
+    // 5. Bug 5: TV box D-Pad focus & Update modal reachability
+    assert.ok(updaterJs.includes('<button type="button" class="storm-btn storm-btn-primary storm-focusable" id="storm-update-download-btn"'), 'updater.js primary action must be a focusable button');
+    assert.ok(updaterJs.includes('id="storm-update-mirror-btn"') && updaterJs.includes('window.focusTvElement'), 'updater.js must expose focusable mirror button and focus primary button on open');
+    assert.ok(updaterJs.includes('border-radius: 6px;'), 'updater.js buttons must use <= 6px DEF-036 radius');
+    assert.ok(gamepadJs.includes("'a[href]'") && gamepadJs.includes("'.storm-btn'") && gamepadJs.includes("'[role=\"button\"]'"), 'FOCUSABLE_BASE_SELECTOR must include a[href], .storm-btn, [role="button"]');
+    assert.ok(gamepadJs.includes("container.id === 'storm-update-modal'"), 'focusInitialElementInContainer must handle #storm-update-modal');
+    assert.ok(gamepadJs.includes('topOverlay && !topOverlay.contains(currentFocusedElement)'), 'moveFocus must jump into topOverlay if focus escaped');
+    assert.ok(gamepadJs.includes('isRemoteTrigger') && gamepadJs.includes('toggleTvMode(true, true)'), 'handleSpatialKeyboard must auto-enable TV mode on remote keys');
+  });
+});
+
+describe('Test 38: 32/64-bit old/new TV boxes, remote/air-mouse/gamepad & 100% voice control parity', () => {
+  it('enforces AndroidManifest queries, MainActivity TV/gamepad/voice bridges, 32/64-bit tiering, air-mouse ergonomics & universal voice control', async () => {
+    const fs = await import('node:fs');
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const manifestXml = fs.readFileSync(join(root, 'android_build/app/src/main/AndroidManifest.xml'), 'utf8');
+    const mainKt = fs.readFileSync(join(root, 'android_build/app/src/main/java/com/reikatari/stormmultimedia/MainActivity.kt'), 'utf8');
+    const formFactorJs = fs.readFileSync(join(root, 'public/js/form-factor.js'), 'utf8');
+    const prismJs = fs.readFileSync(join(root, 'public/js/storm-prism.js'), 'utf8');
+    const tvCss = fs.readFileSync(join(root, 'public/styles/tv-mode.css'), 'utf8');
+    const gamepadJs = fs.readFileSync(join(root, 'public/js/gamepad-tv.js'), 'utf8');
+    const voiceJs = fs.readFileSync(join(root, 'public/js/voice-assistant.js'), 'utf8');
+    const appJs = fs.readFileSync(join(root, 'public/js/app.js'), 'utf8');
+
+    // 1. AndroidManifest queries & optional gamepad feature
+    assert.ok(manifestXml.includes('<queries>'), 'AndroidManifest.xml must declare <queries> for Android 11-16 package visibility');
+    assert.ok(manifestXml.includes('android.speech.action.RECOGNIZE_SPEECH'), 'AndroidManifest.xml must query RECOGNIZE_SPEECH');
+    assert.ok(manifestXml.includes('android.speech.RecognitionService'), 'AndroidManifest.xml must query RecognitionService');
+    assert.ok(manifestXml.includes('android.hardware.gamepad'), 'AndroidManifest.xml must declare optional gamepad feature');
+
+    // 2. MainActivity.kt: zero android.util.Log inside JS catch strings + AOSP TV box + 32/64-bit + gamepad + voice fallback
+    const badJsLogLines = mainKt.split(/\r?\n/).filter(l => (l.includes('catch (_)') || l.includes('catch (function()')) && l.includes('android.util.Log'));
+    assert.equal(badJsLogLines.length, 0, 'MainActivity.kt must not emit Kotlin android.util.Log inside embedded JS catch blocks');
+    assert.ok(mainKt.includes('aospTvBoxRegex = Regex("\\\\b(x96|') && mainKt.includes('!hasTouchscreen'), 'MainActivity.kt must detect AOSP/tablet-ROM TV boxes with escaped regex word boundaries');
+    assert.ok(fs.readFileSync(join(root, 'public/js/storm-prism.js'), 'utf8').includes('StormModalStack.push("storm-dialog-confirm"'), 'StormDialog.open must register on StormModalStack for LIFO Escape');
+    assert.ok(voiceJs.includes("window.registerEscapeHandler('storm-voice-live-hud'"), 'voice-assistant.js must register #storm-voice-live-hud Escape handler');
+    assert.ok(appJs.includes("document.getElementById('storm-voice-live-hud')"), 'app.js must check #storm-voice-live-hud on Escape');
+    assert.ok(mainKt.includes('put("is64Bit", is64BitDevice)') && mainKt.includes('put("abi", primaryAbi)'), 'buildDeviceProfileJson must expose is64Bit and abi');
+    assert.ok(mainKt.includes('override fun dispatchGenericMotionEvent'), 'MainActivity.kt must handle joystick motion events');
+    assert.ok(mainKt.includes('fun setTextInputFocused(focused: Boolean)'), 'StormAndroidBridge must expose setTextInputFocused');
+    assert.ok(mainKt.includes('EXTRA_MAX_RESULTS, 5') && mainKt.includes('startInAppSpeechRecognizer'), 'MainActivity.kt must request 5 voice alternatives and support SpeechRecognizer fallback');
+    assert.ok(mainKt.includes('lastBackPressMs'), 'MainActivity.kt must require double-back before exiting app');
+
+    // 3. Frontend 32/64-bit tiering & air-mouse ergonomics
+    assert.ok(formFactorJs.includes('rk3588') && formFactorJs.includes('x96') && formFactorJs.includes('storm-tv-32bit'), 'form-factor.js must detect old/new TV boxes and flag 32-bit');
+    assert.ok(formFactorJs.includes('setTextInputFocused'), 'form-factor.js must notify native bridge on editable input focus');
+    assert.ok(prismJs.includes("if (normTier === 'high') return 'high';"), 'storm-prism.js must preserve high perf tier for 64-bit TV boxes');
+    assert.ok(tvCss.includes('body.storm-tv-32bit') && tvCss.includes('content-visibility: auto'), 'tv-mode.css must optimize 32-bit/low-RAM rendering');
+    assert.ok(tvCss.includes('body.tv-mode.air-mouse-active'), 'tv-mode.css must style air-mouse hover ergonomics');
+
+    // 4. Remote, Air-Mouse & Gamepad master engine
+    assert.ok(gamepadJs.includes('.storm-dialog-backdrop') && gamepadJs.includes('#storm-voice-live-hud'), 'gamepad-tv.js must include StormDialog and Voice HUD overlays');
+    assert.ok(gamepadJs.includes('Math.max(anchorTravel, stepTravel) < 12'), 'gamepad-tv.js must filter air-mouse gyro micro-drift');
+    assert.ok(gamepadJs.includes('isTvRightClickBack'), 'gamepad-tv.js must map TV air-mouse right-click to Back without breaking desktop DEF-034');
+    assert.ok(gamepadJs.includes('window.__stormHandleNativeGamepadEvent') && gamepadJs.includes('window.__stormHandleNativeGamepadAxis'), 'gamepad-tv.js must expose native gamepad bridges');
+    assert.ok(gamepadJs.includes('window.__stormTvActions'), 'gamepad-tv.js must expose __stormTvActions for voice control');
+
+    // 5. 100% Voice Control
+    assert.ok(appJs.includes("window.addEventListener('storm:android-voice-result'") && appJs.includes('window.triggerStormVoiceAssistant'), 'app.js must eagerly bind Android voice result listener');
+    assert.ok(voiceJs.includes('window.StormVoiceControl =') && voiceJs.includes('export function executeVoiceInput') && voiceJs.includes('export function matchAndClickVisibleControl'), 'voice-assistant.js must export universal StormVoiceControl API');
+    assert.ok(voiceJs.includes('ACCEPT_WORDS_RE') && voiceJs.includes('CANCEL_WORDS_RE'), 'voice-assistant.js must support semantic Accept/Cancel voice commands');
+    assert.ok(voiceJs.includes('storm-voice-handsfree-btn'), 'voice-assistant.js HUD must expose hands-free toggle');
   });
 });

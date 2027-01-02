@@ -4,10 +4,10 @@
    https://github.com/ReiKatari/STORM_MULTIMEDIA/releases
    ========================================================================== */
 
-import { showToast } from './auth.js?v=2.1.6';
-import { stormIcon } from './storm-icons.js?v=2.1.6';
+import { showToast } from './auth.js?v=2.1.7';
+import { stormIcon } from './storm-icons.js?v=2.1.7';
 
-export const CURRENT_APP_VERSION = '2.1.6';
+export const CURRENT_APP_VERSION = '2.1.7';
 export const STORM_GAMES_WORLD_REPO = 'https://stormgamesworld.ru/programs?repo=STORM_MULTIMEDIA';
 export const STORM_GAMES_WORLD_API = 'https://stormgamesworld.ru/api/programs?repo=STORM_MULTIMEDIA';
 
@@ -190,18 +190,17 @@ function formatReleaseNotesHtml(rawText) {
  */
 export function showUpdateModal(release, latestVersion) {
   let modal = document.getElementById('storm-update-modal');
+  const isNewModal = !modal;
   if (!modal) {
     modal = document.createElement('div');
     modal.id = 'storm-update-modal';
     modal.className = 'storm-modal-backdrop is-open';
-    document.body.appendChild(modal);
-  } else {
-    modal.classList.add('is-open');
   }
 
   // Поиск бинарного APK файла в ассетах
   const apkAsset = (release.assets || []).find(a => a.name && a.name.endsWith('.apk'));
   const downloadUrl = apkAsset ? apkAsset.browser_download_url : (release.html_url || `https://github.com/${GITHUB_REPO}/releases`);
+  const mirrorUrl = 'https://stormgamesworld.ru/programs?repo=STORM_MULTIMEDIA';
   const apkSizeMb = apkAsset ? (apkAsset.size / (1024 * 1024)).toFixed(2) + ' МБ' : '';
   const changelogHtml = formatReleaseNotesHtml(release.body || '');
 
@@ -215,7 +214,7 @@ export function showUpdateModal(release, latestVersion) {
             <div style="font-size: 12px; color: var(--accent); margin-top: 2px;">Версия ${latestVersion} (текущая: ${CURRENT_APP_VERSION})</div>
           </div>
         </div>
-        <button type="button" class="storm-modal-close" id="storm-update-modal-close" title="Закрыть" aria-label="Закрыть" style="background: none; border: none; color: var(--text-muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">${stormIcon('close', 18)}</button>
+        <button type="button" class="storm-modal-close storm-focusable" id="storm-update-modal-close" tabindex="0" title="Закрыть" aria-label="Закрыть" style="background: none; border: none; color: var(--text-muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center;">${stormIcon('close', 18)}</button>
       </div>
       <div class="storm-modal-body" style="padding: 22px 24px;">
         <div style="background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.06); border-radius: 8px; padding: 14px 18px; margin-bottom: 18px;">
@@ -228,25 +227,58 @@ export function showUpdateModal(release, latestVersion) {
           <span>${apkSizeMb}</span>
         </div>` : ''}
         <div style="display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap;">
-          <button type="button" class="storm-btn storm-btn-secondary" id="storm-update-later-btn" style="padding: 10px 18px; border-radius: 10px; font-size: 13.5px;">Позже</button>
-          <a href="https://stormgamesworld.ru/programs?repo=STORM_MULTIMEDIA" target="_blank" rel="noopener" class="storm-btn storm-btn-secondary" style="padding: 10px 16px; border-radius: 10px; font-size: 13px; text-decoration: none; display: inline-flex; align-items: center; gap: 6px; border-color: rgba(0,210,255,0.4);">
+          <button type="button" class="storm-btn storm-btn-secondary storm-focusable" id="storm-update-later-btn" tabindex="0" style="padding: 10px 18px; border-radius: 6px; font-size: 13.5px;">Позже</button>
+          <button type="button" class="storm-btn storm-btn-secondary storm-focusable" id="storm-update-mirror-btn" tabindex="0" style="padding: 10px 16px; border-radius: 6px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; border-color: rgba(0,210,255,0.4);">
             ${stormIcon('globe', 15)} Зеркало STORM GIT
-          </a>
-          <a href="${downloadUrl}" class="storm-btn storm-btn-primary" id="storm-update-download-btn" target="_blank" rel="noopener" style="padding: 10px 22px; border-radius: 10px; font-size: 13.5px; text-decoration: none; display: inline-flex; align-items: center; gap: 8px;">
-            ${stormIcon('download', 15)} Скачать обновление
-          </a>
+          </button>
+          <button type="button" class="storm-btn storm-btn-primary storm-focusable" id="storm-update-download-btn" tabindex="0" style="padding: 10px 22px; border-radius: 6px; font-size: 13.5px; display: inline-flex; align-items: center; gap: 8px;">
+            ${stormIcon('download', 15)} Обновить сейчас
+          </button>
         </div>
       </div>
     </div>
   `;
 
+  if (isNewModal) {
+    document.body.appendChild(modal);
+  } else {
+    modal.classList.add('is-open');
+  }
+
+  const openExternal = (url) => {
+    try {
+      if (window.StormAndroidBridge && typeof window.StormAndroidBridge.openExternalUrl === 'function') {
+        window.StormAndroidBridge.openExternalUrl(url);
+        return;
+      }
+    } catch (_) { /* storm-monolith handled */ void _; }
+    try {
+      const opened = window.open(url, '_blank', 'noopener');
+      if (!opened) window.location.href = url;
+    } catch (_) {
+      window.location.href = url;
+    }
+  };
+
   const closeBtn = modal.querySelector('#storm-update-modal-close');
   const laterBtn = modal.querySelector('#storm-update-later-btn');
+  const mirrorBtn = modal.querySelector('#storm-update-mirror-btn');
   const downloadBtn = modal.querySelector('#storm-update-download-btn');
 
   const closeModal = () => {
     modal.classList.remove('is-open');
+    if (typeof window.unregisterEscapeHandler === 'function') {
+      window.unregisterEscapeHandler('storm-update-modal');
+    }
+    if (typeof window.__invalidateTvFocusableCache === 'function') {
+      window.__invalidateTvFocusableCache();
+    }
+    return true;
   };
+
+  if (typeof window.registerEscapeHandler === 'function') {
+    window.registerEscapeHandler('storm-update-modal', closeModal);
+  }
 
   if (closeBtn) closeBtn.onclick = closeModal;
   if (laterBtn) {
@@ -255,12 +287,31 @@ export function showUpdateModal(release, latestVersion) {
       closeModal();
     };
   }
+  if (mirrorBtn) {
+    mirrorBtn.onclick = () => {
+      openExternal(mirrorUrl);
+    };
+  }
   if (downloadBtn) {
     downloadBtn.onclick = () => {
       showToast('Загрузка установочного пакета начата...', 'info');
+      openExternal(downloadUrl);
       setTimeout(closeModal, 1500);
     };
   }
+
+  if (typeof window.__invalidateTvFocusableCache === 'function') {
+    window.__invalidateTvFocusableCache();
+  }
+  requestAnimationFrame(() => {
+    if (downloadBtn) {
+      if (typeof window.focusTvElement === 'function') {
+        window.focusTvElement(downloadBtn);
+      } else {
+        try { downloadBtn.focus({ preventScroll: true }); } catch (_) { downloadBtn.focus(); }
+      }
+    }
+  });
 }
 
 function escapeHtml(str) {

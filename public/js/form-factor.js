@@ -3,9 +3,9 @@
    (ADAPTIVE FORM FACTOR ENGINE: DESKTOP, MOBILE TOUCH, 10-FOOT TV)
    ========================================================================== */
 
-import { showToast } from './auth.js?v=2.1.6';
-import { t } from './i18n.js?v=2.1.6';
-import { stormIcon } from './storm-icons.js?v=2.1.6';
+import { showToast } from './auth.js?v=2.1.7';
+import { t } from './i18n.js?v=2.1.7';
+import { stormIcon } from './storm-icons.js?v=2.1.7';
 
 let currentProfile = 'auto'; // 'auto', 'desktop', 'mobile', 'tv'
 let activeEffectiveProfile = 'desktop';
@@ -15,7 +15,7 @@ let _cachedNativeBridgeState = null;
 
 function loadGamepadTvModule() {
   if (!_gamepadTvModPromise) {
-    _gamepadTvModPromise = import('./gamepad-tv.js?v=2.1.6').then(mod => {
+    _gamepadTvModPromise = import('./gamepad-tv.js?v=2.1.7').then(mod => {
       _gamepadTvLoaded = true;
       return mod;
     });
@@ -33,6 +33,8 @@ function getCachedNativeBridgeState() {
     hasBridge: false,
     isTv: null,
     isLowRam: null,
+    is32BitOnly: null,
+    is64Bit: null,
     profile: null,
     perfTier: null
   };
@@ -48,6 +50,8 @@ function getCachedNativeBridgeState() {
             state.profile = parsedProfile;
             if (parsedProfile.isTv !== undefined) state.isTv = Boolean(parsedProfile.isTv);
             if (parsedProfile.isLowRam !== undefined) state.isLowRam = Boolean(parsedProfile.isLowRam);
+            if (parsedProfile.is32BitOnly !== undefined) state.is32BitOnly = Boolean(parsedProfile.is32BitOnly);
+            if (parsedProfile.is64Bit !== undefined) state.is64Bit = Boolean(parsedProfile.is64Bit);
             if (typeof parsedProfile.perfTier === 'string') {
               const tier = parsedProfile.perfTier.toLowerCase().trim();
               if (tier === 'low' || tier === 'mid' || tier === 'high') {
@@ -61,6 +65,14 @@ function getCachedNativeBridgeState() {
         }
         if (state.isLowRam === null && typeof bridge.isLowRamDevice === 'function') {
           state.isLowRam = Boolean(bridge.isLowRamDevice());
+        }
+        if (state.is32BitOnly === null && typeof bridge.is32BitDevice === 'function') {
+          state.is32BitOnly = Boolean(bridge.is32BitDevice());
+        }
+        if (state.is64Bit === null && typeof bridge.is64BitDevice === 'function') {
+          state.is64Bit = Boolean(bridge.is64BitDevice());
+        } else if (state.is64Bit === null && state.is32BitOnly !== null) {
+          state.is64Bit = !state.is32BitOnly;
         }
       }
     }
@@ -87,8 +99,8 @@ export function detectNativeDeviceType() {
 
   const ua = (navigator.userAgent || '').toLowerCase();
 
-  // 1. Безусловные сигнатуры Smart TV, Android TV, TV-приставок (включая Kickpi KP1 960x540 CSS px), Tizen, WebOS, FireTV
-  const isTvUa = /androidtv|android[-_ ]?tv|smart[-_]?tv|googletv|appletv|tizen|web0s|webos|netcast|viera|roku|firetv|fire[-_]tv|\baft[a-z0-9]+\b|pov_tv|hbbtv|mibox|mi[-_ ]?box|chromecast|bravia|leanback|kickpi|kp1|s905y4/i.test(ua);
+  // 1. Безусловные сигнатуры Smart TV, Android TV, TV-приставок (AOSP, 32/64-bit, старых и новых), Tizen, WebOS, FireTV
+  const isTvUa = /androidtv|android[-_ ]?tv|smart[-_]?tv|googletv|appletv|tizen|web0s|webos|netcast|viera|roku|firetv|fire[-_]tv|\baft[a-z0-9]+\b|pov_tv|hbbtv|mibox|mi[-_ ]?box|chromecast|bravia|leanback|kickpi|kp1|rk3229|rk3318|rk3328|rk3528|rk3566|rk3588|h313|h616|h618|x96|h96|tx3|tx6|tx9|t95|mxq|ugoos|beelink|mecool|homatics|sberbox|s905|s905y4|s912|s922/i.test(ua);
   if (isTvUa) return 'tv';
 
   const isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
@@ -113,10 +125,13 @@ export function detectNativeDeviceType() {
 }
 
 function resolvePerfTier(nativeState, effectiveProfile) {
+  if (nativeState.is32BitOnly === true || nativeState.isLowRam === true) return 'low';
   if (nativeState.perfTier) return nativeState.perfTier;
+  const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
+  if (/armeabi|armv7|android [4-8]\./i.test(ua)) return 'low';
   const memGb = typeof navigator !== 'undefined' && Number(navigator.deviceMemory) > 0 ? Number(navigator.deviceMemory) : 0;
   const cores = typeof navigator !== 'undefined' && Number(navigator.hardwareConcurrency) > 0 ? Number(navigator.hardwareConcurrency) : 0;
-  if (nativeState.isLowRam === true || (memGb > 0 && memGb <= 2) || ((nativeState.isTv === true || effectiveProfile === 'tv') && cores > 0 && cores <= 4)) {
+  if ((memGb > 0 && memGb <= 2) || ((nativeState.isTv === true || effectiveProfile === 'tv') && cores > 0 && cores <= 4 && memGb > 0 && memGb <= 3)) {
     return 'low';
   }
   if ((memGb > 0 && memGb <= 4) || (cores > 0 && cores <= 4)) {
@@ -127,15 +142,18 @@ function resolvePerfTier(nativeState, effectiveProfile) {
 
 function applyLowRamTvDocumentFlags(effectiveProfile) {
   const nativeState = getCachedNativeBridgeState();
-  const nativeIsTv = nativeState.isTv === true;
+  const ua = typeof navigator !== 'undefined' ? (navigator.userAgent || '') : '';
+  const is32BitArch = nativeState.is32BitOnly === true || (nativeState.is32BitOnly === null && /armeabi|armv7/i.test(ua));
   const nativeIsLowRam = nativeState.isLowRam === true;
   const memLow = typeof navigator !== 'undefined' && Boolean(navigator.deviceMemory && navigator.deviceMemory <= 2);
   const perfTier = resolvePerfTier(nativeState, effectiveProfile);
-  const autoLowPower = Boolean(perfTier === 'low' || nativeIsLowRam || nativeIsTv || memLow || effectiveProfile === 'tv');
+  // 64-bit mid/high TV boxes keep smooth rendering; only true low-tier / 32-bit / low-RAM devices get aggressive strip-down
+  const autoLowPower = Boolean(perfTier === 'low' || is32BitArch || nativeIsLowRam || memLow);
   const explicitEcoPref = getExplicitLowPowerPref();
 
   if (document.documentElement) {
     document.documentElement.dataset.perfTier = perfTier;
+    document.documentElement.dataset.arch = is32BitArch ? '32bit' : '64bit';
     const shouldSetLowPower = explicitEcoPref !== null ? explicitEcoPref : autoLowPower;
     if (shouldSetLowPower) {
       document.documentElement.dataset.lowPowerPref = 'true';
@@ -145,6 +163,7 @@ function applyLowRamTvDocumentFlags(effectiveProfile) {
   }
   if (document.body) {
     document.body.classList.toggle('storm-low-ram-tv', autoLowPower);
+    document.body.classList.toggle('storm-tv-32bit', Boolean(is32BitArch));
   }
 }
 
@@ -434,4 +453,36 @@ export function initFormFactorEngine() {
       }
     }
   }, { passive: true });
+
+  // Уведомляем нативный Android TV мост о фокусе текстовых полей, чтобы D-Pad не перехватывал ввод клавиатуры
+  if (typeof window !== 'undefined' && !window._stormTextFocusBridgeBound) {
+    window._stormTextFocusBridgeBound = true;
+    const isEditableTarget = (el) => {
+      if (!el || el.nodeType !== 1) return false;
+      if (el.isContentEditable) return true;
+      const tag = (el.tagName || '').toUpperCase();
+      if (tag === 'TEXTAREA') return true;
+      if (tag === 'INPUT') {
+        const type = String(el.type || 'text').toLowerCase();
+        return ['text', 'search', 'password', 'email', 'url', 'number', 'tel'].includes(type);
+      }
+      return false;
+    };
+    const notifyNativeInputFocus = (focused) => {
+      try {
+        const br = window.StormAndroidBridge || window.StormNativeApp || window.StormAndroid || null;
+        if (br && typeof br.setTextInputFocused === 'function') {
+          br.setTextInputFocused(Boolean(focused));
+        }
+      } catch (_) { /* storm-monolith handled */ void _; }
+    };
+    document.addEventListener('focusin', (ev) => {
+      if (isEditableTarget(ev.target)) notifyNativeInputFocus(true);
+    }, true);
+    document.addEventListener('focusout', () => {
+      setTimeout(() => {
+        notifyNativeInputFocus(isEditableTarget(document.activeElement));
+      }, 20);
+    }, true);
+  }
 }

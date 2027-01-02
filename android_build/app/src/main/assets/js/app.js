@@ -52,9 +52,9 @@
   });
 })();
 
-import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=2.1.6';
-import { setLanguage, applyTranslations, t } from './i18n.js?v=2.1.6';
-import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, bindAndSyncPlayerSettingsControls, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=2.1.6';
+import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=2.1.7';
+import { setLanguage, applyTranslations, t } from './i18n.js?v=2.1.7';
+import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, bindAndSyncPlayerSettingsControls, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=2.1.7';
 
 // Centralized LIFO Escape Stack (Law 76 - ported from STORM MINERVA)
 const stormEscapeStack = (typeof window !== 'undefined'
@@ -79,12 +79,12 @@ if (typeof window !== 'undefined') {
   window.registerEscapeHandler = registerEscapeHandler;
   window.unregisterEscapeHandler = unregisterEscapeHandler;
 }
-import { fetchUserBookmarks, getMemoryBookmarksCache, fetchContinueWatching, getLocalContinueWatching, qualifiesForContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchWatchHistory, clearAllWatchHistory, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=2.1.6';
+import { fetchUserBookmarks, getMemoryBookmarksCache, fetchContinueWatching, getLocalContinueWatching, qualifiesForContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchWatchHistory, clearAllWatchHistory, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=2.1.7';
 let _baselineMod = null;
 let _baselineModPromise = null;
 function loadBaselineCatalogMod() {
   if (_baselineMod) return Promise.resolve(_baselineMod);
-  return (_baselineModPromise ||= import('./catalog-baseline.js?v=2.1.6').then(m => (_baselineMod = m)).catch(() => null));
+  return (_baselineModPromise ||= import('./catalog-baseline.js?v=2.1.7').then(m => (_baselineMod = m)).catch(() => null));
 }
 function getBaselineCatalog(category) {
   if (_baselineMod && typeof _baselineMod.getBaselineCatalog === 'function') {
@@ -104,9 +104,9 @@ function searchBaselineCatalog(q) {
   }
   return [];
 }
-import { getStatusIconSvg } from './status-icons.js?v=2.1.6';
-import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.1.6';
-import { initFormFactorEngine } from './form-factor.js?v=2.1.6';
+import { getStatusIconSvg } from './status-icons.js?v=2.1.7';
+import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.1.7';
+import { initFormFactorEngine } from './form-factor.js?v=2.1.7';
 
 const _ico = (name, size = 15, cls = '') => {
   const fn = typeof stormIcon === 'function'
@@ -137,7 +137,7 @@ const _sourceIco = (id, size = 14) => {
 };
 
 // Ленивая подгрузка тяжёлых подсистем по требованию (Code-Splitting: -75% стартового JS)
-const STORM_ASSET_VER = '2.1.6';
+const STORM_ASSET_VER = '2.1.7';
 
 let _playerModLoaded = null;
 let _playerModPromise = null;
@@ -225,6 +225,43 @@ const toggleVoiceListening = async (...args) => {
   }
   return m.toggleVoiceListening(...args);
 };
+if (typeof window !== 'undefined') {
+  window.triggerStormVoiceAssistant = toggleVoiceListening;
+  if (!window._stormEarlyAndroidVoiceBound) {
+    window._stormEarlyAndroidVoiceBound = true;
+    window.addEventListener('storm:android-voice-result', (ev) => {
+      (_voiceModPromise ||= import(`./voice-assistant.js?v=${STORM_ASSET_VER}`)).then(m => {
+        if (!_voiceInitialized && _voiceCallbacks) {
+          _voiceInitialized = true;
+          m.initVoiceAssistant(_voiceCallbacks);
+        }
+        if (typeof m.handleAndroidVoiceResultEvent === 'function') {
+          m.handleAndroidVoiceResultEvent(ev);
+        }
+      }).catch(() => {});
+    });
+    window.addEventListener('storm:android-voice-partial', (ev) => {
+      (_voiceModPromise ||= import(`./voice-assistant.js?v=${STORM_ASSET_VER}`)).then(m => {
+        if (!_voiceInitialized && _voiceCallbacks) {
+          _voiceInitialized = true;
+          m.initVoiceAssistant(_voiceCallbacks);
+        }
+        m.handleAndroidVoicePartialEvent?.(ev);
+      }).catch(() => {});
+    });
+    window.addEventListener('storm:android-voice-unavailable', () => {
+      (_voiceModPromise ||= import(`./voice-assistant.js?v=${STORM_ASSET_VER}`)).then(m => {
+        if (!_voiceInitialized && _voiceCallbacks) {
+          _voiceInitialized = true;
+          m.initVoiceAssistant(_voiceCallbacks);
+        }
+        if (typeof m.startWebAudioFallbackFromNative === 'function') {
+          m.startWebAudioFallbackFromNative();
+        }
+      }).catch(() => {});
+    });
+  }
+}
 
 let _syncModPromise = null;
 const renderSyncModalContent = (...args) => (_syncModPromise ||= import(`./sync-service.js?v=${STORM_ASSET_VER}`)).then(m => m.renderSyncModalContent(...args)).catch(() => {});
@@ -7742,7 +7779,7 @@ export async function executeSearch(query = null) {
       let items = [];
       try {
         const res = await fetch(`/api/media/search?q=${encodeURIComponent(q)}&source=${currentSource}`, {
-          signal: createTabFetchSignal(12000)
+          signal: createTabFetchSignal(6500)
         });
         if (loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return;
         if (res.ok) {
@@ -7772,7 +7809,7 @@ export async function executeSearch(query = null) {
       if (items.length === 0 && q.length >= 3) {
         try {
           const semRes = await fetch(`/api/search/semantic?q=${encodeURIComponent(q)}`, {
-            signal: createTabFetchSignal(8000)
+            signal: createTabFetchSignal(4500)
           }).then(r => r.ok ? r.json() : { items: [] }).catch(() => ({ items: [] }));
           if (loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return;
           if (Array.isArray(semRes?.items) && semRes.items.length > 0) {
@@ -10026,10 +10063,9 @@ function initModals() {
     }
 
     // 5. Голосовой ассистент HUD и мобильная шторка
-    const voiceHud = document.getElementById('storm-voice-assistant-hud');
-    if (voiceHud && voiceHud.classList.contains('is-open')) {
+    const voiceHud = document.getElementById('storm-voice-live-hud');
+    if (voiceHud && voiceHud.style.display !== 'none' && getComputedStyle(voiceHud).display !== 'none') {
       document.getElementById('storm-voice-hud-close')?.click();
-      voiceHud.classList.remove('is-open');
       return markHandled();
     }
     const drawer = document.getElementById('mobile-drawer-backdrop');

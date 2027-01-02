@@ -2,13 +2,13 @@
    STORM MULTIMEDIA - МОДУЛЬ ЗАКЛАДОК, СТАТУСОВ И ПОЛЬЗОВАТЕЛЬСКИХ СПИСКОВ
    ========================================================================== */
 
-import { getToken, showToast } from './auth.js?v=2.1.6';
-import { t } from './i18n.js?v=2.1.6';
-import { normalizeStatus } from './status-icons.js?v=2.1.6';
+import { getToken, showToast } from './auth.js?v=2.1.7';
+import { t } from './i18n.js?v=2.1.7';
+import { normalizeStatus } from './status-icons.js?v=2.1.7';
 
 let _achModPromise = null;
 function trackClientActionLazy(action, meta) {
-  (_achModPromise ||= import('./achievements.js?v=2.1.6'))
+  (_achModPromise ||= import('./achievements.js?v=2.1.7'))
     .then(m => m.trackClientAction?.(action, meta))
     .catch(() => {});
 }
@@ -183,6 +183,10 @@ export function getWatchedEpisodesSummary(mediaId, title = '') {
   return { highestSeason, highestEpisode, totalWatchedCount, watchedMap };
 }
 
+const localWatchedEditTsMap = (typeof window !== 'undefined'
+  ? (window.__STORM_WATCHED_EP_LOCAL_TS__ = window.__STORM_WATCHED_EP_LOCAL_TS__ || {})
+  : {});
+
 export function hydrateBookmarkWatchedEpisodesToLocal(bookmark) {
   if (!bookmark || typeof bookmark !== 'object') return;
   try {
@@ -192,7 +196,14 @@ export function hydrateBookmarkWatchedEpisodesToLocal(bookmark) {
     const tKey = normalizeSeriesTitleStorageKey(rawTitle);
     const normSt = normalizeStatus(bookmark.status || bookmark.user_status || '');
 
-    if (normSt && normSt !== 'none') {
+    const lastLocalTs = Math.max(
+      Number(bId && localWatchedEditTsMap[bId]) || 0,
+      Number(tKey && localWatchedEditTsMap[tKey]) || 0
+    );
+    const nowMs = Date.now();
+    const skipStatusOverwrite = lastLocalTs > 0 && (nowMs - lastLocalTs) < 20000;
+
+    if (!skipStatusOverwrite && normSt && normSt !== 'none') {
       if (bId) localStorage.setItem(`storm_status_${bId}`, normSt);
       if (normTitle) localStorage.setItem(`storm_status_title_${normTitle}`, normSt);
     }
@@ -203,11 +214,31 @@ export function hydrateBookmarkWatchedEpisodesToLocal(bookmark) {
       : bookmark.watched_episodes_json;
     if (!parsed || typeof parsed !== 'object') return;
 
+    const serverUpdatedAt = Number(parsed.updated_at || bookmark.updated_at || 0);
+    if (lastLocalTs > 0 && (nowMs - lastLocalTs) < 20000 && (!serverUpdatedAt || serverUpdatedAt <= lastLocalTs)) {
+      return;
+    }
+
     if (parsed.seasons && typeof parsed.seasons === 'object') {
+      const preferServerReplace = serverUpdatedAt > 0 && lastLocalTs > 0 && serverUpdatedAt > lastLocalTs;
       for (const [sStr, epArr] of Object.entries(parsed.seasons)) {
         const sNum = Number(sStr) || 1;
         if (!Array.isArray(epArr)) continue;
-        const cleanEps = Array.from(new Set(epArr.map(Number).filter(n => Number.isFinite(n) && n > 0))).sort((a, b) => a - b);
+        const mergedSet = new Set(epArr.map(Number).filter(n => Number.isFinite(n) && n > 0));
+        if (!preferServerReplace) {
+          const existingRawId = bId ? (localStorage.getItem(`storm_watched_eps_${bId}_s${sNum}`) || (sNum === 1 ? localStorage.getItem(`storm_watched_eps_${bId}`) : null)) : null;
+          const existingRawTitle = tKey ? localStorage.getItem(`storm_watched_eps_title_${tKey}_s${sNum}`) : null;
+          for (const rawEx of [existingRawId, existingRawTitle]) {
+            if (!rawEx) continue;
+            try {
+              const exArr = JSON.parse(rawEx);
+              if (Array.isArray(exArr)) {
+                exArr.map(Number).filter(n => Number.isFinite(n) && n > 0).forEach(n => mergedSet.add(n));
+              }
+            } catch (_) { /* storm-monolith handled */ void _; }
+          }
+        }
+        const cleanEps = Array.from(mergedSet).sort((a, b) => a - b);
         const jsonStr = JSON.stringify(cleanEps);
         if (bId) {
           localStorage.setItem(`storm_watched_eps_${bId}_s${sNum}`, jsonStr);
@@ -287,49 +318,140 @@ export function serializeLocalWatchedEpisodesForMedia(mediaId, title = '', seaso
 }
 
 let _episodeSyncTimer = null;
+let pendingEpisodeSyncTask = null;
+
+function patchBookmarkWatchedInCaches(mediaId, title, serialized, statusToSend, extraBookmark = null) {
+  try {
+    const canonT = normalizeCanonicalTitleMatch(title || '');
+    const tLow = String(title || '').trim().toLowerCase();
+    const watchedJsonStr = JSON.stringify(serialized.payload);
+    const patchArr = (arr) => {
+      if (!Array.isArray(arr)) return arr;
+      let matched = false;
+      const next = arr.map(it => {
+        if (!it) return it;
+        const itId = String(it.media_id || it.id || '').trim();
+        const itTitle = String(it.title || '').trim().toLowerCase();
+        const itCanon = normalizeCanonicalTitleMatch(it.title || '');
+        if ((mediaId && itId === mediaId) || (canonT && itCanon && itCanon === canonT) || (tLow && itTitle === tLow)) {
+          matched = true;
+          return {
+            ...it,
+            ...(extraBookmark && typeof extraBookmark === 'object' ? extraBookmark : {}),
+            status: statusToSend || it.status,
+            user_status: statusToSend || it.user_status,
+            episodes_watched: serialized.episodes_watched,
+            total_episodes: serialized.total_episodes || it.total_episodes || 0,
+            watched_episodes_json: watchedJsonStr,
+            updated_at: Date.now()
+          };
+        }
+        return it;
+      });
+      if (!matched && extraBookmark && typeof extraBookmark === 'object') {
+        next.unshift({
+          ...extraBookmark,
+          watched_episodes_json: watchedJsonStr
+        });
+      }
+      return next;
+    };
+
+    if (Array.isArray(memoryBookmarksCache)) {
+      setMemoryBookmarksCache(patchArr(memoryBookmarksCache));
+    }
+    if (typeof window !== 'undefined' && window.__STORM_BOOTSTRAP_DATA__ && Array.isArray(window.__STORM_BOOTSTRAP_DATA__.bookmarks)) {
+      window.__STORM_BOOTSTRAP_DATA__.bookmarks = patchArr(window.__STORM_BOOTSTRAP_DATA__.bookmarks);
+    }
+    const localList = getLocalBookmarksList();
+    if (Array.isArray(localList) && localList.length > 0) {
+      saveLocalBookmarksList(patchArr(localList));
+    }
+  } catch (_) { /* storm-monolith handled */ void _; }
+}
+
+function flushPendingEpisodeSync() {
+  if (!pendingEpisodeSyncTask) return;
+  if (_episodeSyncTimer) {
+    clearTimeout(_episodeSyncTimer);
+    _episodeSyncTimer = null;
+  }
+  const task = pendingEpisodeSyncTask;
+  pendingEpisodeSyncTask = null;
+  try {
+    fetch('/api/bookmarks/episodes', {
+      method: 'POST',
+      headers: buildAuthHeaders(true),
+      credentials: 'same-origin',
+      keepalive: true,
+      body: JSON.stringify(task.body)
+    })
+      .then(r => (r.ok ? r.json() : null))
+      .then(saved => {
+        if (saved && typeof saved === 'object') {
+          patchBookmarkWatchedInCaches(task.mediaId, task.title, task.serialized, task.statusToSend, saved);
+        }
+      })
+      .catch(() => {});
+  } catch (_) { /* storm-monolith handled */ void _; }
+}
+
+if (typeof window !== 'undefined' && !window.__STORM_EP_SYNC_UNLOAD_BOUND__) {
+  window.__STORM_EP_SYNC_UNLOAD_BOUND__ = true;
+  window.addEventListener('pagehide', flushPendingEpisodeSync);
+  window.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushPendingEpisodeSync();
+  });
+}
+
 export function syncWatchedEpisodesToServer(mediaData, overrideStatus = null, immediate = false) {
   if (!mediaData) return;
+  const mediaId = String(mediaData.id || mediaData.media_id || '').trim();
+  const title = String(mediaData.title || '').trim();
+  if (!mediaId && !title) return;
+
+  const seasonsArr = Array.isArray(mediaData.seasons) ? mediaData.seasons : [];
+  const serialized = serializeLocalWatchedEpisodesForMedia(mediaId, title, seasonsArr);
+  const nowTs = Date.now();
+  serialized.payload.updated_at = nowTs;
+  const tKey = normalizeSeriesTitleStorageKey(title);
+  if (mediaId) localWatchedEditTsMap[mediaId] = nowTs;
+  if (tKey) localWatchedEditTsMap[tKey] = nowTs;
+  const statusToSend = overrideStatus
+    ? normalizeStatus(overrideStatus)
+    : (mediaData.user_status ? normalizeStatus(mediaData.user_status) : null);
+
+  if (typeof window !== 'undefined') window.__STORM_BOOKMARKS_DIRTY__ = true;
+  patchBookmarkWatchedInCaches(mediaId, title, serialized, statusToSend);
+
   const activeToken = getToken();
   if (!activeToken || activeToken.startsWith('offline_') || activeToken.startsWith('guest_')) return;
 
-  const doSync = () => {
-    try {
-      const mediaId = String(mediaData.id || mediaData.media_id || '').trim();
-      const title = String(mediaData.title || '').trim();
-      if (!mediaId && !title) return;
-      const seasonsArr = Array.isArray(mediaData.seasons) ? mediaData.seasons : [];
-      const serialized = serializeLocalWatchedEpisodesForMedia(mediaId, title, seasonsArr);
-      const statusToSend = overrideStatus
-        ? normalizeStatus(overrideStatus)
-        : (mediaData.user_status ? normalizeStatus(mediaData.user_status) : null);
-
-      fetch('/api/bookmarks/episodes', {
-        method: 'POST',
-        headers: buildAuthHeaders(true),
-        credentials: 'same-origin',
-        body: JSON.stringify({
-          media_id: mediaId,
-          source: mediaData.source || 'tmdb',
-          title,
-          original_title: mediaData.original_title || '',
-          poster_url: mediaData.poster || mediaData.poster_url || '',
-          media_type: mediaData.media_type || 'series',
-          year: mediaData.year || '',
-          status: statusToSend,
-          episodes_watched: serialized.episodes_watched,
-          total_episodes: serialized.total_episodes || Number(mediaData.total_episodes) || 0,
-          watched_episodes_json: serialized.payload
-        })
-      }).catch(() => {});
-    } catch (_stormErr) { /* storm-monolith handled */ void _stormErr; }
+  pendingEpisodeSyncTask = {
+    mediaId,
+    title,
+    serialized,
+    statusToSend,
+    body: {
+      media_id: mediaId,
+      source: mediaData.source || 'tmdb',
+      title,
+      original_title: mediaData.original_title || '',
+      poster_url: mediaData.poster || mediaData.poster_url || '',
+      media_type: mediaData.media_type || 'series',
+      year: mediaData.year || '',
+      status: statusToSend,
+      episodes_watched: serialized.episodes_watched,
+      total_episodes: serialized.total_episodes || Number(mediaData.total_episodes) || 0,
+      watched_episodes_json: serialized.payload
+    }
   };
 
   if (immediate) {
-    if (_episodeSyncTimer) clearTimeout(_episodeSyncTimer);
-    doSync();
+    flushPendingEpisodeSync();
   } else {
     if (_episodeSyncTimer) clearTimeout(_episodeSyncTimer);
-    _episodeSyncTimer = setTimeout(doSync, 220);
+    _episodeSyncTimer = setTimeout(flushPendingEpisodeSync, 220);
   }
 }
 
@@ -653,14 +775,19 @@ function syncMemoryAndBootstrapBookmarks(mediaData, status) {
 
   const applyMutation = (arr) => {
     const base = Array.isArray(arr) ? arr : [];
+    let existingWatchedJson = mediaData.watched_episodes_json || null;
     const filtered = base.filter(it => {
       if (!it) return false;
       const itId = String(it.id || it.media_id || '').trim();
       const itTitle = String(it.title || '').trim().toLowerCase();
       const itCanon = normalizeCanonicalTitleMatch(it.title || '');
-      if (mediaId && itId === mediaId) return false;
-      if (canonTitle && itCanon && itCanon === canonTitle) return false;
-      if (normTitle && itTitle === normTitle) return false;
+      const isMatch = (mediaId && itId === mediaId) || (canonTitle && itCanon && itCanon === canonTitle) || (normTitle && itTitle === normTitle);
+      if (isMatch) {
+        if (!existingWatchedJson && it.watched_episodes_json && it.watched_episodes_json !== '{}') {
+          existingWatchedJson = it.watched_episodes_json;
+        }
+        return false;
+      }
       return true;
     });
     if (status && status !== 'none' && status !== 'not_started') {
@@ -680,6 +807,7 @@ function syncMemoryAndBootstrapBookmarks(mediaData, status) {
         progress_percent: mediaData.progress_percent || 0,
         episodes_watched: mediaData.episodes_watched || 0,
         total_episodes: mediaData.total_episodes || 0,
+        watched_episodes_json: existingWatchedJson || '{}',
         updated_at: Date.now()
       });
     }

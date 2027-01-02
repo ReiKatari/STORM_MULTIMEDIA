@@ -4,24 +4,31 @@
    Leanback HUD 2.0 с динамическим авто-затуханием и полной навигацией во всех меню
    ========================================================================== */
 
-import { showToast } from './auth.js?v=2.1.6';
-import { stormIcon } from './storm-icons.js?v=2.1.6';
+import { showToast } from './auth.js?v=2.1.7';
+import { stormIcon } from './storm-icons.js?v=2.1.7';
 
 let _achModPromise = null;
 function trackClientActionLazy(action, meta) {
-  (_achModPromise ||= import('./achievements.js?v=2.1.6'))
+  (_achModPromise ||= import('./achievements.js?v=2.1.7'))
     .then(m => m.trackClientAction?.(action, meta))
     .catch(() => {});
 }
 
 let isTvModeActive = false;
+let activeInputMode = 'dpad'; // 'dpad' | 'gamepad' | 'airmouse'
 let gamepadLoopId = null;
 let lastButtonPressTimes = {};
+let buttonHoldStartTimes = {};
+let lastNativeGamepadEventMs = 0;
 let currentFocusedElement = null;
+let lastAirMouseElement = null;
+let lastFocusBeforeOverlay = [];
+let lastOverlayRef = null;
 let currentHudContext = 'catalog';
 let hudHideTimer = null;
 let modalObserver = null;
 let modalBodyObserver = null;
+let _syncModalFocusStateFn = null;
 const observedModalBackdrops = new WeakSet();
 
 const FOCUSABLE_CACHE_TTL_MS = 250;
@@ -44,9 +51,17 @@ if (typeof window !== 'undefined') {
   window.focusInitialTvElement = () => {
     try { focusInitialElement(); } catch (_) { void _; }
   };
+  window.focusTvElement = (el) => {
+    try {
+      if (el) {
+        invalidateFocusableCache();
+        setFocusTo(el);
+      }
+    } catch (_) { void _; }
+  };
   window.addEventListener('storm:cookie-banner-state', () => {
     invalidateFocusableCache();
-    try { syncModalFocusState(); } catch (_) { void _; }
+    try { _syncModalFocusStateFn?.(); } catch (_) { void _; }
   });
 }
 
@@ -169,36 +184,144 @@ function playTvBackSound() {
 let airMouseTimer = null;
 let lastMouseX = 0;
 let lastMouseY = 0;
+let airMouseAnchorX = 0;
+let airMouseAnchorY = 0;
+let airMouseAnchorTs = 0;
 let lastPointerMoveTs = 0;
+let airMouseListenersBound = false;
+
+function setInputMode(mode) {
+  if (mode !== 'dpad' && mode !== 'gamepad' && mode !== 'airmouse') return;
+  if (activeInputMode !== mode) {
+    activeInputMode = mode;
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.dataset.tvInputMode = mode;
+    }
+    const modeBadge = document.getElementById('tv-hud-mode-badge');
+    if (modeBadge) {
+      modeBadge.textContent = mode === 'gamepad' ? 'Геймпад' : (mode === 'airmouse' ? 'Аэромышка' : 'Пульт');
+    }
+  }
+}
+
+function triggerVoiceFromTvControl() {
+  if (typeof window.triggerStormVoiceAssistant === 'function') {
+    window.triggerStormVoiceAssistant();
+    return;
+  }
+  if (window.StormVoiceControl && typeof window.StormVoiceControl.toggle === 'function') {
+    window.StormVoiceControl.toggle();
+    return;
+  }
+  const micBtn = document.getElementById('voice-search-btn');
+  if (micBtn) {
+    micBtn.click();
+    return;
+  }
+  document.getElementById('global-search-input')?.focus();
+}
+
+function triggerGamepadHaptic(durationMs = 45, weak = 0.25, strong = 0.1) {
+  try {
+    if (document.documentElement?.dataset?.perfTier === 'low' || document.body?.classList?.contains('storm-tv-32bit')) {
+      return;
+    }
+    const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+    for (let i = 0; i < pads.length; i++) {
+      const act = pads[i]?.vibrationActuator;
+      if (act && typeof act.playEffect === 'function') {
+        act.playEffect('dual-rumble', {
+          duration: durationMs,
+          weakMagnitude: weak,
+          strongMagnitude: strong
+        }).catch(() => {});
+        break;
+      }
+    }
+  } catch (_) { void _; }
+}
 
 function handleAirMouseMove(e) {
   if (!isTvModeActive) return;
 
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-  if (now - lastPointerMoveTs < 66) return;
+  if (now - lastPointerMoveTs < 50) return;
   lastPointerMoveTs = now;
 
-  pokeTvHud();
-
-  // Отсекаем естественный микро-дрейф гироскопа неподвижной аэромышки
+  // Гиро-фильтр: случайный микро-дрейф лежащего на столе пульта не должен снимать фокус D-Pad
+  if (!airMouseAnchorTs || (now - airMouseAnchorTs) > 320) {
+    airMouseAnchorX = e.clientX;
+    airMouseAnchorY = e.clientY;
+    airMouseAnchorTs = now;
+  }
+  const hasPrev = (lastMouseX !== 0 || lastMouseY !== 0);
+  const stepTravel = hasPrev ? Math.hypot(e.clientX - lastMouseX, e.clientY - lastMouseY) : 0;
+  const anchorTravel = Math.hypot(e.clientX - airMouseAnchorX, e.clientY - airMouseAnchorY);
   const dx = Math.abs(e.clientX - lastMouseX);
   const dy = Math.abs(e.clientY - lastMouseY);
-  if (dx < 3 && dy < 3) return;
   lastMouseX = e.clientX;
   lastMouseY = e.clientY;
 
-  // Включаем активный режим аэромышки (показываем видимый курсор)
   if (!document.body.classList.contains('air-mouse-active')) {
+    if (Math.max(anchorTravel, stepTravel) < 12) return;
     document.body.classList.add('air-mouse-active');
+    clearFocusRing();
+  } else if (dx < 2 && dy < 2) {
+    return;
   }
 
-  // При активном перемещении курсора аэромышки снимаем неоновый фокус D-Pad
-  clearFocusRing();
+  setInputMode('airmouse');
+  pokeTvHud();
+
+  const targetEl = e.target && e.target.closest ? e.target.closest(FOCUSABLE_BASE_SELECTOR) : null;
+  if (targetEl && isFastVisibleFocusable(targetEl)) {
+    lastAirMouseElement = targetEl;
+  }
 
   if (airMouseTimer) clearTimeout(airMouseTimer);
   airMouseTimer = setTimeout(() => {
     document.body.classList.remove('air-mouse-active');
   }, 5000);
+}
+
+function bindAirMouseEnhancements() {
+  if (airMouseListenersBound) return;
+  airMouseListenersBound = true;
+
+  // Запоминаем последний элемент под курсором / кликом аэромышки, чтобы D-Pad продолжал с него
+  document.addEventListener('pointerdown', (e) => {
+    if (!isTvModeActive) return;
+    const hit = e.target && e.target.closest ? e.target.closest(FOCUSABLE_BASE_SELECTOR) : null;
+    if (hit && isFastVisibleFocusable(hit)) {
+      lastAirMouseElement = hit;
+    }
+  }, { passive: true, capture: true });
+
+  // Правая кнопка аэромышки в ТВ-режиме = «Назад / Закрыть окно» (НЕ затрагивает десктопный ПКМ DEF-034)
+  document.addEventListener('contextmenu', (e) => {
+    const isAndroidAppUa = typeof navigator !== 'undefined' && /StormMultimediaApp/i.test(navigator.userAgent || '');
+    const isTvRightClickBack = isTvModeActive && (document.body.classList.contains('air-mouse-active') || isAndroidAppUa);
+    if (!isTvRightClickBack) return;
+    const tag = (e.target?.tagName || '').toUpperCase();
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (typeof e.stopImmediatePropagation === 'function') e.stopImmediatePropagation();
+    closeActiveModalOrBack();
+  }, true);
+
+  // Плавная прокрутка открытых модалок колесиком аэромышки
+  document.addEventListener('wheel', (e) => {
+    if (!isTvModeActive) return;
+    const topOverlay = getTopmostOpenOverlay();
+    if (!topOverlay) return;
+    const scrollEl = getModalScrollableContainer(topOverlay, e.target);
+    if (scrollEl && scrollEl.scrollHeight > scrollEl.clientHeight + 4) {
+      if (!scrollEl.contains(e.target) || e.target === topOverlay) {
+        scrollEl.scrollTop += e.deltaY;
+      }
+    }
+  }, { passive: true });
 }
 
 // ==========================================
@@ -218,11 +341,16 @@ export function initGamepadAndTvMode() {
   window.addEventListener('gamepadconnected', (e) => {
     const padName = (e.gamepad?.id || 'Геймпад').split('(')[0].trim();
     trackClientActionLazy('use_gamepad');
+    setInputMode('gamepad');
     if (isTvModeActive) {
       showToast(`Подключен контроллер: ${padName}`, 'success');
       startGamepadPolling();
     } else {
-      showToast(`Подключен контроллер: ${padName}. Управление активируется при включении ТВ-режима`, 'info');
+      showToast(`Подключен контроллер: ${padName}. Нажмите любую кнопку или включите ТВ-режим`, 'info');
+      const isAndroidAppUa = typeof navigator !== 'undefined' && /StormMultimediaApp/i.test(navigator.userAgent || '');
+      if (isAndroidAppUa || document.body.classList.contains('form-factor-tv')) {
+        toggleTvMode(true, true);
+      }
     }
   });
 
@@ -242,9 +370,10 @@ export function initGamepadAndTvMode() {
   // Клавиатурная навигация и клавиши ТВ-пульта (Стрелки, Enter, Esc, MediaKeys, Цвета)
   window.addEventListener('keydown', handleSpatialKeyboard);
 
-  // Глобальное пробуждение панели HUD и отслеживание курсора аэромышки (только pointermove, 15 Гц, только в ТВ-режиме - P1-1105)
+  // Глобальное пробуждение панели HUD и отслеживание курсора аэромышки (только pointermove, 20 Гц, только в ТВ-режиме - P1-1105)
   window.addEventListener('pointermove', handleAirMouseMove, { passive: true });
   window.addEventListener('touchstart', pokeTvHud, { passive: true });
+  bindAirMouseEnhancements();
 
   // Инвалидация кэша фокусируемых элементов при изменении раскладки / каталога / вкладок
   window.addEventListener('storm:layout-changed', invalidateFocusableCache, { passive: true });
@@ -287,6 +416,7 @@ export function toggleTvMode(forceState = null, silent = false) {
   }
 
   if (isTvModeActive) {
+    bindAirMouseEnhancements();
     if (!silent && stateChanged) {
       showToast('Активирован режим Smart TV (удобная сетка для пульта)', 'info');
       playTvSelectSound();
@@ -340,26 +470,39 @@ export function pokeTvHud() {
 function getTopmostOpenOverlay() {
   const selector = [
     '#stormCookieBanner:not([hidden])',
+    '.storm-ctx-menu:not([hidden])',
+    '.storm-dialog-backdrop:not([hidden])',
+    '.storm-cmdk-backdrop.is-open',
+    '.storm-cmdk-backdrop.open',
     '.storm-modal-backdrop.is-open',
     '.storm-exit-modal-backdrop.is-open',
+    '.filter-sheet-backdrop.is-open',
+    '.action-sheet-backdrop.is-open',
     '#hypCmdOverlay.open',
     '#hypHotkeysOverlay.open',
     '#storm-unified-settings-modal.is-open',
     '#player-studio-modal-backdrop',
-    '#lift-download-modal'
+    '#lift-download-modal',
+    '#storm-voice-live-hud',
+    '[role="dialog"]:not([hidden])',
+    '[role="alertdialog"]:not([hidden])'
   ].join(', ');
   const candidates = Array.from(document.querySelectorAll(selector)).filter(el => {
     if (el.hidden || el.getAttribute('aria-hidden') === 'true') return false;
     const cs = window.getComputedStyle(el);
-    if (cs.display === 'none' || cs.visibility === 'hidden') return false;
-    return el.offsetParent !== null || cs.position === 'fixed';
+    if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+    if (el.matches('[role="dialog"], [role="alertdialog"]') && !el.closest('body')) return false;
+    return el.offsetParent !== null || cs.position === 'fixed' || el.getClientRects().length > 0;
   });
   if (candidates.length === 0) return null;
-  let topEl = candidates[0];
+  // Exclude inner dialog box when its backdrop is also matched
+  const outer = candidates.filter(el => !candidates.some(other => other !== el && other.contains(el)));
+  const pool = outer.length > 0 ? outer : candidates;
+  let topEl = pool[0];
   let topZ = parseInt(window.getComputedStyle(topEl).zIndex, 10);
   if (Number.isNaN(topZ)) topZ = 0;
-  for (let i = 1; i < candidates.length; i++) {
-    const el = candidates[i];
+  for (let i = 1; i < pool.length; i++) {
+    const el = pool[i];
     let z = parseInt(window.getComputedStyle(el).zIndex, 10);
     if (Number.isNaN(z)) z = 0;
     if (z >= topZ) {
@@ -431,13 +574,16 @@ export function updateTvHudContext(forceContext = null) {
 
   let html = '';
 
+  const modeLabel = activeInputMode === 'gamepad' ? 'Геймпад' : (activeInputMode === 'airmouse' ? 'Аэромышка' : 'Пульт');
   if (context === 'player') {
     html = `
       <div class="tv-hud-inner">
+        <span class="tv-hud-mode-badge" id="tv-hud-mode-badge">${modeLabel}</span>
         <div class="tv-hud-item" id="tv-hud-btn-play"><span class="tv-key-badge btn-a">A / OK</span> <span class="tv-hud-label">Пауза / Плей</span></div>
         <div class="tv-hud-item" id="tv-hud-btn-seek"><span class="tv-key-badge btn-dpad">◄ ►</span> <span class="tv-hud-label">Перемотка</span></div>
         <div class="tv-hud-item" id="tv-hud-btn-vol"><span class="tv-key-badge btn-dpad">▲ ▼</span> <span class="tv-hud-label">Громкость</span></div>
         <div class="tv-hud-item" id="tv-hud-btn-episodes"><span class="tv-key-badge btn-x">X</span> <span class="tv-hud-label">Серии</span></div>
+        <div class="tv-hud-item" id="tv-hud-btn-voice"><span class="tv-key-badge btn-y">L3 / MIC</span> <span class="tv-hud-label">Голос</span></div>
         <div class="tv-hud-item" id="tv-hud-btn-ambilight"><span class="tv-key-badge btn-y">Y</span> <span class="tv-hud-label">Ambilight</span></div>
         <div class="tv-hud-item" id="tv-hud-btn-back"><span class="tv-key-badge btn-b">B</span> <span class="tv-hud-label">Закрыть</span></div>
         <div class="tv-hud-item" id="tv-hud-fs-btn"><span class="tv-key-badge btn-menu">START</span> <span class="tv-hud-label">Экран</span></div>
@@ -446,8 +592,10 @@ export function updateTvHudContext(forceContext = null) {
   } else if (context === 'profile') {
     html = `
       <div class="tv-hud-inner">
+        <span class="tv-hud-mode-badge" id="tv-hud-mode-badge">${modeLabel}</span>
         <div class="tv-hud-item" id="tv-hud-btn-select"><span class="tv-key-badge btn-a">A / OK</span> <span class="tv-hud-label">Выбрать</span></div>
         <div class="tv-hud-item" id="tv-hud-btn-ptabs"><span class="tv-key-badge btn-bumper">LB / RB</span> <span class="tv-hud-label">Вкладки профиля</span></div>
+        <div class="tv-hud-item" id="tv-hud-btn-voice"><span class="tv-key-badge btn-y">Y / MIC</span> <span class="tv-hud-label">Голос</span></div>
         <div class="tv-hud-item"><span class="tv-key-badge btn-dpad">▲ ▼ ◄ ►</span> <span class="tv-hud-label">Навигация</span></div>
         <div class="tv-hud-item" id="tv-hud-btn-back"><span class="tv-key-badge btn-b">B</span> <span class="tv-hud-label">Закрыть</span></div>
       </div>
@@ -455,7 +603,9 @@ export function updateTvHudContext(forceContext = null) {
   } else if (context === 'filter') {
     html = `
       <div class="tv-hud-inner">
+        <span class="tv-hud-mode-badge" id="tv-hud-mode-badge">${modeLabel}</span>
         <div class="tv-hud-item" id="tv-hud-btn-select"><span class="tv-key-badge btn-a">A / OK</span> <span class="tv-hud-label">Применить</span></div>
+        <div class="tv-hud-item" id="tv-hud-btn-voice"><span class="tv-key-badge btn-y">Y / MIC</span> <span class="tv-hud-label">Голос</span></div>
         <div class="tv-hud-item"><span class="tv-key-badge btn-dpad">▲ ▼ ◄ ►</span> <span class="tv-hud-label">Выбор фильтра</span></div>
         <div class="tv-hud-item" id="tv-hud-btn-back"><span class="tv-key-badge btn-b">B</span> <span class="tv-hud-label">Закрыть</span></div>
       </div>
@@ -463,7 +613,9 @@ export function updateTvHudContext(forceContext = null) {
   } else if (context === 'modal') {
     html = `
       <div class="tv-hud-inner">
+        <span class="tv-hud-mode-badge" id="tv-hud-mode-badge">${modeLabel}</span>
         <div class="tv-hud-item" id="tv-hud-btn-select"><span class="tv-key-badge btn-a">A / OK</span> <span class="tv-hud-label">Выбрать</span></div>
+        <div class="tv-hud-item" id="tv-hud-btn-voice"><span class="tv-key-badge btn-y">Y / MIC</span> <span class="tv-hud-label">Голос</span></div>
         <div class="tv-hud-item"><span class="tv-key-badge btn-dpad">▲ ▼ ◄ ►</span> <span class="tv-hud-label">Навигация</span></div>
         <div class="tv-hud-item" id="tv-hud-btn-back"><span class="tv-key-badge btn-b">B</span> <span class="tv-hud-label">Закрыть</span></div>
       </div>
@@ -472,10 +624,11 @@ export function updateTvHudContext(forceContext = null) {
     // Каталог
     html = `
       <div class="tv-hud-inner">
+        <span class="tv-hud-mode-badge" id="tv-hud-mode-badge">${modeLabel}</span>
         <div class="tv-hud-item" id="tv-hud-btn-select"><span class="tv-key-badge btn-a">A / OK</span> <span class="tv-hud-label">Смотреть</span></div>
         <div class="tv-hud-item" id="tv-hud-btn-back"><span class="tv-key-badge btn-b">B</span> <span class="tv-hud-label">Назад</span></div>
         <div class="tv-hud-item" id="tv-hud-btn-bookmarks"><span class="tv-key-badge btn-x">X</span> <span class="tv-hud-label">Закладки</span></div>
-        <div class="tv-hud-item" id="tv-hud-btn-search"><span class="tv-key-badge btn-y">Y</span> <span class="tv-hud-label">Поиск</span></div>
+        <div class="tv-hud-item" id="tv-hud-btn-search"><span class="tv-key-badge btn-y">Y / MIC</span> <span class="tv-hud-label">Голос / Поиск</span></div>
         <div class="tv-hud-item" id="tv-hud-btn-tabs"><span class="tv-key-badge btn-bumper">LB / RB</span> <span class="tv-hud-label">Вкладки</span></div>
         <div class="tv-hud-item" id="tv-hud-fs-btn"><span class="tv-key-badge btn-menu">START</span> <span class="tv-hud-label">Экран</span></div>
       </div>
@@ -496,9 +649,11 @@ function attachTvHudListeners(hud) {
     playTvSelectSound();
   });
   hud.querySelector('#tv-hud-btn-search')?.addEventListener('click', () => {
-    const micBtn = document.getElementById('voice-search-btn');
-    if (micBtn) micBtn.click();
-    else document.getElementById('global-search-input')?.focus();
+    triggerVoiceFromTvControl();
+    playTvSelectSound();
+  });
+  hud.querySelector('#tv-hud-btn-voice')?.addEventListener('click', () => {
+    triggerVoiceFromTvControl();
     playTvSelectSound();
   });
   hud.querySelector('#tv-hud-btn-tabs')?.addEventListener('click', () => switchAdjacentTab(1));
@@ -538,19 +693,36 @@ function setupModalFocusWatcher() {
     const currentState = (openModal ? (openModal.id || openModal.className) : '') + ':' + (playerOpen ? 'cinema' : '');
 
     if (currentState !== lastState) {
+      const prevOverlay = lastOverlayRef;
       lastState = currentState;
+      lastOverlayRef = openModal;
       invalidateFocusableCache();
       updateTvHudContext();
 
       if (isTvModeActive) {
-        if (openModal) {
+        if (openModal && openModal !== prevOverlay) {
+          if (currentFocusedElement && (!prevOverlay || !openModal.contains(currentFocusedElement))) {
+            lastFocusBeforeOverlay.push(currentFocusedElement);
+            if (lastFocusBeforeOverlay.length > 8) lastFocusBeforeOverlay.shift();
+          }
           focusInitialElementInContainer(openModal);
+        } else if (!openModal && prevOverlay) {
+          let restored = null;
+          while (lastFocusBeforeOverlay.length > 0 && !restored) {
+            const cand = lastFocusBeforeOverlay.pop();
+            if (cand && document.body.contains(cand) && isFastVisibleFocusable(cand)) {
+              restored = cand;
+            }
+          }
+          if (restored) setFocusTo(restored);
+          else focusInitialElement();
         } else if (!currentFocusedElement || !document.body.contains(currentFocusedElement)) {
           focusInitialElement();
         }
       }
     }
   };
+  _syncModalFocusStateFn = syncModalFocusState;
 
   // P1-202: Точечное наблюдение только за элементами .storm-modal-backdrop (childList: false, subtree: false)
   // вместо тяжелого document.body subtree: true наблюдателя.
@@ -559,24 +731,32 @@ function setupModalFocusWatcher() {
   const observeBackdropElement = (el) => {
     if (!el || el.nodeType !== 1 || observedModalBackdrops.has(el)) return;
     observedModalBackdrops.add(el);
-    const isStyleOverlay = el.id === 'player-studio-modal-backdrop' || el.id === 'lift-download-modal';
+    const isStyleOverlay = el.id === 'player-studio-modal-backdrop' || el.id === 'lift-download-modal' || el.id === 'storm-voice-live-hud';
     modalObserver.observe(el, {
       attributes: true,
       childList: false,
       subtree: false,
-      attributeFilter: isStyleOverlay ? ['class', 'style'] : ['class']
+      attributeFilter: isStyleOverlay ? ['class', 'style'] : ['class', 'hidden']
     });
   };
 
   const MODAL_BACKDROP_SELECTOR = [
     '#stormCookieBanner',
+    '.storm-ctx-menu',
+    '.storm-dialog-backdrop',
+    '.storm-cmdk-backdrop',
     '.storm-modal-backdrop',
     '.storm-exit-modal-backdrop',
+    '.filter-sheet-backdrop',
+    '.action-sheet-backdrop',
     '#hypCmdOverlay',
     '#hypHotkeysOverlay',
     '#storm-unified-settings-modal',
     '#player-studio-modal-backdrop',
-    '#lift-download-modal'
+    '#lift-download-modal',
+    '#storm-voice-live-hud',
+    '[role="dialog"]',
+    '[role="alertdialog"]'
   ].join(', ');
 
   document.querySelectorAll(MODAL_BACKDROP_SELECTOR).forEach(observeBackdropElement);
@@ -602,6 +782,8 @@ function setupModalFocusWatcher() {
     if (shouldSync) syncModalFocusState();
   });
 
+  const observerTarget = document.getElementById('storm-unified-settings-modal');
+  if (observerTarget) observeBackdropElement(observerTarget);
   modalBodyObserver.observe(document.body, {
     childList: true,
     subtree: false,
@@ -612,6 +794,42 @@ function setupModalFocusWatcher() {
 
 function focusInitialElementInContainer(container) {
   if (!container) return;
+
+  // Если открыт диалог обновления - сразу фокусируем кнопку «Обновить сейчас»
+  if (container.id === 'storm-update-modal') {
+    const updateBtn = container.querySelector('#storm-update-download-btn') || container.querySelector('.storm-btn-primary') || container.querySelector('button');
+    if (updateBtn) {
+      setFocusTo(updateBtn);
+      return;
+    }
+  }
+
+  // Если открыт диалог подтверждения (StormDialog: «Принять» / «Отмена» / «Подтвердить»)
+  if (container.classList && container.classList.contains('storm-dialog-backdrop')) {
+    const okBtn = container.querySelector('[data-confirm], .st-btn-primary, .storm-btn-primary, .hyp-btn-primary') || container.querySelector('button');
+    if (okBtn) {
+      setFocusTo(okBtn);
+      return;
+    }
+  }
+
+  // Если открыт голосовой HUD
+  if (container.id === 'storm-voice-live-hud') {
+    const finishBtn = container.querySelector('#storm-voice-finish-btn') || container.querySelector('button');
+    if (finishBtn) {
+      setFocusTo(finishBtn);
+      return;
+    }
+  }
+
+  // Если открыты Единые настройки STORM PRISM
+  if (container.id === 'storm-unified-settings-modal') {
+    const activeSettingsTab = container.querySelector('.storm-settings-tab.active') || container.querySelector('.storm-settings-tab') || container.querySelector('button');
+    if (activeSettingsTab) {
+      setFocusTo(activeSettingsTab);
+      return;
+    }
+  }
 
   // Если открыт баннер Cookies - фокусируем кнопку «Принять» (или закрытия)
   if (container.id === 'stormCookieBanner') {
@@ -981,26 +1199,85 @@ function startGamepadPolling() {
 }
 
 function handleGamepadInput(gp) {
-  if (!isTvModeActive) return;
+  if (!isTvModeActive) {
+    const anyPressed = gp.buttons.some(b => b?.pressed || (b?.value || 0) > 0.5);
+    if (anyPressed) {
+      setInputMode('gamepad');
+      toggleTvMode(true, true);
+    }
+    return;
+  }
   const now = Date.now();
   const deadzone = 0.45;
 
-  const canTrigger = (btnIndex, cooldownMs = 220) => {
+  const canTrigger = (btnIndex, cooldownMs = 220, adaptiveHold = false) => {
     const last = lastButtonPressTimes[btnIndex] || 0;
-    if (now - last > cooldownMs) {
+    let effCooldown = cooldownMs;
+    if (adaptiveHold) {
+      const holdStart = buttonHoldStartTimes[btnIndex] || now;
+      if (!buttonHoldStartTimes[btnIndex]) buttonHoldStartTimes[btnIndex] = now;
+      const heldMs = now - holdStart;
+      if (heldMs > 900) effCooldown = 85;
+      else if (heldMs > 420) effCooldown = 140;
+    }
+    if (now - last > effCooldown) {
       lastButtonPressTimes[btnIndex] = now;
       return true;
     }
     return false;
   };
+  const resetHold = (btnIndex) => {
+    delete buttonHoldStartTimes[btnIndex];
+  };
 
-  const up = gp.buttons[12]?.pressed || gp.axes[1] < -deadzone;
-  const down = gp.buttons[13]?.pressed || gp.axes[1] > deadzone;
-  const left = gp.buttons[14]?.pressed || gp.axes[0] < -deadzone;
-  const right = gp.buttons[15]?.pressed || gp.axes[0] > deadzone;
+  // Support standard D-Pad, Left Stick AND non-standard Android HID POV Hat axes (6/7/9)
+  const hatX = (typeof gp.axes[6] === 'number' && Math.abs(gp.axes[6]) > deadzone) ? gp.axes[6] : 0;
+  const hatY = (typeof gp.axes[7] === 'number' && Math.abs(gp.axes[7]) > deadzone) ? gp.axes[7] : 0;
+  const up = Boolean(gp.buttons[12]?.pressed || gp.axes[1] < -deadzone || hatY < -deadzone);
+  const down = Boolean(gp.buttons[13]?.pressed || gp.axes[1] > deadzone || hatY > deadzone);
+  const left = Boolean(gp.buttons[14]?.pressed || gp.axes[0] < -deadzone || hatX < -deadzone);
+  const right = Boolean(gp.buttons[15]?.pressed || gp.axes[0] > deadzone || hatX > deadzone);
+  const rx = Math.abs(gp.axes[2] || 0) > deadzone ? (gp.axes[2] || 0) : 0;
+  const ry = Math.abs(gp.axes[3] || 0) > deadzone ? (gp.axes[3] || 0) : 0;
+  const ltPressed = Boolean(gp.buttons[6]?.pressed || (gp.buttons[6]?.value || 0) > 0.35);
+  const rtPressed = Boolean(gp.buttons[7]?.pressed || (gp.buttons[7]?.value || 0) > 0.35);
 
-  if (up || down || left || right || gp.buttons.some(b => b?.pressed)) {
+  if (!up) resetHold('dpad_up');
+  if (!down) resetHold('dpad_down');
+  if (!left) resetHold('dpad_left');
+  if (!right) resetHold('dpad_right');
+
+  if (up || down || left || right || rx !== 0 || ry !== 0 || ltPressed || rtPressed || gp.buttons.some(b => b?.pressed)) {
+    setInputMode('gamepad');
     pokeTvHud();
+  }
+
+  // Right analog stick smooth scroll (active modal or window) or player volume
+  if (ry !== 0 && canTrigger('rstick_y', 65)) {
+    const topOv = getTopmostOpenOverlay();
+    const isCinemaTop = Boolean((document.body.classList.contains('cinema-open') || document.getElementById('cinema-modal')?.classList.contains('is-open')) && (!topOv || topOv.id === 'cinema-modal'));
+    if (isCinemaTop && isElementOnDirectVideo(currentFocusedElement)) {
+      handlePlayerTvVolume(ry < 0 ? 0.08 : -0.08);
+    } else if (topOv) {
+      const scrollEl = getModalScrollableContainer(topOv, currentFocusedElement);
+      if (scrollEl) scrollEl.scrollTop += Math.round(ry * 95);
+    } else {
+      window.scrollBy(0, Math.round(ry * 120));
+    }
+  }
+
+  // Voice Assistant trigger from Gamepad ANYWHERE: L3 (10) or Select (8) when Start isn't held
+  if (gp.buttons[10]?.pressed && canTrigger('voice_l3', 450)) {
+    triggerVoiceFromTvControl();
+    playTvSelectSound();
+    triggerGamepadHaptic(40, 0.3, 0.1);
+    return;
+  }
+  if (gp.buttons[8]?.pressed && !gp.buttons[9]?.pressed && canTrigger('voice_select', 450)) {
+    triggerVoiceFromTvControl();
+    playTvSelectSound();
+    triggerGamepadHaptic(40, 0.3, 0.1);
+    return;
   }
 
   const topOverlay = getTopmostOpenOverlay();
@@ -1015,12 +1292,12 @@ function handleGamepadInput(gp) {
 
   // 1. Управление в открытом плеере (только если поверх cinema-modal нет другого оверлея)
   if (isCinemaTopmost) {
-    // Аппаратные триггеры LT / RT (buttons 6 и 7) всегда перематывают видео
-    if (gp.buttons[6]?.pressed && canTrigger('lt_seek', 300)) {
+    // Аппаратные триггеры LT / RT (buttons 6 и 7, включая аналоговый ход) всегда перематывают видео
+    if (ltPressed && canTrigger('lt_seek', 300)) {
       handlePlayerTvSeek(-10);
       return;
     }
-    if (gp.buttons[7]?.pressed && canTrigger('rt_seek', 300)) {
+    if (rtPressed && canTrigger('rt_seek', 300)) {
       handlePlayerTvSeek(10);
       return;
     }
@@ -1117,15 +1394,16 @@ function handleGamepadInput(gp) {
     }
   }
 
-  // 3. Стандартная пространственная навигация
-  if (up && canTrigger('dpad_up')) moveFocus('up');
-  if (down && canTrigger('dpad_down')) moveFocus('down');
-  if (left && canTrigger('dpad_left')) moveFocus('left');
-  if (right && canTrigger('dpad_right')) moveFocus('right');
+  // 3. Стандартная пространственная навигация с адаптивным повтором при удержании
+  if (up && canTrigger('dpad_up', 220, true)) moveFocus('up');
+  if (down && canTrigger('dpad_down', 220, true)) moveFocus('down');
+  if (left && canTrigger('dpad_left', 220, true)) moveFocus('left');
+  if (right && canTrigger('dpad_right', 220, true)) moveFocus('right');
 
   // Кнопка A (Клик)
   if (gp.buttons[0]?.pressed && canTrigger(0, 300)) {
     pressFocusedElement();
+    triggerGamepadHaptic(35, 0.25, 0.1);
   }
 
   // Кнопка B (Назад / Закрыть)
@@ -1139,15 +1417,11 @@ function handleGamepadInput(gp) {
     playTvSelectSound();
   }
 
-  // Кнопка Y (Поиск) - только если нет открытого модального окна
-  if (gp.buttons[3]?.pressed && canTrigger(3, 300) && !getTopmostOpenOverlay()) {
-    const micBtn = document.getElementById('voice-search-btn');
-    if (micBtn) {
-      micBtn.click();
-    } else {
-      document.getElementById('global-search-input')?.focus();
-    }
+  // Кнопка Y (Голосовой поиск / управление) - работает везде вне плеера (включая диалоги!)
+  if (gp.buttons[3]?.pressed && canTrigger(3, 350)) {
+    triggerVoiceFromTvControl();
     playTvSelectSound();
+    triggerGamepadHaptic(40, 0.3, 0.1);
   }
 
   // LB (Предыдущая вкладка) - только в каталоге
@@ -1261,14 +1535,22 @@ function handleSpatialKeyboard(e) {
     166, 167, 176, 177, 178, 179, 227, 228, 403, 404, 405, 406, 10009, 461
   ].includes(c);
 
-  // Если ТВ-режим не активен - Escape обрабатывается через closeTopmostStormModalOnEscape
+  // Если ТВ-режим не активен - при реальных клавишах пульта автоматически включаем его
   if (!isTvModeActive) {
-    if (e.key === 'Escape' || e.keyCode === 27) {
-      if (typeof window.closeTopmostStormModalOnEscape === 'function') {
-        window.closeTopmostStormModalOnEscape(e);
+    const isAndroidAppUa = typeof navigator !== 'undefined' && /StormMultimediaApp/i.test(navigator.userAgent || '');
+    const isRemoteTrigger = [19, 20, 21, 22, 23, 66, 82].includes(c) ||
+      ['Up', 'Down', 'Left', 'Right', 'Select', 'GoBack', 'Back'].includes(k) ||
+      (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k) && (isAndroidAppUa || document.body.classList.contains('tv-mode')));
+    if (isRemoteTrigger) {
+      toggleTvMode(true, true);
+    } else {
+      if (e.key === 'Escape' || e.keyCode === 27) {
+        if (typeof window.closeTopmostStormModalOnEscape === 'function') {
+          window.closeTopmostStormModalOnEscape(e);
+        }
       }
+      return;
     }
-    return;
   }
 
   const isDirectVideoFocus = isElementOnDirectVideo(currentFocusedElement) || (
@@ -1468,6 +1750,9 @@ const SCOPED_DROPDOWN_MENUS = [
 
 const FOCUSABLE_BASE_SELECTOR = [
   'button:not([disabled])',
+  'a[href]',
+  '.storm-btn',
+  '[role="button"]',
   '[tabindex="0"]',
   '.media-card',
   '.media-detailed-card',
@@ -1503,6 +1788,17 @@ const FOCUSABLE_BASE_SELECTOR = [
   '.storm-cookie-link',
   '.storm-modal-close',
   '.storm-focusable',
+  '.storm-theme-card',
+  '.storm-accent-swatch',
+  '.storm-icon-pack-tile',
+  '.storm-switch',
+  '.storm-settings-tab',
+  '.form-factor-card',
+  '[role="tab"]',
+  '[role="menuitem"]',
+  '[role="option"]',
+  'input[type="checkbox"]:not([disabled])',
+  'input[type="range"]:not([disabled])',
   'select:not([disabled])',
   'input:not([disabled])'
 ].join(', ');
@@ -1512,7 +1808,7 @@ const FOCUSABLE_CINEMA_SELECTOR = '.cinema-player-container, .player-video-box, 
 function isFastVisibleFocusable(el) {
   if (!el || el.hidden || el.getAttribute('aria-hidden') === 'true') return false;
   if (el.offsetParent !== null) return true;
-  if (el.closest && el.closest('#stormCookieBanner, .storm-cookie-banner, .storm-modal-backdrop, .storm-exit-modal-backdrop')) {
+  if (el.closest && el.closest('#stormCookieBanner, .storm-cookie-banner, .storm-modal-backdrop, .storm-exit-modal-backdrop, .storm-dialog-backdrop, .storm-cmdk-backdrop, .storm-ctx-menu, #storm-voice-live-hud')) {
     return el.getClientRects().length > 0;
   }
   return false;
@@ -1572,8 +1868,14 @@ function moveFocus(direction) {
 
   const topOverlay = getTopmostOpenOverlay();
 
-  if (!currentFocusedElement || !document.body.contains(currentFocusedElement)) {
-    focusInitialElement();
+  if (!currentFocusedElement || !document.body.contains(currentFocusedElement) || (topOverlay && !topOverlay.contains(currentFocusedElement))) {
+    if (lastAirMouseElement && document.body.contains(lastAirMouseElement) && isFastVisibleFocusable(lastAirMouseElement) && (!topOverlay || topOverlay.contains(lastAirMouseElement))) {
+      setFocusTo(lastAirMouseElement);
+      playTvFocusSound();
+      return;
+    }
+    if (topOverlay) focusInitialElementInContainer(topOverlay);
+    else focusInitialElement();
     return;
   }
 
@@ -1638,6 +1940,20 @@ function moveFocus(direction) {
         bestDistance = dist;
         bestCandidate = item.el;
       }
+    }
+  }
+
+  // 2.5. Гарантированный последовательный цикл по всем 4 направлениям внутри любого модального окна / диалога
+  if (!bestCandidate && topOverlay && focusables.length > 1) {
+    const currIdx = focusables.indexOf(currentFocusedElement);
+    if (currIdx !== -1) {
+      const stepForward = (direction === 'right' || direction === 'down');
+      const nextIdx = stepForward
+        ? (currIdx + 1) % focusables.length
+        : (currIdx - 1 + focusables.length) % focusables.length;
+      bestCandidate = focusables[nextIdx];
+    } else {
+      bestCandidate = focusables[0];
     }
   }
 
@@ -1921,6 +2237,40 @@ function closeActiveModalOrBack() {
 
   const topOverlay = getTopmostOpenOverlay();
   if (topOverlay) {
+    if (topOverlay.classList && topOverlay.classList.contains('storm-ctx-menu')) {
+      if (window.StormContextMenu && typeof window.StormContextMenu.close === 'function') {
+        window.StormContextMenu.close();
+      } else {
+        topOverlay.hidden = true;
+      }
+      return;
+    }
+    if (topOverlay.id === 'storm-voice-live-hud') {
+      if (window.StormVoiceControl && typeof window.StormVoiceControl.stop === 'function') {
+        window.StormVoiceControl.stop();
+      } else {
+        const hudClose = topOverlay.querySelector('#storm-voice-hud-close');
+        if (hudClose) hudClose.click();
+        else topOverlay.style.display = 'none';
+      }
+      return;
+    }
+    if (topOverlay.classList && topOverlay.classList.contains('storm-dialog-backdrop')) {
+      const dlgCancel = topOverlay.querySelector('[data-cancel], .st-btn:not(.st-btn-primary), .storm-btn-secondary, button');
+      if (dlgCancel) dlgCancel.click();
+      else if (window.StormModalStack && typeof window.StormModalStack.popTop === 'function') window.StormModalStack.popTop();
+      else topOverlay.remove();
+      return;
+    }
+    if (topOverlay.classList && topOverlay.classList.contains('storm-cmdk-backdrop')) {
+      if (window.StormCommandPalette && typeof window.StormCommandPalette.close === 'function') {
+        window.StormCommandPalette.close();
+      } else {
+        topOverlay.classList.remove('is-open');
+        topOverlay.classList.remove('open');
+      }
+      return;
+    }
     if (topOverlay.id === 'stormCookieBanner') {
       const cbClose = topOverlay.querySelector('.storm-cookie-close');
       if (cbClose) cbClose.click();
@@ -2057,8 +2407,14 @@ const ANDROID_KEYCODE_TO_KEY = {
   90: 'MediaFastForward',
   126: 'MediaPlay',
   127: 'MediaPause',
+  160: 'Enter',
+  165: 'Info',
   166: 'ChannelUp',
   167: 'ChannelDown',
+  183: 'ColorF0Red',
+  184: 'ColorF1Green',
+  185: 'ColorF2Yellow',
+  186: 'ColorF3Blue',
   227: 'MediaRewind',
   228: 'MediaFastForward'
 };
@@ -2068,7 +2424,8 @@ function handleNativeTvKeyBridge(keyCode, explicitKey = '') {
   const k = explicitKey || ANDROID_KEYCODE_TO_KEY[c] || '';
   if (!k && !c) return false;
 
-  const isDpadNav = [19, 20, 21, 22, 23, 66].includes(c);
+  setInputMode('dpad');
+  const isDpadNav = [19, 20, 21, 22, 23, 66, 160].includes(c);
   if (isDpadNav && !isTvModeActive && document.body.classList.contains('tv-mode')) {
     isTvModeActive = true;
   } else if (isDpadNav && !isTvModeActive) {
@@ -2102,6 +2459,81 @@ function handleNativeTvKeyBridge(keyCode, explicitKey = '') {
   return prevented;
 }
 
+function handleNativeGamepadEventBridge(keyCode, pressed = true) {
+  if (!pressed) return false;
+  const now = Date.now();
+  if (now - lastNativeGamepadEventMs < 65) return false;
+  lastNativeGamepadEventMs = now;
+  setInputMode('gamepad');
+  if (!isTvModeActive) toggleTvMode(true, true);
+  pokeTvHud();
+
+  const kc = Number(keyCode) || 0;
+  const topOverlay = getTopmostOpenOverlay();
+  const isCinemaTop = Boolean((document.body.classList.contains('cinema-open') || document.getElementById('cinema-modal')?.classList.contains('is-open')) && (!topOverlay || topOverlay.id === 'cinema-modal'));
+
+  // Android KeyEvent.KEYCODE_BUTTON_*
+  if (kc === 96) { pressFocusedElement(); return true; } // BUTTON_A
+  if (kc === 97) { closeActiveModalOrBack(); return true; } // BUTTON_B
+  if (kc === 99) { // BUTTON_X
+    if (isCinemaTop) focusPlayerEpisodes();
+    else if (!topOverlay) window.switchTab?.('bookmarks');
+    playTvSelectSound();
+    return true;
+  }
+  if (kc === 100) { // BUTTON_Y
+    if (isCinemaTop) (document.getElementById('studio-tab-ambilight') || document.getElementById('toggle-ambilight-btn'))?.click();
+    else triggerVoiceFromTvControl();
+    playTvSelectSound();
+    return true;
+  }
+  if (kc === 102) { // BUTTON_L1
+    if (isCinemaTop) switchAdjacentPlayerEpisode(-1);
+    else if (topOverlay?.id === 'profile-modal') switchAdjacentProfileTab(-1);
+    else if (!topOverlay) switchAdjacentTab(-1);
+    return true;
+  }
+  if (kc === 103) { // BUTTON_R1
+    if (isCinemaTop) switchAdjacentPlayerEpisode(1);
+    else if (topOverlay?.id === 'profile-modal') switchAdjacentProfileTab(1);
+    else if (!topOverlay) switchAdjacentTab(1);
+    return true;
+  }
+  if (kc === 104 && isCinemaTop) { handlePlayerTvSeek(-10); return true; } // BUTTON_L2
+  if (kc === 105 && isCinemaTop) { handlePlayerTvSeek(10); return true; } // BUTTON_R2
+  if (kc === 106 || kc === 109) { triggerVoiceFromTvControl(); playTvSelectSound(); return true; } // L3 / SELECT -> Voice
+  if (kc === 108) { toggleFullscreen(); return true; } // START
+  return false;
+}
+
+function handleNativeGamepadAxisBridge(lx = 0, ly = 0, rx = 0, ry = 0, lt = 0, rt = 0) {
+  setInputMode('gamepad');
+  if (!isTvModeActive) toggleTvMode(true, true);
+  pokeTvHud();
+  const dz = 0.45;
+  const topOverlay = getTopmostOpenOverlay();
+  const isCinemaTop = Boolean((document.body.classList.contains('cinema-open') || document.getElementById('cinema-modal')?.classList.contains('is-open')) && (!topOverlay || topOverlay.id === 'cinema-modal'));
+
+  if (lt > 0.35 && isCinemaTop) { handlePlayerTvSeek(-10); return true; }
+  if (rt > 0.35 && isCinemaTop) { handlePlayerTvSeek(10); return true; }
+  if (ly < -dz) { moveFocus('up'); return true; }
+  if (ly > dz) { moveFocus('down'); return true; }
+  if (lx < -dz) { moveFocus('left'); return true; }
+  if (lx > dz) { moveFocus('right'); return true; }
+  if (Math.abs(ry) > dz) {
+    if (isCinemaTop && isElementOnDirectVideo(currentFocusedElement)) {
+      handlePlayerTvVolume(ry < 0 ? 0.08 : -0.08);
+    } else if (topOverlay) {
+      const sc = getModalScrollableContainer(topOverlay, currentFocusedElement);
+      if (sc) sc.scrollTop += Math.round(ry * 95);
+    } else {
+      window.scrollBy(0, Math.round(ry * 120));
+    }
+    return true;
+  }
+  return false;
+}
+
 if (typeof window !== 'undefined') {
   if (!window._stormIframeKeyBridgeAttached) {
     window._stormIframeKeyBridgeAttached = true;
@@ -2115,6 +2547,22 @@ if (typeof window !== 'undefined') {
     });
   }
   window.__stormHandleNativeTvKey = handleNativeTvKeyBridge;
+  window.__stormHandleNativeGamepadEvent = handleNativeGamepadEventBridge;
+  window.__stormHandleNativeGamepadAxis = handleNativeGamepadAxisBridge;
+  window.__stormTvActions = {
+    moveFocus,
+    pressFocusedElement,
+    closeActiveModalOrBack,
+    getTopmostOpenOverlay,
+    focusInitialElement,
+    toggleFullscreen,
+    handlePlayerTvPlayPause,
+    handlePlayerTvSeek,
+    handlePlayerTvVolume,
+    switchAdjacentPlayerEpisode,
+    switchAdjacentTab,
+    getInputMode: () => activeInputMode
+  };
   window.toggleTvMode = toggleTvMode;
   window.stormFocusFirstCatalogCard = () => {
     const firstCard = document.querySelector('#media-render-container .media-card');

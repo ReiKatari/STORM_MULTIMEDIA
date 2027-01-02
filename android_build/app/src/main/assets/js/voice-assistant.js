@@ -4,9 +4,9 @@
    уровня сигнала (VU-Meter), потоковое и серверное распознавание речи 16 кГц
    ========================================================================== */
 
-import { showToast } from './auth.js?v=2.1.6';
-import { trackClientAction } from './achievements.js?v=2.1.6';
-import { stormIcon } from './storm-icons.js?v=2.1.6';
+import { showToast } from './auth.js?v=2.1.7';
+import { trackClientAction } from './achievements.js?v=2.1.7';
+import { stormIcon } from './storm-icons.js?v=2.1.7';
 
 let recognition = null;
 let isListening = false;
@@ -35,6 +35,7 @@ let nativeListenAbort = null;
 let finalizeInProgress = false;
 let androidVoiceTimeoutId = null;
 let androidVoiceListenerBound = false;
+let handsFreeVoiceEnabled = localStorage.getItem('storm_voice_handsfree') === '1';
 
 function getAndroidVoiceBridge() {
   if (typeof window === 'undefined') return null;
@@ -42,7 +43,13 @@ function getAndroidVoiceBridge() {
   return bridge && typeof bridge.startVoiceSearch === 'function' ? bridge : null;
 }
 
-function handleAndroidVoiceResultEvent(event) {
+export function handleAndroidVoicePartialEvent(event) {
+  const txt = String(event?.detail?.text || event?.detail || '').trim();
+  if (!txt) return;
+  setVoiceHudText(`«${txt}»`, true, false);
+}
+
+export function handleAndroidVoiceResultEvent(event) {
   if (androidVoiceTimeoutId) {
     clearTimeout(androidVoiceTimeoutId);
     androidVoiceTimeoutId = null;
@@ -50,18 +57,26 @@ function handleAndroidVoiceResultEvent(event) {
 
   const detail = event?.detail;
   let rawTranscript = '';
+  let alternatives = [];
   let errorMsg = '';
 
   if (typeof detail === 'string') {
     rawTranscript = detail.trim();
+    if (rawTranscript) alternatives = [rawTranscript];
   } else if (detail && typeof detail === 'object') {
+    if (Array.isArray(detail.results)) {
+      alternatives = detail.results.map(x => String(x || '').trim()).filter(Boolean);
+    }
     rawTranscript = String(
       detail.transcript ||
       detail.text ||
       detail.query ||
-      (Array.isArray(detail.results) ? detail.results[0] : '') ||
+      alternatives[0] ||
       ''
     ).trim();
+    if (rawTranscript && !alternatives.includes(rawTranscript)) {
+      alternatives.unshift(rawTranscript);
+    }
     if (detail.error) errorMsg = String(detail.error);
   }
 
@@ -69,35 +84,25 @@ function handleAndroidVoiceResultEvent(event) {
   finalizeInProgress = false;
   updateMicButtonState(false);
 
-  if (!rawTranscript) {
+  if (alternatives.length === 0) {
     setVoiceHudText('', false);
-    if (errorMsg && errorMsg !== 'cancelled' && errorMsg !== 'canceled') {
+    if (errorMsg && errorMsg !== 'cancelled' && errorMsg !== 'canceled' && errorMsg !== 'no_match') {
       showToast(`Голосовой пульт: ${errorMsg}`, 'warning');
     }
     return;
   }
 
-  const clean = cleanVoiceTranscript(rawTranscript) || rawTranscript;
-  const searchInput = document.getElementById('global-search-input');
-  if (searchInput && clean) {
-    searchInput.value = clean;
-  }
-  setVoiceHudText(`«${clean}»`, true, true);
+  setVoiceHudText(`«${alternatives[0]}»`, true, true);
   setTimeout(() => setVoiceHudText('', false), 850);
 
-  if (onSearchCallback || onTabSwitchCallback || onThemeSwitchCallback || onRandomMediaCallback) {
-    processVoiceCommand(rawTranscript);
-  } else if (searchInput && clean) {
-    showToast(`Голосовой поиск: «${clean}»`, 'success');
-    searchInput.dispatchEvent(new Event('input', { bubbles: true }));
-    searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-  }
+  executeVoiceInput(alternatives);
 }
 
 function ensureAndroidVoiceResultListener() {
   if (androidVoiceListenerBound || typeof window === 'undefined') return;
   androidVoiceListenerBound = true;
   window.addEventListener('storm:android-voice-result', handleAndroidVoiceResultEvent);
+  window.addEventListener('storm:android-voice-partial', handleAndroidVoicePartialEvent);
 }
 
 ensureAndroidVoiceResultListener();
@@ -126,7 +131,7 @@ function ensureVoiceLiveHud() {
       'width:min(540px, calc(100vw - 24px))',
       'background:linear-gradient(145deg, rgba(13, 18, 34, 0.97), rgba(8, 11, 22, 0.98))',
       'border:1px solid rgba(0, 210, 255, 0.5)',
-      'border-radius:18px',
+      'border-radius:8px',
       'padding:14px 18px',
       'color:#f8fafc',
       'box-shadow:0 22px 55px rgba(0,0,0,0.78), 0 0 28px rgba(0,210,255,0.18)',
@@ -151,7 +156,7 @@ function ensureVoiceLiveHud() {
         <div id="storm-voice-vu-bars" style="display:flex;align-items:center;gap:3px;height:24px;padding:0 6px;">
           ${barsHtml}
         </div>
-        <button type="button" id="storm-voice-hud-close" title="Закрыть голосовой ввод" aria-label="Закрыть голосовой ввод" style="background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);color:#94a3b8;width:28px;height:28px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;">${stormIcon('close', 13)}</button>
+        <button type="button" id="storm-voice-hud-close" data-close="1" title="Закрыть голосовой ввод" aria-label="Закрыть голосовой ввод" style="background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.12);color:#94a3b8;width:28px;height:28px;border-radius:8px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;">${stormIcon('close', 13)}</button>
       </div>
 
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px solid rgba(255,255,255,0.08);">
@@ -162,7 +167,10 @@ function ensureVoiceLiveHud() {
           </select>
           <button type="button" id="storm-voice-refresh-mics" title="Обновить список микрофонов" aria-label="Обновить список микрофонов" style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);color:#cbd5e1;border-radius:8px;padding:5px 8px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;">${stormIcon('refresh', 13)}</button>
         </div>
-        <button type="button" id="storm-voice-finish-btn" class="storm-btn storm-btn-primary storm-btn-sm" style="padding:6px 14px;font-size:12px;font-weight:700;border-radius:8px;">
+        <button type="button" id="storm-voice-handsfree-btn" tabindex="0" class="storm-btn storm-btn-secondary storm-btn-sm storm-focusable" title="Непрерывное прослушивание команд" style="padding:6px 12px;font-size:12px;font-weight:700;border-radius:6px;${handsFreeVoiceEnabled ? 'border-color:var(--accent,#00d2ff);color:var(--accent,#00d2ff);' : ''}">
+          ${handsFreeVoiceEnabled ? 'Непрерывно: Вкл' : 'Непрерывно'}
+        </button>
+        <button type="button" id="storm-voice-finish-btn" tabindex="0" class="storm-btn storm-btn-primary storm-btn-sm storm-focusable" style="padding:6px 14px;font-size:12px;font-weight:700;border-radius:6px;">
           Распознать
         </button>
       </div>
@@ -171,7 +179,21 @@ function ensureVoiceLiveHud() {
 
     const closeBtn = hud.querySelector('#storm-voice-hud-close');
     if (closeBtn) {
+      closeBtn.setAttribute('tabindex', '0');
+      closeBtn.classList.add('storm-focusable');
       closeBtn.onclick = () => stopAllVoiceListening(true);
+    }
+
+    const handsfreeBtn = hud.querySelector('#storm-voice-handsfree-btn');
+    if (handsfreeBtn) {
+      handsfreeBtn.onclick = () => {
+        handsFreeVoiceEnabled = !handsFreeVoiceEnabled;
+        localStorage.setItem('storm_voice_handsfree', handsFreeVoiceEnabled ? '1' : '0');
+        handsfreeBtn.textContent = handsFreeVoiceEnabled ? 'Непрерывно: Вкл' : 'Непрерывно';
+        handsfreeBtn.style.borderColor = handsFreeVoiceEnabled ? 'var(--accent,#00d2ff)' : '';
+        handsfreeBtn.style.color = handsFreeVoiceEnabled ? 'var(--accent,#00d2ff)' : '';
+        showToast(handsFreeVoiceEnabled ? 'Непрерывный голосовой режим включен' : 'Непрерывный голосовой режим выключен', 'info');
+      };
     }
 
     const finishBtn = hud.querySelector('#storm-voice-finish-btn');
@@ -213,6 +235,17 @@ function setVoiceHudText(text, visible = true, isProcessing = false) {
     dotEl.style.boxShadow = isProcessing ? '0 0 12px #00d2ff' : '0 0 12px #ef4444';
   }
   hud.style.display = visible ? 'flex' : 'none';
+  if (typeof window !== 'undefined') {
+    if (visible && typeof window.registerEscapeHandler === 'function') {
+      window.registerEscapeHandler('storm-voice-live-hud', () => {
+        if (!hud || hud.style.display === 'none') return false;
+        stopAllVoiceListening(true);
+        return true;
+      });
+    } else if (!visible && typeof window.unregisterEscapeHandler === 'function') {
+      window.unregisterEscapeHandler('storm-voice-live-hud');
+    }
+  }
 }
 
 function updateVuBars(rmsNorm = 0) {
@@ -383,42 +416,48 @@ export function initVoiceAssistant({ onSearch, onTabSwitch, onThemeSwitch, onRan
     recognition.lang = 'ru-RU';
     recognition.continuous = true;
     recognition.interimResults = true;
-    recognition.maxAlternatives = 3;
+    recognition.maxAlternatives = 5;
 
     recognition.onresult = (event) => {
       let interimText = '';
-      let finalText = '';
+      let finalAlts = [];
 
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const res = event.results[i];
         const transcript = res[0]?.transcript || '';
         if (res.isFinal) {
-          finalText += transcript;
+          for (let a = 0; a < res.length; a++) {
+            const altTxt = String(res[a]?.transcript || '').trim();
+            if (altTxt && !finalAlts.includes(altTxt)) finalAlts.push(altTxt);
+          }
         } else {
           interimText += transcript;
         }
       }
 
-      const activeRaw = (finalText || interimText).trim();
+      const activeRaw = (finalAlts[0] || interimText).trim();
       if (!activeRaw) return;
       webSpeechGotResult = true;
 
       const previewClean = cleanVoiceTranscript(activeRaw);
+      const isCmd = isStrictNavigationCommand(activeRaw);
       const searchInput = document.getElementById('global-search-input');
-      if (searchInput && previewClean) {
+      if (searchInput && previewClean && !isCmd) {
         searchInput.value = previewClean;
       }
-      setVoiceHudText(`«${previewClean || activeRaw}»`, true, false);
+      setVoiceHudText(`«${activeRaw}»`, true, false);
 
-      if (finalText) {
+      if (finalAlts.length > 0) {
         if (interimSearchTimer) {
           clearTimeout(interimSearchTimer);
           interimSearchTimer = null;
         }
-        stopAllVoiceListening(false);
-        setTimeout(() => setVoiceHudText('', false), 700);
-        processVoiceCommand(finalText);
-      } else if (previewClean.length >= 2 && onSearchCallback) {
+        if (!handsFreeVoiceEnabled) {
+          stopAllVoiceListening(false);
+        }
+        setTimeout(() => { if (!isListening || !handsFreeVoiceEnabled) setVoiceHudText('', false); }, 700);
+        executeVoiceInput(finalAlts);
+      } else if (previewClean.length >= 2 && onSearchCallback && !isCmd) {
         if (interimSearchTimer) clearTimeout(interimSearchTimer);
         interimSearchTimer = setTimeout(() => {
           if (previewClean !== lastDispatchedQuery && !isStrictNavigationCommand(activeRaw)) {
@@ -431,7 +470,15 @@ export function initVoiceAssistant({ onSearch, onTabSwitch, onThemeSwitch, onRan
 
     // Никогда не обрываем запись ложной ошибкой WebSpeech API - работает резервный канал микрофона!
     recognition.onerror = () => {};
-    recognition.onend = () => {};
+    recognition.onend = () => {
+      if (handsFreeVoiceEnabled && isListening) {
+        setTimeout(() => {
+          if (handsFreeVoiceEnabled && isListening && recognition) {
+            try { recognition.start(); } catch (_) { void _; }
+          }
+        }, 180);
+      }
+    };
   }
 
   // Предварительное заполнение списка микрофонов
@@ -620,7 +667,12 @@ async function finalizeVoiceCaptureAndRecognize() {
   finalizeInProgress = true;
 
   if (webSpeechGotResult) {
-    stopAllVoiceListening(true);
+    if (!handsFreeVoiceEnabled) {
+      stopAllVoiceListening(true);
+    } else {
+      finalizeInProgress = false;
+      sessionStartTime = Date.now();
+    }
     return;
   }
 
@@ -666,7 +718,7 @@ async function restartListeningWithSelectedMic() {
   await startVoiceListeningSession();
 }
 
-async function startVoiceListeningSession() {
+async function startVoiceListeningSession(skipNativeBridge = false) {
   isListening = true;
   finalizeInProgress = false;
   webSpeechGotResult = false;
@@ -674,7 +726,7 @@ async function startVoiceListeningSession() {
   updateMicButtonState(true);
 
   // Android TV BT Voice Remote (Kickpi KP1 / Google Certified ATV): нативный RecognizerIntent вместо WebView SpeechRecognition / winmm:0
-  const androidVoiceBridge = getAndroidVoiceBridge();
+  const androidVoiceBridge = skipNativeBridge ? null : getAndroidVoiceBridge();
   if (androidVoiceBridge) {
     ensureAndroidVoiceResultListener();
     setVoiceHudText('Говорите в микрофон ТВ-пульта...', true, false);
@@ -703,7 +755,7 @@ async function startVoiceListeningSession() {
     }
   }
 
-  setVoiceHudText('Слушаю... Назовите фильм, сериал или аниме', true, false);
+  setVoiceHudText('Слушаю... Скажите название или команду (Принять, Отмена, Пауза)', true, false);
 
   await enumerateAllAvailableMicrophones(true);
 
@@ -726,6 +778,10 @@ async function startVoiceListeningSession() {
   }
 
   await startNativeWindowsMicCapture(selectedMicId || (chosen ? chosen.id : 'winmm:0'));
+}
+
+export function startWebAudioFallbackFromNative() {
+  return startVoiceListeningSession(true);
 }
 
 export function toggleVoiceListening() {
@@ -753,74 +809,642 @@ export function speakResponse(text) {
   } catch (_) { /* storm-monolith handled */ void _; }
 }
 
-function isStrictNavigationCommand(rawText) {
-  const norm = String(rawText || '').toLowerCase().replace(/[.,!?;:"«»]+/g, '').trim();
-  return /^(?:открой\s+|перейди\s+в\s+|включи\s+|раздел\s+|вкладка\s+)?(новинки|фильмы|сериалы|мультфильмы|мультики|мультсериалы|аниме|аниме\s+фильмы|аниме\s+сериалы|закладки|мои\s+списки|продолжить\s+просмотр|главная|домой|тв\s+режим|режим\s+тв|обычный\s+режим|случайный\s+фильм|рандом)$/i.test(norm);
-}
-
-function processVoiceCommand(rawText) {
-  const norm = String(rawText || '')
+function normalizeVoicePhrase(raw) {
+  let s = String(raw || '')
     .toLowerCase()
-    .replace(/[.,!?;:"«»'()\[\]]+/g, ' ')
+    .replace(/ё/g, 'е')
+    .replace(/[.,!?;:"«»'()\[\]{}\u2026\u2013\u2014\-_/]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+  s = s.replace(/^(?:пожалуйста\s+)?(?:ассистент\s+|шторм\s+|storm\s+)?(?:нажми|нажать|кликни|кликнуть|выбери|выбрать|кнопку|кнопка|скажи|сделай)\s+/i, '');
+  s = s.replace(/\s+(?:пожалуйста)$/i, '');
+  return s.trim();
+}
 
-  if (!norm) return;
+function getTopVisibleOverlayForVoice() {
+  if (typeof window !== 'undefined' && window.__stormTvActions && typeof window.__stormTvActions.getTopmostOpenOverlay === 'function') {
+    const ov = window.__stormTvActions.getTopmostOpenOverlay();
+    if (ov && ov.id !== 'storm-voice-live-hud') return ov;
+  }
+  const selector = [
+    '#stormCookieBanner:not([hidden])',
+    '.storm-ctx-menu:not([hidden])',
+    '.storm-dialog-backdrop:not([hidden])',
+    '#storm-update-modal.is-open',
+    '.storm-cmdk-backdrop.is-open',
+    '.storm-cmdk-backdrop.open',
+    '.storm-modal-backdrop.is-open',
+    '.storm-exit-modal-backdrop.is-open',
+    '.filter-sheet-backdrop.is-open',
+    '.action-sheet-backdrop.is-open',
+    '#hypCmdOverlay.open',
+    '#hypHotkeysOverlay.open',
+    '#storm-unified-settings-modal.is-open',
+    '[role="dialog"]:not([hidden])',
+    '[role="alertdialog"]:not([hidden])'
+  ].join(', ');
+  const list = Array.from(document.querySelectorAll(selector)).filter(el => {
+    if (!el || el.hidden || el.id === 'storm-voice-live-hud' || el.getAttribute('aria-hidden') === 'true') return false;
+    const cs = window.getComputedStyle(el);
+    if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+    return el.offsetParent !== null || cs.position === 'fixed' || el.getClientRects().length > 0;
+  });
+  if (list.length === 0) return null;
+  const outer = list.filter(el => !list.some(o => o !== el && o.contains(el)));
+  const pool = outer.length > 0 ? outer : list;
+  let best = pool[0];
+  let bestZ = parseInt(window.getComputedStyle(best).zIndex, 10) || 0;
+  for (let i = 1; i < pool.length; i++) {
+    const z = parseInt(window.getComputedStyle(pool[i]).zIndex, 10) || 0;
+    if (z >= bestZ) { best = pool[i]; bestZ = z; }
+  }
+  return best;
+}
 
-  if (/^(?:включи\s+|открой\s+)?(?:тв\s+режим|режим\s+тв|телевизор)$/i.test(norm)) {
-    document.body.classList.add('tv-mode');
-    window.stormOnTvModeChanged?.(true);
+function isVoiceClickableVisible(el) {
+  if (!el || el.disabled || el.hidden || el.getAttribute('aria-hidden') === 'true') return false;
+  if (el.closest && el.closest('#storm-voice-live-hud')) return false;
+  const cs = window.getComputedStyle(el);
+  if (cs.display === 'none' || cs.visibility === 'hidden' || cs.pointerEvents === 'none' || cs.opacity === '0') return false;
+  const rect = el.getBoundingClientRect();
+  return rect.width > 0 && rect.height > 0;
+}
+
+function getElementVoiceLabel(el) {
+  return String(
+    el.getAttribute('data-voice-label') ||
+    el.getAttribute('aria-label') ||
+    el.textContent ||
+    el.getAttribute('title') ||
+    ''
+  ).replace(/\s+/g, ' ').trim();
+}
+
+function levenshteinDist(a, b) {
+  const m = a.length;
+  const n = b.length;
+  if (m === 0) return n;
+  if (n === 0) return m;
+  const dp = new Array(n + 1);
+  for (let j = 0; j <= n; j++) dp[j] = j;
+  for (let i = 1; i <= m; i++) {
+    let prev = dp[0];
+    dp[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const tmp = dp[j];
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+      prev = tmp;
+    }
+  }
+  return dp[n];
+}
+
+function scoreVoiceLabelMatch(phrase, label) {
+  const p = normalizeVoicePhrase(phrase);
+  const l = normalizeVoicePhrase(label);
+  if (!p || !l) return 0;
+  if (p === l) return 1.0;
+  const pWords = p.split(' ').filter(Boolean);
+  const lWords = l.split(' ').filter(Boolean);
+  if (pWords.length > 0 && pWords.every(w => lWords.includes(w))) {
+    return 0.92;
+  }
+  if (p.length >= 3 && (l.startsWith(p) || p.startsWith(l))) {
+    return 0.86;
+  }
+  if (p.length >= 4 && l.length >= 4) {
+    const dist = levenshteinDist(p, l);
+    const maxLen = Math.max(p.length, l.length);
+    const sim = 1 - dist / maxLen;
+    if (sim >= 0.80) return sim;
+  }
+  return 0;
+}
+
+const VOICE_CLICKABLE_SELECTOR = [
+  'button:not([disabled])',
+  'a[href]',
+  '[role="button"]',
+  '[role="tab"]',
+  '[role="menuitem"]',
+  '[role="option"]',
+  '.storm-btn',
+  '.storm-tab-btn',
+  '.storm-cookie-btn',
+  '.storm-cookie-close',
+  '.storm-modal-close',
+  '.quick-dropdown-trigger',
+  '.quick-dropdown-item',
+  '.player-dropdown-trigger',
+  '.player-dropdown-item',
+  '.filter-chip',
+  '.series-season-tab',
+  '.series-episode-card',
+  '.action-sheet-btn',
+  '.form-factor-card',
+  '.storm-settings-tab',
+  '.storm-theme-card'
+].join(', ');
+
+export function matchAndClickVisibleControl(phrase, scopeRoot = null) {
+  const norm = normalizeVoicePhrase(phrase);
+  if (!norm || norm.length < 2) return null;
+  const root = scopeRoot || getTopVisibleOverlayForVoice() || document;
+  const nodes = root.querySelectorAll(VOICE_CLICKABLE_SELECTOR);
+  let bestEl = null;
+  let bestScore = 0;
+  for (let i = 0; i < nodes.length; i++) {
+    const el = nodes[i];
+    if (!isVoiceClickableVisible(el)) continue;
+    const candidates = [
+      el.getAttribute('data-voice-label') || '',
+      el.getAttribute('aria-label') || '',
+      el.textContent || '',
+      el.getAttribute('title') || ''
+    ];
+    for (let c = 0; c < candidates.length; c++) {
+      const sc = scoreVoiceLabelMatch(norm, candidates[c]);
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestEl = el;
+      }
+    }
+  }
+  if (bestEl && bestScore >= 0.80) {
+    try { window.focusTvElement?.(bestEl); } catch (_) { void _; }
+    bestEl.click();
+    const label = getElementVoiceLabel(bestEl) || norm;
+    showToast(`Голос: нажато «${label.slice(0, 40)}»`, 'info');
+    return { handled: true, action: 'click', target: label, score: bestScore };
+  }
+  return null;
+}
+
+const ACCEPT_WORDS_RE = /^(?:принять|принять все|прими|подтвердить|подтверди|согласен|согласиться|да|ок|окей|ok|okay|применить|сохранить|обновить|обновить сейчас|установить|готово|далее|продолжить|хорошо|разрешить|accept|confirm|yes|apply|save|update|continue|allow|agree)$/i;
+const CANCEL_WORDS_RE = /^(?:отмена|отменить|отмени|отклонить|отказаться|нет|не сейчас|позже|пропустить|закрыть|закрой|выход|выйти|назад|вернуть|назад на шаг|только необходимые|cancel|dismiss|decline|close|back|no|later|skip|reject)$/i;
+
+function trySemanticOverlayAction(norm) {
+  const topOverlay = getTopVisibleOverlayForVoice();
+  const isAccept = ACCEPT_WORDS_RE.test(norm);
+  const isCancel = CANCEL_WORDS_RE.test(norm);
+  if (!isAccept && !isCancel) return null;
+
+  if (topOverlay) {
+    // 1. Exact/fuzzy button label match inside topmost modal/dialog/banner
+    const exactMatch = matchAndClickVisibleControl(norm, topOverlay);
+    if (exactMatch) {
+      return { ...exactMatch, action: isAccept ? 'accept' : 'cancel' };
+    }
+
+    if (isAccept) {
+      const acceptEl = Array.from(topOverlay.querySelectorAll(
+        '#storm-update-download-btn, .storm-cookie-btn.is-primary, [data-action="accept"], [data-confirm], button[type="submit"], .st-btn-primary, .storm-btn-primary, .hyp-btn-primary, button'
+      )).find(el => {
+        if (!isVoiceClickableVisible(el)) return false;
+        if (el.id === 'storm-update-download-btn' || el.matches('.storm-cookie-btn.is-primary, [data-action="accept"], [data-confirm], button[type="submit"], .st-btn-primary, .storm-btn-primary, .hyp-btn-primary')) return true;
+        return ACCEPT_WORDS_RE.test(normalizeVoicePhrase(getElementVoiceLabel(el)));
+      });
+      if (acceptEl) {
+        try { window.focusTvElement?.(acceptEl); } catch (_) { void _; }
+        acceptEl.click();
+        const label = getElementVoiceLabel(acceptEl) || 'Принять';
+        showToast(`Голос: «${label.slice(0, 40)}»`, 'success');
+        return { handled: true, action: 'accept', target: label };
+      }
+    }
+
+    if (isCancel) {
+      const cancelEl = Array.from(topOverlay.querySelectorAll(
+        '#storm-update-later-btn, [data-action="cancel"], [data-cancel], .storm-btn-secondary, .storm-cookie-close, .storm-modal-close, .hyp-close-btn, #filter-sheet-close-btn, button'
+      )).find(el => {
+        if (!isVoiceClickableVisible(el)) return false;
+        if (el.id === 'storm-update-later-btn' || el.matches('[data-action="cancel"], [data-cancel], .storm-cookie-close, .storm-modal-close, .hyp-close-btn, #filter-sheet-close-btn')) return true;
+        return CANCEL_WORDS_RE.test(normalizeVoicePhrase(getElementVoiceLabel(el)));
+      });
+      if (cancelEl) {
+        try { window.focusTvElement?.(cancelEl); } catch (_) { void _; }
+        cancelEl.click();
+        const label = getElementVoiceLabel(cancelEl) || 'Отмена';
+        showToast(`Голос: «${label.slice(0, 40)}»`, 'info');
+        return { handled: true, action: 'cancel', target: label };
+      }
+      if (window.__stormTvActions?.closeActiveModalOrBack) {
+        window.__stormTvActions.closeActiveModalOrBack();
+        showToast('Голос: «Закрыть»', 'info');
+        return { handled: true, action: 'cancel', target: 'closeActiveModalOrBack' };
+      }
+      if (typeof window.closeTopmostStormModalOnEscape === 'function' && window.closeTopmostStormModalOnEscape()) {
+        showToast('Голос: «Отмена»', 'info');
+        return { handled: true, action: 'cancel', target: 'escape' };
+      }
+    }
+  } else if (isCancel) {
+    const searchInput = document.getElementById('global-search-input');
+    if (searchInput && searchInput.value) {
+      searchInput.value = '';
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      showToast('Голос: поиск очищен', 'info');
+      return { handled: true, action: 'cancel', target: 'clear-search' };
+    }
+    if (window.__stormTvActions?.closeActiveModalOrBack) {
+      window.__stormTvActions.closeActiveModalOrBack();
+      return { handled: true, action: 'cancel', target: 'back' };
+    }
+  }
+
+  return null;
+}
+
+const RU_NUM_MAP = {
+  'один': 1, 'одна': 1, 'одну': 1, 'первый': 1, 'первую': 1, 'первая': 1,
+  'два': 2, 'две': 2, 'второй': 2, 'вторую': 2, 'вторая': 2,
+  'три': 3, 'третий': 3, 'третью': 3, 'третья': 3,
+  'четыре': 4, 'четвертый': 4, 'четвертую': 4,
+  'пять': 5, 'пятый': 5, 'пятую': 5,
+  'шесть': 6, 'семь': 7, 'восемь': 8, 'девять': 9, 'десять': 10,
+  'пятнадцать': 15, 'двадцать': 20, 'тридцать': 30, 'сорок': 40, 'шестьдесят': 60
+};
+
+function parseVoiceNumber(norm) {
+  const dm = norm.match(/\b(\d+)\b/);
+  if (dm) return parseInt(dm[1], 10);
+  const words = norm.split(' ');
+  for (let i = 0; i < words.length; i++) {
+    if (RU_NUM_MAP[words[i]] !== undefined) return RU_NUM_MAP[words[i]];
+  }
+  return null;
+}
+
+function sendPlayerPostMessage(msg) {
+  const frames = document.querySelectorAll('#cinema-modal iframe, iframe');
+  frames.forEach(f => {
+    try { f.contentWindow?.postMessage(msg, '*'); } catch (_) { void _; }
+  });
+}
+
+function trySingleVoiceCommand(rawText) {
+  const norm = normalizeVoicePhrase(rawText);
+  if (!norm) return null;
+
+  // Tier 1: Modal / Dialog / Banner accept & cancel actions («Принять», «Отмена», «Позже», «Обновить», «Закрыть»...)
+  const overlayRes = trySemanticOverlayAction(norm);
+  if (overlayRes) return overlayRes;
+
+  // Tier 3A: Spatial & scroll commands
+  if (/^(?:вверх|выше фокус|стрелка вверх)$/i.test(norm)) {
+    window.__stormTvActions?.moveFocus?.('up');
+    return { handled: true, action: 'focus_up' };
+  }
+  if (/^(?:вниз|ниже фокус|стрелка вниз)$/i.test(norm)) {
+    window.__stormTvActions?.moveFocus?.('down');
+    return { handled: true, action: 'focus_down' };
+  }
+  if (/^(?:влево|налево|стрелка влево)$/i.test(norm)) {
+    window.__stormTvActions?.moveFocus?.('left');
+    return { handled: true, action: 'focus_left' };
+  }
+  if (/^(?:вправо|направо|стрелка вправо)$/i.test(norm)) {
+    window.__stormTvActions?.moveFocus?.('right');
+    return { handled: true, action: 'focus_right' };
+  }
+  if (/^(?:выбрать|энтер|окей нажми|клик|открыть выбранное)$/i.test(norm)) {
+    window.__stormTvActions?.pressFocusedElement?.();
+    return { handled: true, action: 'press_focused' };
+  }
+  if (/^(?:листай вниз|прокрути вниз|ниже|скролл вниз)$/i.test(norm)) {
+    const ov = getTopVisibleOverlayForVoice();
+    const sc = ov ? (ov.querySelector('.storm-modal-body, .storm-settings-content') || ov) : null;
+    if (sc && sc.scrollHeight > sc.clientHeight) sc.scrollBy({ top: 420, behavior: 'smooth' });
+    else window.scrollBy({ top: 420, behavior: 'smooth' });
+    return { handled: true, action: 'scroll_down' };
+  }
+  if (/^(?:листай вверх|прокрути вверх|выше|скролл вверх)$/i.test(norm)) {
+    const ov = getTopVisibleOverlayForVoice();
+    const sc = ov ? (ov.querySelector('.storm-modal-body, .storm-settings-content') || ov) : null;
+    if (sc && sc.scrollHeight > sc.clientHeight) sc.scrollBy({ top: -420, behavior: 'smooth' });
+    else window.scrollBy({ top: -420, behavior: 'smooth' });
+    return { handled: true, action: 'scroll_up' };
+  }
+  if (/^(?:наверх|в начало|в самый верх)$/i.test(norm)) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    return { handled: true, action: 'scroll_top' };
+  }
+
+  // Tier 3B: Player commands (play/pause, seek, episode, season, volume, mute, fullscreen, voiceover)
+  if (/^(?:пауза|стоп|останови|поставь на паузу|остановить)$/i.test(norm)) {
+    const v = document.querySelector('video');
+    if (v) v.pause();
+    sendPlayerPostMessage({ type: 'STORM_PLAY_PAUSE', action: 'pause' });
+    showToast('Голос: Пауза', 'info');
+    return { handled: true, action: 'pause' };
+  }
+  if (/^(?:плей|играть|воспроизвести|сними с паузы|продолжи видео)$/i.test(norm)) {
+    const v = document.querySelector('video');
+    if (v) v.play().catch(() => {});
+    sendPlayerPostMessage({ type: 'STORM_PLAY_PAUSE', action: 'play' });
+    showToast('Голос: Воспроизведение', 'info');
+    return { handled: true, action: 'play' };
+  }
+  if (/(?:вперед|перемотай вперед|промотай вперед)/i.test(norm)) {
+    const n = parseVoiceNumber(norm) || 15;
+    const sec = /минут/i.test(norm) ? n * 60 : n;
+    window.__stormTvActions?.handlePlayerTvSeek?.(sec);
+    showToast(`Голос: +${sec} сек`, 'info');
+    return { handled: true, action: 'seek_forward', sec };
+  }
+  if (/(?:перемотай назад|промотай назад|назад на )/i.test(norm)) {
+    const n = parseVoiceNumber(norm) || 15;
+    const sec = /минут/i.test(norm) ? n * 60 : n;
+    window.__stormTvActions?.handlePlayerTvSeek?.(-sec);
+    showToast(`Голос: -${sec} сек`, 'info');
+    return { handled: true, action: 'seek_back', sec };
+  }
+  if (/^(?:следующая серия|след серия|дальше серия|следующий эпизод)$/i.test(norm)) {
+    window.__stormTvActions?.switchAdjacentPlayerEpisode?.(1);
+    showToast('Голос: следующая серия', 'info');
+    return { handled: true, action: 'next_episode' };
+  }
+  if (/^(?:предыдущая серия|пред серия|прошлая серия|предыдущий эпизод)$/i.test(norm)) {
+    window.__stormTvActions?.switchAdjacentPlayerEpisode?.(-1);
+    showToast('Голос: предыдущая серия', 'info');
+    return { handled: true, action: 'prev_episode' };
+  }
+  const seasonCmd = norm.match(/(?:сезон\s+(.+)|(\d+|первый|второй|третий|четвертый|пятый)\s+сезон)/i);
+  if (seasonCmd) {
+    const num = parseVoiceNumber(seasonCmd[1] || seasonCmd[2] || '');
+    if (num) {
+      const trig = document.getElementById('quick-season-trigger');
+      if (trig) trig.click();
+      setTimeout(() => {
+        const items = Array.from(document.querySelectorAll('#quick-season-menu .quick-dropdown-item, .series-season-tab'));
+        const hit = items.find(el => new RegExp(`\\b${num}\\b`).test(el.textContent || ''));
+        if (hit) hit.click();
+      }, 60);
+      showToast(`Голос: Сезон ${num}`, 'info');
+      return { handled: true, action: 'select_season', num };
+    }
+  }
+  const epCmd = norm.match(/(?:серия|эпизод)\s+(.+)|(\d+|первую|вторую|третью|четвертую|пятую)\s+(?:серию|серия|эпизод)/i);
+  if (epCmd) {
+    const num = parseVoiceNumber(epCmd[1] || epCmd[2] || '');
+    if (num) {
+      const trig = document.getElementById('quick-episode-trigger');
+      if (trig) trig.click();
+      setTimeout(() => {
+        const items = Array.from(document.querySelectorAll('#quick-episode-menu .quick-dropdown-item, .series-episode-card'));
+        const hit = items.find(el => new RegExp(`(?:^|\\D)${num}(?:\\D|$)`).test(el.textContent || ''));
+        if (hit) hit.click();
+      }, 60);
+      showToast(`Голос: Серия ${num}`, 'info');
+      return { handled: true, action: 'select_episode', num };
+    }
+  }
+  if (/^(?:громче|прибавь громкость|прибавь звук|сделай громче)$/i.test(norm)) {
+    window.__stormTvActions?.handlePlayerTvVolume?.(0.15);
+    showToast('Голос: громче', 'info');
+    return { handled: true, action: 'vol_up' };
+  }
+  if (/^(?:тише|убавь громкость|убавь звук|сделай тише)$/i.test(norm)) {
+    window.__stormTvActions?.handlePlayerTvVolume?.(-0.15);
+    showToast('Голос: тише', 'info');
+    return { handled: true, action: 'vol_down' };
+  }
+  if (/^(?:без звука|выключи звук|мут|заглуши)$/i.test(norm)) {
+    const v = document.querySelector('video');
+    if (v) v.muted = true;
+    sendPlayerPostMessage({ type: 'STORM_SET_MUTE', muted: true });
+    showToast('Голос: звук выключен', 'info');
+    return { handled: true, action: 'mute' };
+  }
+  if (/^(?:включи звук|верни звук)$/i.test(norm)) {
+    const v = document.querySelector('video');
+    if (v) v.muted = false;
+    sendPlayerPostMessage({ type: 'STORM_SET_MUTE', muted: false });
+    showToast('Голос: звук включен', 'info');
+    return { handled: true, action: 'unmute' };
+  }
+  if (/^(?:полный экран|на весь экран|разверни|разверни экран)$/i.test(norm)) {
+    window.__stormTvActions?.toggleFullscreen?.();
+    return { handled: true, action: 'fullscreen' };
+  }
+  const voMatch = norm.match(/^озвучк[ауи]\s+(.+)$/i);
+  if (voMatch && voMatch[1]) {
+    const voQuery = normalizeVoicePhrase(voMatch[1]);
+    const trig = document.getElementById('quick-voiceover-trigger');
+    if (trig) trig.click();
+    setTimeout(() => {
+      const items = Array.from(document.querySelectorAll('#quick-voiceover-menu .quick-dropdown-item'));
+      const hit = items.find(el => normalizeVoicePhrase(el.textContent).includes(voQuery));
+      if (hit) hit.click();
+    }, 80);
+    showToast(`Голос: озвучка «${voMatch[1]}»`, 'info');
+    return { handled: true, action: 'select_voiceover', query: voQuery };
+  }
+
+  // Tier 3C: Mode switches, Modals, Sections & Themes
+  if (/^(?:включи\s+|открой\s+)?(?:тв режим|режим тв|телевизор)$/i.test(norm)) {
+    if (typeof window.toggleTvMode === 'function') window.toggleTvMode(true);
+    else {
+      document.body.classList.add('tv-mode');
+      window.stormOnTvModeChanged?.(true);
+    }
     showToast('Включен режим Smart TV', 'info');
-    return;
+    return { handled: true, action: 'tv_on' };
   }
-  if (/^(?:выключи\s+тв\s+режим|обычный\s+режим)$/i.test(norm)) {
-    document.body.classList.remove('tv-mode');
-    window.stormOnTvModeChanged?.(false);
+  if (/^(?:выключи тв режим|обычный режим|режим пк|десктоп)$/i.test(norm)) {
+    if (typeof window.toggleTvMode === 'function') window.toggleTvMode(false);
+    else {
+      document.body.classList.remove('tv-mode');
+      window.stormOnTvModeChanged?.(false);
+    }
     showToast('Включен стандартный интерфейс', 'info');
-    return;
+    return { handled: true, action: 'tv_off' };
   }
 
-  const navMatch = norm.match(/^(?:открой\s+|перейди\s+в\s+|включи\s+раздел\s+|раздел\s+|вкладка\s+)?(новинки|фильмы|сериалы|мультфильмы|мультики|мультсериалы|аниме\s+фильмы|аниме\s+сериалы|аниме|закладки|мои\s+списки|продолжить\s+просмотр|главная|домой)$/i);
+  if (/^(?:открой\s+|покажи\s+)?настройки$/i.test(norm)) {
+    const btn = document.getElementById('desktop-unified-settings-btn');
+    if (btn) btn.click();
+    else window.StormHyperion?.openSettings?.();
+    return { handled: true, action: 'open_settings' };
+  }
+  if (/^(?:открой\s+|покажи\s+)?(?:профиль|аккаунт)$/i.test(norm)) {
+    document.getElementById('header-profile-btn')?.click();
+    return { handled: true, action: 'open_profile' };
+  }
+  if (/^(?:открой\s+|покажи\s+)?(?:календарь|расписание)$/i.test(norm)) {
+    document.getElementById('header-calendar-btn')?.click();
+    return { handled: true, action: 'open_calendar' };
+  }
+  if (/^(?:открой\s+|покажи\s+)?(?:кинозал|смотреть вместе|комнаты)$/i.test(norm)) {
+    document.getElementById('header-rooms-btn')?.click();
+    return { handled: true, action: 'open_rooms' };
+  }
+  if (/^(?:открой\s+|покажи\s+)?(?:советник|рекомендации)$/i.test(norm)) {
+    document.getElementById('header-recommender-btn')?.click();
+    return { handled: true, action: 'open_recommender' };
+  }
+  if (/^(?:открой\s+|покажи\s+)?фильтры$/i.test(norm)) {
+    const f = document.getElementById('mobile-filter-sheet-trigger');
+    if (f) f.click();
+    else window.toggleFiltersCollapsible?.();
+    return { handled: true, action: 'open_filters' };
+  }
+  if (/^(?:открой\s+|покажи\s+)?пульт$/i.test(norm)) {
+    document.getElementById('header-remote-btn')?.click();
+    return { handled: true, action: 'open_remote' };
+  }
+  if (/^(?:команды|палитра|палитра команд)$/i.test(norm)) {
+    window.StormHyperion?.openCommandPalette?.();
+    return { handled: true, action: 'open_cmdk' };
+  }
+  if (/^(?:обнови страницу|перезагрузи|перезагрузить страницу)$/i.test(norm)) {
+    location.reload();
+    return { handled: true, action: 'reload' };
+  }
+  if (/^(?:помощь|что ты умеешь|голосовые команды)$/i.test(norm)) {
+    showToast('Команды: Принять, Отмена, Вверх/Вниз/Влево/Вправо, Пауза, Вперед 30 сек, Сезон 2, Серия 5, Настройки, Фильмы, Закладки', 'info');
+    return { handled: true, action: 'help' };
+  }
+
+  const navMatch = norm.match(/^(?:открой\s+|перейди\s+в\s+|включи\s+раздел\s+|раздел\s+|вкладка\s+)?(новинки|фильмы|сериалы|мультфильмы|мультики|мультсериалы|аниме фильмы|аниме сериалы|аниме|закладки|мои списки|продолжить просмотр|продолжить|история|офлайн|главная|домой)$/i);
   if (navMatch) {
     const target = navMatch[1].toLowerCase();
     const input = document.getElementById('global-search-input');
     if (input) input.value = '';
-    if (target === 'новинки') return onTabSwitchCallback?.('new');
-    if (target === 'фильмы') return onTabSwitchCallback?.('movies');
-    if (target === 'сериалы') return onTabSwitchCallback?.('series');
-    if (target === 'мультсериалы') return onTabSwitchCallback?.('cartoon-series');
-    if (target === 'мультфильмы' || target === 'мультики') return onTabSwitchCallback?.('cartoons');
-    if (target === 'аниме фильмы') return onTabSwitchCallback?.('anime-movies');
-    if (target === 'аниме' || target === 'аниме сериалы') return onTabSwitchCallback?.('anime-series');
-    if (target === 'закладки' || target === 'мои списки') return onTabSwitchCallback?.('bookmarks');
-    if (target === 'продолжить просмотр') return onTabSwitchCallback?.('continue');
-    if (target === 'главная' || target === 'домой') return onTabSwitchCallback?.('home');
+    const tabMap = {
+      'новинки': 'new',
+      'фильмы': 'movies',
+      'сериалы': 'series',
+      'мультсериалы': 'cartoon-series',
+      'мультфильмы': 'cartoons',
+      'мультики': 'cartoons',
+      'аниме фильмы': 'anime-movies',
+      'аниме': 'anime-series',
+      'аниме сериалы': 'anime-series',
+      'закладки': 'bookmarks',
+      'мои списки': 'bookmarks',
+      'продолжить просмотр': 'continue',
+      'продолжить': 'continue',
+      'история': 'history',
+      'офлайн': 'offline',
+      'главная': 'home',
+      'домой': 'home'
+    };
+    const key = tabMap[target];
+    if (key) {
+      if (onTabSwitchCallback) onTabSwitchCallback(key);
+      else window.switchTab?.(key);
+      return { handled: true, action: 'switch_tab', tab: key };
+    }
   }
 
   if (/\bтем[ауы]\b/i.test(norm)) {
-    if (norm.includes('киберпанк')) return onThemeSwitchCallback?.('cyberpunk');
-    if (norm.includes('матриц')) return onThemeSwitchCallback?.('elemental');
-    if (norm.includes('вархаммер') || norm.includes('готик')) return onThemeSwitchCallback?.('warhammer');
-    if (norm.includes('ночн') || norm.includes('олед') || norm.includes('черн')) return onThemeSwitchCallback?.('night');
-    if (norm.includes('светл') || norm.includes('день')) return onThemeSwitchCallback?.('day');
-    if (norm.includes('аметист') || norm.includes('фиолетов')) return onThemeSwitchCallback?.('midnight');
-    if (norm.includes('золот') || norm.includes('фэнтези')) return onThemeSwitchCallback?.('fantasy');
-    if (norm.includes('темн') || norm.includes('стандартн')) return onThemeSwitchCallback?.('dark');
+    const themes = [
+      ['киберпанк', 'cyberpunk'], ['матриц', 'elemental'], ['элементал', 'elemental'],
+      ['вархаммер', 'warhammer'], ['готик', 'warhammer'], ['ночн', 'night'],
+      ['олед', 'night'], ['черн', 'night'], ['светл', 'day'], ['день', 'day'],
+      ['аметист', 'midnight'], ['фиолетов', 'midnight'], ['полноч', 'midnight'],
+      ['золот', 'fantasy'], ['фэнтези', 'fantasy'], ['темн', 'dark'], ['стандартн', 'dark']
+    ];
+    for (let i = 0; i < themes.length; i++) {
+      if (norm.includes(themes[i][0])) {
+        if (onThemeSwitchCallback) onThemeSwitchCallback(themes[i][1]);
+        else window.StormHyperion?.setTheme?.(themes[i][1]);
+        return { handled: true, action: 'switch_theme', theme: themes[i][1] };
+      }
+    }
   }
 
-  if (/^(?:включи\s+|выбери\s+)?(?:случайный\s+фильм|случайное\s+видео|случайный\s+релиз|рандом)$/i.test(norm)) {
+  if (/^(?:включи\s+|выбери\s+)?(?:случайный фильм|случайное видео|случайный релиз|рандом)$/i.test(norm)) {
     if (onRandomMediaCallback) onRandomMediaCallback();
-    return;
+    return { handled: true, action: 'random_media' };
   }
 
-  const cleanQuery = cleanVoiceTranscript(rawText);
+  // Tier 2: Universal visible button / interactive control matcher
+  const clicked = matchAndClickVisibleControl(norm);
+  if (clicked) return clicked;
+
+  return null;
+}
+
+export function executeVoiceInput(input) {
+  let alternatives = [];
+  if (typeof input === 'string') {
+    const s = input.trim();
+    if (s) alternatives = [s];
+  } else if (Array.isArray(input)) {
+    alternatives = input.map(x => String(x || '').trim()).filter(Boolean);
+  } else if (input && typeof input === 'object') {
+    if (Array.isArray(input.results)) {
+      alternatives = input.results.map(x => String(x || '').trim()).filter(Boolean);
+    }
+    const primary = String(input.text || input.transcript || input.query || '').trim();
+    if (primary && !alternatives.includes(primary)) alternatives.unshift(primary);
+  }
+
+  if (alternatives.length === 0) return { handled: false, action: 'empty' };
+
+  // Evaluate ALL alternatives across Tiers 1-3 BEFORE falling back to search
+  for (let i = 0; i < alternatives.length; i++) {
+    const res = trySingleVoiceCommand(alternatives[i]);
+    if (res && res.handled) return res;
+  }
+
+  // Tier 4: Media search fallback
+  const rawPrimary = alternatives[0];
+  const cleanQuery = cleanVoiceTranscript(rawPrimary);
   if (cleanQuery) {
+    const searchInput = document.getElementById('global-search-input');
+    if (searchInput) searchInput.value = cleanQuery;
     showToast(`Голосовой поиск: «${cleanQuery}»`, 'success');
     if (onSearchCallback && cleanQuery !== lastDispatchedQuery) {
       lastDispatchedQuery = cleanQuery;
       onSearchCallback(cleanQuery);
+    } else if (!onSearchCallback && searchInput) {
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     }
+    return { handled: true, action: 'search', query: cleanQuery };
   }
+  return { handled: false, action: 'none' };
+}
+
+function isStrictNavigationCommand(rawText) {
+  const norm = normalizeVoicePhrase(rawText);
+  if (!norm) return false;
+  if (ACCEPT_WORDS_RE.test(norm) || CANCEL_WORDS_RE.test(norm)) return true;
+  if (/^(?:вверх|вниз|влево|вправо|пауза|стоп|плей|играть|громче|тише|мут|без звука|включи звук|полный экран|настройки|профиль|календарь|кинозал|советник|фильтры|пульт|команды|помощь|выбрать|листай|прокрути|следующая серия|предыдущая серия|сезон\s+|серия\s+|озвучка\s+)/i.test(norm)) return true;
+  return /^(?:открой\s+|перейди\s+в\s+|включи\s+|раздел\s+|вкладка\s+)?(новинки|фильмы|сериалы|мультфильмы|мультики|мультсериалы|аниме|аниме фильмы|аниме сериалы|закладки|мои списки|продолжить просмотр|продолжить|история|офлайн|главная|домой|тв режим|режим тв|обычный режим|случайный фильм|рандом)$/i.test(norm);
+}
+
+function processVoiceCommand(rawText) {
+  return executeVoiceInput(rawText);
+}
+
+if (typeof window !== 'undefined') {
+  window.StormVoiceControl = {
+    execute: executeVoiceInput,
+    matchButton: matchAndClickVisibleControl,
+    start: () => startVoiceListeningSession(false),
+    stop: () => stopAllVoiceListening(true),
+    toggle: toggleVoiceListening,
+    isListening: () => isListening,
+    getCapabilities: () => {
+      try {
+        const br = window.StormAndroidBridge || window.StormNativeApp || window.StormAndroid || null;
+        if (br && typeof br.getVoiceCapabilities === 'function') {
+          return JSON.parse(br.getVoiceCapabilities());
+        }
+      } catch (_) { void _; }
+      return {
+        hasActivity: Boolean(getAndroidVoiceBridge()),
+        hasWebSpeech: Boolean(window.SpeechRecognition || window.webkitSpeechRecognition),
+        hasMediaDevices: Boolean(navigator.mediaDevices?.getUserMedia),
+        supported: true
+      };
+    }
+  };
 }
 
 function updateMicButtonState(active) {

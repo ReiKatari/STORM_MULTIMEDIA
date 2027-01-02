@@ -32,13 +32,18 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.Manifest
+import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.text.TextUtils
 import android.util.LruCache
 import android.util.Rational
 import android.view.Display
 import android.view.Gravity
+import android.view.InputDevice
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.Surface
 import android.view.SurfaceView
 import android.view.View
@@ -121,6 +126,12 @@ class MainActivity : ComponentActivity() {
     private var fileUploadCallback: ValueCallback<Array<Uri>>? = null
     private var pendingAudioPermissionRequest: PermissionRequest? = null
     private var pendingAudioGrantedResources: Array<String>? = null
+    @Volatile private var pendingNativeSpeechRecognizer: Boolean = false
+    private var inAppSpeechRecognizer: SpeechRecognizer? = null
+    @Volatile private var isWebTextInputFocused: Boolean = false
+    @Volatile private var lastDpadNavDispatchMs: Long = 0L
+    @Volatile private var lastAxisNavDispatchMs: Long = 0L
+    @Volatile private var lastBackPressMs: Long = 0L
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -144,10 +155,20 @@ class MainActivity : ComponentActivity() {
     private val micPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
+        val startPendingVoice = pendingNativeSpeechRecognizer
+        pendingNativeSpeechRecognizer = false
         val req = pendingAudioPermissionRequest
         val allowed = pendingAudioGrantedResources
         pendingAudioPermissionRequest = null
         pendingAudioGrantedResources = null
+        if (startPendingVoice && req == null) {
+            if (granted) {
+                startInAppSpeechRecognizer()
+            } else {
+                dispatchVoiceResultToWeb("", emptyList(), "mic_permission_denied")
+            }
+            return@registerForActivityResult
+        }
         if (req != null) {
             if (granted) {
                 req.grant(allowed ?: req.resources)
@@ -162,25 +183,133 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun dispatchVoiceResultToWeb(primary: String, results: List<String>, error: String = "") {
+        runOnUiThread {
+            if (isActivityDestroyed.get() || isFinishing || isDestroyed || !::webView.isInitialized) {
+                return@runOnUiThread
+            }
+            val arr = JSONArray()
+            results.forEach { if (it.isNotBlank()) arr.put(it.trim()) }
+            val payload = JSONObject().apply {
+                put("text", primary)
+                put("results", arr)
+                if (error.isNotBlank()) put("error", error)
+            }.toString()
+            webView.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('storm:android-voice-result', { detail: $payload }));",
+                null
+            )
+        }
+    }
+
+    private fun dispatchVoicePartialToWeb(partialText: String) {
+        if (partialText.isBlank()) return
+        runOnUiThread {
+            if (isActivityDestroyed.get() || isFinishing || isDestroyed || !::webView.isInitialized) {
+                return@runOnUiThread
+            }
+            val q = JSONObject.quote(partialText.trim())
+            webView.evaluateJavascript(
+                "window.dispatchEvent(new CustomEvent('storm:android-voice-partial', { detail: { text: $q } }));",
+                null
+            )
+        }
+    }
+
+    private fun destroyInAppSpeechRecognizer() {
+        try {
+            inAppSpeechRecognizer?.stopListening()
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
+        try {
+            inAppSpeechRecognizer?.cancel()
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
+        try {
+            inAppSpeechRecognizer?.destroy()
+        } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
+        inAppSpeechRecognizer = null
+    }
+
+    private fun startInAppSpeechRecognizer(): Boolean {
+        if (isActivityDestroyed.get() || isFinishing || isDestroyed) return false
+        return runOnUiSync {
+            try {
+                if (!SpeechRecognizer.isRecognitionAvailable(this@MainActivity)) {
+                    return@runOnUiSync false
+                }
+                if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    pendingNativeSpeechRecognizer = true
+                    micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    return@runOnUiSync true
+                }
+                destroyInAppSpeechRecognizer()
+                val sr = SpeechRecognizer.createSpeechRecognizer(this@MainActivity)
+                inAppSpeechRecognizer = sr
+                sr.setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: Bundle?) {}
+                    override fun onBeginningOfSpeech() {}
+                    override fun onRmsChanged(rmsdB: Float) {}
+                    override fun onBufferReceived(buffer: ByteArray?) {}
+                    override fun onEndOfSpeech() {}
+                    override fun onEvent(eventType: Int, params: Bundle?) {}
+                    override fun onPartialResults(partialResults: Bundle?) {
+                        val list = partialResults?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        val partial = list?.firstOrNull()?.trim().orEmpty()
+                        if (partial.isNotEmpty()) dispatchVoicePartialToWeb(partial)
+                    }
+                    override fun onError(error: Int) {
+                        val code = when (error) {
+                            SpeechRecognizer.ERROR_NO_MATCH -> "no_match"
+                            SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "cancelled"
+                            SpeechRecognizer.ERROR_AUDIO -> "audio_error"
+                            SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "mic_permission_denied"
+                            SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "network_error"
+                            else -> "cancelled"
+                        }
+                        destroyInAppSpeechRecognizer()
+                        dispatchVoiceResultToWeb("", emptyList(), code)
+                    }
+                    override fun onResults(results: Bundle?) {
+                        val matches = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            ?.mapNotNull { it?.trim()?.takeIf { s -> s.isNotEmpty() } }
+                            .orEmpty()
+                        destroyInAppSpeechRecognizer()
+                        if (matches.isNotEmpty()) {
+                            dispatchVoiceResultToWeb(matches.first(), matches)
+                        } else {
+                            dispatchVoiceResultToWeb("", emptyList(), "cancelled")
+                        }
+                    }
+                })
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                }
+                sr.startListening(intent)
+                true
+            } catch (_: Throwable) {
+                destroyInAppSpeechRecognizer()
+                false
+            }
+        }
+    }
+
     private val voiceSearchLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (isActivityDestroyed.get() || isFinishing || isDestroyed) return@registerForActivityResult
         if (result.resultCode == RESULT_OK && result.data != null) {
             val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-            val recognized = matches?.firstOrNull()?.trim().orEmpty()
-            if (recognized.isNotEmpty()) {
-                val quoted = JSONObject.quote(recognized)
-                runOnUiThread {
-                    if (isActivityDestroyed.get() || isFinishing || isDestroyed || !::webView.isInitialized) {
-                        return@runOnUiThread
-                    }
-                    webView.evaluateJavascript(
-                        "window.dispatchEvent(new CustomEvent('storm:android-voice-result', { detail: { text: $quoted } }));",
-                        null
-                    )
-                }
+                ?.mapNotNull { it?.trim()?.takeIf { s -> s.isNotEmpty() } }
+                .orEmpty()
+            if (matches.isNotEmpty()) {
+                dispatchVoiceResultToWeb(matches.first(), matches)
+            } else {
+                dispatchVoiceResultToWeb("", emptyList(), "cancelled")
             }
+        } else {
+            dispatchVoiceResultToWeb("", emptyList(), "cancelled")
         }
     }
 
@@ -272,6 +401,43 @@ class MainActivity : ComponentActivity() {
         Build.SUPPORTED_64_BIT_ABIS.isEmpty()
     }
 
+    private val is64BitDevice: Boolean by lazy {
+        Build.SUPPORTED_64_BIT_ABIS.isNotEmpty()
+    }
+
+    private val primaryAbi: String by lazy {
+        Build.SUPPORTED_ABIS.firstOrNull().orEmpty()
+    }
+
+    private val hasTouchscreen: Boolean by lazy {
+        packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
+    }
+
+    private val hasTelephony: Boolean by lazy {
+        packageManager.hasSystemFeature(PackageManager.FEATURE_TELEPHONY)
+    }
+
+    private val hasGamepadHardware: Boolean by lazy {
+        try {
+            packageManager.hasSystemFeature(PackageManager.FEATURE_GAMEPAD) ||
+                InputDevice.getDeviceIds().any { id ->
+                    val src = InputDevice.getDevice(id)?.sources ?: 0
+                    (src and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+                        (src and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+                }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private val hasMicrophoneHardware: Boolean by lazy {
+        try {
+            packageManager.hasSystemFeature(PackageManager.FEATURE_MICROPHONE)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
     private val cpuCores: Int by lazy {
         try {
             Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
@@ -282,8 +448,8 @@ class MainActivity : ComponentActivity() {
 
     private val perfTier: String by lazy {
         when {
-            isLowRamDevice || is32BitOnly || totalRamBytes <= 3_300_000_000L || cpuCores <= 4 -> "low"
-            totalRamBytes <= 5_000_000_000L -> "mid"
+            is32BitOnly || isLowRamDevice || Build.VERSION.SDK_INT <= Build.VERSION_CODES.P || (totalRamBytes in 1L..3_300_000_000L && cpuCores <= 4) -> "low"
+            totalRamBytes in 1L..5_200_000_000L || cpuCores <= 4 -> "mid"
             else -> "high"
         }
     }
@@ -309,6 +475,7 @@ class MainActivity : ComponentActivity() {
         val budgetBytes = when {
             is32BitOnly -> 2 * 1024 * 1024
             isLowRamDevice -> 3 * 1024 * 1024
+            perfTier == "high" -> 12 * 1024 * 1024
             else -> 8 * 1024 * 1024
         }
         object : LruCache<String, ByteArray>(budgetBytes) {
@@ -322,8 +489,32 @@ class MainActivity : ComponentActivity() {
             return@lazy true
         }
         val pm = packageManager
-        pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
-                pm.hasSystemFeature("android.hardware.type.television")
+        if (pm.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+            pm.hasSystemFeature("android.hardware.type.television") ||
+            !hasTouchscreen
+        ) {
+            return@lazy true
+        }
+        if (!hasTelephony) {
+            val socModel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                Build.SOC_MODEL ?: ""
+            } else {
+                ""
+            }
+            val sig = listOf(
+                Build.MODEL ?: "",
+                Build.BOARD ?: "",
+                Build.HARDWARE ?: "",
+                Build.DEVICE ?: "",
+                Build.PRODUCT ?: "",
+                socModel
+            ).joinToString(" ").lowercase(Locale.ROOT)
+            val aospTvBoxRegex = Regex("\\b(x96|h96|tx3|tx6|tx9|tanix|t95|mxq|ugoos|beelink|mecool|homatics|tox|vontar|sberbox|yandex|mibox|kickpi|kp1|s905|s905x|s905w|s905y|s912|s922|rk3229|rk3318|rk3328|rk3528|rk3566|rk3588|h313|h616|h618|amlogic)\\b")
+            if (aospTvBoxRegex.containsMatchIn(sig)) {
+                return@lazy true
+            }
+        }
+        false
     }
 
     private fun getInstalledApkVersion(): String {
@@ -1148,6 +1339,8 @@ class MainActivity : ComponentActivity() {
         settings.cacheMode = WebSettings.LOAD_DEFAULT
         // Avoid redundant FBO RAM allocation (LAYER_TYPE_HARDWARE) on 2 GB DDR4 / 32-bit devices
         webView.setLayerType(View.LAYER_TYPE_NONE, null)
+        webView.overScrollMode = View.OVER_SCROLL_NEVER
+        webView.scrollBarStyle = View.SCROLLBARS_INSIDE_OVERLAY
         if ((is32BitOnly || isLowRamDevice || isTvDevice) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             try {
                 settings.offscreenPreRaster = false
@@ -1653,7 +1846,7 @@ class MainActivity : ComponentActivity() {
         }
         val defaultPosterWidth = when {
             is32BitOnly -> 185
-            isLowRamDevice || isTvDevice -> 220
+            isLowRamDevice -> 320
             else -> 420
         }
         val targetWidth = uri.getQueryParameter("w")?.toIntOrNull()?.coerceIn(120, maxPosterWidth) ?: defaultPosterWidth
@@ -2103,11 +2296,11 @@ class MainActivity : ComponentActivity() {
         try {
           localStorage.setItem('storm_lift_audio_' + LIFT_ID, target);
           localStorage.setItem('storm_lift_default_audio', target);
-        } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
+        } catch (_) { void 0; }
         pendingAudioRequest = null;
         return true;
       }
-    } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
+    } catch (_) { void 0; }
     return false;
   }
   function applySavedPrefs() {
@@ -2115,7 +2308,7 @@ class MainActivity : ComponentActivity() {
       if (!window.app || !app._settings || !app._settings.ctrl) return;
       var ctrl = app._settings.ctrl;
       var savedAudio = '';
-      try { savedAudio = localStorage.getItem('storm_lift_audio_' + LIFT_ID) || localStorage.getItem('storm_lift_default_audio') || ''; } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
+      try { savedAudio = localStorage.getItem('storm_lift_audio_' + LIFT_ID) || localStorage.getItem('storm_lift_default_audio') || ''; } catch (_) { void 0; }
       if (ctrl.sound && ctrl.ls && ctrl.ls.sound && Array.isArray(ctrl.ls.sound.value)) {
         var avail = ctrl.ls.sound.value;
         var chosen = '';
@@ -2128,15 +2321,15 @@ class MainActivity : ComponentActivity() {
         if (!chosen && savedAudio) chosen = resolveMatchingSound(avail, savedAudio, -1);
         if (chosen) ctrl.sound.value = chosen;
       }
-    } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
+    } catch (_) { void 0; }
   }
   function doPlay() {
-    try { if (window.app && typeof window.app.play === 'function') { window.app.play(); return; } } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
+    try { if (window.app && typeof window.app.play === 'function') { window.app.play(); return; } } catch (_) { void 0; }
     var v = document.querySelector('video');
-    if (v) v.play().catch (function() { android.util.Log.v("StormMultimedia", "handled"); });
+    if (v) v.play().catch (function() { void 0; });
   }
   function doPause() {
-    try { if (window.app && typeof window.app.pause === 'function') { window.app.pause(); return; } } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
+    try { if (window.app && typeof window.app.pause === 'function') { window.app.pause(); return; } } catch (_) { void 0; }
     var v = document.querySelector('video');
     if (v) v.pause();
   }
@@ -2156,7 +2349,7 @@ class MainActivity : ComponentActivity() {
         if (vidEl) {
           vidEl.currentTime = Math.max(0, Math.min(vidEl.duration || Infinity, (vidEl.currentTime || 0) + ds));
         } else if (window.app && typeof window.app.seek === 'function') {
-          try { window.app.seek(ds); } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
+          try { window.app.seek(ds); } catch (_) { void 0; }
         }
       }
     }
@@ -2182,7 +2375,7 @@ class MainActivity : ComponentActivity() {
           } else if (window.app && typeof window.app.volume === 'function') {
             window.app.volume(clampedVol);
           }
-        } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
+        } catch (_) { void 0; }
         if (vidEl) {
           vidEl.volume = clampedVol;
           if (clampedVol > 0 && vidEl.muted) vidEl.muted = false;
@@ -2195,7 +2388,7 @@ class MainActivity : ComponentActivity() {
         if (window.app && typeof window.app.mute === 'function') {
           window.app.mute(nextMuted);
         }
-      } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
+      } catch (_) { void 0; }
       if (vidEl) vidEl.muted = nextMuted;
     }
     if (d.type === 'STORM_SET_AUDIO' && (d.name || typeof d.index === 'number')) {
@@ -2208,7 +2401,7 @@ class MainActivity : ComponentActivity() {
       try {
         localStorage.setItem('storm_lift_audio_' + LIFT_ID, d.value);
         localStorage.setItem('storm_lift_default_audio', d.value);
-      } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
+      } catch (_) { void 0; }
     }
   });
   document.addEventListener('keydown', function(ev) {
@@ -2229,7 +2422,7 @@ class MainActivity : ComponentActivity() {
     if (isTargetKey) {
       try {
         window.parent.postMessage({ type: 'STORM_IFRAME_KEY', key: key, keyCode: code }, '*');
-      } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
+      } catch (_) { void 0; }
     }
   }, true);
   var tmr = setInterval(function() {
@@ -2246,14 +2439,14 @@ class MainActivity : ComponentActivity() {
           active: ctrl.sound ? ctrl.sound.value : ''
         }, '*');
       }
-    } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
+    } catch (_) { void 0; }
     if (ctrl.sound && typeof ctrl.sound.watch === 'function') {
       ctrl.sound.watch(function(v) {
         if (v) {
           try {
             localStorage.setItem('storm_lift_audio_' + LIFT_ID, v);
             localStorage.setItem('storm_lift_default_audio', v);
-          } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
+          } catch (_) { void 0; }
           window.parent.postMessage({ type: 'STORM_LIFT_PREF_CHANGED', liftId: LIFT_ID, audioTitle: v }, '*');
         }
       });
@@ -3124,7 +3317,13 @@ class MainActivity : ComponentActivity() {
                         if (::webView.isInitialized && webView.canGoBack()) {
                             webView.goBack()
                         } else {
-                            finish()
+                            val nowMs = System.currentTimeMillis()
+                            if (nowMs - lastBackPressMs <= 2000L) {
+                                finish()
+                            } else {
+                                lastBackPressMs = nowMs
+                                Toast.makeText(this@MainActivity, "Нажмите «Назад» ещё раз для выхода", Toast.LENGTH_SHORT).show()
+                            }
                         }
                     }
                 }
@@ -3627,6 +3826,11 @@ class MainActivity : ComponentActivity() {
             put("isTv", isTvDevice)
             put("isLowRam", isLowRamDevice)
             put("is32BitOnly", is32BitOnly)
+            put("is64Bit", is64BitDevice)
+            put("abi", primaryAbi)
+            put("hasTouchscreen", hasTouchscreen)
+            put("hasGamepad", hasGamepadHardware)
+            put("hasMicrophone", hasMicrophoneHardware)
             put("cpuCores", cpuCores)
             put("perfTier", perfTier)
             put("totalRamMb", (totalRamBytes / (1024L * 1024L)).toInt())
@@ -3641,9 +3845,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun buildVoiceCapabilitiesJson(): JSONObject {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+        val hasActivity = try { intent.resolveActivity(packageManager) != null } catch (_: Throwable) { false }
+        val hasRecognizer = try { SpeechRecognizer.isRecognitionAvailable(this) } catch (_: Throwable) { false }
+        return JSONObject().apply {
+            put("hasActivity", hasActivity)
+            put("hasSpeechRecognizer", hasRecognizer)
+            put("hasMicrophone", hasMicrophoneHardware)
+            put("supported", hasActivity || hasRecognizer)
+        }
+    }
+
     private fun launchVoiceSearch(): Boolean {
         if (isActivityDestroyed.get() || isFinishing || isDestroyed) return false
-        return runOnUiSync {
+        val startedActivity = runOnUiSync {
             try {
                 val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                     putExtra(
@@ -3651,8 +3867,9 @@ class MainActivity : ComponentActivity() {
                         RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                     )
                     putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
-                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Поиск фильмов, сериалов и аниме")
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Скажите название или команду (Принять, Отмена, Пауза...)")
                 }
                 if (intent.resolveActivity(packageManager) == null) {
                     return@runOnUiSync false
@@ -3663,6 +3880,8 @@ class MainActivity : ComponentActivity() {
                 false
             }
         }
+        if (startedActivity) return true
+        return startInAppSpeechRecognizer()
     }
 
     private fun dispatchMediaActionToWebView(action: String, seekToSec: Double? = null) {
@@ -3685,8 +3904,8 @@ class MainActivity : ComponentActivity() {
                     var video = document.querySelector('video');
                     if (video) {
                         if (act === 'seek' && seekPos !== null) { video.currentTime = Math.max(0, seekPos); }
-                        else if (act === 'play_pause') { if (video.paused) video.play().catch (function() { android.util.Log.v("StormMultimedia", "handled"); }); else video.pause(); }
-                        else if (act === 'play') { video.play().catch (function() { android.util.Log.v("StormMultimedia", "handled"); }); }
+                        else if (act === 'play_pause') { if (video.paused) video.play().catch (function() { void 0; }); else video.pause(); }
+                        else if (act === 'play') { video.play().catch (function() { void 0; }); }
                         else if (act === 'pause') { video.pause(); }
                         else if (act === 'rewind') { video.currentTime = Math.max(0, (video.currentTime || 0) - 10); }
                         else if (act === 'fast_forward') { video.currentTime = Math.min(video.duration || Infinity, (video.currentTime || 0) + 10); }
@@ -3703,7 +3922,7 @@ class MainActivity : ComponentActivity() {
                             else if (act === 'pause') cw.postMessage({ type: 'STORM_PLAY_PAUSE', action: 'pause' }, '*');
                             else if (act === 'rewind') cw.postMessage({ type: 'STORM_SEEK_DELTA', delta: -10 }, '*');
                             else if (act === 'fast_forward') cw.postMessage({ type: 'STORM_SEEK_DELTA', delta: 10 }, '*');
-                        } catch (_) { android.util.Log.v("StormMultimedia", "handled"); }
+                        } catch (_) { void 0; }
                     }
                 })();
             """.trimIndent()
@@ -3943,11 +4162,74 @@ class MainActivity : ComponentActivity() {
         trimMemoryCaches(level = TRIM_MEMORY_COMPLETE, aggressive = true)
     }
 
+    private fun isGamepadOrDpadSource(source: Int): Boolean {
+        return (source and InputDevice.SOURCE_DPAD) == InputDevice.SOURCE_DPAD ||
+            (source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+            (source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+    }
+
+    private fun forwardNativeKeyToWeb(keyCode: Int) {
+        if (!::webView.isInitialized || isActivityDestroyed.get()) return
+        runOnUiThread {
+            if (!::webView.isInitialized || isActivityDestroyed.get() || isFinishing || isDestroyed) return@runOnUiThread
+            webView.evaluateJavascript(
+                "if (typeof window.__stormHandleNativeTvKey === 'function') { window.__stormHandleNativeTvKey($keyCode); }",
+                null
+            )
+        }
+    }
+
+    private fun forwardNativeGamepadButtonToWeb(keyCode: Int, pressed: Boolean) {
+        if (!::webView.isInitialized || isActivityDestroyed.get()) return
+        runOnUiThread {
+            if (!::webView.isInitialized || isActivityDestroyed.get() || isFinishing || isDestroyed) return@runOnUiThread
+            webView.evaluateJavascript(
+                "if (typeof window.__stormHandleNativeGamepadEvent === 'function') { window.__stormHandleNativeGamepadEvent($keyCode, $pressed); }",
+                null
+            )
+        }
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        if (!isActivityDestroyed.get() && !isFinishing && !isDestroyed &&
+            customView == null && ::webView.isInitialized && !isWebTextInputFocused &&
+            (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK &&
+            event.action == MotionEvent.ACTION_MOVE
+        ) {
+            val deadzone = 0.45f
+            fun dz(v: Float): Float = if (kotlin.math.abs(v) > deadzone) v else 0f
+            val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
+            val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+            val lx = dz(if (kotlin.math.abs(hatX) > deadzone) hatX else event.getAxisValue(MotionEvent.AXIS_X))
+            val ly = dz(if (kotlin.math.abs(hatY) > deadzone) hatY else event.getAxisValue(MotionEvent.AXIS_Y))
+            val rx = dz(event.getAxisValue(MotionEvent.AXIS_Z))
+            val ry = dz(event.getAxisValue(MotionEvent.AXIS_RZ))
+            val lt = if (event.getAxisValue(MotionEvent.AXIS_LTRIGGER) > 0.35f) event.getAxisValue(MotionEvent.AXIS_LTRIGGER) else 0f
+            val rt = if (event.getAxisValue(MotionEvent.AXIS_RTRIGGER) > 0.35f) event.getAxisValue(MotionEvent.AXIS_RTRIGGER) else 0f
+            if (lx != 0f || ly != 0f || rx != 0f || ry != 0f || lt != 0f || rt != 0f) {
+                val nowMs = System.currentTimeMillis()
+                if (nowMs - lastAxisNavDispatchMs >= 115L) {
+                    lastAxisNavDispatchMs = nowMs
+                    webView.evaluateJavascript(
+                        String.format(
+                            Locale.US,
+                            "if (typeof window.__stormHandleNativeGamepadAxis === 'function') { window.__stormHandleNativeGamepadAxis(%.2f, %.2f, %.2f, %.2f, %.2f, %.2f); }",
+                            lx, ly, rx, ry, lt, rt
+                        ),
+                        null
+                    )
+                }
+            }
+        }
+        return super.dispatchGenericMotionEvent(event)
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (isActivityDestroyed.get() || isFinishing || isDestroyed) {
             return super.dispatchKeyEvent(event)
         }
-        when (event.keyCode) {
+        val kc = event.keyCode
+        when (kc) {
             KeyEvent.KEYCODE_SEARCH,
             KeyEvent.KEYCODE_VOICE_ASSIST -> {
                 if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
@@ -3967,15 +4249,16 @@ class MainActivity : ComponentActivity() {
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
             KeyEvent.KEYCODE_MEDIA_PLAY,
             KeyEvent.KEYCODE_MEDIA_PAUSE,
+            KeyEvent.KEYCODE_MEDIA_STOP,
             KeyEvent.KEYCODE_MEDIA_REWIND,
             KeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
             KeyEvent.KEYCODE_MEDIA_NEXT,
             KeyEvent.KEYCODE_MEDIA_PREVIOUS -> {
                 if (event.action == KeyEvent.ACTION_DOWN) {
-                    val action = when (event.keyCode) {
+                    val action = when (kc) {
                         KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "play_pause"
                         KeyEvent.KEYCODE_MEDIA_PLAY -> "play"
-                        KeyEvent.KEYCODE_MEDIA_PAUSE -> "pause"
+                        KeyEvent.KEYCODE_MEDIA_PAUSE, KeyEvent.KEYCODE_MEDIA_STOP -> "pause"
                         KeyEvent.KEYCODE_MEDIA_REWIND -> "rewind"
                         KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "fast_forward"
                         KeyEvent.KEYCODE_MEDIA_NEXT -> "next"
@@ -3988,29 +4271,62 @@ class MainActivity : ComponentActivity() {
                 }
                 return true
             }
-            KeyEvent.KEYCODE_DPAD_CENTER,
-            KeyEvent.KEYCODE_ENTER -> {
-                if (isTvDevice && customView == null && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && ::webView.isInitialized) {
-                    val kc = event.keyCode
-                    val js = """
-                        (function() {
-                            var ae = document.activeElement;
-                            if (ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT' || ae.isContentEditable)) {
-                                return;
-                            }
-                            var cinema = document.getElementById('cinema-modal');
-                            var cinemaOpen = !!(cinema && (cinema.classList.contains('is-open') || cinema.classList.contains('active') || document.body.classList.contains('cinema-open')));
-                            if (cinemaOpen && ae && ae.tagName === 'IFRAME' && cinema.contains(ae)) {
-                                var iframeSrc = String(ae.getAttribute('src') || ae.src || '');
-                                var isManagedBridgeIframe = iframeSrc.indexOf('/api/player/lift-embed') !== -1 || iframeSrc.indexOf('/api/player/anixart-embed') !== -1;
-                                if (!isManagedBridgeIframe && typeof window.__stormHandleNativeTvKey === 'function') {
-                                    window.__stormHandleNativeTvKey($kc);
-                                }
-                            }
-                        })();
-                    """.trimIndent()
-                    webView.evaluateJavascript(js, null)
+        }
+
+        if (!isWebTextInputFocused && customView == null && ::webView.isInitialized && (isTvDevice || isGamepadOrDpadSource(event.source))) {
+            val isDpadDir = kc == KeyEvent.KEYCODE_DPAD_UP ||
+                kc == KeyEvent.KEYCODE_DPAD_DOWN ||
+                kc == KeyEvent.KEYCODE_DPAD_LEFT ||
+                kc == KeyEvent.KEYCODE_DPAD_RIGHT
+            val isRemoteAction = kc == KeyEvent.KEYCODE_DPAD_CENTER ||
+                kc == KeyEvent.KEYCODE_ENTER ||
+                kc == KeyEvent.KEYCODE_NUMPAD_ENTER ||
+                kc == KeyEvent.KEYCODE_MENU ||
+                kc == KeyEvent.KEYCODE_INFO ||
+                kc == KeyEvent.KEYCODE_CHANNEL_UP ||
+                kc == KeyEvent.KEYCODE_CHANNEL_DOWN ||
+                kc == KeyEvent.KEYCODE_PROG_RED ||
+                kc == KeyEvent.KEYCODE_PROG_GREEN ||
+                kc == KeyEvent.KEYCODE_PROG_YELLOW ||
+                kc == KeyEvent.KEYCODE_PROG_BLUE
+            val isGamepadBtn = kc == KeyEvent.KEYCODE_BUTTON_A ||
+                kc == KeyEvent.KEYCODE_BUTTON_B ||
+                kc == KeyEvent.KEYCODE_BUTTON_X ||
+                kc == KeyEvent.KEYCODE_BUTTON_Y ||
+                kc == KeyEvent.KEYCODE_BUTTON_L1 ||
+                kc == KeyEvent.KEYCODE_BUTTON_R1 ||
+                kc == KeyEvent.KEYCODE_BUTTON_L2 ||
+                kc == KeyEvent.KEYCODE_BUTTON_R2 ||
+                kc == KeyEvent.KEYCODE_BUTTON_THUMBL ||
+                kc == KeyEvent.KEYCODE_BUTTON_THUMBR ||
+                kc == KeyEvent.KEYCODE_BUTTON_START ||
+                kc == KeyEvent.KEYCODE_BUTTON_SELECT
+
+            if (isDpadDir) {
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    val nowMs = System.currentTimeMillis()
+                    if (event.repeatCount == 0 || (nowMs - lastDpadNavDispatchMs) >= 95L) {
+                        lastDpadNavDispatchMs = nowMs
+                        forwardNativeKeyToWeb(kc)
+                    }
                 }
+                return true
+            }
+            if (isRemoteAction) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    forwardNativeKeyToWeb(kc)
+                }
+                return true
+            }
+            if (isGamepadBtn) {
+                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                    if (kc == KeyEvent.KEYCODE_BUTTON_B) {
+                        onBackPressedDispatcher.onBackPressed()
+                    } else {
+                        forwardNativeGamepadButtonToWeb(kc, true)
+                    }
+                }
+                return true
             }
         }
         return super.dispatchKeyEvent(event)
@@ -4025,6 +4341,23 @@ class MainActivity : ComponentActivity() {
 
         @android.webkit.JavascriptInterface
         fun is32BitDevice(): Boolean = this@MainActivity.is32BitOnly
+
+        @android.webkit.JavascriptInterface
+        fun is64BitDevice(): Boolean = this@MainActivity.is64BitDevice
+
+        @android.webkit.JavascriptInterface
+        fun getPrimaryAbi(): String = this@MainActivity.primaryAbi
+
+        @android.webkit.JavascriptInterface
+        fun setTextInputFocused(focused: Boolean) {
+            this@MainActivity.isWebTextInputFocused = focused
+        }
+
+        @android.webkit.JavascriptInterface
+        fun getVoiceCapabilities(): String {
+            if (lastKnownWebViewUrl != null && !isTrustedOrigin(lastKnownWebViewUrl)) return "{}"
+            return buildVoiceCapabilitiesJson().toString()
+        }
 
         @android.webkit.JavascriptInterface
         fun flushCookies() {
@@ -4272,6 +4605,7 @@ class MainActivity : ComponentActivity() {
         mainHandler.removeCallbacksAndMessages(null)
         splashOverlay = null
         unregisterAudioDeviceChangeListener()
+        destroyInAppSpeechRecognizer()
         try {
             bgIoExecutor.shutdownNow()
         } catch (_: Throwable) { android.util.Log.v("StormMultimedia", "handled"); }
