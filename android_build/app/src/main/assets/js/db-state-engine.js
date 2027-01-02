@@ -404,10 +404,18 @@
         headers['X-Storm-Guest-Mode'] = '1';
       }
 
-      const res = await fetch(`/api/user/bootstrap?device=${encodeURIComponent(CLIENT_DEVICE_NAME)}`, {
-        headers,
-        credentials: 'same-origin'
-      });
+      const bsCtrl = new AbortController();
+      const bsTimer = setTimeout(() => bsCtrl.abort(), 6500);
+      let res;
+      try {
+        res = await fetch(`/api/user/bootstrap?device=${encodeURIComponent(CLIENT_DEVICE_NAME)}`, {
+          headers,
+          credentials: 'same-origin',
+          signal: bsCtrl.signal
+        });
+      } finally {
+        clearTimeout(bsTimer);
+      }
       if (!res.ok) return null;
       const data = await res.json();
       if (data && typeof data === 'object') window.__STORM_BOOTSTRAP_DATA__ = data;

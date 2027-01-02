@@ -669,8 +669,10 @@ body.tv-mode .hyp-kbd-hint {
   display: flex;
   flex-direction: column;
   cursor: pointer;
-  /* 60/120 FPS Isolation & Smoothness */
-  contain: layout style paint;
+  /* 60/120 FPS Isolation & Smoothness (no paint containment so 2.5px TV focus outlines never clip) */
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: 190px 330px;
   height: 100%;
   min-height: 100%;
   align-self: stretch;
@@ -1047,6 +1049,9 @@ body.tv-mode .hyp-kbd-hint {
   display: flex;
   gap: 20px;
   padding: 16px;
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: 640px 230px;
   background: var(--bg-card);
   border: 1px solid var(--border-color);
   border-radius: 8px;
@@ -8734,6 +8739,9 @@ body.hide-hero-showcase #hero-showcase-container {
   align-items: center;
   gap: 12px;
   padding: 8px 10px;
+  contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: 480px 88px;
   border-radius: 8px;
   background: var(--hyp-surf, var(--surface));
   border: 1px solid var(--hyp-border, var(--border-subtle));

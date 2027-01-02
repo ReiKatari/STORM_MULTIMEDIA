@@ -4809,7 +4809,7 @@ body:is(.tv-mode, .storm-low-ram-tv) .home-rail-section {
 
 :is(html[data-low-power-pref="true"], html[data-perf-tier="low"]) :is(.media-card, .rail-card),
 body:is(.tv-mode, .storm-low-ram-tv) :is(.media-card, .rail-card) {
-  contain: layout style paint;
+  contain: layout style;
 }
 
 .storm-cookie-btn:focus-visible,

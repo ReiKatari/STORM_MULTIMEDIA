@@ -4,12 +4,12 @@
    Leanback HUD 2.0 с динамическим авто-затуханием и полной навигацией во всех меню
    ========================================================================== */
 
-import { showToast } from './auth.js?v=2.1.9';
-import { stormIcon } from './storm-icons.js?v=2.1.9';
+import { showToast } from './auth.js?v=2.2.0';
+import { stormIcon } from './storm-icons.js?v=2.2.0';
 
 let _achModPromise = null;
 function trackClientActionLazy(action, meta) {
-  (_achModPromise ||= import('./achievements.js?v=2.1.9'))
+  (_achModPromise ||= import('./achievements.js?v=2.2.0'))
     .then(m => m.trackClientAction?.(action, meta))
     .catch(() => {});
 }
@@ -408,6 +408,20 @@ export function toggleTvMode(forceState = null, silent = false) {
     const titleEl = drawerTvBtn.querySelector('.mobile-nav-title');
     if (titleEl) {
       titleEl.textContent = isTvModeActive ? 'ТВ-режим (Включен)' : 'ТВ-режим';
+    }
+  }
+
+  const ffIcon = document.getElementById('form-factor-icon');
+  const ffLabel = document.getElementById('form-factor-label');
+  if (ffIcon || ffLabel) {
+    if (isTvModeActive) {
+      if (ffIcon) ffIcon.innerHTML = stormIcon('tv', 15);
+      if (ffLabel) ffLabel.textContent = 'ТВ';
+    } else {
+      const savedFf = localStorage.getItem('storm_form_factor');
+      const isMob = savedFf === 'mobile' || document.body.classList.contains('form-factor-mobile');
+      if (ffIcon) ffIcon.innerHTML = stormIcon(isMob ? 'smartphone' : 'monitor', 15);
+      if (ffLabel) ffLabel.textContent = isMob ? 'Телефон' : 'ПК';
     }
   }
 
@@ -1767,8 +1781,12 @@ const FOCUSABLE_BASE_SELECTOR = [
   '[role="button"]',
   '[tabindex="0"]',
   '.media-card',
+  '.media-compact-row',
   '.media-detailed-card',
   '.media-table-table tbody tr',
+  '.view-mode-btn',
+  '#tv-quick-view-btn',
+  '.storm-uset-layout-card',
   '.series-episode-card',
   '.series-season-tab',
   '.episode-pill',
@@ -1899,7 +1917,7 @@ function moveFocus(direction) {
 
   // 1. Приоритетная последовательная навигация по сетке постеров, вкладкам и каруселям (без замеров геометрии)
   if (direction === 'left' || direction === 'right') {
-    const parentRail = currentFocusedElement.closest('#media-render-container.view-grid, .rail-carousel, .storm-tabs-inner, .bookmarks-subnav-container, .series-seasons-tabs, .player-series-quick-bar, .storm-quick-genres-container, .inplayer-season-chips-bar, .profile-tab-links, .cinema-cast-scroll');
+    const parentRail = currentFocusedElement.closest('#media-render-container.view-grid, #media-render-container.view-compact-grid, .view-modes-group, .rail-carousel, .storm-tabs-inner, .bookmarks-subnav-container, .series-seasons-tabs, .player-series-quick-bar, .storm-quick-genres-container, .inplayer-season-chips-bar, .profile-tab-links, .cinema-cast-scroll');
     if (parentRail) {
       const railItems = focusables.filter(el => parentRail.contains(el));
       const currIdx = railItems.indexOf(currentFocusedElement);
@@ -1907,6 +1925,19 @@ function moveFocus(direction) {
         const nextIdx = direction === 'right' ? currIdx + 1 : currIdx - 1;
         if (nextIdx >= 0 && nextIdx < railItems.length) {
           bestCandidate = railItems[nextIdx];
+        }
+      }
+    }
+  } else if (direction === 'up' || direction === 'down') {
+    const parentList = currentFocusedElement.closest('#media-render-container.view-compact-list, #media-render-container.view-detailed-list, #media-render-container.view-table tbody');
+    if (parentList) {
+      const listRows = Array.from(parentList.querySelectorAll('.media-compact-row, .media-detailed-card, tr')).filter(isFastVisibleFocusable);
+      const currRow = currentFocusedElement.closest('.media-compact-row, .media-detailed-card, tr');
+      const currIdx = currRow ? listRows.indexOf(currRow) : -1;
+      if (currIdx !== -1) {
+        const nextIdx = direction === 'down' ? currIdx + 1 : currIdx - 1;
+        if (nextIdx >= 0 && nextIdx < listRows.length) {
+          bestCandidate = listRows[nextIdx];
         }
       }
     }

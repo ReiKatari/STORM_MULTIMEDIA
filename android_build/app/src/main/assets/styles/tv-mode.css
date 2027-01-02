@@ -261,11 +261,117 @@ body.tv-mode .storm-filters-collapsible.is-collapsed {
   flex-wrap: wrap;
 }
 
-/* Сетка карточек в ТВ-режиме: четкие постеры STORM MONOLITH для 1080p и 720p */
+/* Сетка карточек в ТВ-режиме: гибкое переключение всех видов (grid-1..4, compact-grid, compact-list, detailed-list, table) */
+.tv-quick-view-btn {
+  display: none !important;
+}
+
+body.tv-mode .tv-quick-view-btn {
+  display: inline-flex !important;
+  align-items: center;
+  gap: 5px;
+}
+
 body.tv-mode .media-container.view-grid {
-  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)) !important;
+  grid-template-columns: repeat(auto-fill, minmax(205px, 1fr)) !important;
   gap: 18px !important;
   padding-bottom: 92px !important;
+}
+
+body.tv-mode[data-catalog-layout="grid-1"] .media-container.view-grid,
+body.tv-mode[data-card-density="large"] .media-container.view-grid {
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)) !important;
+  gap: 22px !important;
+}
+
+body.tv-mode[data-catalog-layout="grid-2"] .media-container.view-grid {
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)) !important;
+  gap: 20px !important;
+}
+
+body.tv-mode[data-catalog-layout="grid-4"] .media-container.view-grid,
+body.tv-mode[data-card-density="compact"] .media-container.view-grid,
+html[data-hyp-view="compact"] body.tv-mode .media-container.view-grid {
+  grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)) !important;
+  gap: 12px !important;
+}
+
+body.tv-mode .media-container.view-compact-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(158px, 1fr)) !important;
+  gap: 12px !important;
+  padding-bottom: 92px !important;
+}
+
+body.tv-mode .media-container.view-compact-grid .media-card-title {
+  font-size: 13.5px !important;
+  line-height: 1.28 !important;
+  height: 2.56em !important;
+  min-height: 2.56em !important;
+  max-height: 2.56em !important;
+}
+
+body.tv-mode #media-render-container.view-compact-list,
+body.tv-mode .media-container.view-compact-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 10px !important;
+  padding-bottom: 92px !important;
+}
+
+body.tv-mode .media-compact-row {
+  padding: 10px 14px !important;
+  gap: 14px !important;
+  border-radius: 8px !important;
+  border: 1px solid var(--hyp-border) !important;
+}
+
+body.tv-mode .media-compact-thumb {
+  width: 56px !important;
+  min-width: 56px !important;
+  height: 80px !important;
+  border-radius: 6px !important;
+}
+
+body.tv-mode .media-compact-title {
+  font-size: 15px !important;
+  font-weight: 700 !important;
+}
+
+body.tv-mode .media-compact-meta {
+  font-size: 12.5px !important;
+}
+
+body.tv-mode .media-compact-row:focus,
+body.tv-mode .media-compact-row.tv-focused {
+  outline: 2.5px solid var(--accent) !important;
+  outline-offset: 2px !important;
+  box-shadow: none !important;
+  transform: translate3d(2px, 0, 0) !important;
+  z-index: 100 !important;
+}
+
+body.tv-mode .media-container.view-detailed-list {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 14px !important;
+  padding-bottom: 92px !important;
+}
+
+body.tv-mode .media-container.view-table {
+  padding-bottom: 92px !important;
+  overflow-x: auto !important;
+}
+
+body.tv-mode .media-container.view-table .media-table-table {
+  font-size: 14px !important;
+}
+
+body.tv-mode .view-modes-group .view-mode-btn:focus,
+body.tv-mode .view-modes-group .view-mode-btn.tv-focused {
+  outline: 2.5px solid var(--accent) !important;
+  outline-offset: 2px !important;
+  box-shadow: none !important;
 }
 
 body.tv-mode .media-card {
@@ -1291,6 +1397,25 @@ body.tv-mode .cinema-actor-role {
     gap: 14px !important;
   }
 
+  body.tv-mode[data-catalog-layout="grid-1"] .media-container.view-grid,
+  body.tv-mode[data-card-density="large"] .media-container.view-grid {
+    grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)) !important;
+    gap: 18px !important;
+  }
+
+  body.tv-mode[data-catalog-layout="grid-2"] .media-container.view-grid {
+    grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)) !important;
+    gap: 16px !important;
+  }
+
+  body.tv-mode[data-catalog-layout="grid-4"] .media-container.view-grid,
+  body.tv-mode[data-card-density="compact"] .media-container.view-grid,
+  html[data-hyp-view="compact"] body.tv-mode .media-container.view-grid,
+  body.tv-mode .media-container.view-compact-grid {
+    grid-template-columns: repeat(auto-fill, minmax(146px, 1fr)) !important;
+    gap: 10px !important;
+  }
+
   body.tv-mode .storm-media-rail[data-rail="continue"] .rail-carousel,
   body.tv-mode .rail-carousel.is-wide-rail {
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)) !important;
@@ -1574,7 +1699,40 @@ body.tv-mode .hyp-sidebar-cmd-btn .hyp-kbd {
   body.tv-mode .rail-carousel[style*="--rail-cols"] {
     grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
     gap: 12px !important;
-    padding-bottom: 42px !important;
+    padding-bottom: 48px !important;
+  }
+
+  body.tv-mode[data-catalog-layout="grid-1"] .media-container.view-grid,
+  body.tv-mode[data-card-density="large"] .media-container.view-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 14px !important;
+  }
+
+  body.tv-mode[data-catalog-layout="grid-2"] .media-container.view-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 13px !important;
+  }
+
+  body.tv-mode[data-catalog-layout="grid-4"] .media-container.view-grid,
+  body.tv-mode[data-card-density="compact"] .media-container.view-grid,
+  html[data-hyp-view="compact"] body.tv-mode .media-container.view-grid,
+  body.tv-mode .media-container.view-compact-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr)) !important;
+    gap: 10px !important;
+    padding-bottom: 48px !important;
+  }
+
+  body.tv-mode #media-render-container.view-compact-list,
+  body.tv-mode .media-container.view-compact-list,
+  body.tv-mode .media-container.view-detailed-list,
+  body.tv-mode .media-container.view-table {
+    padding-bottom: 48px !important;
+  }
+
+  body.tv-mode .tv-quick-view-btn {
+    padding: 0 8px !important;
+    height: 30px !important;
+    font-size: 12px !important;
   }
 
   body.tv-mode .storm-media-rail[data-rail="continue"] .rail-carousel,
@@ -1877,7 +2035,7 @@ body.storm-low-ram-tv .media-card,
 body.storm-low-ram-tv .rail-card,
 body.storm-tv-32bit .media-card,
 body.storm-tv-32bit .rail-card {
-  contain: layout style paint;
+  contain: layout style;
   content-visibility: auto;
   contain-intrinsic-size: 210px 340px;
 }

@@ -638,9 +638,9 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     assert.equal(/\.storm-toggle-switch\s+\.slider\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide .storm-toggle-switch .slider');
     assert.equal(/input\[type="checkbox"\]:checked::after\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide checkbox ::after checkmark');
 
-    // 3. Version 2.1.9 parity & PWA precache
-    assert.ok(appJs.includes("STORM_ASSET_VER = '2.1.9'") || appJs.includes('STORM_ASSET_VER = "2.1.9"'), 'app.js STORM_ASSET_VER must be 2.1.9');
-    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '2.1.9'") || updaterJs.includes('CURRENT_APP_VERSION = "2.1.9"'), 'updater.js CURRENT_APP_VERSION must be 2.1.9');
+    // 3. Version 2.2.0 parity & PWA precache
+    assert.ok(appJs.includes("STORM_ASSET_VER = '2.2.0'") || appJs.includes('STORM_ASSET_VER = "2.2.0"'), 'app.js STORM_ASSET_VER must be 2.2.0');
+    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '2.2.0'") || updaterJs.includes('CURRENT_APP_VERSION = "2.2.0"'), 'updater.js CURRENT_APP_VERSION must be 2.2.0');
     assert.ok(swJs.includes('storm-prism.css') && swJs.includes('storm-prism.js'), 'sw.js must precache STORM HYPERION 2026 modules');
 
     // 4. GPL-2.0 anixapi removed; native REST exports preserved
@@ -1356,11 +1356,11 @@ describe('Test 27: 1.9.5 Deep Performance Optimization for Kickpi KP1 & Weak/Leg
     const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
     const gradleKts = fs.readFileSync(path.join(root, 'android_build', 'app', 'build.gradle.kts'), 'utf8');
 
-    assert.equal(pkgJson.version, '2.1.9');
-    assert.ok(gradleKts.includes('versionCode = 91') && gradleKts.includes('versionName = "2.1.9"'));
+    assert.equal(pkgJson.version, '2.2.0');
+    assert.ok(gradleKts.includes('versionCode = 92') && gradleKts.includes('versionName = "2.2.0"'));
     assert.ok(mainKt.includes('public, max-age=31536000, immutable'), 'MainActivity.kt must enable V8 bytecode caching for bundled static assets');
     assert.ok(mainKt.includes('perfTier') && mainKt.includes('storm:memory-trim') && mainKt.includes('pauseTimers()'), 'MainActivity.kt must expose perfTier, memory-trim event, and pauseTimers');
-    assert.ok(swJs.includes("APP_VERSION = '2.1.9'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 2.1.9 and throttle trimCache');
+    assert.ok(swJs.includes("APP_VERSION = '2.2.0'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 2.2.0 and throttle trimCache');
     assert.equal(dbEngineJs.includes('initTvFloatingFocusAura'), false, 'Hidden focus aura layout-thrash must be removed');
     assert.equal(dbEngineJs.includes('initAsyncImageDecoderObserver'), false, 'Global image-decode MutationObserver must be removed');
     assert.ok(gamepadJs.includes('preventScroll: true') && gamepadJs.includes('invalidateFocusableCache'), 'gamepad-tv.js must use preventScroll and cached focusable list');
@@ -1878,7 +1878,7 @@ describe('Test 33: STORM TEAM 13 epoch=48 + DEF-045..047 + Restored MONOLITH Ico
     // 2. DEF-045: version badge adjacent to title, STORM PRISM badge only inside Settings, zero raw title= on badges/nav
     const indexHtml = fs.readFileSync(join(root, 'public/index.html'), 'utf8');
     const prismJs = fs.readFileSync(join(root, 'public/js/storm-prism.js'), 'utf8');
-    assert.ok(indexHtml.includes('storm-brand-title-row') && indexHtml.includes('data-app-version="2.1.9"'), 'Missing adjacent version badge 2.1.9 in brand title row');
+    assert.ok(indexHtml.includes('storm-brand-title-row') && indexHtml.includes('data-app-version="2.2.0"'), 'Missing adjacent version badge 2.2.0 in brand title row');
     const designBadgeMatches = indexHtml.match(/class="storm-design-badge"/g) || [];
     assert.equal(designBadgeMatches.length, 1, 'STORM PRISM design badge must appear ONLY once (inside Settings)');
     const settingsStart = indexHtml.indexOf('data-uset-pane="appearance"');
@@ -2165,7 +2165,7 @@ describe('Test 36: 2.1.6 STORM TEAM 14.0.0 (epoch>=50, DEF-049) + 10 Crisp Unbox
     }
     assert.ok(i18nJs.includes('10 четких комплектов иконок') && i18nJs.includes('10 crisp unboxed icon packs'), 'i18n.js must advertise 10 crisp unboxed icon packs');
     assert.equal(prismJs.includes('Ink & Vivid'), false, 'storm-prism.js must not contain forbidden & in icon pack labels (AGENTS.md 5.1)');
-    assert.ok(swJs.includes("APP_VERSION = '2.1.9'"), 'sw.js must be bumped to 2.1.9');
+    assert.ok(swJs.includes("APP_VERSION = '2.2.0'"), 'sw.js must be bumped to 2.2.0');
 
     // 9-layer sculpted_toy_hd ICO verification & backup directory
     for (const icoRel of ['AppIcon.ico', 'public/assets/favicon.ico']) {
@@ -2456,7 +2456,66 @@ describe('Test 40: 2.1.9 Desktop KeyCode Isolation, Filter Close Hit-Target, Sea
     }
 
     // 4. Continue Watching rail tick guard & series detection
+    assert.ok(appJs.includes('const isContinueRail = (currentTab === \'continue\');'), 'renderMediaItems must define isContinueRail before showWatchedTick (prevents ReferenceError / 14 stuck skeletons)');
     assert.ok(appJs.includes('const showWatchedTick = !isContinueRail && isWatched && item.user_status !== \'completed\';'), 'Continue Watching rail must never render green watched checkmark');
     assert.ok(appJs.includes('if (item.next_up_badge || item.next_up) return true;'), 'isSeriesCardItem must detect series from next_up_badge');
+  });
+});
+
+describe('Test 41: 2.2.0 TV View Mode Switching, Anti-Skeleton-Hang Recovery & Performance Optimizations', () => {
+  it('enforces TV-mode grid/compact/list/table views, quick view button, D-Pad sequential Up/Down, timeout vs abort separation, SW SWR, and non-blocking backend hot paths', async () => {
+    const fs = await import('node:fs');
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+    const tvCss = fs.readFileSync(join(root, 'public/styles/tv-mode.css'), 'utf8');
+    const mainCss = fs.readFileSync(join(root, 'public/styles/main.css'), 'utf8');
+    const indexHtml = fs.readFileSync(join(root, 'public/index.html'), 'utf8');
+    const appJs = fs.readFileSync(join(root, 'public/js/app.js'), 'utf8');
+    const gamepadJs = fs.readFileSync(join(root, 'public/js/gamepad-tv.js'), 'utf8');
+    const voiceJs = fs.readFileSync(join(root, 'public/js/voice-assistant.js'), 'utf8');
+    const dbEngineJs = fs.readFileSync(join(root, 'public/js/db-state-engine.js'), 'utf8');
+    const swJs = fs.readFileSync(join(root, 'public/sw.js'), 'utf8');
+    const serverJs = fs.readFileSync(join(root, 'server.js'), 'utf8');
+    const dbJs = fs.readFileSync(join(root, 'db.js'), 'utf8');
+
+    // 1. TV-mode view switching CSS & controls
+    assert.ok(tvCss.includes('body.tv-mode[data-catalog-layout="grid-1"] .media-container.view-grid'), 'TV mode must support grid-1 layout');
+    assert.ok(tvCss.includes('body.tv-mode[data-catalog-layout="grid-2"] .media-container.view-grid'), 'TV mode must support grid-2 layout');
+    assert.ok(tvCss.includes('body.tv-mode[data-catalog-layout="grid-4"] .media-container.view-grid'), 'TV mode must support grid-4 layout');
+    assert.ok(tvCss.includes('body.tv-mode .media-container.view-compact-grid'), 'TV mode must style view-compact-grid');
+    assert.ok(tvCss.includes('body.tv-mode .media-container.view-compact-list'), 'TV mode must style view-compact-list');
+    assert.ok(tvCss.includes('body.tv-mode .media-container.view-detailed-list'), 'TV mode must style view-detailed-list');
+    assert.ok(tvCss.includes('body.tv-mode .media-container.view-table'), 'TV mode must style view-table');
+    assert.ok(tvCss.includes('body.tv-mode .tv-quick-view-btn'), 'TV mode must expose quick view button on all TV resolutions');
+    assert.ok(indexHtml.includes('id="tv-quick-view-btn"'), 'index.html must include #tv-quick-view-btn');
+
+    // 2. D-Pad & voice integration for all views
+    assert.ok(gamepadJs.includes("'.media-compact-row'") && gamepadJs.includes("'#tv-quick-view-btn'"), 'FOCUSABLE_BASE_SELECTOR must include .media-compact-row and #tv-quick-view-btn');
+    assert.ok(gamepadJs.includes("direction === 'up' || direction === 'down'") && gamepadJs.includes('#media-render-container.view-compact-list'), 'gamepad-tv.js must use fast O(1) Up/Down navigation for list/table views');
+    assert.ok(voiceJs.includes("action: 'view_table'") && voiceJs.includes("action: 'view_compact_list'") && voiceJs.includes("action: 'open_view_picker'"), 'voice-assistant.js must handle voice view switching');
+    assert.ok(appJs.includes('const isTvNow = document.body.classList.contains(\'tv-mode\');') && appJs.includes('window.applyUnifiedCatalogLayout = applyUnifiedCatalogLayout;'), 'app.js must expose applyUnifiedCatalogLayout and disable home rails in TV mode');
+
+    // 3. Anti-skeleton-hang recovery & watchdog
+    assert.ok(appJs.includes('function createTabFetchController(') && appJs.includes('isTimedOut: () => timedOut'), 'app.js must distinguish fetch timeouts from user aborts');
+    assert.ok(appJs.includes('if (!res.ok) throw new Error(`HTTP ${res.status}`);'), 'loadCurrentTab must check res.ok before parsing JSON');
+    assert.ok(appJs.includes('earlyBaselineTimer = setTimeout(') && appJs.includes('window.stormRefreshCatalog = (opts) => loadCurrentTab(opts);'), 'app.js must paint baseline early on slow network and expose stormRefreshCatalog');
+    assert.ok(indexHtml.includes('function recoverCatalog()') && indexHtml.includes('window.stormRefreshCatalog({ fromWatchdog: true })'), 'index.html watchdog must invoke stormRefreshCatalog when app already booted');
+    assert.ok(dbEngineJs.includes('bsCtrl.abort(), 6500'), 'db-state-engine.js bootstrap fetch must enforce a 6.5s timeout');
+
+    // 4. Service Worker SWR & performance optimizations
+    assert.ok(swJs.includes('event.waitUntil(fetchWithTimeout().catch(') && swJs.includes('offline_fallback: true'), 'sw.js must use SWR with timeout fallback for /api/media/catalog');
+    assert.ok(mainCss.includes('content-visibility: auto;') && !mainCss.includes('contain: layout style paint;\n  height: 100%;'), 'main.css must use content-visibility without clipping TV focus outlines');
+    assert.equal(serverJs.includes('await verifyItemsDigitalStreamAvailability(items);'), false, 'executeCatalogFetch must NOT block HTTP responses on stream probing');
+    assert.ok(serverJs.includes('const imageProxyInFlight = new Map();'), 'image-proxy must deduplicate concurrent poster misses');
+    assert.ok(serverJs.includes('if (!hot.buffer || hot.buffer.length < 256)'), 'image-proxy HIT-RAM must skip Sharp metadata/stats decode');
+    assert.ok(serverJs.includes('const allBm = getUserBookmarks(activeUserId) || [];'), 'attachUserBookmarks must load user bookmarks once per request (O(1) map)');
+    assert.ok(serverJs.includes('from_db_fallback: true'), '/api/lift/home-rails must fall back to SQLite when cold start exceeds 3.2s');
+    assert.ok(dbJs.includes('const tokenSessionL1Cache = new Map();') && dbJs.includes('GROUP BY list_id'), 'db.js must cache sessions in L1 RAM and batch getCustomLists queries');
+    assert.ok((dbJs.match(/invalidateTokenSessionCache\(/g) || []).length >= 8, 'db.js must invalidate tokenSessionL1Cache on logout, password change/reset, revoke, profile update, settings update, and account delete');
+    const prismCss = fs.readFileSync(join(root, 'public/styles/storm-prism.css'), 'utf8');
+    assert.equal(prismCss.includes('body:is(.tv-mode, .storm-low-ram-tv) :is(.media-card, .rail-card) {\n  contain: layout style paint;'), false, 'storm-prism.css must not clip TV focus outlines with paint containment');
+    assert.equal(tvCss.includes('body.storm-tv-32bit .rail-card {\n  contain: layout style paint;'), false, 'tv-mode.css must not clip 32-bit TV focus outlines with paint containment');
+    assert.ok(indexHtml.includes('data-layout="compact-grid"') && indexHtml.includes('data-layout="table"'), 'layout picker modal must include compact-grid and table for compact TV boxes');
+    assert.ok(voiceJs.includes('таблиц[ау]|подробн'), 'voice-assistant.js isStrictNavigationCommand must guard view-switching phrases');
   });
 });

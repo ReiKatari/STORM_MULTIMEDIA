@@ -52,9 +52,9 @@
   });
 })();
 
-import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=2.1.9';
-import { setLanguage, applyTranslations, t } from './i18n.js?v=2.1.9';
-import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, bindAndSyncPlayerSettingsControls, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=2.1.9';
+import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=2.2.0';
+import { setLanguage, applyTranslations, t } from './i18n.js?v=2.2.0';
+import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, bindAndSyncPlayerSettingsControls, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=2.2.0';
 
 // Centralized LIFO Escape Stack (Law 76 - ported from STORM MINERVA)
 const stormEscapeStack = (typeof window !== 'undefined'
@@ -79,12 +79,12 @@ if (typeof window !== 'undefined') {
   window.registerEscapeHandler = registerEscapeHandler;
   window.unregisterEscapeHandler = unregisterEscapeHandler;
 }
-import { fetchUserBookmarks, getMemoryBookmarksCache, fetchContinueWatching, getLocalContinueWatching, qualifiesForContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchWatchHistory, clearAllWatchHistory, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus, checkSeriesHasNewEpisodes, getSeriesCompletedMeta } from './bookmarks.js?v=2.1.9';
+import { fetchUserBookmarks, getMemoryBookmarksCache, fetchContinueWatching, getLocalContinueWatching, qualifiesForContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchWatchHistory, clearAllWatchHistory, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus, checkSeriesHasNewEpisodes, getSeriesCompletedMeta } from './bookmarks.js?v=2.2.0';
 let _baselineMod = null;
 let _baselineModPromise = null;
 function loadBaselineCatalogMod() {
   if (_baselineMod) return Promise.resolve(_baselineMod);
-  return (_baselineModPromise ||= import('./catalog-baseline.js?v=2.1.9').then(m => (_baselineMod = m)).catch(() => null));
+  return (_baselineModPromise ||= import('./catalog-baseline.js?v=2.2.0').then(m => (_baselineMod = m)).catch(() => null));
 }
 function getBaselineCatalog(category) {
   if (_baselineMod && typeof _baselineMod.getBaselineCatalog === 'function') {
@@ -104,9 +104,9 @@ function searchBaselineCatalog(q) {
   }
   return [];
 }
-import { getStatusIconSvg } from './status-icons.js?v=2.1.9';
-import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.1.9';
-import { initFormFactorEngine } from './form-factor.js?v=2.1.9';
+import { getStatusIconSvg } from './status-icons.js?v=2.2.0';
+import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.2.0';
+import { initFormFactorEngine } from './form-factor.js?v=2.2.0';
 
 const _ico = (name, size = 15, cls = '') => {
   const fn = typeof stormIcon === 'function'
@@ -137,7 +137,7 @@ const _sourceIco = (id, size = 14) => {
 };
 
 // Ленивая подгрузка тяжёлых подсистем по требованию (Code-Splitting: -75% стартового JS)
-const STORM_ASSET_VER = '2.1.9';
+const STORM_ASSET_VER = '2.2.0';
 
 let _playerModLoaded = null;
 let _playerModPromise = null;
@@ -679,9 +679,20 @@ async function startStormApp() {
       if (sInput) sInput.value = searchQuery;
       const clearBtn = document.getElementById('search-clear-btn');
       if (clearBtn) clearBtn.classList.add('is-visible');
-      executeSearch(searchQuery);
+      Promise.resolve(executeSearch(searchQuery)).catch((err) => {
+        console.warn('Initial executeSearch error:', err);
+      });
     } else {
-      loadCurrentTab();
+      Promise.resolve(loadCurrentTab()).catch((err) => {
+        console.warn('Initial loadCurrentTab async error:', err);
+        try { renderFilteredCatalog(); } catch (_) { /* storm-monolith handled */ void _; }
+      });
+    }
+    // Фоновый предзагрузчик baseline-каталога для мгновенного старта и переключения вкладок без вечных скелетонов
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(() => { loadBaselineCatalogMod(); }, { timeout: 500 });
+    } else {
+      setTimeout(() => { loadBaselineCatalogMod(); }, 180);
     }
   } catch (e) {
     console.warn('Initial loadCurrentTab error:', e);
@@ -801,9 +812,11 @@ setInterval(sendUserPresencePing, 60 * 1000);
       refreshContinueWatchingCache(),
       fetchUserBookmarks()
     ]).then(() => {
+      const prevHomeKey = lastRenderedHomeKey;
       lastRenderedHomeKey = '';
       syncAllRenderedCardsDynamicState();
-      if (rawCatalogItems.length > 0 && rawCatalogItemsTab === currentTab) {
+      const shouldFullRerender = currentTab === 'home' && !document.body.classList.contains('tv-mode') && !prevHomeKey;
+      if (rawCatalogItems.length > 0 && rawCatalogItemsTab === currentTab && shouldFullRerender) {
         renderFilteredCatalog();
       }
     }).catch(() => {});
@@ -1104,10 +1117,12 @@ export function applyUnifiedCatalogLayout(layoutOrDensity, options = {}) {
   }
 
   const container = document.getElementById('media-render-container');
+  const isTvNow = document.body.classList.contains('tv-mode');
   const keepHomeRails = Boolean(
     container &&
     currentTab === 'home' &&
     currentViewMode === 'grid' &&
+    !isTvNow &&
     !isCleanMobileMode() &&
     !isHomeCustomViewActive &&
     container.classList.contains('home-rails-active') &&
@@ -1163,10 +1178,17 @@ export function applyUnifiedCatalogLayout(layoutOrDensity, options = {}) {
     }
     try {
       renderFilteredCatalog();
+      if (typeof window.__invalidateTvFocusableCache === 'function') {
+        window.__invalidateTvFocusableCache();
+      }
     } catch (err) {
       console.error('Ошибка переключения вида каталога:', err);
     }
   }
+}
+
+if (typeof window !== 'undefined') {
+  window.applyUnifiedCatalogLayout = applyUnifiedCatalogLayout;
 }
 
 function applyHeroShowcaseVisibility() {
@@ -1195,14 +1217,16 @@ function initViewModes() {
     btn.classList.toggle('active', mode === currentViewMode);
 
     btn.addEventListener('click', () => {
+      const isTvNow = document.body.classList.contains('tv-mode');
       if (['compact-grid', 'compact-list', 'detailed-list', 'table'].includes(mode)) {
         applyUnifiedCatalogLayout(mode, { forceRender: true, userInitiated: true });
         return;
       }
       const targetGridLayout = densityToGridLayout[currentCardDensity] || 'grid-3';
       applyUnifiedCatalogLayout(targetGridLayout, {
-        forceRender: currentViewMode !== 'grid',
-        preserveHomeRails: currentTab === 'home' && !isCleanMobileMode()
+        forceRender: true,
+        userInitiated: true,
+        preserveHomeRails: currentTab === 'home' && !isCleanMobileMode() && !isTvNow
       });
     });
   });
@@ -2724,26 +2748,45 @@ function resetActiveTabAbortController() {
   return activeTabAbortController;
 }
 
-function createTabFetchSignal(timeoutMs = 12000) {
+function createTabFetchController(timeoutMs = 10000) {
   const controllerSignal = activeTabAbortController ? activeTabAbortController.signal : null;
-  const timeoutSignal = (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function')
-    ? AbortSignal.timeout(timeoutMs)
-    : null;
-  if (controllerSignal && timeoutSignal && typeof AbortSignal.any === 'function') {
-    return AbortSignal.any([controllerSignal, timeoutSignal]);
-  }
-  if (controllerSignal && timeoutSignal) {
-    const merged = new AbortController();
-    const onAbort = () => merged.abort();
-    if (controllerSignal.aborted || timeoutSignal.aborted) {
+  const merged = new AbortController();
+  let timedOut = false;
+  let timer = null;
+  const onParentAbort = () => {
+    try { merged.abort(); } catch (_) { /* storm-monolith handled */ void _; }
+  };
+  if (controllerSignal) {
+    if (controllerSignal.aborted) {
       merged.abort();
     } else {
-      controllerSignal.addEventListener('abort', onAbort, { once: true });
-      timeoutSignal.addEventListener('abort', onAbort, { once: true });
+      controllerSignal.addEventListener('abort', onParentAbort, { once: true });
     }
-    return merged.signal;
   }
-  return controllerSignal || timeoutSignal || undefined;
+  if (timeoutMs > 0) {
+    timer = setTimeout(() => {
+      timedOut = true;
+      try { merged.abort(); } catch (_) { /* storm-monolith handled */ void _; }
+    }, timeoutMs);
+  }
+  return {
+    signal: merged.signal,
+    isTimedOut: () => timedOut,
+    cleanup: () => {
+      if (timer) {
+        clearTimeout(timer);
+        timer = null;
+      }
+      if (controllerSignal) {
+        controllerSignal.removeEventListener('abort', onParentAbort);
+      }
+    }
+  };
+}
+
+function createTabFetchSignal(timeoutMs = 12000) {
+  const ctrl = createTabFetchController(timeoutMs);
+  return ctrl.signal;
 }
 
 function isAbortError(err) {
@@ -4170,6 +4213,60 @@ async function loadCurrentTab(opts = {}) {
     }
   }
 
+  // Ранний неблокирующий рендер baseline, если сеть/БД отвечает дольше 2.2с (исключает вечные 14 скелетонов)
+  let earlyBaselineTimer = null;
+  if (rawCatalogItems.length === 0 && !hasFilterActive && currentCountry === 'all' && currentPage === 1) {
+    earlyBaselineTimer = setTimeout(async () => {
+      if (loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart || rawCatalogItems.length > 0) return;
+      try {
+        const mod = await loadBaselineCatalogMod();
+        if (loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart || rawCatalogItems.length > 0) return;
+        const fastBase = mod?.getBaselineCatalog?.(category) || [];
+        if (fastBase.length > 0) {
+          rawCatalogItems = fastBase;
+          rawCatalogItemsTab = tabAtStart;
+          totalCatalogPages = 1;
+          totalCatalogItems = fastBase.length;
+          renderFilteredCatalog();
+        }
+      } catch (_) { /* storm-monolith handled */ void _; }
+    }, 2200);
+  }
+
+  const clearEarlyBaselineTimer = () => {
+    if (earlyBaselineTimer) {
+      clearTimeout(earlyBaselineTimer);
+      earlyBaselineTimer = null;
+    }
+  };
+
+  const renderFallbackOrEmptyState = async () => {
+    if (loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return;
+    if (!rawCatalogItems || rawCatalogItems.length === 0) {
+      if (!hasFilterActive && currentCountry === 'all') {
+        try {
+          const mod = await loadBaselineCatalogMod();
+          if (loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return;
+          const baseline = mod?.getBaselineCatalog?.(category) || [];
+          if (baseline.length > 0) {
+            rawCatalogItems = baseline;
+            rawCatalogItemsTab = tabAtStart;
+            totalCatalogPages = 1;
+            totalCatalogItems = baseline.length;
+            renderFilteredCatalog();
+            return;
+          }
+        } catch (_) { /* storm-monolith handled */ void _; }
+      }
+      rawCatalogItems = [];
+      rawCatalogItemsTab = tabAtStart;
+      totalCatalogPages = 1;
+      totalCatalogItems = 0;
+      renderFilteredCatalog();
+    }
+  };
+
+  const reqCtrl = createTabFetchController(10000);
   try {
     const headers = {};
     const token = localStorage.getItem('storm_token');
@@ -4178,9 +4275,11 @@ async function loadCurrentTab(opts = {}) {
     const params = buildCatalogQueryParams(category, currentPage, currentSource);
     const res = await fetch(`/api/media/catalog?${params.toString()}`, {
       headers,
-      signal: createTabFetchSignal(12000)
+      signal: reqCtrl.signal
     });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
+    clearEarlyBaselineTimer();
     if (loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return; // Устаревший запрос отменен
 
     const fetchedItems = data.items || [];
@@ -4215,12 +4314,14 @@ async function loadCurrentTab(opts = {}) {
     } else {
       // Если по текущему источнику 0 элементов, пробуем сводный каталог 'all'
       if (currentSource !== 'all') {
+        const retryCtrl = createTabFetchController(7000);
         try {
           const retryParams = buildCatalogQueryParams(category, currentPage, 'all');
           const retryRes = await fetch(`/api/media/catalog?${retryParams.toString()}`, {
             headers,
-            signal: createTabFetchSignal(8000)
+            signal: retryCtrl.signal
           });
+          if (!retryRes.ok) throw new Error(`HTTP ${retryRes.status}`);
           const retryData = await retryRes.json();
           if (loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return;
 
@@ -4236,8 +4337,10 @@ async function loadCurrentTab(opts = {}) {
             return;
           }
         } catch (retryErr) {
-          if (isAbortError(retryErr)) return;
+          if (isAbortError(retryErr) && !retryCtrl.isTimedOut()) return;
           console.warn('Fallback catalog error:', retryErr);
+        } finally {
+          retryCtrl.cleanup();
         }
       }
 
@@ -4262,23 +4365,49 @@ async function loadCurrentTab(opts = {}) {
       renderFilteredCatalog();
     }
   } catch (err) {
-    if (isAbortError(err) || loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return;
-    console.warn('Network catalog error:', err);
-    if (!rawCatalogItems || rawCatalogItems.length === 0) {
-      if (!hasFilterActive && currentCountry === 'all') {
-        const mod = await loadBaselineCatalogMod();
-        if (loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return;
-        const baseline = mod?.getBaselineCatalog?.(category) || null;
-        if (baseline && baseline.length > 0) {
-          rawCatalogItems = baseline;
+    clearEarlyBaselineTimer();
+    const isUserCancel = isAbortError(err) && !reqCtrl.isTimedOut();
+    if (isUserCancel || loadSeq !== activeTabLoadSeq || currentTab !== tabAtStart) return;
+    console.warn('Network catalog error:', reqCtrl.isTimedOut() ? 'Timeout' : err);
+
+    // Одна автоматическая быстрая повторная попытка при таймауте или сетевой ошибке
+    const retrySource = currentSource !== 'all' ? 'all' : currentSource;
+    const retryCtrl = createTabFetchController(7000);
+    try {
+      const retryParams = buildCatalogQueryParams(category, currentPage, retrySource);
+      const retryRes = await fetch(`/api/media/catalog?${retryParams.toString()}`, {
+        headers: localStorage.getItem('storm_token') ? { 'Authorization': `Bearer ${localStorage.getItem('storm_token')}` } : {},
+        signal: retryCtrl.signal
+      });
+      if (retryRes.ok) {
+        const retryData = await retryRes.json();
+        if (loadSeq === activeTabLoadSeq && currentTab === tabAtStart && Array.isArray(retryData?.items) && retryData.items.length > 0) {
+          const cleanRetry = deduplicateMediaList(retryData.items);
+          totalCatalogPages = Math.max(1, Number(retryData.total_pages) || 1);
+          totalCatalogItems = Number(retryData.total_items) || cleanRetry.length;
+          rawCatalogItems = cleanRetry;
           rawCatalogItemsTab = tabAtStart;
-          totalCatalogPages = 1;
-          totalCatalogItems = baseline.length;
+          setLruMapEntry(clientTabCache, cacheKey, { items: rawCatalogItems, totalItems: totalCatalogItems, totalPages: totalCatalogPages });
           renderFilteredCatalog();
+          return;
         }
       }
+    } catch (retryErr) {
+      if (isAbortError(retryErr) && !retryCtrl.isTimedOut()) return;
+      console.warn('Catalog retry failed:', retryCtrl.isTimedOut() ? 'Timeout' : retryErr);
+    } finally {
+      retryCtrl.cleanup();
     }
+
+    await renderFallbackOrEmptyState();
+  } finally {
+    clearEarlyBaselineTimer();
+    reqCtrl.cleanup();
   }
+}
+
+if (typeof window !== 'undefined') {
+  window.stormRefreshCatalog = (opts) => loadCurrentTab(opts);
 }
 
 // Нормализация названий медиа для надежного сопоставления и исключения дублей
@@ -7334,6 +7463,7 @@ function renderMediaItems(items) {
         : ((!isCardMovie && (item.media_type === 'series' || catLabel === 'Сериал') && !String(metaText || '').includes('Сериал'))
           ? '<span class="storm-badge storm-badge-series" style="background:rgba(168,85,247,0.22); border-color:#a855f7; color:#c084fc; font-weight:700;">Сериал</span>'
           : (hasDub ? '<span class="storm-badge storm-badge-dub">Дубляж</span>' : ''));
+      const isContinueRail = (currentTab === 'continue');
       const showWatchedTick = !isContinueRail && isWatched && item.user_status !== 'completed';
 
       const bmIcon = item.user_status === 'favorite'
@@ -12136,32 +12266,61 @@ export function initUnifiedMobileAndSettingsUI() {
     openFilterSheetSafe();
   });
 
-  // Быстрый пикер вида отображения (6 режимов)
+  // Быстрый пикер вида отображения (8 режимов)
   const layoutPickerModal = document.getElementById('storm-layout-picker-modal');
-  const openLayoutPicker = () => {
+  let _layoutPickerOpener = null;
+  const closeLayoutPicker = () => {
+    layoutPickerModal?.classList.remove('is-open');
+    if (!document.querySelector('.storm-modal-backdrop.is-open')) {
+      document.body.classList.remove('modal-open');
+    }
+    if (typeof window.__invalidateTvFocusableCache === 'function') {
+      window.__invalidateTvFocusableCache();
+    }
+    if (_layoutPickerOpener && typeof _layoutPickerOpener.focus === 'function') {
+      try { _layoutPickerOpener.focus(); } catch (_) { /* storm-monolith handled */ void _; }
+    }
+    _layoutPickerOpener = null;
+  };
+  const openLayoutPicker = (openerEl = null) => {
+    _layoutPickerOpener = openerEl || document.activeElement || null;
     syncUnifiedSettingsUI();
     layoutPickerModal?.classList.add('is-open');
+    document.body.classList.add('modal-open');
+    if (typeof window.__invalidateTvFocusableCache === 'function') {
+      window.__invalidateTvFocusableCache();
+    }
+    setTimeout(() => {
+      const targetCard = layoutPickerModal?.querySelector('.storm-uset-layout-card.is-active')
+        || layoutPickerModal?.querySelector('.storm-uset-layout-card');
+      if (targetCard && typeof targetCard.focus === 'function') {
+        try { targetCard.focus(); } catch (_) { /* storm-monolith handled */ void _; }
+      }
+    }, 30);
   };
   document.getElementById('storm-mobile-view-btn')?.addEventListener('click', (e) => {
     e.stopPropagation();
-    openLayoutPicker();
+    openLayoutPicker(e.currentTarget);
   });
-  document.getElementById('storm-layout-picker-close')?.addEventListener('click', () => {
-    layoutPickerModal?.classList.remove('is-open');
+  document.getElementById('tv-quick-view-btn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    openLayoutPicker(e.currentTarget);
   });
+  document.getElementById('storm-layout-picker-close')?.addEventListener('click', closeLayoutPicker);
   layoutPickerModal?.addEventListener('click', (e) => {
-    if (e.target === layoutPickerModal) layoutPickerModal.classList.remove('is-open');
+    if (e.target === layoutPickerModal) closeLayoutPicker();
   });
   layoutPickerModal?.querySelectorAll('.storm-uset-layout-card[data-layout]').forEach(card => {
     card.addEventListener('click', () => {
       const key = card.dataset.layout;
+      const isTvNow = document.body.classList.contains('tv-mode');
       applyUnifiedCatalogLayout(key, {
         forceRender: true,
         userInitiated: true,
-        forceGrid: isCleanMobileMode(),
-        preserveHomeRails: currentTab === 'home' && !isCleanMobileMode() && String(key || '').startsWith('grid-')
+        forceGrid: isCleanMobileMode() || isTvNow,
+        preserveHomeRails: currentTab === 'home' && !isCleanMobileMode() && !isTvNow && String(key || '').startsWith('grid-')
       });
-      layoutPickerModal.classList.remove('is-open');
+      closeLayoutPicker();
       showToast(card.textContent.trim());
     });
   });
@@ -12335,12 +12494,16 @@ export function initUnifiedMobileAndSettingsUI() {
     document.querySelectorAll('#uset-grid-cols-pills .storm-uset-layout-card[data-layout]').forEach(btn => {
       btn.addEventListener('click', () => {
         const layout = btn.dataset.layout || 'grid-3';
+        const isTvNow = document.body.classList.contains('tv-mode');
         applyUnifiedCatalogLayout(layout, {
           forceRender: true,
           userInitiated: true,
-          forceGrid: isCleanMobileMode(),
-          preserveHomeRails: currentTab === 'home' && !isCleanMobileMode() && layout.startsWith('grid-')
+          forceGrid: isCleanMobileMode() || isTvNow,
+          preserveHomeRails: currentTab === 'home' && !isCleanMobileMode() && !isTvNow && layout.startsWith('grid-')
         });
+        if (typeof window.__invalidateTvFocusableCache === 'function') {
+          window.__invalidateTvFocusableCache();
+        }
         showToast(btn.textContent.trim());
       });
     });
@@ -12436,10 +12599,10 @@ if (typeof window !== 'undefined') {
 
 export { startStormApp };
 
-window.stormRefreshCatalog = () => {
-  clientTabCache.clear();
+window.stormRefreshCatalog = (opts = {}) => {
+  if (!opts?.fromWatchdog) clientTabCache.clear();
   try {
-    loadCurrentTab();
+    return loadCurrentTab(opts);
   } catch (err) {
     console.warn('stormRefreshCatalog error:', err);
   }

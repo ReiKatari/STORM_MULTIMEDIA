@@ -4053,6 +4053,8 @@ function setHotImage(key, buffer, contentType) {
   }
 }
 
+const imageProxyInFlight = new Map();
+
 app.get(['/api/media/image-proxy', '/api/proxy/image'], async (req, res) => {
   try {
     const rawUrl = req.query.url || '';
@@ -4093,8 +4095,7 @@ app.get(['/api/media/image-proxy', '/api/proxy/image'], async (req, res) => {
       const ifNoneMatch = req.headers['if-none-match'];
       const hot = getHotImage(diskHash);
       if (hot) {
-        const validHot = await isValidPosterImageBuffer(hot.buffer, hot.contentType);
-        if (!validHot) {
+        if (!hot.buffer || hot.buffer.length < 256) {
           hotImageBufferCache.delete(diskHash);
           if (normalizedUrl) imageBinaryCache.delete(normalizedUrl);
           if (diskCacheFilePath) fs.promises.unlink(diskCacheFilePath).catch(() => {});
@@ -4114,8 +4115,7 @@ app.get(['/api/media/image-proxy', '/api/proxy/image'], async (req, res) => {
         try {
           const fileBuf = await fs.promises.readFile(diskCacheFilePath);
           const cType = extMimeMap[ext] || `image/${ext}`;
-          const validCached = await isValidPosterImageBuffer(fileBuf, cType);
-          if (!validCached) {
+          if (!fileBuf || fileBuf.length < 256) {
             hotImageBufferCache.delete(diskHash);
             if (normalizedUrl) imageBinaryCache.delete(normalizedUrl);
             fs.promises.unlink(diskCacheFilePath).catch(() => {});
@@ -4138,63 +4138,73 @@ app.get(['/api/media/image-proxy', '/api/proxy/image'], async (req, res) => {
       }
     }
 
-    // 1. Если передана прямая ссылка (включая static.anixart.tv / tmdb / kinopoisk / shikimori):
-    // Сервер загружает бинарный буфер, валидирует от заглушек/одноцветных плиток, оптимизирует через Sharp и отдаёт браузеру
-    if (normalizedUrl && !isPlaceholderImage(normalizedUrl) && isSafeExternalHttpUrl(normalizedUrl)) {
-      const img = await fetchImageBuffer(normalizedUrl, 2800);
-      if (img && await isValidPosterImageBuffer(img.buffer, img.contentType)) {
-        const optimized = await transformImageWithSharp(img, req);
-        if (optimized?.buffer && await isValidPosterImageBuffer(optimized.buffer, optimized.contentType)) {
-          setHotImage(diskHash, optimized.buffer, optimized.contentType);
-          res.set('Content-Type', optimized.contentType);
-          res.set('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400, immutable');
-          if (diskHash) res.set('ETag', `"${diskHash}"`);
-          res.set('X-Storm-Image-Cache', 'MISS');
-          if (diskCacheFilePath) {
-            fs.promises.writeFile(diskCacheFilePath, optimized.buffer).catch(() => {});
+    // Дедупликация одновременных MISS-запросов на один и тот же постер (1 fetch + 1 Sharp вместо N)
+    const runMissPipeline = async () => {
+      if (normalizedUrl && !isPlaceholderImage(normalizedUrl) && isSafeExternalHttpUrl(normalizedUrl)) {
+        const img = await fetchImageBuffer(normalizedUrl, 2800);
+        if (img && await isValidPosterImageBuffer(img.buffer, img.contentType)) {
+          const optimized = await transformImageWithSharp(img, req);
+          if (optimized?.buffer && await isValidPosterImageBuffer(optimized.buffer, optimized.contentType)) {
+            setHotImage(diskHash, optimized.buffer, optimized.contentType);
+            if (diskCacheFilePath) {
+              fs.promises.writeFile(diskCacheFilePath, optimized.buffer).catch(() => {});
+            }
+            return optimized;
           }
-          return res.send(optimized.buffer);
+        }
+        if (diskHash) hotImageBufferCache.delete(diskHash);
+        imageBinaryCache.delete(normalizedUrl);
+        if (diskCacheFilePath) fs.promises.unlink(diskCacheFilePath).catch(() => {});
+      }
+      if (title || orig) {
+        const resolvePromise = resolveUniversalMediaPosterBuffer(title, orig, mediaType, year);
+        const warmCacheLater = () => resolvePromise.then(async (lateImg) => {
+          if (lateImg && await isValidPosterImageBuffer(lateImg.buffer, lateImg.contentType)) {
+            const lateOpt = await transformImageWithSharp(lateImg, req);
+            if (lateOpt?.buffer && await isValidPosterImageBuffer(lateOpt.buffer, lateOpt.contentType)) {
+              setHotImage(diskHash, lateOpt.buffer, lateOpt.contentType);
+              if (diskCacheFilePath) fs.promises.writeFile(diskCacheFilePath, lateOpt.buffer).catch(() => {});
+            }
+          }
+        }).catch((err) => { void err; });
+        const resolvedImg = await Promise.race([
+          resolvePromise,
+          new Promise((resolve) => {
+            const t = setTimeout(() => { resolve(null); }, 2600);
+            if (typeof t.unref === 'function') t.unref();
+          })
+        ]);
+        if (!resolvedImg) {
+          warmCacheLater();
+        } else if (await isValidPosterImageBuffer(resolvedImg.buffer, resolvedImg.contentType)) {
+          const optimized = await transformImageWithSharp(resolvedImg, req);
+          if (optimized?.buffer && await isValidPosterImageBuffer(optimized.buffer, optimized.contentType)) {
+            setHotImage(diskHash, optimized.buffer, optimized.contentType);
+            if (diskCacheFilePath) {
+              fs.promises.writeFile(diskCacheFilePath, optimized.buffer).catch(() => {});
+            }
+            return optimized;
+          }
         }
       }
-      if (diskHash) hotImageBufferCache.delete(diskHash);
-      imageBinaryCache.delete(normalizedUrl);
-      if (diskCacheFilePath) fs.promises.unlink(diskCacheFilePath).catch(() => {});
-    }
+      return null;
+    };
 
-    // 2. Если по переданной ссылке получить обложку не удалось или она оказалась одноцветной заглушкой - подключаем интеллектуальный каскад (с быстрым дедлайном 2.6с и фоновым прогревом кэша)
-    if (title || orig) {
-      const resolvePromise = resolveUniversalMediaPosterBuffer(title, orig, mediaType, year);
-      const warmCacheLater = () => resolvePromise.then(async (lateImg) => {
-        if (lateImg && await isValidPosterImageBuffer(lateImg.buffer, lateImg.contentType)) {
-          const lateOpt = await transformImageWithSharp(lateImg, req);
-          if (lateOpt?.buffer && await isValidPosterImageBuffer(lateOpt.buffer, lateOpt.contentType)) {
-            setHotImage(diskHash, lateOpt.buffer, lateOpt.contentType);
-            if (diskCacheFilePath) fs.promises.writeFile(diskCacheFilePath, lateOpt.buffer).catch(() => {});
-          }
-        }
-      }).catch((err) => { void err; });
-      const resolvedImg = await Promise.race([
-        resolvePromise,
-        new Promise((resolve) => {
-          const t = setTimeout(() => { resolve(null); }, 2600);
-          if (typeof t.unref === 'function') t.unref();
-        })
-      ]);
-      if (!resolvedImg) {
-        warmCacheLater();
-      } else if (await isValidPosterImageBuffer(resolvedImg.buffer, resolvedImg.contentType)) {
-        const optimized = await transformImageWithSharp(resolvedImg, req);
-        if (optimized?.buffer && await isValidPosterImageBuffer(optimized.buffer, optimized.contentType)) {
-          setHotImage(diskHash, optimized.buffer, optimized.contentType);
-          res.set('Content-Type', optimized.contentType);
-          res.set('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400, immutable');
-          if (diskHash) res.set('ETag', `"${diskHash}"`);
-          res.set('X-Storm-Image-Cache', 'MISS');
-          if (diskCacheFilePath) {
-            fs.promises.writeFile(diskCacheFilePath, optimized.buffer).catch(() => {});
-          }
-          return res.send(optimized.buffer);
-        }
+    if (diskHash) {
+      let inFlight = imageProxyInFlight.get(diskHash);
+      if (!inFlight) {
+        inFlight = runMissPipeline().finally(() => {
+          imageProxyInFlight.delete(diskHash);
+        });
+        imageProxyInFlight.set(diskHash, inFlight);
+      }
+      const optimized = await inFlight;
+      if (optimized?.buffer) {
+        res.set('Content-Type', optimized.contentType);
+        res.set('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400, immutable');
+        res.set('ETag', `"${diskHash}"`);
+        res.set('X-Storm-Image-Cache', 'MISS');
+        return res.send(optimized.buffer);
       }
     }
 
@@ -4230,8 +4240,7 @@ app.get(['/api/media/image-proxy', '/api/proxy/image'], async (req, res) => {
 
     res.status(200);
     res.set('Content-Type', 'image/svg+xml; charset=utf-8');
-    res.set('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
-    res.set('Pragma', 'no-cache');
+    res.set('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
     return res.send(svgPoster);
   } catch {
     if (faviconBuffer) {
@@ -5293,7 +5302,17 @@ async function executeCatalogFetch(category, page = 1, source = 'all', extraFilt
     if (allowedTabTypes) {
       items = items.filter(i => allowedTabTypes.has(normalizeCanonicalMediaType(i.media_type)));
     }
-    await verifyItemsDigitalStreamAvailability(items);
+    // Не блокируем HTTP-ответ каталога живыми пробами потоков: обогащаем в фоне через setImmediate
+    if (!IS_TEST_RUNTIME && items.length > 0 && typeof verifyItemsDigitalStreamAvailability === 'function') {
+      const probeItemsCopy = items.map(it => ({ ...it }));
+      setImmediate(() => {
+        verifyItemsDigitalStreamAvailability(probeItemsCopy, { concurrency: 4 }).then(() => {
+          if (typeof upsertCatalogItems === 'function') {
+            try { upsertCatalogItems(probeItemsCopy); } catch (_) { /* storm-monolith handled */ void _; }
+          }
+        }).catch(() => {});
+      });
+    }
 
     const curCalYear = new Date().getFullYear();
     items.forEach(it => {
@@ -5552,46 +5571,37 @@ async function refreshLiftHomeRailsServer(limit = 16) {
             ...(it.source_ids || {}),
             ...(it.lift_id ? { lift: String(it.lift_id) } : {})
           };
-          for (const entry of memoryCatalogCache.values()) {
-            if (entry && Array.isArray(entry.items)) {
-              const match = entry.items.find(catIt => {
-                if (!catIt) return false;
-                const cNorm = String(catIt.title || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, '').trim();
-                const cYrNum = parseInt(catIt.year, 10) || 0;
-                return (tNorm && cNorm && tNorm === cNorm && (!yrNum || !cYrNum || Math.abs(yrNum - cYrNum) <= 1));
-              });
-              if (match) {
-                const candidateFf = match.fanfilm_4k_url || (match.source === 'fanfilm4k' ? (match.link || match.url) : it.fanfilm_4k_url);
-                if (candidateFf && !String(candidateFf).includes('do=search')) {
-                  it.fanfilm_4k_url = candidateFf;
-                  if (match.is_verified_4k === true && !match.is_cam_or_ts && !it.is_cam_or_ts) {
-                    it.is_verified_4k = true;
-                  }
-                  if (match.raw_quality && !it.raw_quality) {
-                    it.raw_quality = match.raw_quality;
-                  }
-                  applyHonestQualityToMediaItem(it);
-                }
-                const matchedTmdb = match.tmdb_id || (match.source === 'tmdb' ? String(match.id || '').replace(/^tmdb_(?:up_)?/i, '') : '');
-                if (matchedTmdb && !it.tmdb_id) it.tmdb_id = matchedTmdb;
-                if (match.kp_id && !it.kp_id) it.kp_id = match.kp_id;
-                if (match.lift_id && !it.lift_id) it.lift_id = match.lift_id;
-                it.rating_kp = it.rating_kp || it.kp_rating || match.rating_kp || match.kp_rating;
-                it.rating_imdb = it.rating_imdb || it.imdb_rating || match.rating_imdb || match.imdb_rating;
-                it.source_ids = {
-                  ...(match.source_ids || {}),
-                  ...(it.source_ids || {}),
-                  ...(match.source && match.id ? { [match.source]: String(match.id) } : {}),
-                  ...(it.lift_id ? { lift: String(it.lift_id) } : {}),
-                  ...(it.tmdb_id ? { tmdb: String(it.tmdb_id) } : {}),
-                  ...(it.kp_id ? { kp: String(it.kp_id) } : {}),
-                  ...(it.fanfilm_4k_url ? { fanfilm4k: it.fanfilm_4k_url } : {})
-                };
-                if (match.id && String(match.id) !== String(it.id)) {
-                  it._mergedIds = [String(it.id), String(match.id)];
-                }
-                break;
+          const match = (tNorm && yrNum ? catalogLookupByNormTitle.get(`${tNorm}_${yrNum}`) : null)
+            || (tNorm ? catalogLookupByNormTitle.get(tNorm) : null);
+          if (match) {
+            const candidateFf = match.fanfilm_4k_url || (match.source === 'fanfilm4k' ? (match.link || match.url) : it.fanfilm_4k_url);
+            if (candidateFf && !String(candidateFf).includes('do=search')) {
+              it.fanfilm_4k_url = candidateFf;
+              if (match.is_verified_4k === true && !match.is_cam_or_ts && !it.is_cam_or_ts) {
+                it.is_verified_4k = true;
               }
+              if (match.raw_quality && !it.raw_quality) {
+                it.raw_quality = match.raw_quality;
+              }
+              applyHonestQualityToMediaItem(it);
+            }
+            const matchedTmdb = match.tmdb_id || (match.source === 'tmdb' ? String(match.id || '').replace(/^tmdb_(?:up_)?/i, '') : '');
+            if (matchedTmdb && !it.tmdb_id) it.tmdb_id = matchedTmdb;
+            if (match.kp_id && !it.kp_id) it.kp_id = match.kp_id;
+            if (match.lift_id && !it.lift_id) it.lift_id = match.lift_id;
+            it.rating_kp = it.rating_kp || it.kp_rating || match.rating_kp || match.kp_rating;
+            it.rating_imdb = it.rating_imdb || it.imdb_rating || match.rating_imdb || match.imdb_rating;
+            it.source_ids = {
+              ...(match.source_ids || {}),
+              ...(it.source_ids || {}),
+              ...(match.source && match.id ? { [match.source]: String(match.id) } : {}),
+              ...(it.lift_id ? { lift: String(it.lift_id) } : {}),
+              ...(it.tmdb_id ? { tmdb: String(it.tmdb_id) } : {}),
+              ...(it.kp_id ? { kp: String(it.kp_id) } : {}),
+              ...(it.fanfilm_4k_url ? { fanfilm4k: it.fanfilm_4k_url } : {})
+            };
+            if (match.id && String(match.id) !== String(it.id)) {
+              it._mergedIds = [String(it.id), String(match.id)];
             }
           }
           return it;
@@ -5627,11 +5637,31 @@ app.get('/api/lift/home-rails', async (req, res) => {
       refreshLiftHomeRailsServer(limit).catch(() => {});
       return;
     }
-    const rails = await refreshLiftHomeRailsServer(limit);
-    res.json({
-      success: true,
-      rails: rails || { foreignFilms: [], foreignSeries: [], ruFilms: [], ruSeries: [] }
-    });
+    const rails = await Promise.race([
+      refreshLiftHomeRailsServer(limit),
+      new Promise((resolve) => {
+        const t = setTimeout(() => resolve(null), 3200);
+        if (typeof t.unref === 'function') t.unref();
+      })
+    ]);
+    if (rails) {
+      return res.json({ success: true, rails });
+    }
+    // Мгновенный SQLite fallback для холодного старта (пока Lift догружается в фоне)
+    const fallbackRail = (category, country = '', exceptCountry = '') => {
+      try {
+        return (queryCatalogItems({ category, country, exceptCountry, page: 1, limit, sort: 'popularity', currentYear: new Date().getFullYear() })?.items) || [];
+      } catch (_) {
+        return [];
+      }
+    };
+    const dbRails = {
+      foreignFilms: fallbackRail('movies', '', 'россия,ссср'),
+      foreignSeries: fallbackRail('series', '', 'россия,ссср'),
+      ruFilms: fallbackRail('movies', 'россия', ''),
+      ruSeries: fallbackRail('series', 'россия', '')
+    };
+    res.json({ success: true, rails: dbRails, from_db_fallback: true });
   } catch (err) {
     console.warn('[Lift Home Rails] Ошибка загрузки подборок:', err.message);
     res.json({
@@ -5653,8 +5683,45 @@ app.get('/api/media/catalog', async (req, res) => {
 
   const attachUserBookmarks = (list) => {
     const activeUserId = req.user?.id || null;
-    return (Array.isArray(list) ? list : []).map(item => {
-      const bookmark = activeUserId ? getBookmark(activeUserId, item.id, item.source, item.title, item.original_title) : null;
+    const arr = Array.isArray(list) ? list : [];
+    if (!activeUserId || arr.length === 0) {
+      return arr.map(item => ({
+        ...item,
+        user_status: item.user_status || null,
+        progress_percent: item.progress_percent || 0.0,
+        episodes_watched: item.episodes_watched || 0,
+        total_episodes: item.total_episodes || 0
+      }));
+    }
+    // O(1) загрузка всех закладок пользователя одним SQL-запросом вместо N+1 сканов таблицы
+    const byId = new Map();
+    const byTitle = new Map();
+    const normKey = (s) => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^\p{L}\p{N}]+/gu, '').trim();
+    try {
+      const allBm = getUserBookmarks(activeUserId) || [];
+      for (const b of allBm) {
+        if (!b) continue;
+        const bId = String(b.media_id || b.id || '').trim();
+        if (bId) {
+          byId.set(bId, b);
+          const stripped = bId.replace(/^[a-z]+_(?:up_|movie_|tv_|series_)?/i, '');
+          if (stripped) byId.set(stripped, b);
+        }
+        const t1 = normKey(b.title);
+        if (t1 && !byTitle.has(t1)) byTitle.set(t1, b);
+        const t2 = normKey(b.original_title);
+        if (t2 && !byTitle.has(t2)) byTitle.set(t2, b);
+      }
+    } catch (_) { /* storm-monolith handled */ void _; }
+
+    return arr.map(item => {
+      const rawId = String(item.id || item.media_id || '').trim();
+      const strippedId = rawId.replace(/^[a-z]+_(?:up_|movie_|tv_|series_)?/i, '');
+      const bookmark = (rawId && byId.get(rawId))
+        || (strippedId && byId.get(strippedId))
+        || (item.title && byTitle.get(normKey(item.title)))
+        || (item.original_title && byTitle.get(normKey(item.original_title)))
+        || null;
       const bStatus = bookmark?.status || item.user_status || null;
       const bPct = bookmark?.progress_percent || item.progress_percent || 0.0;
       const userWatched = Boolean(['completed', 'watching', 'on_hold', 'dropped'].includes(String(bStatus || '').toLowerCase()) || Number(bPct) > 0);
@@ -5769,9 +5836,16 @@ app.get('/api/media/catalog', async (req, res) => {
       const syncKey = `catalog:${category}:${source}:p${page}`;
       let isStale = false;
       try {
-        const syncState = typeof getCatalogSyncState === 'function' ? getCatalogSyncState(syncKey) : null;
-        const lastSyncedAt = Number(syncState?.last_success_at || syncState?.last_synced_at || syncState?.updated_at || 0);
-        isStale = !lastSyncedAt || (now - lastSyncedAt > MEMORY_CATALOG_FRESH_TTL);
+        const candidateKeys = [syncKey, `${category}:${source}`, `${category}:all`, `${category}:tmdb`, `${category}:lift`];
+        let latestSyncedAt = 0;
+        if (typeof getCatalogSyncState === 'function') {
+          for (const ck of candidateKeys) {
+            const syncState = getCatalogSyncState(ck);
+            const ts = Number(syncState?.last_success_at || syncState?.last_synced_at || syncState?.updated_at || 0);
+            if (ts > latestSyncedAt) latestSyncedAt = ts;
+          }
+        }
+        isStale = !latestSyncedAt || (now - latestSyncedAt > MEMORY_CATALOG_FRESH_TTL);
       } catch (_) {
         isStale = false;
       }

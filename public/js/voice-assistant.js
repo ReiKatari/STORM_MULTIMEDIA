@@ -4,9 +4,9 @@
    уровня сигнала (VU-Meter), потоковое и серверное распознавание речи 16 кГц
    ========================================================================== */
 
-import { showToast } from './auth.js?v=2.1.9';
-import { trackClientAction } from './achievements.js?v=2.1.9';
-import { stormIcon } from './storm-icons.js?v=2.1.9';
+import { showToast } from './auth.js?v=2.2.0';
+import { trackClientAction } from './achievements.js?v=2.2.0';
+import { stormIcon } from './storm-icons.js?v=2.2.0';
 
 let recognition = null;
 let isListening = false;
@@ -1262,6 +1262,44 @@ function trySingleVoiceCommand(rawText) {
     return { handled: true, action: 'tv_off' };
   }
 
+  // Переключение вида каталога голосом (сетка, компактная сетка, списки, таблица)
+  if (/^(?:вид\s+|режим\s+вида\s+|покажи\s+|включи\s+)?(?:таблиц[ау]|вид\s+таблиц[ау])$/i.test(norm)) {
+    window.applyUnifiedCatalogLayout?.('table', { forceRender: true, userInitiated: true });
+    showToast('Вид каталога: Таблица', 'info');
+    return { handled: true, action: 'view_table' };
+  }
+  if (/^(?:вид\s+|покажи\s+|включи\s+)?(?:подробн\S*|детальн\S*)\s+список$/i.test(norm)) {
+    window.applyUnifiedCatalogLayout?.('detailed-list', { forceRender: true, userInitiated: true });
+    showToast('Вид каталога: Детальный список', 'info');
+    return { handled: true, action: 'view_detailed_list' };
+  }
+  if (/^(?:вид\s+|покажи\s+|включи\s+)?компактн\S*\s+список$/i.test(norm)) {
+    window.applyUnifiedCatalogLayout?.('compact-list', { forceRender: true, userInitiated: true });
+    showToast('Вид каталога: Компактный список', 'info');
+    return { handled: true, action: 'view_compact_list' };
+  }
+  if (/^(?:вид\s+|покажи\s+|включи\s+)?компактн\S*\s+сетк[ау]$/i.test(norm)) {
+    window.applyUnifiedCatalogLayout?.('compact-grid', { forceRender: true, userInitiated: true });
+    showToast('Вид каталога: Компактная сетка', 'info');
+    return { handled: true, action: 'view_compact_grid' };
+  }
+  if (/^(?:вид\s+|покажи\s+|включи\s+)?крупн\S*\s+(?:сетк[ау]|карточки)$/i.test(norm)) {
+    window.applyUnifiedCatalogLayout?.('grid-1', { forceRender: true, userInitiated: true });
+    showToast('Вид каталога: Крупные карточки', 'info');
+    return { handled: true, action: 'view_grid_large' };
+  }
+  if (/^(?:вид\s+|покажи\s+|включи\s+)?(?:обычн\S*\s+)?сетк[ау]$/i.test(norm)) {
+    window.applyUnifiedCatalogLayout?.('grid-3', { forceRender: true, userInitiated: true });
+    showToast('Вид каталога: Сетка карточек', 'info');
+    return { handled: true, action: 'view_grid' };
+  }
+  if (/^(?:переключи(?:ть)?\s+вид|выбрать\s+вид|смени(?:ть)?\s+вид|вид\s+каталога|вид)$/i.test(norm)) {
+    const tvViewBtn = document.getElementById('tv-quick-view-btn') || document.getElementById('storm-mobile-view-btn');
+    if (tvViewBtn) tvViewBtn.click();
+    else document.getElementById('storm-layout-picker-modal')?.classList.add('is-open');
+    return { handled: true, action: 'open_view_picker' };
+  }
+
   if (/^(?:открой\s+|покажи\s+)?настройки$/i.test(norm)) {
     const btn = document.getElementById('desktop-unified-settings-btn');
     if (btn) btn.click();
@@ -1414,7 +1452,8 @@ function isStrictNavigationCommand(rawText) {
   const norm = normalizeVoicePhrase(rawText);
   if (!norm) return false;
   if (ACCEPT_WORDS_RE.test(norm) || CANCEL_WORDS_RE.test(norm)) return true;
-  if (/^(?:вверх|вниз|влево|вправо|пауза|стоп|плей|играть|громче|тише|мут|без звука|включи звук|полный экран|настройки|профиль|календарь|кинозал|советник|фильтры|пульт|команды|помощь|выбрать|листай|прокрути|следующая серия|предыдущая серия|сезон\s+|серия\s+|озвучка\s+)/i.test(norm)) return true;
+  if (/^(?:вверх|вниз|влево|вправо|пауза|стоп|плей|играть|громче|тише|мут|без звука|включи звук|полный экран|настройки|профиль|календарь|кинозал|советник|фильтры|пульт|команды|помощь|выбрать|листай|прокрути|следующая серия|предыдущая серия|сезон\s+|серия\s+|озвучка\s+|переключить\s+вид|выбрать\s+вид|сменить\s+вид|вид\s+каталога|вид\s+)/i.test(norm)) return true;
+  if (/^(?:таблиц[ау]|подробн\S*\s+список|детальн\S*\s+список|компактн\S*\s+список|компактн\S*\s+сетк[ау]|крупн\S*\s+(?:сетк[ау]|карточки)|(?:обычн\S*\s+)?сетк[ау]|вид)$/i.test(norm)) return true;
   return /^(?:открой\s+|перейди\s+в\s+|включи\s+|раздел\s+|вкладка\s+)?(новинки|фильмы|сериалы|мультфильмы|мультики|мультсериалы|аниме|аниме фильмы|аниме сериалы|закладки|мои списки|продолжить просмотр|продолжить|история|офлайн|главная|домой|тв режим|режим тв|обычный режим|случайный фильм|рандом)$/i.test(norm);
 }
 

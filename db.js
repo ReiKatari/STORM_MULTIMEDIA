@@ -1169,6 +1169,7 @@ function upsertLocalUserFromMariaRow(mUser) {
 }
 
 function writeUserSettingsInternal(userId, settingsObj) {
+  invalidateTokenSessionCache(null, userId);
   const payload = { ...(settingsObj && typeof settingsObj === 'object' ? settingsObj : {}), _updated_at: Date.now() };
   if (payload.kv_store && typeof payload.kv_store === 'object') {
     payload.kv_store = { ...payload.kv_store };
@@ -1453,20 +1454,57 @@ export function createSession(userId, meta = {}) {
   };
 }
 
+const tokenSessionL1Cache = new Map();
+const TOKEN_SESSION_L1_TTL_MS = 45 * 1000;
+const TOKEN_SESSION_L1_MAX = 500;
+
+function invalidateTokenSessionCache(token = null, userId = null) {
+  if (token) {
+    tokenSessionL1Cache.delete(token);
+    return;
+  }
+  if (userId !== null && userId !== undefined) {
+    const uid = Number(userId);
+    for (const [t, entry] of tokenSessionL1Cache.entries()) {
+      if (Number(entry?.user?.id) === uid) tokenSessionL1Cache.delete(t);
+    }
+    return;
+  }
+  tokenSessionL1Cache.clear();
+}
+
 export function getUserByToken(token) {
   if (!token || typeof token !== 'string') return null;
   if (token.startsWith('offline_') || token.startsWith('guest_')) {
     return null;
   }
-  const session = db.prepare('SELECT * FROM sessions WHERE token = ? AND expires_at > ?').get(token, Date.now());
-  if (!session) return null;
+  const now = Date.now();
+  const cached = tokenSessionL1Cache.get(token);
+  if (cached && cached.expiresAt > now && cached.user) {
+    userLastActiveMap.set(Number(cached.user.id), now);
+    return cached.user;
+  }
+  const session = db.prepare('SELECT * FROM sessions WHERE token = ? AND expires_at > ?').get(token, now);
+  if (!session) {
+    tokenSessionL1Cache.delete(token);
+    return null;
+  }
 
   const user = db.prepare('SELECT id, username, email, avatar, role, created_at, settings_json FROM users WHERE id = ?').get(session.user_id);
   if (!user) return null;
 
-  userLastActiveMap.set(Number(user.id), Date.now());
+  userLastActiveMap.set(Number(user.id), now);
 
-  return formatPublicUser(user);
+  const pubUser = formatPublicUser(user);
+  if (tokenSessionL1Cache.size >= TOKEN_SESSION_L1_MAX) {
+    const oldest = tokenSessionL1Cache.keys().next().value;
+    if (oldest) tokenSessionL1Cache.delete(oldest);
+  }
+  tokenSessionL1Cache.set(token, {
+    user: pubUser,
+    expiresAt: Math.min(now + TOKEN_SESSION_L1_TTL_MS, Number(session.expires_at) || (now + TOKEN_SESSION_L1_TTL_MS))
+  });
+  return pubUser;
 }
 
 export async function getUserByTokenAsync(token) {
@@ -1505,6 +1543,7 @@ export async function getUserByTokenAsync(token) {
 
 export function logoutUser(token) {
   if (token) {
+    invalidateTokenSessionCache(token);
     db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
     mariaDeleteSession(token);
   }
@@ -1512,6 +1551,7 @@ export function logoutUser(token) {
 
 export function logoutAllUserSessions(userId, keepToken = null) {
   if (!userId) return;
+  invalidateTokenSessionCache(null, userId);
   if (keepToken) {
     db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(userId, keepToken);
     mariaDeleteUserSessions(userId, keepToken);
@@ -1695,6 +1735,7 @@ export function updateUserProfile(userId, { username, email, avatar }) {
   params.push(userId);
 
   db.prepare(query).run(...params);
+  invalidateTokenSessionCache(null, userId);
   const updatedUser = db.prepare(
     'SELECT id, username, username_norm, email, email_norm, password_hash, password_updated_at, avatar, role, created_at, settings_json FROM users WHERE id = ?'
   ).get(userId);
@@ -1722,6 +1763,7 @@ export function changeUserPassword(userId, oldPassword, newPassword, meta = {}) 
   // Создаём новую ротированную сессию и отзываем все прежние сессии (SQLite + устойчивая синхронизация MariaDB)
   const rotatedSession = createSession(userId, meta);
   db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(userId, rotatedSession.token);
+  invalidateTokenSessionCache(null, userId);
 
   const u = db.prepare(
     'SELECT id, username, username_norm, email, email_norm, password_hash, password_updated_at, avatar, role, created_at, settings_json FROM users WHERE id = ?'
@@ -3553,19 +3595,43 @@ export function clearCompletedContinueWatchingMovies(userId) {
   };
 }
 
-// Кастомные списки и коллекции
+// Кастомные списки и коллекции (батчинг в 2 SQL-запроса вместо 1+2N)
 export function getCustomLists(userId) {
   const lists = db.prepare('SELECT * FROM custom_lists WHERE user_id = ? ORDER BY created_at DESC').all(userId);
-  const getItemsCount = db.prepare('SELECT count(*) as count FROM custom_list_items WHERE list_id = ?');
-  const getPreviewItems = db.prepare('SELECT poster_url, title FROM custom_list_items WHERE list_id = ? ORDER BY added_at DESC LIMIT 4');
+  if (!lists.length) return [];
+
+  const listIds = lists.map(l => l.id);
+  const placeholders = listIds.map(() => '?').join(',');
+  const countMap = new Map();
+  const previewMap = new Map();
+
+  const counts = db.prepare(`SELECT list_id, COUNT(*) as count FROM custom_list_items WHERE list_id IN (${placeholders}) GROUP BY list_id`).all(...listIds);
+  for (const row of counts) countMap.set(row.list_id, Number(row.count) || 0);
+
+  const previewRows = db.prepare(`
+    SELECT list_id, poster_url, title
+    FROM custom_list_items
+    WHERE list_id IN (${placeholders})
+    ORDER BY added_at DESC
+  `).all(...listIds);
+  for (const p of previewRows) {
+    let arr = previewMap.get(p.list_id);
+    if (!arr) {
+      arr = [];
+      previewMap.set(p.list_id, arr);
+    }
+    if (arr.length < 4) {
+      arr.push({
+        title: p.title,
+        poster_url: p.poster_url || 'assets/favicon.svg'
+      });
+    }
+  }
 
   return lists.map(list => ({
     ...list,
-    items_count: getItemsCount.get(list.id).count,
-    previews: getPreviewItems.all(list.id).map(p => ({
-      title: p.title,
-      poster_url: p.poster_url || 'assets/favicon.svg'
-    }))
+    items_count: countMap.get(list.id) || 0,
+    previews: previewMap.get(list.id) || []
   }));
 }
 
@@ -4651,6 +4717,7 @@ export function deleteUserAccountById(userId) {
     throw new Error('Нельзя удалить аккаунт владельца ReiKatari');
   }
   purgeUserData(uid);
+  invalidateTokenSessionCache(null, uid);
   try { db.prepare('DELETE FROM sessions WHERE user_id = ?').run(uid); } catch (_) { /* storm-monolith handled */ void _; }
   try { db.prepare('DELETE FROM users WHERE id = ?').run(uid); } catch (_) { /* storm-monolith handled */ void _; }
   try { mariaDeleteUserAccount(uid); } catch (_) { /* storm-monolith handled */ void _; }
@@ -5159,6 +5226,7 @@ export function revokeUserSessionByPrefix(userId, sessionPrefix) {
   const rows = db.prepare('SELECT token FROM sessions WHERE user_id = ?').all(userId);
   for (const r of rows) {
     if (String(r.token).startsWith(cleanPrefix)) {
+      invalidateTokenSessionCache(r.token);
       db.prepare('DELETE FROM sessions WHERE token = ? AND user_id = ?').run(r.token, userId);
       mariaDeleteSession(r.token);
       return true;
@@ -5821,6 +5889,7 @@ export function resetUserPasswordWithCode(loginOrEmail, rawCode, newPassword, ve
 
   const session = createSession(user.id, meta);
   db.prepare('DELETE FROM sessions WHERE user_id = ? AND token != ?').run(user.id, session.token);
+  invalidateTokenSessionCache(null, user.id);
 
   const updatedUser = db.prepare(
     'SELECT id, username, username_norm, email, email_norm, password_hash, password_updated_at, avatar, role, created_at, settings_json FROM users WHERE id = ?'
