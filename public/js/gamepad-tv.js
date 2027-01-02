@@ -4,12 +4,12 @@
    Leanback HUD 2.0 с динамическим авто-затуханием и полной навигацией во всех меню
    ========================================================================== */
 
-import { showToast } from './auth.js?v=2.1.8';
-import { stormIcon } from './storm-icons.js?v=2.1.8';
+import { showToast } from './auth.js?v=2.1.9';
+import { stormIcon } from './storm-icons.js?v=2.1.9';
 
 let _achModPromise = null;
 function trackClientActionLazy(action, meta) {
-  (_achModPromise ||= import('./achievements.js?v=2.1.8'))
+  (_achModPromise ||= import('./achievements.js?v=2.1.9'))
     .then(m => m.trackClientAction?.(action, meta))
     .catch(() => {});
 }
@@ -1501,7 +1501,8 @@ function handleSpatialKeyboard(e) {
   // Проверяем, находится ли фокус прямо на текстовом поле ввода
   if (['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName)) {
     // Разрешаем закрытие модального окна по Escape/Back
-    if (e.key === 'Escape' || e.keyCode === 4 || e.keyCode === 27) {
+    const isNativeInputBack = Boolean(e._isNativeAndroidKey) && e.keyCode === 4;
+    if (e.key === 'Escape' || isNativeInputBack || e.keyCode === 27) {
       e.target.blur();
       if (typeof window.closeTopmostStormModalOnEscape === 'function' && window.closeTopmostStormModalOnEscape(e)) {
         return;
@@ -1512,7 +1513,8 @@ function handleSpatialKeyboard(e) {
       return;
     }
     // Нажатие стрелки вниз переводит фокус из поисковой строки в результаты каталога (только в ТВ-режиме)
-    if (isTvModeActive && (e.key === 'ArrowDown' || e.keyCode === 20 || e.keyCode === 40)) {
+    const isNativeInputDown = Boolean(e._isNativeAndroidKey) && e.keyCode === 20;
+    if (isTvModeActive && (e.key === 'ArrowDown' || isNativeInputDown || e.keyCode === 40)) {
       e.target.blur();
       e.preventDefault();
       moveFocus('down');
@@ -1521,26 +1523,36 @@ function handleSpatialKeyboard(e) {
     return;
   }
 
+  // НИКОГДА не перехватываем системные комбинации клавиш браузера/ПК (Ctrl+R, Ctrl+F, Alt+Tab и т.д.)
+  if (e.ctrlKey || e.metaKey || e.altKey) {
+    return;
+  }
+
   const k = e.key;
   const c = e.keyCode;
+  const isNativeAndroidKey = Boolean(e._isNativeAndroidKey);
 
-  // Определение клавиш пульта ТВ / D-Pad
+  // Определение клавиш пульта ТВ / D-Pad (числовые коды Android KeyEvent разрешены СТРОГО для нативного моста!)
   const isDpadOrRemoteKey = [
     'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Up', 'Down', 'Left', 'Right',
     'Select', 'GoBack', 'Back', 'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue',
     'ChannelUp', 'ChannelDown', 'MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop',
     'MediaFastForward', 'MediaRewind', 'MediaTrackNext', 'MediaTrackPrevious'
   ].includes(k) || [
-    19, 20, 21, 22, 23, 66, 4, 13, 27, 8, 85, 126, 127, 86, 87, 88, 89, 90,
-    166, 167, 176, 177, 178, 179, 227, 228, 403, 404, 405, 406, 10009, 461
-  ].includes(c);
+    403, 404, 405, 406, 10009, 461
+  ].includes(c) || (isNativeAndroidKey && [
+    19, 20, 21, 22, 23, 66, 4, 85, 126, 127, 86, 87, 88, 89, 90,
+    166, 167, 176, 177, 178, 179, 227, 228
+  ].includes(c));
 
   // Если ТВ-режим не активен - при реальных клавишах пульта автоматически включаем его
   if (!isTvModeActive) {
     const isAndroidAppUa = typeof navigator !== 'undefined' && /StormMultimediaApp/i.test(navigator.userAgent || '');
-    const isRemoteTrigger = [19, 20, 21, 22, 23, 66, 82].includes(c) ||
-      ['Up', 'Down', 'Left', 'Right', 'Select', 'GoBack', 'Back'].includes(k) ||
-      (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k) && (isAndroidAppUa || document.body.classList.contains('tv-mode')));
+    const isFormFactorTv = Boolean(document.body.classList.contains('form-factor-tv') || document.body.classList.contains('tv-mode'));
+    const isRemoteTrigger = isNativeAndroidKey ||
+      ['GoBack', 'Back', 'Select', 'ColorF0Red', 'ColorF1Green', 'ColorF2Yellow', 'ColorF3Blue', 'ChannelUp', 'ChannelDown'].includes(k) ||
+      [403, 404, 405, 406, 10009, 461].includes(c) ||
+      (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Up', 'Down', 'Left', 'Right'].includes(k) && (isAndroidAppUa || isFormFactorTv));
     if (isRemoteTrigger) {
       toggleTvMode(true, true);
     } else {
@@ -1559,27 +1571,27 @@ function handleSpatialKeyboard(e) {
   );
 
   // 1. Выделенные аппаратные мультимедийные клавиши ТВ-пультов и громкость
-  if (k === 'AudioVolumeUp' || c === 24) {
+  if (k === 'AudioVolumeUp' || (isNativeAndroidKey && c === 24)) {
     e.preventDefault();
     handlePlayerTvVolume(0.1);
     return;
   }
-  if (k === 'AudioVolumeDown' || c === 25) {
+  if (k === 'AudioVolumeDown' || (isNativeAndroidKey && c === 25)) {
     e.preventDefault();
     handlePlayerTvVolume(-0.1);
     return;
   }
-  if (k === 'MediaPlayPause' || k === 'MediaPlay' || k === 'MediaPause' || c === 85 || c === 179 || c === 126 || c === 127) {
+  if (k === 'MediaPlayPause' || k === 'MediaPlay' || k === 'MediaPause' || (isNativeAndroidKey && (c === 85 || c === 179 || c === 126 || c === 127))) {
     e.preventDefault();
     handlePlayerTvPlayPause();
     return;
   }
-  if (k === 'MediaFastForward' || k === 'MediaTrackNext' || c === 228 || c === 176 || c === 90 || c === 87) {
+  if (k === 'MediaFastForward' || k === 'MediaTrackNext' || (isNativeAndroidKey && (c === 228 || c === 176 || c === 90 || c === 87))) {
     e.preventDefault();
     if (isCinemaTopmost) handlePlayerTvSeek(10);
     return;
   }
-  if (k === 'MediaRewind' || k === 'MediaTrackPrevious' || c === 227 || c === 177 || c === 89 || c === 88) {
+  if (k === 'MediaRewind' || k === 'MediaTrackPrevious' || (isNativeAndroidKey && (c === 227 || c === 177 || c === 89 || c === 88))) {
     e.preventDefault();
     if (isCinemaTopmost) handlePlayerTvSeek(-10);
     return;
@@ -1623,14 +1635,14 @@ function handleSpatialKeyboard(e) {
   }
 
   // 3. Клавиши каналов (ChannelUp / ChannelDown) и PageUp / PageDown
-  if (k === 'ChannelUp' || k === 'PageUp' || c === 33 || c === 166) {
+  if (k === 'ChannelUp' || k === 'PageUp' || c === 33 || (isNativeAndroidKey && c === 166)) {
     e.preventDefault();
     if (isProfileOpen) switchAdjacentProfileTab(1);
     else if (isCinemaTopmost) switchAdjacentPlayerEpisode(1);
     else switchAdjacentTab(1);
     return;
   }
-  if (k === 'ChannelDown' || k === 'PageDown' || c === 34 || c === 167) {
+  if (k === 'ChannelDown' || k === 'PageDown' || c === 34 || (isNativeAndroidKey && c === 167)) {
     e.preventDefault();
     if (isProfileOpen) switchAdjacentProfileTab(-1);
     else if (isCinemaTopmost) switchAdjacentPlayerEpisode(-1);
@@ -1638,8 +1650,8 @@ function handleSpatialKeyboard(e) {
     return;
   }
 
-  // 4. Кнопка меню ТВ-пульта (Menu / ContextMenu / KEYCODE_MENU 82)
-  if (k === 'ContextMenu' || k === 'Menu' || c === 93 || c === 82 || c === 18) {
+  // 4. Кнопка меню ТВ-пульта (Menu / ContextMenu / нативный KEYCODE_MENU 82)
+  if (k === 'ContextMenu' || k === 'Menu' || c === 93 || (isNativeAndroidKey && (c === 82 || c === 18))) {
     e.preventDefault();
     if (isCinemaTopmost) {
       document.getElementById('player-source-trigger')?.click();
@@ -1651,7 +1663,7 @@ function handleSpatialKeyboard(e) {
   }
 
   // 5. Навигационные стрелки пульта и D-Pad (Вверх, Вниз, Влево, Вправо)
-  if (k === 'ArrowUp' || k === 'Up' || c === 19 || c === 38) {
+  if (k === 'ArrowUp' || k === 'Up' || (isNativeAndroidKey && c === 19) || c === 38) {
     e.preventDefault();
     if (isCinemaTopmost && isDirectVideoFocus) {
       focusControlAboveVideoOrVolumeUp();
@@ -1670,7 +1682,7 @@ function handleSpatialKeyboard(e) {
     }
     return;
   }
-  if (k === 'ArrowDown' || k === 'Down' || c === 20 || c === 40) {
+  if (k === 'ArrowDown' || k === 'Down' || (isNativeAndroidKey && c === 20) || c === 40) {
     e.preventDefault();
     if (isCinemaTopmost && isDirectVideoFocus) {
       focusTvPlayerControlBar();
@@ -1687,13 +1699,13 @@ function handleSpatialKeyboard(e) {
     }
     return;
   }
-  if (k === 'ArrowLeft' || k === 'Left' || c === 21 || c === 37) {
+  if (k === 'ArrowLeft' || k === 'Left' || (isNativeAndroidKey && c === 21) || c === 37) {
     e.preventDefault();
     if (isCinemaTopmost && isDirectVideoFocus) handlePlayerTvSeek(-10);
     else moveFocus('left');
     return;
   }
-  if (k === 'ArrowRight' || k === 'Right' || c === 22 || c === 39) {
+  if (k === 'ArrowRight' || k === 'Right' || (isNativeAndroidKey && c === 22) || c === 39) {
     e.preventDefault();
     if (isCinemaTopmost && isDirectVideoFocus) handlePlayerTvSeek(10);
     else moveFocus('right');
@@ -1709,8 +1721,8 @@ function handleSpatialKeyboard(e) {
     }
   }
 
-  // 7. Подтверждение / Клик (Enter, Select, DPAD_CENTER / KEYCODE_ENTER 66, KEYCODE_DPAD_CENTER 23)
-  if (k === 'Enter' || k === 'Select' || c === 13 || c === 23 || c === 66) {
+  // 7. Подтверждение / Клик (Enter, Select, нативные DPAD_CENTER 23 / KEYCODE_ENTER 66)
+  if (k === 'Enter' || k === 'Select' || c === 13 || (isNativeAndroidKey && (c === 23 || c === 66))) {
     e.preventDefault();
     if (isCinemaTopmost && isDirectVideoFocus) {
       handlePlayerTvPlayPause();
@@ -1720,8 +1732,8 @@ function handleSpatialKeyboard(e) {
     return;
   }
 
-  // 8. Назад (Escape, Backspace, GoBack, Back, Android KeyCode 4, Tizen 10009, WebOS 461)
-  if (k === 'Escape' || k === 'Backspace' || k === 'GoBack' || k === 'Back' || c === 27 || c === 8 || c === 4 || c === 10009 || c === 461) {
+  // 8. Назад (Escape, Backspace, GoBack, Back, нативный Android KeyCode 4, Tizen 10009, WebOS 461)
+  if (k === 'Escape' || k === 'Backspace' || k === 'GoBack' || k === 'Back' || c === 27 || c === 8 || (isNativeAndroidKey && c === 4) || c === 10009 || c === 461) {
     e.preventDefault();
     closeActiveModalOrBack();
     return;
@@ -2446,6 +2458,7 @@ function handleNativeTvKeyBridge(keyCode, explicitKey = '') {
     key: k,
     keyCode: c,
     code: k,
+    _isNativeAndroidKey: true,
     target: (document.activeElement && document.activeElement.tagName !== 'IFRAME') ? document.activeElement : document.body,
     altKey: false,
     ctrlKey: false,

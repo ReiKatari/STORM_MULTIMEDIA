@@ -2331,6 +2331,71 @@ export function setBookmark(userId, data) {
            (targetKey && normalizeMediaKey(r.title, r.original_title) === targetKey);
   });
 
+function parseWatchedEpisodesSafe(raw) {
+  if (!raw) return {};
+  if (typeof raw === 'object') return raw;
+  try {
+    const parsed = JSON.parse(raw);
+    return (parsed && typeof parsed === 'object') ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function countWatchedEpisodesInObj(obj) {
+  if (!obj || typeof obj !== 'object' || !obj.seasons || typeof obj.seasons !== 'object') return 0;
+  let total = 0;
+  for (const arr of Object.values(obj.seasons)) {
+    if (Array.isArray(arr)) total += arr.length;
+  }
+  return total;
+}
+
+function mergeWatchedEpisodesPayload(existingJson, incomingJson, options = {}) {
+  if (options.allowExplicitReset) {
+    return { json: '{}', count: 0 };
+  }
+  const existingObj = parseWatchedEpisodesSafe(existingJson);
+  const existingCount = countWatchedEpisodesInObj(existingObj);
+  if (incomingJson === null || incomingJson === undefined || incomingJson === '') {
+    return { json: existingJson || '{}', count: existingCount };
+  }
+  const incomingObj = parseWatchedEpisodesSafe(incomingJson);
+  const incomingCount = countWatchedEpisodesInObj(incomingObj);
+  const incomingSeasonKeys = (incomingObj.seasons && typeof incomingObj.seasons === 'object')
+    ? Object.keys(incomingObj.seasons)
+    : [];
+
+  if (!options.explicitEpisodeSync && incomingCount === 0 && existingCount > 0) {
+    return { json: existingJson || '{}', count: existingCount };
+  }
+
+  const mergedSeasons = {
+    ...(existingObj.seasons && typeof existingObj.seasons === 'object' ? existingObj.seasons : {})
+  };
+  if (incomingObj.seasons && typeof incomingObj.seasons === 'object') {
+    for (const sKey of incomingSeasonKeys) {
+      const epArr = incomingObj.seasons[sKey];
+      if (Array.isArray(epArr)) {
+        mergedSeasons[sKey] = Array.from(new Set(epArr.map(Number).filter(n => Number.isFinite(n) && n > 0))).sort((a, b) => a - b);
+      } else {
+        delete mergedSeasons[sKey];
+      }
+    }
+  }
+  const mergedCount = countWatchedEpisodesInObj({ seasons: mergedSeasons });
+  const mergedPayload = {
+    seasons: mergedSeasons,
+    season_statuses: {
+      ...(existingObj.season_statuses && typeof existingObj.season_statuses === 'object' ? existingObj.season_statuses : {}),
+      ...(incomingObj.season_statuses && typeof incomingObj.season_statuses === 'object' ? incomingObj.season_statuses : {})
+    },
+    completed_meta: incomingObj.completed_meta || existingObj.completed_meta || null,
+    updated_at: Number(incomingObj.updated_at) || Date.now()
+  };
+  return { json: JSON.stringify(mergedPayload), count: mergedCount };
+}
+
   const incomingWatchedJson = data.watched_episodes_json !== undefined && data.watched_episodes_json !== null
     ? (typeof data.watched_episodes_json === 'string' ? data.watched_episodes_json : JSON.stringify(data.watched_episodes_json))
     : null;
@@ -2339,12 +2404,14 @@ export function setBookmark(userId, data) {
     const primary = duplicateRows[0];
     const prevStatus = normalizeBookmarkStatus(primary.status);
     const isFav = status === 'favorite' || data.is_favorite === 1 || data.is_favorite === true ? 1 : (primary.is_favorite || 0);
-    const mergedWatchedJson = incomingWatchedJson !== null
-      ? incomingWatchedJson
-      : (status === 'planned' && data.reset_episodes ? '{}' : (primary.watched_episodes_json || '{}'));
+    const mergedEpResult = mergeWatchedEpisodesPayload(primary.watched_episodes_json, incomingWatchedJson, {
+      allowExplicitReset: Boolean(status === 'planned' && data.reset_episodes),
+      explicitEpisodeSync: Boolean(data.explicit_episode_sync)
+    });
+    const mergedWatchedJson = mergedEpResult.json;
     const finalEpisodesWatched = Number(episodes_watched) > 0
       ? Number(episodes_watched)
-      : (status === 'planned' && data.reset_episodes ? 0 : (Number(primary.episodes_watched) || 0));
+      : (status === 'planned' && data.reset_episodes ? 0 : Math.max(mergedEpResult.count, Number(primary.episodes_watched) || 0));
     const finalTotalEpisodes = Number(total_episodes) > 0
       ? Number(total_episodes)
       : (Number(primary.total_episodes) || 0);
@@ -2554,7 +2621,8 @@ export function saveBookmarkWatchedEpisodes(userId, data = {}) {
     total_episodes: Number(data.total_episodes) || Number(existing?.total_episodes) || 0,
     progress_percent: resolvedStatus === 'completed' ? 100.0 : (Number(existing?.progress_percent) || 0.0),
     last_time_seconds: Number(existing?.last_time_seconds) || 0,
-    watched_episodes_json: JSON.stringify(finalPayload)
+    watched_episodes_json: JSON.stringify(finalPayload),
+    explicit_episode_sync: true
   });
 }
 
@@ -2763,9 +2831,17 @@ export function logWatchProgress(userId, data, opts = {}) {
     }
 
     if (progressPercent >= 90.0 || data.completed_episode) {
-      // Серия досмотрена! Переключаем «Продолжить просмотр» на следующую серию с 0:00
-      targetEpisode = (data.next_episode !== undefined && data.next_episode !== null) ? Number(data.next_episode) : (safeEpisode + 1);
-      targetSeason = (data.next_season !== undefined && data.next_season !== null) ? Number(data.next_season) : safeSeason;
+      // Серия досмотрена! Переключаем «Продолжить просмотр» на следующую серию (или на следующий сезон, если сезон окончен)
+      if (data.next_episode !== undefined && data.next_episode !== null) {
+        targetEpisode = Number(data.next_episode);
+        targetSeason = (data.next_season !== undefined && data.next_season !== null) ? Number(data.next_season) : safeSeason;
+      } else if (safeTotalEpisodes > 0 && safeEpisode >= safeTotalEpisodes && ((Number(data.total_seasons) || 0) > safeSeason || Boolean(data.has_next_season))) {
+        targetSeason = safeSeason + 1;
+        targetEpisode = 1;
+      } else {
+        targetEpisode = safeEpisode + 1;
+        targetSeason = (data.next_season !== undefined && data.next_season !== null) ? Number(data.next_season) : safeSeason;
+      }
       targetTime = 0;
       targetProgress = 0;
       advancedToNextEpisode = (targetSeason !== safeSeason || targetEpisode !== safeEpisode);
@@ -3195,11 +3271,17 @@ export function getContinueWatching(userId, limit = 16) {
       try {
         const wMeta = JSON.parse(b.watched_episodes_json || '{}');
         const seasons = wMeta.seasons || {};
+        const seasonStatuses = wMeta.season_statuses || {};
         const seaKeys = Object.keys(seasons).map(Number).sort((a, b) => b - a);
         if (seaKeys.length > 0) {
           seaToWatch = seaKeys[0];
           const eps = seasons[seaToWatch] || [];
-          if (Array.isArray(eps) && eps.length > 0) {
+          const seaIsDone = seasonStatuses[String(seaToWatch)] === 'completed' ||
+            (Array.isArray(eps) && Number(b.total_episodes) > 0 && eps.length >= Number(b.total_episodes) && seaKeys.length === 1);
+          if (seaIsDone) {
+            seaToWatch = seaToWatch + 1;
+            epToWatch = 1;
+          } else if (Array.isArray(eps) && eps.length > 0) {
             epToWatch = Math.max(...eps) + 1;
           }
         } else if (b.episodes_watched > 0) {

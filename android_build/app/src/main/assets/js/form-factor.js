@@ -3,9 +3,9 @@
    (ADAPTIVE FORM FACTOR ENGINE: DESKTOP, MOBILE TOUCH, 10-FOOT TV)
    ========================================================================== */
 
-import { showToast } from './auth.js?v=2.1.8';
-import { t } from './i18n.js?v=2.1.8';
-import { stormIcon } from './storm-icons.js?v=2.1.8';
+import { showToast } from './auth.js?v=2.1.9';
+import { t } from './i18n.js?v=2.1.9';
+import { stormIcon } from './storm-icons.js?v=2.1.9';
 
 let currentProfile = 'auto'; // 'auto', 'desktop', 'mobile', 'tv'
 let activeEffectiveProfile = 'desktop';
@@ -15,7 +15,7 @@ let _cachedNativeBridgeState = null;
 
 function loadGamepadTvModule() {
   if (!_gamepadTvModPromise) {
-    _gamepadTvModPromise = import('./gamepad-tv.js?v=2.1.8').then(mod => {
+    _gamepadTvModPromise = import('./gamepad-tv.js?v=2.1.9').then(mod => {
       _gamepadTvLoaded = true;
       return mod;
     });
@@ -367,8 +367,8 @@ export function initFormFactorEngine() {
     activeEffectiveProfile = 'tv';
     localStorage.setItem('storm_form_factor', 'tv');
     localStorage.setItem('storm_tv_mode', 'true');
-  } else if (native === 'desktop' && saved === 'tv' && !isExplicitUserChoice) {
-    // Если на ПК был сохранен ошибочный профиль 'tv' без явного выбора пользователем через меню - сбрасываем на desktop
+  } else if (native === 'desktop' && !isExplicitUserChoice && (saved === 'tv' || localStorage.getItem('storm_tv_mode') === 'true')) {
+    // Если на ПК был сохранен ошибочный профиль 'tv' или storm_tv_mode без явного выбора пользователем - сбрасываем на desktop
     currentProfile = 'desktop';
     activeEffectiveProfile = 'desktop';
     localStorage.setItem('storm_form_factor', 'desktop');

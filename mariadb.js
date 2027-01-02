@@ -1194,7 +1194,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
           progress_percent = excluded.progress_percent,
           last_time_seconds = excluded.last_time_seconds,
           watched_episodes_json = CASE
-            WHEN excluded.watched_episodes_json IS NOT NULL AND excluded.watched_episodes_json != '' AND excluded.watched_episodes_json != '{}'
+            WHEN excluded.watched_episodes_json IS NOT NULL AND excluded.watched_episodes_json != '' AND excluded.watched_episodes_json != '{}' AND excluded.watched_episodes_json NOT LIKE '{"seasons":{}%'
               THEN excluded.watched_episodes_json
             ELSE COALESCE(bookmarks.watched_episodes_json, '{}')
           END,
@@ -1257,7 +1257,7 @@ export async function syncFromMariaDbToSqlite(sqliteDb) {
                  total_episodes = VALUES(total_episodes),
                  progress_percent = VALUES(progress_percent),
                  last_time_seconds = VALUES(last_time_seconds),
-                 watched_episodes_json = VALUES(watched_episodes_json),
+                 watched_episodes_json = IF(VALUES(watched_episodes_json) IS NOT NULL AND VALUES(watched_episodes_json) != '' AND VALUES(watched_episodes_json) != '{}' AND VALUES(watched_episodes_json) NOT LIKE '{"seasons":{}%', VALUES(watched_episodes_json), COALESCE(bookmarks.watched_episodes_json, '{}')),
                  updated_at = VALUES(updated_at)`,
               [
                 lb.user_id,
@@ -2190,7 +2190,7 @@ export function mariaSaveBookmark(b) {
        total_episodes = VALUES(total_episodes),
        progress_percent = VALUES(progress_percent),
        last_time_seconds = VALUES(last_time_seconds),
-       watched_episodes_json = VALUES(watched_episodes_json),
+       watched_episodes_json = IF(VALUES(watched_episodes_json) IS NOT NULL AND VALUES(watched_episodes_json) != '' AND VALUES(watched_episodes_json) != '{}' AND VALUES(watched_episodes_json) NOT LIKE '{"seasons":{}%', VALUES(watched_episodes_json), COALESCE(bookmarks.watched_episodes_json, '{}')),
        updated_at = VALUES(updated_at)`,
     [
       b.user_id,

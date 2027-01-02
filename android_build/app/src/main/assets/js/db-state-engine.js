@@ -182,6 +182,12 @@
     );
   }
 
+  const DEVICE_LOCAL_ONLY_KEYS = new Set([
+    'storm_tv_mode',
+    'storm_form_factor',
+    'storm_form_factor_user_explicit'
+  ]);
+
   function shouldPersistKeyToDatabase(key) {
     if (!key || typeof key !== 'string') return false;
     if (
@@ -192,6 +198,7 @@
       key.startsWith('storm_cal_') ||
       key.startsWith('storm_catalog_') ||
       key.startsWith('storm_search_') ||
+      DEVICE_LOCAL_ONLY_KEYS.has(key) ||
       key === 'storm_local_bookmarks' ||
       key === 'storm_purge_rev' ||
       key === 'storm_token' ||
@@ -254,7 +261,7 @@
         const v = String(value);
         ramStore.set(k, v);
         try {
-          if (nativeLSRef && (AUTH_PERSIST_KEYS.includes(k) || k === 'storm_purge_rev' || k === 'storm_view_mode' || k === 'storm_theme' || k === 'storm_accent' || k === 'storm_font' || k === 'storm_ui_scale' || k === 'storm_lang' || k === 'storm_cookie_consent_v1' || k === 'storm_consent_log_v1' || k.startsWith('storm_hyp_'))) {
+          if (nativeLSRef && (AUTH_PERSIST_KEYS.includes(k) || DEVICE_LOCAL_ONLY_KEYS.has(k) || k === 'storm_purge_rev' || k === 'storm_view_mode' || k === 'storm_theme' || k === 'storm_accent' || k === 'storm_font' || k === 'storm_ui_scale' || k === 'storm_lang' || k === 'storm_cookie_consent_v1' || k === 'storm_consent_log_v1' || k.startsWith('storm_hyp_'))) {
             nativeLSRef.setItem(k, v);
           }
         } catch (_) { /* storm-monolith handled */ void _; }
@@ -273,7 +280,7 @@
         const k = String(key);
         ramStore.delete(k);
         try {
-          if (nativeLSRef && (AUTH_PERSIST_KEYS.includes(k) || k === 'storm_cookie_consent_v1' || k === 'storm_consent_log_v1')) {
+          if (nativeLSRef && (AUTH_PERSIST_KEYS.includes(k) || DEVICE_LOCAL_ONLY_KEYS.has(k) || k === 'storm_cookie_consent_v1' || k === 'storm_consent_log_v1')) {
             nativeLSRef.removeItem(k);
           }
         } catch (_) { /* storm-monolith handled */ void _; }
@@ -418,6 +425,7 @@
         }
         if (data.kv && typeof data.kv === 'object') {
           for (const [k, v] of Object.entries(data.kv)) {
+            if (DEVICE_LOCAL_ONLY_KEYS.has(k)) continue;
             if (v !== null && v !== undefined) {
               setHydratedKey(k, String(v));
             }
@@ -435,15 +443,18 @@
           for (const b of data.bookmarks) {
             if (!b) continue;
             const bId = String(b.media_id || b.id || '').trim();
+            const bStripped = bId.replace(/^[a-z]+_(?:up_|movie_|tv_|series_)?/i, '');
             const bStatus = String(b.status || b.user_status || '').trim().toLowerCase();
             if (bId && bStatus && bStatus !== 'none') {
               setHydratedKey(`storm_status_${bId}`, bStatus);
-              const stripped = bId.replace(/^[a-z]+_(?:up_|movie_|tv_|series_)?/i, '');
-              if (stripped && stripped !== bId) {
-                setHydratedKey(`storm_status_${stripped}`, bStatus);
+              if (bStripped && bStripped !== bId) {
+                setHydratedKey(`storm_status_${bStripped}`, bStatus);
               }
             }
-            const normT = String(b.title || '').trim().toLowerCase().replace(/ё/g, 'е');
+            const rawTitleStr = String(b.title || '').trim();
+            const normT = rawTitleStr.toLowerCase().replace(/ё/g, 'е');
+            const strippedNormT = normT.replace(/\s*[\(\[]\s*(?:постер|4[kк]|uhd|сериал|фильм|\d+\s*сезон|сезон\s*\d+|19\d\d|20\d\d).*?[\)\]]/gi, ' ');
+            const tKeyEp = strippedNormT.replace(/[^\p{L}\p{N}]+/gu, '').trim();
             if (normT && bStatus && bStatus !== 'none') {
               setHydratedKey(`storm_status_title_${normT}`, bStatus);
               const canonT = normT.replace(/[^\p{L}\p{N}]+/gu, '');
@@ -455,13 +466,13 @@
                   ? JSON.parse(b.watched_episodes_json)
                   : b.watched_episodes_json;
                 if (parsedEp && parsedEp.seasons && typeof parsedEp.seasons === 'object') {
-                  const tKeyEp = normT.replace(/[^\p{L}\p{N}]+/gu, '');
                   for (const [sStr, epArr] of Object.entries(parsedEp.seasons)) {
                     const sNum = Number(sStr) || 1;
                     if (!Array.isArray(epArr)) continue;
                     const mergedSet = new Set(epArr.map(Number).filter(n => Number.isFinite(n) && n > 0));
                     for (const exKey of [
                       bId ? `storm_watched_eps_${bId}_s${sNum}` : '',
+                      (bStripped && bStripped !== bId) ? `storm_watched_eps_${bStripped}_s${sNum}` : '',
                       (bId && sNum === 1) ? `storm_watched_eps_${bId}` : '',
                       tKeyEp ? `storm_watched_eps_title_${tKeyEp}_s${sNum}` : ''
                     ]) {
@@ -478,7 +489,20 @@
                       setHydratedKey(`storm_watched_eps_${bId}_s${sNum}`, jsonEps);
                       if (sNum === 1) setHydratedKey(`storm_watched_eps_${bId}`, jsonEps);
                     }
+                    if (bStripped && bStripped !== bId) {
+                      setHydratedKey(`storm_watched_eps_${bStripped}_s${sNum}`, jsonEps);
+                      if (sNum === 1) setHydratedKey(`storm_watched_eps_${bStripped}`, jsonEps);
+                    }
                     if (tKeyEp) setHydratedKey(`storm_watched_eps_title_${tKeyEp}_s${sNum}`, jsonEps);
+                  }
+                }
+                if (parsedEp && parsedEp.season_statuses && typeof parsedEp.season_statuses === 'object') {
+                  for (const [sStr, stVal] of Object.entries(parsedEp.season_statuses)) {
+                    const sNum = Number(sStr) || 1;
+                    if (!stVal) continue;
+                    if (bId) setHydratedKey(`storm_season_status_${bId}_s${sNum}`, String(stVal));
+                    if (bStripped && bStripped !== bId) setHydratedKey(`storm_season_status_${bStripped}_s${sNum}`, String(stVal));
+                    if (tKeyEp) setHydratedKey(`storm_season_status_title_${tKeyEp}_s${sNum}`, String(stVal));
                   }
                 }
               } catch (_) { /* storm-monolith handled */ void _; }

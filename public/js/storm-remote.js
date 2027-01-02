@@ -3,8 +3,8 @@
    Генерация QR-кода (с автоопределением LAN IP) и управление ТВ/плеером
    ========================================================================== */
 
-import { showToast } from './auth.js?v=2.1.8';
-import { t } from './i18n.js?v=2.1.8';
+import { showToast } from './auth.js?v=2.1.9';
+import { t } from './i18n.js?v=2.1.9';
 
 let remoteSessionId = localStorage.getItem('storm_remote_session') || ('storm_' + Math.random().toString(36).substring(2, 8));
 localStorage.setItem('storm_remote_session', remoteSessionId);
@@ -487,7 +487,7 @@ export function handleIncomingRemoteAction(data) {
     if (typeof window.toggleTvMode === 'function') {
       window.toggleTvMode(true);
     } else {
-      import('./gamepad-tv.js?v=2.1.8').then(m => {
+      import('./gamepad-tv.js?v=2.1.9').then(m => {
         if (typeof m.toggleTvMode === 'function') m.toggleTvMode(true);
       }).catch(() => {});
     }
@@ -526,7 +526,7 @@ export function handleIncomingRemoteAction(data) {
       if (typeof window.closePlayerModal === 'function') {
         window.closePlayerModal();
       } else {
-        import('./player.js?v=2.1.8').then(m => {
+        import('./player.js?v=2.1.9').then(m => {
           if (typeof m.closePlayerModal === 'function') m.closePlayerModal();
           else document.getElementById('cinema-modal')?.classList.remove('is-open');
         }).catch(() => {
@@ -586,12 +586,12 @@ export function handleIncomingRemoteAction(data) {
       break;
     }
     case 'next_ep':
-      import('./player.js?v=2.1.8').then(m => {
+      import('./player.js?v=2.1.9').then(m => {
         if (m.playInPlayerNextEpisode) m.playInPlayerNextEpisode();
       }).catch(() => {});
       break;
     case 'prev_ep':
-      import('./player.js?v=2.1.8').then(m => {
+      import('./player.js?v=2.1.9').then(m => {
         if (m.playInPlayerPrevEpisode) m.playInPlayerPrevEpisode();
       }).catch(() => {});
       break;
@@ -607,7 +607,7 @@ export function handleIncomingRemoteAction(data) {
       break;
     }
     case 'toggle_tv_mode':
-      import('./gamepad-tv.js?v=2.1.8').then(m => {
+      import('./gamepad-tv.js?v=2.1.9').then(m => {
         if (m.toggleTvMode) m.toggleTvMode();
       }).catch(() => {});
       break;

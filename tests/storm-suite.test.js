@@ -638,9 +638,9 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     assert.equal(/\.storm-toggle-switch\s+\.slider\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide .storm-toggle-switch .slider');
     assert.equal(/input\[type="checkbox"\]:checked::after\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide checkbox ::after checkmark');
 
-    // 3. Version 2.1.8 parity & PWA precache
-    assert.ok(appJs.includes("STORM_ASSET_VER = '2.1.8'") || appJs.includes('STORM_ASSET_VER = "2.1.8"'), 'app.js STORM_ASSET_VER must be 2.1.8');
-    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '2.1.8'") || updaterJs.includes('CURRENT_APP_VERSION = "2.1.8"'), 'updater.js CURRENT_APP_VERSION must be 2.1.8');
+    // 3. Version 2.1.9 parity & PWA precache
+    assert.ok(appJs.includes("STORM_ASSET_VER = '2.1.9'") || appJs.includes('STORM_ASSET_VER = "2.1.9"'), 'app.js STORM_ASSET_VER must be 2.1.9');
+    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '2.1.9'") || updaterJs.includes('CURRENT_APP_VERSION = "2.1.9"'), 'updater.js CURRENT_APP_VERSION must be 2.1.9');
     assert.ok(swJs.includes('storm-prism.css') && swJs.includes('storm-prism.js'), 'sw.js must precache STORM HYPERION 2026 modules');
 
     // 4. GPL-2.0 anixapi removed; native REST exports preserved
@@ -1356,11 +1356,11 @@ describe('Test 27: 1.9.5 Deep Performance Optimization for Kickpi KP1 & Weak/Leg
     const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
     const gradleKts = fs.readFileSync(path.join(root, 'android_build', 'app', 'build.gradle.kts'), 'utf8');
 
-    assert.equal(pkgJson.version, '2.1.8');
-    assert.ok(gradleKts.includes('versionCode = 90') && gradleKts.includes('versionName = "2.1.8"'));
+    assert.equal(pkgJson.version, '2.1.9');
+    assert.ok(gradleKts.includes('versionCode = 91') && gradleKts.includes('versionName = "2.1.9"'));
     assert.ok(mainKt.includes('public, max-age=31536000, immutable'), 'MainActivity.kt must enable V8 bytecode caching for bundled static assets');
     assert.ok(mainKt.includes('perfTier') && mainKt.includes('storm:memory-trim') && mainKt.includes('pauseTimers()'), 'MainActivity.kt must expose perfTier, memory-trim event, and pauseTimers');
-    assert.ok(swJs.includes("APP_VERSION = '2.1.8'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 2.1.8 and throttle trimCache');
+    assert.ok(swJs.includes("APP_VERSION = '2.1.9'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 2.1.9 and throttle trimCache');
     assert.equal(dbEngineJs.includes('initTvFloatingFocusAura'), false, 'Hidden focus aura layout-thrash must be removed');
     assert.equal(dbEngineJs.includes('initAsyncImageDecoderObserver'), false, 'Global image-decode MutationObserver must be removed');
     assert.ok(gamepadJs.includes('preventScroll: true') && gamepadJs.includes('invalidateFocusableCache'), 'gamepad-tv.js must use preventScroll and cached focusable list');
@@ -1878,7 +1878,7 @@ describe('Test 33: STORM TEAM 13 epoch=48 + DEF-045..047 + Restored MONOLITH Ico
     // 2. DEF-045: version badge adjacent to title, STORM PRISM badge only inside Settings, zero raw title= on badges/nav
     const indexHtml = fs.readFileSync(join(root, 'public/index.html'), 'utf8');
     const prismJs = fs.readFileSync(join(root, 'public/js/storm-prism.js'), 'utf8');
-    assert.ok(indexHtml.includes('storm-brand-title-row') && indexHtml.includes('data-app-version="2.1.8"'), 'Missing adjacent version badge 2.1.8 in brand title row');
+    assert.ok(indexHtml.includes('storm-brand-title-row') && indexHtml.includes('data-app-version="2.1.9"'), 'Missing adjacent version badge 2.1.9 in brand title row');
     const designBadgeMatches = indexHtml.match(/class="storm-design-badge"/g) || [];
     assert.equal(designBadgeMatches.length, 1, 'STORM PRISM design badge must appear ONLY once (inside Settings)');
     const settingsStart = indexHtml.indexOf('data-uset-pane="appearance"');
@@ -2165,7 +2165,7 @@ describe('Test 36: 2.1.6 STORM TEAM 14.0.0 (epoch>=50, DEF-049) + 10 Crisp Unbox
     }
     assert.ok(i18nJs.includes('10 четких комплектов иконок') && i18nJs.includes('10 crisp unboxed icon packs'), 'i18n.js must advertise 10 crisp unboxed icon packs');
     assert.equal(prismJs.includes('Ink & Vivid'), false, 'storm-prism.js must not contain forbidden & in icon pack labels (AGENTS.md 5.1)');
-    assert.ok(swJs.includes("APP_VERSION = '2.1.8'"), 'sw.js must be bumped to 2.1.8');
+    assert.ok(swJs.includes("APP_VERSION = '2.1.9'"), 'sw.js must be bumped to 2.1.9');
 
     // 9-layer sculpted_toy_hd ICO verification & backup directory
     for (const icoRel of ['AppIcon.ico', 'public/assets/favicon.ico']) {
@@ -2333,5 +2333,130 @@ describe('Test 39: 2.1.8 Strict Series Watched Checkmark & STORM MINERVA Collaps
     assert.equal(prismJs.includes('globalScope'), false, 'storm-prism.js must not reference undeclared globalScope');
     assert.ok(prismJs.includes('openPreferences') && prismJs.includes("StormModalStack.push('storm-builtin-legal-modal'"), 'storm-prism.js must expose openPreferences and register built-in legal modal on StormModalStack');
     assert.ok(appJs.includes('const effectiveTotalSeasons = Math.max(knownTotalSeasons, 1);'), 'hasUnwatchedSeasonsOrEpisodes must check partial episodes even on 1-season series');
+  });
+});
+describe('Test 40: 2.1.9 Desktop KeyCode Isolation, Filter Close Hit-Target, Season 2 Episode Persistence & Continue Tick Guard', () => {
+  it('prevents desktop TV-mode/filter hijack, restores clickable filter close, preserves watched episodes, and blocks continue-rail ticks', async () => {
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+    // 1. Desktop keyboard keyCode isolation & device-local TV mode
+    const gamepadJs = fs.readFileSync(join(root, 'public/js/gamepad-tv.js'), 'utf8');
+    const dbEngineJs = fs.readFileSync(join(root, 'public/js/db-state-engine.js'), 'utf8');
+    const authRoutesJs = fs.readFileSync(join(root, 'routes/auth.routes.js'), 'utf8');
+    const formFactorJs = fs.readFileSync(join(root, 'public/js/form-factor.js'), 'utf8');
+
+    assert.ok(gamepadJs.includes('if (e.ctrlKey || e.metaKey || e.altKey)'), 'handleSpatialKeyboard must ignore Ctrl/Meta/Alt shortcuts');
+    assert.ok(gamepadJs.includes('_isNativeAndroidKey: true'), 'handleNativeTvKeyBridge must tag synthetic Android events');
+    assert.ok(gamepadJs.includes('const isNativeAndroidKey = Boolean(e._isNativeAndroidKey);'), 'handleSpatialKeyboard must distinguish native Android keys');
+    assert.ok(gamepadJs.includes('(isNativeAndroidKey && (c === 82 || c === 18))'), 'Menu shortcut must not trigger on desktop R/Alt keys');
+    assert.equal(gamepadJs.includes('const isRemoteTrigger = [19, 20, 21, 22, 23, 66, 82].includes(c)'), false, 'Desktop ASCII keyCodes must never auto-enable TV mode');
+    assert.ok(dbEngineJs.includes('DEVICE_LOCAL_ONLY_KEYS') && dbEngineJs.includes("'storm_tv_mode'") && dbEngineJs.includes("'storm_form_factor'"), 'db-state-engine.js must isolate TV mode keys per device');
+    assert.ok(authRoutesJs.includes("safeKey === 'storm_tv_mode'") && authRoutesJs.includes("k === 'storm_tv_mode'"), 'auth.routes.js must never sync or hydrate TV mode flags');
+    assert.ok(formFactorJs.includes("localStorage.getItem('storm_tv_mode') === 'true'"), 'form-factor.js must reset unintended storm_tv_mode on desktop');
+
+    // 2. Invisible cinema header fix + Filter close tooltip + TV-friendly footer close button
+    const tvCss = fs.readFileSync(join(root, 'public/styles/tv-mode.css'), 'utf8');
+    const componentsCss = fs.readFileSync(join(root, 'public/styles/components.css'), 'utf8');
+    const mainCss = fs.readFileSync(join(root, 'public/styles/main.css'), 'utf8');
+    const prismCss = fs.readFileSync(join(root, 'public/styles/storm-prism.css'), 'utf8');
+    const indexHtml = fs.readFileSync(join(root, 'public/index.html'), 'utf8');
+    const appJs = fs.readFileSync(join(root, 'public/js/app.js'), 'utf8');
+
+    assert.ok(tvCss.includes('body.tv-mode #cinema-modal.is-open .storm-modal-header'), 'tv-mode.css must scope cinema header visibility to .is-open');
+    assert.equal(tvCss.includes('body.tv-mode #cinema-modal .storm-modal-header {'), false, 'tv-mode.css must not force hidden cinema header visible');
+    assert.ok(componentsCss.includes('.storm-modal-backdrop:not(.is-open):not(:fullscreen):not(.is-fullscreen) *:not(input[type="file"])'), 'components.css must block pointer events on closed modal descendants without breaking file inputs');
+    assert.ok(mainCss.includes('z-index: 155000 !important') && prismCss.includes('z-index: 155000 !important'), 'filter-sheet-backdrop must sit above generic modal backdrop');
+    assert.ok(indexHtml.includes('id="filter-sheet-close-btn" data-storm-tooltip="Закрыть (Esc)"'), 'filter-sheet-close-btn must have accurate tooltip');
+    assert.ok(indexHtml.includes('id="filter-sheet-cancel-btn"'), 'filter-sheet-footer must provide TV-friendly labeled close button');
+    assert.ok(appJs.includes("modal.id === 'filter-sheet-modal'") && appJs.includes("getElementById('filter-sheet-cancel-btn')"), 'app.js must wire both filter-sheet close buttons');
+
+    // 3. Watched episode persistence across SQLite, MariaDB, bootstrap, bookmarks & player
+    const dbJs = fs.readFileSync(join(root, 'db.js'), 'utf8');
+    const mariaJs = fs.readFileSync(join(root, 'mariadb.js'), 'utf8');
+    const bookmarksJs = fs.readFileSync(join(root, 'public/js/bookmarks.js'), 'utf8');
+    const playerJs = fs.readFileSync(join(root, 'public/js/player.js'), 'utf8');
+
+    assert.ok(dbJs.includes('function mergeWatchedEpisodesPayload('), 'db.js must define mergeWatchedEpisodesPayload');
+    assert.ok(dbJs.includes('explicit_episode_sync: true'), 'saveBookmarkWatchedEpisodes must pass explicit_episode_sync: true');
+    assert.ok(mariaJs.includes('NOT LIKE \'{"seasons":{}%\''), 'mariadb.js must never overwrite watched episodes with empty seasons object');
+    assert.ok(mariaJs.includes('VALUES(VALUES(') === false, 'mariadb.js must not contain double VALUES() syntax error');
+    assert.ok(authRoutesJs.includes('b.watched_episodes_json && b.watched_episodes_json !== \'{}\''), 'auth.routes.js bootstrap must reconcile watched_episodes_json into kvOut');
+    assert.ok(bookmarksJs.includes('saved.bookmark && typeof saved.bookmark === \'object\''), 'flushPendingEpisodeSync must unwrap saved.bookmark');
+    assert.ok(bookmarksJs.includes('shouldIncludeWatchedJson = Boolean('), 'saveBookmarkStatus must omit empty watched_episodes_json');
+    assert.ok(bookmarksJs.includes('window.__stormFindBookmarkForMedia = findBookmarkForMedia;'), 'bookmarks.js must expose findBookmarkForMedia');
+    assert.ok(playerJs.includes('window.__stormFindBookmarkForMedia(mediaObj)'), 'player.js must fall back to findBookmarkForMedia for watched episode hydration');
+    assert.ok(playerJs.includes('candidateIds') && playerJs.includes('window.__stormSyncWatchedEpisodesToServer({ ...currentM, seasons: seasonsRef }, newOverallStatus, true)'), 'player.js must lookup alias IDs and flush explicit toggles immediately');
+
+    // Live SQLite persistence check
+    const origDbPath = process.env.STORM_DB_PATH;
+    const tmpDb = join(os.tmpdir(), 'storm_test40_' + Date.now() + '.db');
+    process.env.STORM_DB_PATH = tmpDb;
+    try {
+      const dbMod = await import('../db.js?t40=' + Date.now());
+      const testUser = dbMod.registerUser('test40_' + Date.now(), 'test40_' + Date.now() + '@example.com', 'hash12345');
+      const uid = testUser.user?.id ?? testUser.userId ?? testUser.id;
+      assert.ok(uid, 'registerUser must return a valid user id');
+      dbMod.saveBookmarkWatchedEpisodes(uid, {
+        media_id: 'tmdb_99940',
+        source: 'tmdb',
+        title: 'Декстер: Воскрешение',
+        media_type: 'series',
+        status: 'watching',
+        watched_episodes_json: { seasons: { '2': [1, 2, 3, 4] } }
+      });
+      // Non-episode setBookmark with empty seasons payload MUST preserve Season 2 [1,2,3,4]
+      const afterEmptySet = dbMod.setBookmark(uid, {
+        media_id: 'tmdb_99940',
+        source: 'tmdb',
+        title: 'Декстер: Воскрешение',
+        media_type: 'series',
+        status: 'watching',
+        watched_episodes_json: JSON.stringify({ seasons: {} })
+      });
+      const parsedAfterEmpty = JSON.parse(afterEmptySet.watched_episodes_json || '{}');
+      assert.deepEqual(parsedAfterEmpty.seasons?.['2'], [1, 2, 3, 4], 'Empty setBookmark payload must preserve Season 2 watched episodes');
+
+      // Explicit uncheck of episode 4 MUST save [1,2,3]
+      const afterUncheck = dbMod.saveBookmarkWatchedEpisodes(uid, {
+        media_id: 'tmdb_99940',
+        source: 'tmdb',
+        title: 'Декстер: Воскрешение',
+        media_type: 'series',
+        status: 'watching',
+        watched_episodes_json: { seasons: { '2': [1, 2, 3] } }
+      });
+      const parsedAfterUncheck = JSON.parse(afterUncheck.watched_episodes_json || '{}');
+      assert.deepEqual(parsedAfterUncheck.seasons?.['2'], [1, 2, 3], 'Explicit uncheck must remove unchecked episode from Season 2');
+
+      // Season rollover S1E10 -> S2E1 instead of S1E11
+      const prog = dbMod.logWatchProgress(uid, {
+        media_id: 'tmdb_99940',
+        source: 'tmdb',
+        title: 'Декстер: Воскрешение',
+        media_type: 'series',
+        season: 1,
+        episode: 10,
+        total_episodes: 10,
+        total_seasons: 2,
+        time_seconds: 2800,
+        real_watched_seconds: 2800,
+        duration_seconds: 3000,
+        progress_percent: 93
+      });
+      assert.equal(prog.season, 2, 'Completing final episode of Season 1 must roll over to Season 2');
+      assert.equal(prog.episode, 1, 'Season rollover must target Episode 1 instead of Episode 11');
+    } finally {
+      if (origDbPath === undefined) delete process.env.STORM_DB_PATH;
+      else process.env.STORM_DB_PATH = origDbPath;
+      for (const ext of ['', '-wal', '-shm']) {
+        try { if (fs.existsSync(tmpDb + ext)) fs.unlinkSync(tmpDb + ext); } catch (_) { void _; }
+      }
+    }
+
+    // 4. Continue Watching rail tick guard & series detection
+    assert.ok(appJs.includes('const showWatchedTick = !isContinueRail && isWatched && item.user_status !== \'completed\';'), 'Continue Watching rail must never render green watched checkmark');
+    assert.ok(appJs.includes('if (item.next_up_badge || item.next_up) return true;'), 'isSeriesCardItem must detect series from next_up_badge');
   });
 });

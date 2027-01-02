@@ -104,7 +104,7 @@ html[data-hyp-theme="t13"] body {
 }
 
 .filter-sheet-backdrop {
-  z-index: 10050 !important;
+  z-index: 155000 !important;
 }
 
 /* Deduplicate Ctrl+K button: hide top toolbar Ctrl+K when expanded desktop sidebar already displays it */
@@ -5097,4 +5097,20 @@ body.tv-mode :is(#btnCollapseLegalFooter, #btnExpandLegalFooter, .storm-legal-li
     padding-right: 12px !important;
     padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
   }
+}
+
+/* Closed modal backdrops and their descendants must never steal clicks or tooltips */
+.storm-modal-backdrop:not(.is-open) {
+  pointer-events: none !important;
+  visibility: hidden !important;
+}
+.storm-modal-backdrop:not(.is-open):not(:fullscreen):not(.is-fullscreen) *:not(input[type="file"]) {
+  pointer-events: none !important;
+  visibility: hidden !important;
+}
+.storm-modal-backdrop:not(.is-open) input[type="file"] {
+  pointer-events: auto !important;
+}
+body.tv-mode #filter-sheet-modal .filter-sheet-footer button {
+  min-height: 44px;
 }

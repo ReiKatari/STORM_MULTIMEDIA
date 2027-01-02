@@ -2,13 +2,13 @@
    STORM MULTIMEDIA - МОДУЛЬ ЗАКЛАДОК, СТАТУСОВ И ПОЛЬЗОВАТЕЛЬСКИХ СПИСКОВ
    ========================================================================== */
 
-import { getToken, showToast } from './auth.js?v=2.1.8';
-import { t } from './i18n.js?v=2.1.8';
-import { normalizeStatus } from './status-icons.js?v=2.1.8';
+import { getToken, showToast } from './auth.js?v=2.1.9';
+import { t } from './i18n.js?v=2.1.9';
+import { normalizeStatus } from './status-icons.js?v=2.1.9';
 
 let _achModPromise = null;
 function trackClientActionLazy(action, meta) {
-  (_achModPromise ||= import('./achievements.js?v=2.1.8'))
+  (_achModPromise ||= import('./achievements.js?v=2.1.9'))
     .then(m => m.trackClientAction?.(action, meta))
     .catch(() => {});
 }
@@ -101,6 +101,35 @@ if (typeof window !== 'undefined') {
 
 export function getMemoryBookmarksCache() {
   return memoryBookmarksCache;
+}
+
+export function findBookmarkForMedia(mediaObj) {
+  if (!mediaObj) return null;
+  const rawId = String(mediaObj.id || mediaObj.media_id || '').trim();
+  if (rawId) {
+    if (bookmarksByIdMap.has(rawId)) return bookmarksByIdMap.get(rawId);
+    const stripped = rawId.replace(/^[a-z]+_(?:up_|movie_|tv_|series_)?/i, '');
+    if (stripped && bookmarksByStrippedIdMap.has(stripped)) return bookmarksByStrippedIdMap.get(stripped);
+    if (stripped && bookmarksByIdMap.has(stripped)) return bookmarksByIdMap.get(stripped);
+  }
+  const tmdbRaw = mediaObj.tmdb_id ? String(mediaObj.tmdb_id).replace(/^tmdb_/i, '').trim() : '';
+  if (tmdbRaw) {
+    if (bookmarksByIdMap.has(`tmdb_${tmdbRaw}`)) return bookmarksByIdMap.get(`tmdb_${tmdbRaw}`);
+    if (bookmarksByStrippedIdMap.has(tmdbRaw)) return bookmarksByStrippedIdMap.get(tmdbRaw);
+  }
+  const titleStr = String(mediaObj.title || mediaObj.name || '').trim();
+  if (titleStr) {
+    const canon = memoizedCanonicalTitle(titleStr);
+    if (canon && bookmarksByCanonMap.has(canon)) return bookmarksByCanonMap.get(canon);
+    const norm = titleStr.toLowerCase().replace(/\u0451/g, '\u0435').replace(/\s*[\(\[][^\)\]]*[\)\]]/g, ' ').replace(/[^\p{L}\p{N}]+/gu, '').trim();
+    if (norm && bookmarksByNormTitleMap.has(norm)) return bookmarksByNormTitleMap.get(norm);
+  }
+  const origStr = String(mediaObj.original_title || '').trim();
+  if (origStr) {
+    const canonO = memoizedCanonicalTitle(origStr);
+    if (canonO && bookmarksByCanonMap.has(canonO)) return bookmarksByCanonMap.get(canonO);
+  }
+  return null;
 }
 
 export function normalizeSeriesTitleStorageKey(title = '') {
@@ -388,8 +417,9 @@ function flushPendingEpisodeSync() {
     })
       .then(r => (r.ok ? r.json() : null))
       .then(saved => {
-        if (saved && typeof saved === 'object') {
-          patchBookmarkWatchedInCaches(task.mediaId, task.title, task.serialized, task.statusToSend, saved);
+        const savedBm = (saved && saved.bookmark && typeof saved.bookmark === 'object') ? saved.bookmark : saved;
+        if (savedBm && typeof savedBm === 'object') {
+          patchBookmarkWatchedInCaches(task.mediaId, task.title, task.serialized, task.statusToSend, savedBm);
         }
       })
       .catch(() => {});
@@ -460,6 +490,7 @@ if (typeof window !== 'undefined') {
   window.__stormHydrateBookmarkEpisodes = hydrateBookmarkWatchedEpisodesToLocal;
   window.__stormSerializeWatchedEpisodes = serializeLocalWatchedEpisodesForMedia;
   window.__stormSyncWatchedEpisodesToServer = syncWatchedEpisodesToServer;
+  window.__stormFindBookmarkForMedia = findBookmarkForMedia;
 }
 
 export function checkSeriesHasNewEpisodes(item) {
@@ -1264,6 +1295,7 @@ export async function saveBookmarkStatus(mediaData, status) {
     const serializedEpInfo = isSeries
       ? serializeLocalWatchedEpisodesForMedia(mediaId, mediaData.title || '', Array.isArray(mediaData.seasons) ? mediaData.seasons : [])
       : null;
+    const shouldIncludeWatchedJson = Boolean(serializedEpInfo && (serializedEpInfo.episodes_watched > 0 || normStatus === 'completed'));
     const res = await fetch('/api/bookmarks/set', {
       method: 'POST',
       headers: buildAuthHeaders(true),
@@ -1277,9 +1309,9 @@ export async function saveBookmarkStatus(mediaData, status) {
         media_type: mediaData.media_type || mType || 'movie',
         year: mediaData.year || detectClientYear(mediaData) || '',
         status: normStatus,
-        episodes_watched: serializedEpInfo ? serializedEpInfo.episodes_watched : (mediaData.episodes_watched || 0),
+        episodes_watched: shouldIncludeWatchedJson ? serializedEpInfo.episodes_watched : (mediaData.episodes_watched || 0),
         total_episodes: serializedEpInfo ? (serializedEpInfo.total_episodes || mediaData.total_episodes || 0) : (mediaData.total_episodes || 0),
-        watched_episodes_json: serializedEpInfo ? serializedEpInfo.payload : undefined,
+        watched_episodes_json: shouldIncludeWatchedJson ? serializedEpInfo.payload : undefined,
         is_favorite: (normStatus === 'favorite' || mediaData.is_favorite === 1 || mediaData.is_favorite === true) ? 1 : (mediaData.is_favorite ? 1 : 0)
       })
     });

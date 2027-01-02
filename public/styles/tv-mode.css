@@ -397,7 +397,7 @@ body.tv-mode #cinema-modal:not(.is-fullscreen):not(:fullscreen):not(.is-focus-mo
   flex-direction: column !important;
 }
 
-body.tv-mode #cinema-modal .storm-modal-header {
+body.tv-mode #cinema-modal.is-open .storm-modal-header {
   position: relative !important;
   opacity: 1 !important;
   visibility: visible !important;
@@ -406,13 +406,13 @@ body.tv-mode #cinema-modal .storm-modal-header {
   flex-shrink: 0 !important;
 }
 
-body.tv-mode #cinema-modal .storm-modal-header .cinema-header-title-group {
+body.tv-mode #cinema-modal.is-open .storm-modal-header .cinema-header-title-group {
   display: flex !important;
   min-width: 0 !important;
   flex: 1 1 auto !important;
 }
 
-body.tv-mode #cinema-modal .cinema-header-actions {
+body.tv-mode #cinema-modal.is-open .cinema-header-actions {
   position: static !important;
   display: flex !important;
   align-items: center !important;
@@ -1643,7 +1643,7 @@ body.tv-mode .hyp-sidebar-cmd-btn .hyp-kbd {
     overflow-x: hidden !important;
   }
 
-  body.tv-mode #cinema-modal .storm-modal-header {
+  body.tv-mode #cinema-modal.is-open .storm-modal-header {
     padding: 5px 10px !important;
     min-height: 36px !important;
   }

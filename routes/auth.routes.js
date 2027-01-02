@@ -608,6 +608,9 @@ export function createAuthRouter({ requireAuth }) {
             safeKey.startsWith('storm_catalog_') ||
             safeKey.startsWith('storm_cat_') ||
             safeKey.startsWith('storm_search_') ||
+            safeKey === 'storm_tv_mode' ||
+            safeKey === 'storm_form_factor' ||
+            safeKey === 'storm_form_factor_user_explicit' ||
             safeKey === 'storm_local_bookmarks'
           ) {
             continue;
@@ -714,6 +717,9 @@ export function createAuthRouter({ requireAuth }) {
           k.startsWith('storm_catalog_') ||
           k.startsWith('storm_cat_') ||
           k.startsWith('storm_search_') ||
+          k === 'storm_tv_mode' ||
+          k === 'storm_form_factor' ||
+          k === 'storm_form_factor_user_explicit' ||
           k === 'storm_local_bookmarks'
         ) {
           continue;
@@ -761,6 +767,45 @@ export function createAuthRouter({ requireAuth }) {
             kvOut[`storm_status_title_${normT}`] = bStatus;
             const canonT = normT.replace(/[^\p{L}\p{N}]+/gu, '');
             if (canonT) kvOut[`storm_status_canon_${canonT}`] = bStatus;
+          }
+          if (b.watched_episodes_json && b.watched_episodes_json !== '{}') {
+            try {
+              const parsedWe = typeof b.watched_episodes_json === 'string'
+                ? JSON.parse(b.watched_episodes_json)
+                : b.watched_episodes_json;
+              const strippedId = bId.replace(/^[a-z]+_(?:up_|movie_|tv_|series_)?/i, '');
+              const tKeyEp = normT
+                .replace(/\s*[\(\[]\s*(?:постер|4[kк]|uhd|сериал|фильм|\d+\s*сезон|сезон\s*\d+|19\d\d|20\d\d).*?[\)\]]/gi, ' ')
+                .replace(/[^\p{L}\p{N}]+/gu, '')
+                .trim();
+              if (parsedWe && parsedWe.seasons && typeof parsedWe.seasons === 'object') {
+                for (const [sStr, epArr] of Object.entries(parsedWe.seasons)) {
+                  const sNum = Number(sStr) || 1;
+                  if (!Array.isArray(epArr) || epArr.length === 0) continue;
+                  const cleanEps = Array.from(new Set(epArr.map(Number).filter(n => Number.isFinite(n) && n > 0))).sort((a, b) => a - b);
+                  if (cleanEps.length === 0) continue;
+                  const jsonEps = JSON.stringify(cleanEps);
+                  if (bId) {
+                    kvOut[`storm_watched_eps_${bId}_s${sNum}`] = jsonEps;
+                    if (sNum === 1) kvOut[`storm_watched_eps_${bId}`] = jsonEps;
+                  }
+                  if (strippedId && strippedId !== bId) {
+                    kvOut[`storm_watched_eps_${strippedId}_s${sNum}`] = jsonEps;
+                    if (sNum === 1) kvOut[`storm_watched_eps_${strippedId}`] = jsonEps;
+                  }
+                  if (tKeyEp) kvOut[`storm_watched_eps_title_${tKeyEp}_s${sNum}`] = jsonEps;
+                }
+              }
+              if (parsedWe && parsedWe.season_statuses && typeof parsedWe.season_statuses === 'object') {
+                for (const [sStr, stVal] of Object.entries(parsedWe.season_statuses)) {
+                  const sNum = Number(sStr) || 1;
+                  if (!stVal) continue;
+                  if (bId) kvOut[`storm_season_status_${bId}_s${sNum}`] = String(stVal);
+                  if (strippedId && strippedId !== bId) kvOut[`storm_season_status_${strippedId}_s${sNum}`] = String(stVal);
+                  if (tKeyEp) kvOut[`storm_season_status_title_${tKeyEp}_s${sNum}`] = String(stVal);
+                }
+              }
+            } catch (_) { /* storm-monolith handled */ void _; }
           }
         }
       }

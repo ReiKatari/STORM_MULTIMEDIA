@@ -859,6 +859,20 @@ button:active .storm-status-svg {
   visibility: visible;
 }
 
+.storm-modal-backdrop:not(.is-open) {
+  pointer-events: none !important;
+  visibility: hidden !important;
+}
+
+.storm-modal-backdrop:not(.is-open):not(:fullscreen):not(.is-fullscreen) *:not(input[type="file"]) {
+  pointer-events: none !important;
+  visibility: hidden !important;
+}
+
+.storm-modal-backdrop:not(.is-open) input[type="file"] {
+  pointer-events: auto !important;
+}
+
 .storm-modal {
   background: var(--bg-secondary);
   border: 1px solid var(--border-color);
