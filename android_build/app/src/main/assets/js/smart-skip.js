@@ -3,12 +3,12 @@
    Локальное и алгоритмическое распознавание интро/аутро + таймкоды
    ========================================================================== */
 
-import { showToast } from './auth.js?v=2.1.7';
-import { stormIcon } from './storm-icons.js?v=2.1.7';
+import { showToast } from './auth.js?v=2.1.8';
+import { stormIcon } from './storm-icons.js?v=2.1.8';
 
 let _achModPromise = null;
 function trackClientActionLazy(action, meta) {
-  (_achModPromise ||= import('./achievements.js?v=2.1.7'))
+  (_achModPromise ||= import('./achievements.js?v=2.1.8'))
     .then(m => m.trackClientAction?.(action, meta))
     .catch(() => {});
 }

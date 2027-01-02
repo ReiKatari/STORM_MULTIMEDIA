@@ -638,9 +638,9 @@ describe('Test 14: STORM HYPERION 2026, Law 72/75 Controls, Native AniXart & Rem
     assert.equal(/\.storm-toggle-switch\s+\.slider\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide .storm-toggle-switch .slider');
     assert.equal(/input\[type="checkbox"\]:checked::after\s*\{[^}]*display\s*:\s*none/i.test(compCss), false, 'components.css must not hide checkbox ::after checkmark');
 
-    // 3. Version 2.1.7 parity & PWA precache
-    assert.ok(appJs.includes("STORM_ASSET_VER = '2.1.7'") || appJs.includes('STORM_ASSET_VER = "2.1.7"'), 'app.js STORM_ASSET_VER must be 2.1.7');
-    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '2.1.7'") || updaterJs.includes('CURRENT_APP_VERSION = "2.1.7"'), 'updater.js CURRENT_APP_VERSION must be 2.1.7');
+    // 3. Version 2.1.8 parity & PWA precache
+    assert.ok(appJs.includes("STORM_ASSET_VER = '2.1.8'") || appJs.includes('STORM_ASSET_VER = "2.1.8"'), 'app.js STORM_ASSET_VER must be 2.1.8');
+    assert.ok(updaterJs.includes("CURRENT_APP_VERSION = '2.1.8'") || updaterJs.includes('CURRENT_APP_VERSION = "2.1.8"'), 'updater.js CURRENT_APP_VERSION must be 2.1.8');
     assert.ok(swJs.includes('storm-prism.css') && swJs.includes('storm-prism.js'), 'sw.js must precache STORM HYPERION 2026 modules');
 
     // 4. GPL-2.0 anixapi removed; native REST exports preserved
@@ -1356,11 +1356,11 @@ describe('Test 27: 1.9.5 Deep Performance Optimization for Kickpi KP1 & Weak/Leg
     const pkgJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
     const gradleKts = fs.readFileSync(path.join(root, 'android_build', 'app', 'build.gradle.kts'), 'utf8');
 
-    assert.equal(pkgJson.version, '2.1.7');
-    assert.ok(gradleKts.includes('versionCode = 89') && gradleKts.includes('versionName = "2.1.7"'));
+    assert.equal(pkgJson.version, '2.1.8');
+    assert.ok(gradleKts.includes('versionCode = 90') && gradleKts.includes('versionName = "2.1.8"'));
     assert.ok(mainKt.includes('public, max-age=31536000, immutable'), 'MainActivity.kt must enable V8 bytecode caching for bundled static assets');
     assert.ok(mainKt.includes('perfTier') && mainKt.includes('storm:memory-trim') && mainKt.includes('pauseTimers()'), 'MainActivity.kt must expose perfTier, memory-trim event, and pauseTimers');
-    assert.ok(swJs.includes("APP_VERSION = '2.1.7'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 2.1.7 and throttle trimCache');
+    assert.ok(swJs.includes("APP_VERSION = '2.1.8'") && swJs.includes('TRIM_EVERY_N_WRITES'), 'sw.js must be 2.1.8 and throttle trimCache');
     assert.equal(dbEngineJs.includes('initTvFloatingFocusAura'), false, 'Hidden focus aura layout-thrash must be removed');
     assert.equal(dbEngineJs.includes('initAsyncImageDecoderObserver'), false, 'Global image-decode MutationObserver must be removed');
     assert.ok(gamepadJs.includes('preventScroll: true') && gamepadJs.includes('invalidateFocusableCache'), 'gamepad-tv.js must use preventScroll and cached focusable list');
@@ -1878,7 +1878,7 @@ describe('Test 33: STORM TEAM 13 epoch=48 + DEF-045..047 + Restored MONOLITH Ico
     // 2. DEF-045: version badge adjacent to title, STORM PRISM badge only inside Settings, zero raw title= on badges/nav
     const indexHtml = fs.readFileSync(join(root, 'public/index.html'), 'utf8');
     const prismJs = fs.readFileSync(join(root, 'public/js/storm-prism.js'), 'utf8');
-    assert.ok(indexHtml.includes('storm-brand-title-row') && indexHtml.includes('data-app-version="2.1.7"'), 'Missing adjacent version badge 2.1.7 in brand title row');
+    assert.ok(indexHtml.includes('storm-brand-title-row') && indexHtml.includes('data-app-version="2.1.8"'), 'Missing adjacent version badge 2.1.8 in brand title row');
     const designBadgeMatches = indexHtml.match(/class="storm-design-badge"/g) || [];
     assert.equal(designBadgeMatches.length, 1, 'STORM PRISM design badge must appear ONLY once (inside Settings)');
     const settingsStart = indexHtml.indexOf('data-uset-pane="appearance"');
@@ -2165,7 +2165,7 @@ describe('Test 36: 2.1.6 STORM TEAM 14.0.0 (epoch>=50, DEF-049) + 10 Crisp Unbox
     }
     assert.ok(i18nJs.includes('10 четких комплектов иконок') && i18nJs.includes('10 crisp unboxed icon packs'), 'i18n.js must advertise 10 crisp unboxed icon packs');
     assert.equal(prismJs.includes('Ink & Vivid'), false, 'storm-prism.js must not contain forbidden & in icon pack labels (AGENTS.md 5.1)');
-    assert.ok(swJs.includes("APP_VERSION = '2.1.7'"), 'sw.js must be bumped to 2.1.7');
+    assert.ok(swJs.includes("APP_VERSION = '2.1.8'"), 'sw.js must be bumped to 2.1.8');
 
     // 9-layer sculpted_toy_hd ICO verification & backup directory
     for (const icoRel of ['AppIcon.ico', 'public/assets/favicon.ico']) {
@@ -2297,5 +2297,41 @@ describe('Test 38: 32/64-bit old/new TV boxes, remote/air-mouse/gamepad & 100% v
     assert.ok(voiceJs.includes('window.StormVoiceControl =') && voiceJs.includes('export function executeVoiceInput') && voiceJs.includes('export function matchAndClickVisibleControl'), 'voice-assistant.js must export universal StormVoiceControl API');
     assert.ok(voiceJs.includes('ACCEPT_WORDS_RE') && voiceJs.includes('CANCEL_WORDS_RE'), 'voice-assistant.js must support semantic Accept/Cancel voice commands');
     assert.ok(voiceJs.includes('storm-voice-handsfree-btn'), 'voice-assistant.js HUD must expose hands-free toggle');
+  });
+});
+
+describe('Test 39: 2.1.8 Strict Series Watched Checkmark & STORM MINERVA Collapsible Legal Footer', () => {
+  it('blocks false watched checkmarks on ongoing/unfinished series and enforces collapsible full-width Law 84 footer dock', async () => {
+    const fs = await import('node:fs');
+    const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+    const appJs = fs.readFileSync(join(root, 'public/js/app.js'), 'utf8');
+    const playerJs = fs.readFileSync(join(root, 'public/js/player.js'), 'utf8');
+    const indexHtml = fs.readFileSync(join(root, 'public/index.html'), 'utf8');
+    const prismCss = fs.readFileSync(join(root, 'public/styles/storm-prism.css'), 'utf8');
+
+    // 1. Strict series watched checkmark guards
+    assert.ok(appJs.includes('function isSeriesOngoingOrUnfinished(item)'), 'app.js must define isSeriesOngoingOrUnfinished');
+    assert.ok(appJs.includes('function hasUnwatchedSeasonsOrEpisodes(item)'), 'app.js must define hasUnwatchedSeasonsOrEpisodes');
+    assert.ok(appJs.includes("['watching', 'on_hold', 'planned', 'plan_to_watch', 'dropped', 'wont_watch'].includes(st)"), 'isMediaCardWatched must block active/non-completed statuses');
+    assert.ok(appJs.includes('if (isSeriesOngoingOrUnfinished(item)) return false;'), 'isMediaCardWatched must block ongoing/airing series');
+    assert.ok(appJs.includes('if (hasUnwatchedSeasonsOrEpisodes(item)) return false;'), 'isMediaCardWatched must block series with unwatched seasons/episodes');
+    assert.equal(appJs.includes("else if (k.startsWith('storm_season_status_'))"), false, 'buildWatchedCardKeysSet must not mark whole series watched from single season status');
+    assert.equal(appJs.includes("else if (k.startsWith('storm_watched_eps_'))"), false, 'buildWatchedCardKeysSet must not mark whole series watched from watched episode array');
+    assert.equal(appJs.includes('h.episode_progress_percent >= 90'), false, 'buildWatchedCardKeysSet must not mark whole series watched from single episode progress');
+    assert.ok(appJs.includes('const fullItem = { ...(card._mediaItem || {}), id: cardId || mediaId, title: cardTitleText, user_status: status };'), 'updateCardsInDOM must preserve card._mediaItem metadata');
+    assert.ok(playerJs.includes('isCurrentSeriesOngoing') && playerJs.includes('!isSeriesOngoingNow'), 'player.js recalcOverallSeriesStatus must not mark ongoing series completed');
+
+    // 2. Full-width collapsible Law 84 footer dock (STORM MINERVA parity)
+    assert.ok(indexHtml.includes('id="stormFooterDock"') && indexHtml.includes('id="stormLegalFooter"'), 'index.html must include #stormFooterDock and #stormLegalFooter');
+    assert.ok(indexHtml.includes('id="btnCollapseLegalFooter"') && indexHtml.includes('id="stormFooterCollapsedBar"') && indexHtml.includes('id="btnExpandLegalFooter"'), 'index.html must include collapse/expand footer controls');
+    const footerDockIdx = indexHtml.indexOf('id="stormFooterDock"');
+    const mainCloseIdx = indexHtml.indexOf('</main>');
+    assert.ok(footerDockIdx > mainCloseIdx, '#stormFooterDock must sit outside <main> and #hypWorkspaceShell for full-width layout');
+    assert.ok(appJs.includes('function initCollapsibleLegalFooter()') && appJs.includes('storm_multimedia_legal_footer_collapsed'), 'app.js must initialize and persist collapsible legal footer state');
+    assert.ok(prismCss.includes('.storm-footer-dock') && prismCss.includes('.storm-legal-footer.is-collapsed') && prismCss.includes('.storm-footer-collapsed-bar') && prismCss.includes('.storm-footer-expand-btn'), 'storm-prism.css must style collapsible footer dock');
+    const prismJs = fs.readFileSync(join(root, 'public/js/storm-prism.js'), 'utf8');
+    assert.equal(prismJs.includes('globalScope'), false, 'storm-prism.js must not reference undeclared globalScope');
+    assert.ok(prismJs.includes('openPreferences') && prismJs.includes("StormModalStack.push('storm-builtin-legal-modal'"), 'storm-prism.js must expose openPreferences and register built-in legal modal on StormModalStack');
+    assert.ok(appJs.includes('const effectiveTotalSeasons = Math.max(knownTotalSeasons, 1);'), 'hasUnwatchedSeasonsOrEpisodes must check partial episodes even on 1-season series');
   });
 });

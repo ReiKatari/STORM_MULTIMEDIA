@@ -4,10 +4,10 @@
    https://github.com/ReiKatari/STORM_MULTIMEDIA/releases
    ========================================================================== */
 
-import { showToast } from './auth.js?v=2.1.7';
-import { stormIcon } from './storm-icons.js?v=2.1.7';
+import { showToast } from './auth.js?v=2.1.8';
+import { stormIcon } from './storm-icons.js?v=2.1.8';
 
-export const CURRENT_APP_VERSION = '2.1.7';
+export const CURRENT_APP_VERSION = '2.1.8';
 export const STORM_GAMES_WORLD_REPO = 'https://stormgamesworld.ru/programs?repo=STORM_MULTIMEDIA';
 export const STORM_GAMES_WORLD_API = 'https://stormgamesworld.ru/api/programs?repo=STORM_MULTIMEDIA';
 

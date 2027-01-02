@@ -2039,7 +2039,11 @@ const StormCookieConsent = (function () {
     return rec;
   }
 
-  return { STORAGE_KEY, CONSENT_VERSION, getConsent, saveConsent, clearConsent, dismissEssential, mount };
+  function openPreferences() {
+    return mount({ forceShow: true });
+  }
+
+  return { STORAGE_KEY, CONSENT_VERSION, getConsent, saveConsent, clearConsent, dismissEssential, openPreferences, reopen: openPreferences, mount };
 })();
 
 const StormLegalFooter = (function () {
@@ -2053,37 +2057,58 @@ const StormLegalFooter = (function () {
     if (old) old.remove();
     const overlay = doc.createElement('div');
     overlay.id = 'stormBuiltinLegalModal';
-    overlay.className = 'storm-modal-overlay';
+    overlay.className = 'storm-modal-backdrop is-open';
     overlay.setAttribute('role', 'dialog');
     overlay.setAttribute('aria-modal', 'true');
-    overlay.style.cssText = 'position:fixed;inset:0;z-index:99990;display:flex;align-items:center;justify-content:center;background:rgba(6,8,18,0.68);backdrop-filter:blur(10px);';
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:99990;display:flex;align-items:center;justify-content:center;background:rgba(6,8,18,0.68);backdrop-filter:blur(16px);';
     const box = doc.createElement('div');
-    box.style.cssText = 'width:min(640px,90vw);max-height:90vh;overflow:auto;border-radius:8px;padding:18px 20px;background:#13132b;color:#ffffff;border:1px solid rgba(167,178,255,0.28);font-family:inherit;box-shadow:0 18px 50px rgba(0,0,0,0.55);';
+    box.className = 'storm-modal';
+    box.style.cssText = 'width:90%;height:90%;max-width:90%;max-height:90%;overflow:auto;border-radius:8px;padding:20px 24px;background:var(--surface-solid, var(--bg-secondary, #13132b));color:var(--text-primary, #ffffff);border:1px solid var(--hyp-border-hi, rgba(167,178,255,0.28));font-family:inherit;box-shadow:0 18px 50px rgba(0,0,0,0.45);box-sizing:border-box;';
     const h = doc.createElement('div');
-    h.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;';
+    h.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--hyp-border, rgba(167,178,255,0.22));';
     const t = doc.createElement('strong');
+    t.style.cssText = 'font-size:16px;';
     t.textContent = title;
     const x = doc.createElement('button');
     x.type = 'button';
+    x.className = 'storm-btn storm-btn-secondary storm-modal-close';
     x.textContent = 'Закрыть';
-    x.style.cssText = 'cursor:pointer;border-radius:6px;padding:4px 10px;border:1px solid rgba(167,178,255,0.34);background:#1f2144;color:#ffffff;font-family:inherit;font-weight:700;';
-    const close = function () { overlay.remove(); if (globalScope.StormModalStack && globalScope.StormModalStack.unregister) globalScope.StormModalStack.unregister(close); };
+    x.setAttribute('aria-label', 'Закрыть');
+    x.style.cssText = 'cursor:pointer;border-radius:6px;padding:6px 14px;font-family:inherit;font-weight:700;width:auto;height:auto;';
+    let closed = false;
+    const onKey = function (ev) {
+      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(); }
+    };
+    const close = function () {
+      if (closed) return;
+      closed = true;
+      doc.removeEventListener('keydown', onKey, true);
+      if (global.StormModalStack && typeof global.StormModalStack.remove === 'function') {
+        global.StormModalStack.remove('storm-builtin-legal-modal');
+      }
+      overlay.remove();
+      if (!doc.querySelector('.storm-modal-backdrop.is-open')) {
+        doc.body.classList.remove('modal-open');
+      }
+    };
     x.addEventListener('click', close);
     overlay.addEventListener('click', function (ev) { if (ev.target === overlay) close(); });
+    doc.addEventListener('keydown', onKey, true);
     h.appendChild(t); h.appendChild(x);
     const p = doc.createElement('p');
-    p.style.cssText = 'font-size:13px;line-height:1.5;color:#e2e8f0;margin:0;';
+    p.style.cssText = 'font-size:14px;line-height:1.6;color:var(--text-secondary, inherit);margin:0;';
     p.textContent = body;
     box.appendChild(h); box.appendChild(p); overlay.appendChild(box);
     doc.body.appendChild(overlay);
-    if (globalScope.StormModalStack && globalScope.StormModalStack.register) {
-      globalScope.StormModalStack.register(close, overlay);
+    if (global.StormModalStack && typeof global.StormModalStack.push === 'function') {
+      global.StormModalStack.push('storm-builtin-legal-modal', function () { close(); return true; });
     }
+    try { x.focus(); } catch (err) { void err; }
   }
 
   function mount(opts) {
     const cfg = opts && typeof opts === 'object' ? opts : {};
-    const doc = globalScope.document;
+    const doc = global.document;
     if (!doc) return null;
     const hostEl = cfg.hostEl || doc.body;
     const year = cfg.year || new Date().getFullYear();
@@ -2092,10 +2117,10 @@ const StormLegalFooter = (function () {
     const onOpenCookies = typeof cfg.onOpenCookies === 'function'
       ? cfg.onOpenCookies
       : function () {
-          if (globalScope.StormCookieConsent && typeof globalScope.StormCookieConsent.reopen === 'function') {
-            globalScope.StormCookieConsent.reopen();
-          } else if (globalScope.StormCookieConsent && typeof globalScope.StormCookieConsent.mount === 'function') {
-            globalScope.StormCookieConsent.mount({ force: true });
+          if (global.StormCookieConsent && typeof global.StormCookieConsent.openPreferences === 'function') {
+            global.StormCookieConsent.openPreferences();
+          } else if (global.StormCookieConsent && typeof global.StormCookieConsent.mount === 'function') {
+            global.StormCookieConsent.mount({ forceShow: true });
           } else {
             openBuiltInLegalModal(doc, 'privacy');
           }
@@ -2147,7 +2172,7 @@ const StormLegalFooter = (function () {
     return footer;
   }
 
-  return { mount };
+  return { mount, openLegalModal: function (kind) { if (typeof document !== 'undefined') openBuiltInLegalModal(document, kind); } };
 })();;
 
 const StormSiteShield = (function () {

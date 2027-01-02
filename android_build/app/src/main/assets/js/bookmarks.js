@@ -2,13 +2,13 @@
    STORM MULTIMEDIA - МОДУЛЬ ЗАКЛАДОК, СТАТУСОВ И ПОЛЬЗОВАТЕЛЬСКИХ СПИСКОВ
    ========================================================================== */
 
-import { getToken, showToast } from './auth.js?v=2.1.7';
-import { t } from './i18n.js?v=2.1.7';
-import { normalizeStatus } from './status-icons.js?v=2.1.7';
+import { getToken, showToast } from './auth.js?v=2.1.8';
+import { t } from './i18n.js?v=2.1.8';
+import { normalizeStatus } from './status-icons.js?v=2.1.8';
 
 let _achModPromise = null;
 function trackClientActionLazy(action, meta) {
-  (_achModPromise ||= import('./achievements.js?v=2.1.7'))
+  (_achModPromise ||= import('./achievements.js?v=2.1.8'))
     .then(m => m.trackClientAction?.(action, meta))
     .catch(() => {});
 }

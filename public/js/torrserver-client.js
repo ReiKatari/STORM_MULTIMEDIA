@@ -3,8 +3,8 @@
    Прямое воспроизведение раздач и торрентов через локальные движки
    ========================================================================== */
 
-import { showToast } from './auth.js?v=2.1.7';
-import { stormIcon } from './storm-icons.js?v=2.1.7';
+import { showToast } from './auth.js?v=2.1.8';
+import { stormIcon } from './storm-icons.js?v=2.1.8';
 
 let torrentEnginesConfig = {
   torrServerUrl: 'http://127.0.0.1:8090',

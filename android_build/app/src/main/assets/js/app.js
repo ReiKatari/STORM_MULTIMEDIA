@@ -52,9 +52,9 @@
   });
 })();
 
-import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=2.1.7';
-import { setLanguage, applyTranslations, t } from './i18n.js?v=2.1.7';
-import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, bindAndSyncPlayerSettingsControls, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=2.1.7';
+import { initTheme, setTheme, setFont, setUiScale, getFont, getUiScale } from './theme.js?v=2.1.8';
+import { setLanguage, applyTranslations, t } from './i18n.js?v=2.1.8';
+import { checkAuth, login, register, logout, openProfileModal, closeProfileModal, closeAuthModal, registerAuthModalOpen, showToast, getUser, onAuthChanged, initProfileHandlers, bindAndSyncPlayerSettingsControls, openProfileSwitcherModal, getActiveProfile, isKidModeActive, updateFamilyHeaderUI, loginAsGuest, startTvDeviceCodeSession, stopTvDeviceCodeSession, fetchSavedAccounts, requestTelegramPasswordReset, confirmPasswordReset } from './auth.js?v=2.1.8';
 
 // Centralized LIFO Escape Stack (Law 76 - ported from STORM MINERVA)
 const stormEscapeStack = (typeof window !== 'undefined'
@@ -79,12 +79,12 @@ if (typeof window !== 'undefined') {
   window.registerEscapeHandler = registerEscapeHandler;
   window.unregisterEscapeHandler = unregisterEscapeHandler;
 }
-import { fetchUserBookmarks, getMemoryBookmarksCache, fetchContinueWatching, getLocalContinueWatching, qualifiesForContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchWatchHistory, clearAllWatchHistory, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus } from './bookmarks.js?v=2.1.7';
+import { fetchUserBookmarks, getMemoryBookmarksCache, fetchContinueWatching, getLocalContinueWatching, qualifiesForContinueWatching, removeFromLocalContinueWatching, isDismissedFromContinueWatching, fetchWatchHistory, clearAllWatchHistory, fetchCustomLists, fetchCustomListDetails, deleteCustomListApi, createCustomCollection, addItemToCollection, removeItemFromCollection, saveBookmarkStatus, detectClientMediaType, detectClientYear, resolveMediaUserStatus, checkSeriesHasNewEpisodes, getSeriesCompletedMeta } from './bookmarks.js?v=2.1.8';
 let _baselineMod = null;
 let _baselineModPromise = null;
 function loadBaselineCatalogMod() {
   if (_baselineMod) return Promise.resolve(_baselineMod);
-  return (_baselineModPromise ||= import('./catalog-baseline.js?v=2.1.7').then(m => (_baselineMod = m)).catch(() => null));
+  return (_baselineModPromise ||= import('./catalog-baseline.js?v=2.1.8').then(m => (_baselineMod = m)).catch(() => null));
 }
 function getBaselineCatalog(category) {
   if (_baselineMod && typeof _baselineMod.getBaselineCatalog === 'function') {
@@ -104,9 +104,9 @@ function searchBaselineCatalog(q) {
   }
   return [];
 }
-import { getStatusIconSvg } from './status-icons.js?v=2.1.7';
-import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.1.7';
-import { initFormFactorEngine } from './form-factor.js?v=2.1.7';
+import { getStatusIconSvg } from './status-icons.js?v=2.1.8';
+import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.1.8';
+import { initFormFactorEngine } from './form-factor.js?v=2.1.8';
 
 const _ico = (name, size = 15, cls = '') => {
   const fn = typeof stormIcon === 'function'
@@ -137,7 +137,7 @@ const _sourceIco = (id, size = 14) => {
 };
 
 // Ленивая подгрузка тяжёлых подсистем по требованию (Code-Splitting: -75% стартового JS)
-const STORM_ASSET_VER = '2.1.7';
+const STORM_ASSET_VER = '2.1.8';
 
 let _playerModLoaded = null;
 let _playerModPromise = null;
@@ -645,6 +645,7 @@ async function startStormApp() {
   if (window.__STORM_APP_BOOTED__) return;
   window.__STORM_APP_BOOTED__ = true;
   try {
+    initCollapsibleLegalFooter();
     if (isStormNativeApp()) {
       document.body.classList.add('is-native-app');
     }
@@ -5072,6 +5073,158 @@ export function invalidateWatchedCardKeysCache() {
   watchedCardKeysDirty = true;
 }
 
+function isSeriesCardItem(item) {
+  if (!item) return false;
+  const mt = String(item.media_type || '').toLowerCase();
+  if (mt === 'series' || mt === 'anime-series' || mt === 'cartoon-series') return true;
+  if (mt === 'movie' || mt === 'anime-movie' || mt === 'cartoon') return false;
+  if (Array.isArray(item.seasons) && item.seasons.length > 0) return true;
+  if (Number(item.total_seasons || item.seasons_count || 0) > 0) return true;
+  if (Number(item.season || 0) > 0 || Number(item.episode || 0) > 0) return true;
+  const cat = String(item.category || '');
+  return /(?:сериал|аниме-сериал|мультсериал)/i.test(cat);
+}
+
+function isSeriesOngoingOrUnfinished(item) {
+  if (!item || !isSeriesCardItem(item)) return false;
+  if (item.is_upcoming === true || item.upcoming === true || item.ongoing === true || item.is_ongoing === true || item.in_production === true) {
+    return true;
+  }
+  if (item.next_episode_to_air || item.next_episode_date) {
+    return true;
+  }
+  const statusStr = [
+    item.status,
+    item.release_status,
+    item.airing_status,
+    item.state,
+    item.tmdb_status,
+    item.status_text,
+    item.season_status
+  ].filter(Boolean).join(' ');
+  const ongoingRe = /ongoing|airing|currently_airing|returning\s*series|returning|in[_\s-]*production|выходит|в\s+эфире|онгоинг|продолжается|анонс|ожидается|not_yet_aired/i;
+  if (statusStr && ongoingRe.test(statusStr)) {
+    return true;
+  }
+  const airedEps = Number(item.episodes_aired || item.aired_episodes || item.current_episodes || 0);
+  const totalEps = Number(item.total_episodes || item.episodes_count || 0);
+  if (airedEps > 0 && totalEps > 0 && airedEps < totalEps) {
+    return true;
+  }
+  const nowMs = Date.now();
+  if (Array.isArray(item.seasons) && item.seasons.length > 0) {
+    for (const s of item.seasons) {
+      if (!s || typeof s !== 'object') continue;
+      const sStatus = [s.status, s.release_status, s.airing_status, s.state].filter(Boolean).join(' ');
+      if (sStatus && ongoingRe.test(sStatus)) return true;
+      if (s.air_date) {
+        const sTs = Date.parse(s.air_date);
+        if (Number.isFinite(sTs) && sTs > nowMs) return true;
+      }
+      const sAired = Number(s.episodes_aired || s.aired_episodes || 0);
+      const sCount = Number(s.episode_count || s.episodes_count || 0);
+      if (sAired > 0 && sCount > 0 && sAired < sCount) return true;
+      if (Array.isArray(s.episodes)) {
+        for (const ep of s.episodes) {
+          if (ep && ep.air_date) {
+            const epTs = Date.parse(ep.air_date);
+            if (Number.isFinite(epTs) && epTs > nowMs) return true;
+          }
+        }
+      }
+    }
+  }
+  return false;
+}
+
+function hasUnwatchedSeasonsOrEpisodes(item) {
+  if (!item || !isSeriesCardItem(item)) return false;
+  if (typeof item.series_progress_percent === 'number' && item.series_progress_percent < 99) return true;
+  if (typeof item.progress_percent === 'number' && item.progress_percent > 0 && item.progress_percent < 99) return true;
+
+  try {
+    if (typeof checkSeriesHasNewEpisodes === 'function') {
+      const newInfo = checkSeriesHasNewEpisodes(item);
+      if (newInfo && newInfo.hasNew) return true;
+    }
+  } catch (_) { /* storm-monolith handled */ void _; }
+
+  try {
+    const id = String(item.id || item.media_id || '').trim();
+    const rawTitle = String(item.title || item.name || '').trim();
+    const tKey = rawTitle
+      .toLowerCase()
+      .replace(/ё/g, 'е')
+      .replace(/\s*[\(\[][^\)\]]*[\)\]]/g, ' ')
+      .replace(/[^\p{L}\p{N}]+/gu, '')
+      .trim();
+
+    const seasonsArr = Array.isArray(item.seasons) ? item.seasons : [];
+    const knownTotalSeasons = Math.max(
+      seasonsArr.length,
+      Number(item.total_seasons || item.seasons_count || 0),
+      Number(item.season || 0)
+    );
+
+    if (typeof getSeriesCompletedMeta === 'function' && (id || rawTitle)) {
+      const meta = getSeriesCompletedMeta(id, rawTitle || item.original_title || '');
+      if (meta && Number(meta.maxSeason) > 0 && knownTotalSeasons > Number(meta.maxSeason)) {
+        return true;
+      }
+    }
+
+    const getLocalSeasonWatched = (sNum) => {
+      const watchedSet = new Set();
+      const tryKeys = [];
+      if (id) tryKeys.push(`storm_watched_eps_${id}_s${sNum}`);
+      if (id && sNum === 1) tryKeys.push(`storm_watched_eps_${id}`);
+      if (tKey) tryKeys.push(`storm_watched_eps_title_${tKey}_s${sNum}`);
+      for (const k of tryKeys) {
+        const raw = localStorage.getItem(k);
+        if (!raw) continue;
+        try {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) parsed.forEach(n => { const v = Number(n); if (v > 0) watchedSet.add(v); });
+        } catch (_) { /* storm-monolith handled */ void _; }
+      }
+      const stCompleted = (id && localStorage.getItem(`storm_season_status_${id}_s${sNum}`) === 'completed') ||
+        (tKey && localStorage.getItem(`storm_season_status_title_${tKey}_s${sNum}`) === 'completed');
+      return { count: watchedSet.size, stCompleted };
+    };
+
+    const effectiveTotalSeasons = Math.max(knownTotalSeasons, 1);
+    for (let sNum = 1; sNum <= effectiveTotalSeasons; sNum++) {
+      const sObj = seasonsArr.find(s => Number(s?.season || s?.season_number || 0) === sNum);
+      const expectedCnt = sObj
+        ? Number(sObj.episode_count || sObj.episodes_count || (Array.isArray(sObj.episodes) ? sObj.episodes.length : 0))
+        : (effectiveTotalSeasons === 1 ? Number(item.total_episodes || item.episodes_count || 0) : 0);
+      const localS = getLocalSeasonWatched(sNum);
+      if (!localS.stCompleted) {
+        if (knownTotalSeasons > 1 && localS.count === 0) return true;
+        if (localS.count > 0 && expectedCnt > 0 && localS.count < expectedCnt) return true;
+      }
+    }
+
+    const weJson = item.user_bookmark?.watched_episodes_json;
+    if (weJson) {
+      try {
+        const parsed = typeof weJson === 'string' ? JSON.parse(weJson) : weJson;
+        if (parsed && parsed.seasons && typeof parsed.seasons === 'object') {
+          let totalW = 0;
+          Object.values(parsed.seasons).forEach(arr => { if (Array.isArray(arr)) totalW += arr.length; });
+          const totalExpected = Number(item.total_episodes || item.episodes_count || 0);
+          if (totalExpected > 0 && totalW < totalExpected) return true;
+          if (knownTotalSeasons > 1 && (!Array.isArray(parsed.seasons[String(knownTotalSeasons)]) || parsed.seasons[String(knownTotalSeasons)].length === 0)) {
+            return true;
+          }
+        }
+      } catch (_) { /* storm-monolith handled */ void _; }
+    }
+  } catch (_) { /* storm-monolith handled */ void _; }
+
+  return false;
+}
+
 function buildWatchedCardKeysSet() {
   const keys = new Set();
   try {
@@ -5088,36 +5241,19 @@ function buildWatchedCardKeysSet() {
         }
       } else if (k.startsWith('storm_watched_title_')) {
         if (localStorage.getItem(k) === '1') {
-          keys.add('rtk:' + k.slice('storm_watched_title_'.length));
+          keys.add('wtk:' + k.slice('storm_watched_title_'.length));
         }
       } else if (k.startsWith('storm_resume_state_title_')) {
         const rawSnap = localStorage.getItem(k);
         if (rawSnap) {
           try {
             const snap = JSON.parse(rawSnap);
-            if (snap) {
-              const isDone = (typeof snap.progress_percent === 'number' && snap.progress_percent >= 90) ||
-                ((Number(snap.season) > 1 || Number(snap.episode) > 1) && Number(snap.time_seconds) >= 30);
+            if (snap && !isSeriesCardItem(snap) && !snap.season && !snap.episode) {
+              const isDone = typeof snap.progress_percent === 'number' && snap.progress_percent >= 90;
               if (isDone) {
                 keys.add('rtk:' + k.slice('storm_resume_state_title_'.length));
                 if (snap.media_id) keys.add('id:' + String(snap.media_id));
               }
-            }
-          } catch (_) { /* storm-monolith handled */ void _; }
-        }
-      } else if (k.startsWith('storm_season_status_')) {
-        if (localStorage.getItem(k) === 'completed') {
-          const cid = k.slice('storm_season_status_'.length).replace(/_s\d+$/, '');
-          if (cid) keys.add('id:' + cid);
-        }
-      } else if (k.startsWith('storm_watched_eps_')) {
-        const wRaw = localStorage.getItem(k);
-        if (wRaw && wRaw.length > 2) {
-          try {
-            const arr = JSON.parse(wRaw);
-            if (Array.isArray(arr) && arr.length > 0) {
-              const cid = k.slice('storm_watched_eps_'.length).replace(/_s\d+$/, '');
-              if (cid) keys.add('id:' + cid);
             }
           } catch (_) { /* storm-monolith handled */ void _; }
         }
@@ -5127,9 +5263,8 @@ function buildWatchedCardKeysSet() {
     const hist = Array.isArray(cachedContinueHistory) ? cachedContinueHistory : getLocalContinueWatching();
     if (Array.isArray(hist)) {
       for (const h of hist) {
-        if (!h) continue;
-        if ((typeof h.progress_percent === 'number' && h.progress_percent >= 90) ||
-            (typeof h.episode_progress_percent === 'number' && h.episode_progress_percent >= 90)) {
+        if (!h || isSeriesCardItem(h)) continue;
+        if (typeof h.progress_percent === 'number' && h.progress_percent >= 90) {
           const hId = String(h.media_id || h.id || '').trim();
           const hNorm = normalizeMediaTitle(h.title || '');
           if (hId) keys.add('id:' + hId);
@@ -5145,10 +5280,20 @@ function buildWatchedCardKeysSet() {
 
 export function isMediaCardWatched(item) {
   if (!item) return false;
-  const st = item.user_status || resolveMediaUserStatus(item) || '';
-  if (st === 'completed') return true;
-  if (typeof item.progress_percent === 'number' && item.progress_percent >= 90) return true;
-  if (typeof item.series_progress_percent === 'number' && item.series_progress_percent >= 90) return true;
+  const st = String(item.user_status || resolveMediaUserStatus(item) || '').toLowerCase();
+  if (['watching', 'on_hold', 'planned', 'plan_to_watch', 'dropped', 'wont_watch'].includes(st)) {
+    return false;
+  }
+
+  const isSeries = isSeriesCardItem(item);
+  if (isSeries) {
+    if (isSeriesOngoingOrUnfinished(item)) return false;
+    if (hasUnwatchedSeasonsOrEpisodes(item)) return false;
+    if (st === 'completed') return true;
+  } else {
+    if (st === 'completed') return true;
+    if (typeof item.progress_percent === 'number' && item.progress_percent >= 90) return true;
+  }
 
   try {
     const keys = (!watchedCardKeysDirty && watchedCardKeysSet) ? watchedCardKeysSet : buildWatchedCardKeysSet();
@@ -5159,13 +5304,15 @@ export function isMediaCardWatched(item) {
     if (!rawTitle) return false;
     const normTitle = normalizeMediaTitle(rawTitle, item.original_title || '');
     if (normTitle && keys.has('norm:' + normTitle)) return true;
-    const resumeTitleKey = rawTitle
-      .toLowerCase()
-      .replace(/ё/g, 'е')
-      .replace(/\s*[\(\[][^\)\]]*[\)\]]/g, ' ')
-      .replace(/[^\p{L}\p{N}]+/gu, '')
-      .trim();
-    if (resumeTitleKey && keys.has('rtk:' + resumeTitleKey)) return true;
+    if (!isSeries) {
+      const resumeTitleKey = rawTitle
+        .toLowerCase()
+        .replace(/ё/g, 'е')
+        .replace(/\s*[\(\[][^\)\]]*[\)\]]/g, ' ')
+        .replace(/[^\p{L}\p{N}]+/gu, '')
+        .trim();
+      if (resumeTitleKey && (keys.has('rtk:' + resumeTitleKey) || keys.has('wtk:' + resumeTitleKey))) return true;
+    }
   } catch (_) { /* storm-monolith handled */ void _; }
   return false;
 }
@@ -5600,12 +5747,19 @@ export function updateCardsInDOM(mediaId, title = '', status = null, isWatched =
       }
     }
 
-    // 2. Обновляем галочку просмотрено (✓) только если нет дублирующей плашки статуса completed
+    // 2. Обновляем галочку просмотрено (✓) только если нет дублирующей плашки статуса completed,
+    // сериал не является онгоингом и не имеет непросмотренных сезонов/серий
     const topRight = card.querySelector('.media-card-top-right');
     if (topRight) {
       const oldTag = topRight.querySelector('.media-card-watched-tag');
       const cardTitleText = card.querySelector('.media-card-title, .media-detailed-title')?.textContent || title || '';
-      const shouldBeWatched = (isWatched || status === 'completed' || isMediaCardWatched({ id: cardId || mediaId, title: cardTitleText, user_status: status })) && status !== 'completed';
+      const fullItem = { ...(card._mediaItem || {}), id: cardId || mediaId, title: cardTitleText, user_status: status };
+      const blockedStatus = ['watching', 'on_hold', 'planned', 'plan_to_watch', 'dropped', 'wont_watch'].includes(String(status || '').toLowerCase());
+      const shouldBeWatched = !blockedStatus &&
+        status !== 'completed' &&
+        !isSeriesOngoingOrUnfinished(fullItem) &&
+        !hasUnwatchedSeasonsOrEpisodes(fullItem) &&
+        (isWatched || isMediaCardWatched(fullItem));
       if (shouldBeWatched) {
         if (!oldTag) {
           topRight.insertAdjacentHTML('afterbegin', '<span class="media-card-watched-tag" title="Просмотрено">✓</span>');
@@ -5648,9 +5802,10 @@ export function syncAllRenderedCardsDynamicState() {
       const cardTitle = String(titleEl?.textContent || '').trim();
       if (!cardId && !cardTitle) return;
 
-      const syntheticItem = { id: cardId, title: cardTitle };
-      const st = resolveMediaUserStatus(syntheticItem);
-      const watched = st === 'completed' || isMediaCardWatched({ id: cardId, title: cardTitle, user_status: st });
+      const fullItem = { ...(card._mediaItem || {}), id: cardId, title: cardTitle };
+      const st = resolveMediaUserStatus(fullItem);
+      fullItem.user_status = st;
+      const watched = isMediaCardWatched(fullItem);
 
       const cardPoster = card.querySelector('.media-card-poster');
       if (cardPoster) {
@@ -5693,6 +5848,7 @@ export function syncAllRenderedCardsDynamicState() {
   } catch (_) { /* storm-monolith handled */ void _; }
 }
 window.syncAllRenderedCardsDynamicState = syncAllRenderedCardsDynamicState;
+window.isMediaCardWatched = isMediaCardWatched;
 
 let lastRenderedHomeKey = '';
 let homeRailsResizeTimer = null;
@@ -7371,7 +7527,7 @@ function renderMediaItems(items) {
             ${hasDub ? '<span class="storm-badge storm-badge-dub">Дубляж</span>' : ''}
             ${item.next_up ? `<span class="storm-badge storm-badge-next-up" style="background:rgba(0, 210, 255, 0.18); border-color:var(--accent); color:var(--accent); font-weight:700;">${_ico('play', 11)} ${item.next_up}</span>` : ''}
           </div>
-          ${isWatched ? '<div class="media-card-watched-tag" title="Просмотрено" style="position: absolute; top: 6px; right: 6px;">✓</div>' : ''}
+          ${(isWatched && item.user_status !== 'completed') ? '<div class="media-card-watched-tag" title="Просмотрено" style="position: absolute; top: 6px; right: 6px;">✓</div>' : ''}
         </div>
         <div class="media-detailed-info">
           <div class="media-detailed-header">
@@ -12276,6 +12432,73 @@ window.stormRefreshCatalog = () => {
     console.warn('stormRefreshCatalog error:', err);
   }
 };
+
+function initCollapsibleLegalFooter() {
+  if (typeof window !== 'undefined' && window._stormLegalFooterBound) return;
+  if (typeof window !== 'undefined') window._stormLegalFooterBound = true;
+
+  const FOOTER_KEY = 'storm_multimedia_legal_footer_collapsed';
+  const legalFooter = document.getElementById('stormLegalFooter');
+  const collapsedBar = document.getElementById('stormFooterCollapsedBar');
+  const btnCollapse = document.getElementById('btnCollapseLegalFooter');
+  const btnExpand = document.getElementById('btnExpandLegalFooter');
+
+  document.querySelectorAll('.storm-legal-footer [data-legal-action]').forEach((el) => {
+    el.addEventListener('click', (ev) => {
+      const act = el.getAttribute('data-legal-action') || 'privacy';
+      if (act === 'cookies' && window.StormCookieConsent && typeof window.StormCookieConsent.openPreferences === 'function') {
+        ev.preventDefault();
+        window.StormCookieConsent.openPreferences();
+      } else if ((act === 'privacy' || act === 'terms') && window.StormLegalFooter && typeof window.StormLegalFooter.openLegalModal === 'function') {
+        ev.preventDefault();
+        window.StormLegalFooter.openLegalModal(act);
+      }
+    });
+  });
+
+  if (!legalFooter || !collapsedBar) return;
+
+  const setLegalFooterCollapsed = (collapsed, persist, moveFocus = false) => {
+    const flag = Boolean(collapsed);
+    if (flag) {
+      if (moveFocus && btnExpand) {
+        collapsedBar.hidden = false;
+        btnExpand.focus();
+      }
+      legalFooter.classList.toggle('is-collapsed', true);
+      legalFooter.setAttribute('aria-hidden', 'true');
+      collapsedBar.hidden = false;
+    } else {
+      legalFooter.classList.toggle('is-collapsed', false);
+      legalFooter.setAttribute('aria-hidden', 'false');
+      if (moveFocus && btnCollapse) {
+        btnCollapse.focus();
+      }
+      collapsedBar.hidden = true;
+    }
+    if (btnCollapse) btnCollapse.setAttribute('aria-expanded', flag ? 'false' : 'true');
+    if (btnExpand) btnExpand.setAttribute('aria-expanded', flag ? 'true' : 'false');
+    document.body.classList.toggle('legal-footer-collapsed', flag);
+    if (persist) {
+      try {
+        localStorage.setItem(FOOTER_KEY, flag ? '1' : '0');
+      } catch (_) { /* storm-monolith handled */ void _; }
+    }
+  };
+
+  let initialCollapsed = false;
+  try {
+    initialCollapsed = localStorage.getItem(FOOTER_KEY) === '1';
+  } catch (_) { /* storm-monolith handled */ void _; }
+  setLegalFooterCollapsed(initialCollapsed, false, false);
+
+  if (btnCollapse) {
+    btnCollapse.addEventListener('click', () => setLegalFooterCollapsed(true, true, true));
+  }
+  if (btnExpand) {
+    btnExpand.addEventListener('click', () => setLegalFooterCollapsed(false, true, true));
+  }
+}
 
 // =============================================================
 // БЕЗОПАСНЫЙ СТАРТ ПРИЛОЖЕНИЯ (ПОСЛЕ ПОЛНОЙ ИНИЦИАЛИЗАЦИИ ВСЕХ МОДУЛЕЙ И ПЕРЕМЕННЫХ)

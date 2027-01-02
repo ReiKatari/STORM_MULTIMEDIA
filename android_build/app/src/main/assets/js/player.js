@@ -4,22 +4,22 @@
    Ambilight эффекта, пропуска интро/аутро, PiP, субтитров и совместного просмотра
    ========================================================================== */
 
-import { saveBookmarkStatus, deleteBookmark, syncWatchProgress, fetchCustomLists, addItemToCollection, createCustomCollection, detectClientMediaType, detectClientYear, resolveMediaUserStatus, saveSeriesCompletedMeta } from './bookmarks.js?v=2.1.7';
-import { getUser, showToast } from './auth.js?v=2.1.7';
-import { t } from './i18n.js?v=2.1.7';
-import { trackClientAction } from './achievements.js?v=2.1.7';
-import { renderReviewsSection } from './reviews.js?v=2.1.7';
-import { attachPlayerToRoom, detachPlayerFromRoom, handleIframeSyncTelemetry, isApplyingRemoteWatchSync, isUserHost, createWatchRoom, joinWatchRoom, leaveWatchRoom, getActiveRoom, broadcastEpisodeSync, broadcastMediaChange, openOrFocusWatchRoomPanel } from './watch-together.js?v=2.1.7';
-import { initSubtitlesManager, renderSubtitlesControls } from './subtitles-manager.js?v=2.1.7';
-import { initSmartSkip, renderChaptersOnTrack, setSmartSkipIntervals } from './smart-skip.js?v=2.1.7';
-import { getSmartLightsConfig, sendSmartLightsFrame, renderSmartLightsSettings } from './smart-lights.js?v=2.1.7';
-import { saveMediaForOffline } from './offline-storage.js?v=2.1.7';
-import { renderTorrServerSettings } from './torrserver-client.js?v=2.1.7';
-import { applyProVideoSettings, initProAudioEngine, initVideoUpscalerShaders, stopVideoUpscalerShaders, teardownProMediaEngine, renderProVideoPanel, renderProAudioPanel, setProAudioNightMode, getProAudioNightMode, applyProAudioSettings, getStormNativeDeviceProfile, isAudioPassthroughEnabled, hasActiveProAudioDsp, getVideoUpscalerShader, isLowPowerGpuDevice } from './pro-media-engine.js?v=2.1.7';
-import { getStatusIconSvg, getStatusLabel, STATUS_LIST } from './status-icons.js?v=2.1.7';
-import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.1.7';
-import { mountCleanViewOverlay, toggleCleanViewModal, initAdSkipper, applyMaskSettings } from './ad-shield.js?v=2.1.7';
-import { resolveFanFilmUrl } from './fanfilm-catalog-intel.js?v=2.1.7';
+import { saveBookmarkStatus, deleteBookmark, syncWatchProgress, fetchCustomLists, addItemToCollection, createCustomCollection, detectClientMediaType, detectClientYear, resolveMediaUserStatus, saveSeriesCompletedMeta } from './bookmarks.js?v=2.1.8';
+import { getUser, showToast } from './auth.js?v=2.1.8';
+import { t } from './i18n.js?v=2.1.8';
+import { trackClientAction } from './achievements.js?v=2.1.8';
+import { renderReviewsSection } from './reviews.js?v=2.1.8';
+import { attachPlayerToRoom, detachPlayerFromRoom, handleIframeSyncTelemetry, isApplyingRemoteWatchSync, isUserHost, createWatchRoom, joinWatchRoom, leaveWatchRoom, getActiveRoom, broadcastEpisodeSync, broadcastMediaChange, openOrFocusWatchRoomPanel } from './watch-together.js?v=2.1.8';
+import { initSubtitlesManager, renderSubtitlesControls } from './subtitles-manager.js?v=2.1.8';
+import { initSmartSkip, renderChaptersOnTrack, setSmartSkipIntervals } from './smart-skip.js?v=2.1.8';
+import { getSmartLightsConfig, sendSmartLightsFrame, renderSmartLightsSettings } from './smart-lights.js?v=2.1.8';
+import { saveMediaForOffline } from './offline-storage.js?v=2.1.8';
+import { renderTorrServerSettings } from './torrserver-client.js?v=2.1.8';
+import { applyProVideoSettings, initProAudioEngine, initVideoUpscalerShaders, stopVideoUpscalerShaders, teardownProMediaEngine, renderProVideoPanel, renderProAudioPanel, setProAudioNightMode, getProAudioNightMode, applyProAudioSettings, getStormNativeDeviceProfile, isAudioPassthroughEnabled, hasActiveProAudioDsp, getVideoUpscalerShader, isLowPowerGpuDevice } from './pro-media-engine.js?v=2.1.8';
+import { getStatusIconSvg, getStatusLabel, STATUS_LIST } from './status-icons.js?v=2.1.8';
+import { stormIcon, stripLeadingEmoji, getGenreIconSvg, getCountryIconSvg, getSourceIconSvg } from './storm-icons.js?v=2.1.8';
+import { mountCleanViewOverlay, toggleCleanViewModal, initAdSkipper, applyMaskSettings } from './ad-shield.js?v=2.1.8';
+import { resolveFanFilmUrl } from './fanfilm-catalog-intel.js?v=2.1.8';
 
 const _ico = (name, size = 15, cls = '') => {
   const fn = typeof stormIcon === 'function'
@@ -14521,8 +14521,36 @@ function evaluateAndSyncOverallSeriesStatus(mediaId) {
       totalExpectedEpisodes = Number(currentM.total_episodes);
     }
 
+    const isCurrentSeriesOngoing = (metaObj, seasonsArr) => {
+      if (!metaObj) return false;
+      if (metaObj.ongoing === true || metaObj.is_ongoing === true || metaObj.in_production === true || metaObj.is_upcoming === true) return true;
+      if (metaObj.next_episode_to_air || metaObj.next_episode_date) return true;
+      const ongoingRe = /ongoing|airing|currently_airing|returning\s*series|returning|in[_\s-]*production|выходит|в\s+эфире|онгоинг|продолжается|анонс|ожидается|not_yet_aired/i;
+      const stStr = [metaObj.status, metaObj.release_status, metaObj.airing_status, metaObj.state, metaObj.tmdb_status, metaObj.season_status].filter(Boolean).join(' ');
+      if (stStr && ongoingRe.test(stStr)) return true;
+      const nowMs = Date.now();
+      if (Array.isArray(seasonsArr)) {
+        for (const s of seasonsArr) {
+          if (!s || typeof s !== 'object') continue;
+          const sSt = [s.status, s.release_status, s.airing_status, s.state].filter(Boolean).join(' ');
+          if (sSt && ongoingRe.test(sSt)) return true;
+          if (s.air_date && Number.isFinite(Date.parse(s.air_date)) && Date.parse(s.air_date) > nowMs) return true;
+          const sAired = Number(s.episodes_aired || s.aired_episodes || 0);
+          const sCnt = Number(s.episode_count || s.episodes_count || 0);
+          if (sAired > 0 && sCnt > 0 && sAired < sCnt) return true;
+          if (Array.isArray(s.episodes)) {
+            for (const ep of s.episodes) {
+              if (ep && ep.air_date && Number.isFinite(Date.parse(ep.air_date)) && Date.parse(ep.air_date) > nowMs) return true;
+            }
+          }
+        }
+      }
+      return false;
+    };
+
+    const isSeriesOngoingNow = isCurrentSeriesOngoing(currentM, seasonsRef);
     let newOverallStatus = 'watching';
-    if (totalExpectedEpisodes > 0 && totalWatchedAcrossAll >= totalExpectedEpisodes) {
+    if (totalExpectedEpisodes > 0 && totalWatchedAcrossAll >= totalExpectedEpisodes && !isSeriesOngoingNow) {
       newOverallStatus = 'completed';
     } else if (totalWatchedAcrossAll > 0) {
       newOverallStatus = 'watching';
@@ -14534,7 +14562,7 @@ function evaluateAndSyncOverallSeriesStatus(mediaId) {
     if (normTitle) localStorage.setItem(`storm_status_title_${normTitle}`, newOverallStatus);
     const tKey = normalizeResumeTitleKey(cleanTitle);
     if (tKey) {
-      if (totalWatchedAcrossAll > 0) {
+      if (newOverallStatus === 'completed') {
         localStorage.setItem(`storm_watched_title_${tKey}`, '1');
       } else {
         localStorage.removeItem(`storm_watched_title_${tKey}`);
@@ -14710,10 +14738,6 @@ function applySeasonStatus(mediaId, seasonNum = 1, newStatus = 'planned', episod
       localStorage.setItem(sKey, uniqueJson);
       if (sNum === 1) localStorage.setItem(`storm_watched_eps_${mediaId}`, uniqueJson);
       if (storageTKey) localStorage.setItem(`storm_watched_eps_title_${storageTKey}_s${sNum}`, uniqueJson);
-      if (typeof currentMedia !== 'undefined' && currentMedia?.title) {
-        const tKey = normalizeResumeTitleKey(currentMedia.title);
-        if (tKey) localStorage.setItem(`storm_watched_title_${tKey}`, '1');
-      }
       if (typeof currentMedia !== 'undefined' && currentMedia && typeof window.__stormSyncWatchedEpisodesToServer === 'function') {
         window.__stormSyncWatchedEpisodesToServer(currentMedia);
       }
